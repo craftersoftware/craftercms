@@ -17,4 +17,5 @@
 import { atom } from 'jotai';
 
 // TODO: should be defined in GlobalFormContext
-export const stackFormCountAtom = atom(0);
+// Marked pure so that `formConsts` can re-export it without keeping jotai in the startup bundle when nothing uses it.
+export const stackFormCountAtom = /*#__PURE__*/ atom(0);

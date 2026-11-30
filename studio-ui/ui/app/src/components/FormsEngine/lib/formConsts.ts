@@ -16,6 +16,8 @@
 
 import { XML_ATTRIBUTE_PREFIX } from './controlValueTypes';
 
+export { stackFormCountAtom } from './stackFormCount';
+
 export const ItemNotFoundError = Symbol('ItemNotFoundError');
 export const ContentTypeNotFoundError = Symbol('ContentTypeNotFoundError');
 export const InvalidParamsError = Symbol('InvalidParamsError');
