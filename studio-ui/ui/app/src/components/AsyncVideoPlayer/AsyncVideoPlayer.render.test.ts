@@ -27,12 +27,21 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-const globals = globalThis as unknown as { __videoPlayerLoads: number; __videoPlayerProps: unknown[] };
+const globals = globalThis as unknown as {
+	__videoPlayerLoads: number;
+	__videoPlayerProps: unknown[];
+	__videoPlayerGate: Promise<void>;
+};
 globals.__videoPlayerLoads = 0;
 globals.__videoPlayerProps = [];
+// The stub module doesn't finish evaluating until the gate opens, which keeps the chunk "downloading" for the tests that
+// need to see the Suspense fallback.
+let openGate: () => void;
+globals.__videoPlayerGate = new Promise<void>((resolve) => (openGate = resolve));
 
 const emptyModule = 'data:text/javascript,';
 const stubSource = `globalThis.__videoPlayerLoads++;
+await globalThis.__videoPlayerGate;
 export default function VideoPlayerStub(props) { globalThis.__videoPlayerProps.push(props); return null; }`;
 const stubUrl = `data:text/javascript,${encodeURIComponent(stubSource)}`;
 registerHooks({
@@ -69,7 +78,7 @@ afterEach(async () => {
 	}
 });
 
-async function render(status: number | 'network-error') {
+async function render(status: number | 'network-error', messages: Record<string, string> = {}) {
 	globalThis.fetch = (async () => {
 		if (status === 'network-error') throw new Error('offline');
 		return { status };
@@ -82,7 +91,7 @@ async function render(status: number | 'network-error') {
 		root.render(
 			React.createElement(
 				IntlProvider,
-				{ locale: 'en', messages: {} },
+				{ locale: 'en', messages },
 				React.createElement(AsyncVideoPlayer, { playerOptions: { src: '/static-assets/video.mp4', controls: true } })
 			)
 		);
@@ -100,10 +109,45 @@ describe('AsyncVideoPlayer', () => {
 		assert.equal(globals.__videoPlayerLoads, 0);
 	});
 
+	it('shows a translated loading status in the player area while the player code downloads, then the player', async () => {
+		const host = await render(200, { 'words.loading': 'Cargando' });
+		assert.equal(globals.__videoPlayerLoads, 1);
+		const loading = host.querySelector('section.async-video-player .async-video-player--loading');
+		assert.ok(loading, 'the Suspense fallback is rendered inside the player section');
+		assert.equal(loading.textContent, 'Cargando');
+		assert.equal(loading.getAttribute('role'), 'status');
+		openGate();
+		await act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, 0))));
+		assert.equal(host.querySelector('.async-video-player--loading'), null);
+		assert.deepEqual(globals.__videoPlayerProps[0], { src: '/static-assets/video.mp4', controls: true });
+	});
+
 	it('requests the video player code and renders it once the video is playable', async () => {
 		const host = await render(200);
 		assert.equal(globals.__videoPlayerLoads, 1);
 		assert.ok(host.querySelector('section.async-video-player'));
 		assert.deepEqual(globals.__videoPlayerProps[0], { src: '/static-assets/video.mp4', controls: true });
+	});
+
+	it('shows the same translated loading status while the video is being checked', async () => {
+		let resolveFetch: (value: { status: number }) => void;
+		globalThis.fetch = (() => new Promise((resolve) => (resolveFetch = resolve))) as unknown as typeof fetch;
+		const host = document.createElement('div');
+		document.body.append(host);
+		const root = createRoot(host);
+		mounted.push({ unmount: () => root.unmount(), host });
+		await act(async () => {
+			root.render(
+				React.createElement(
+					IntlProvider,
+					{ locale: 'en', messages: { 'words.loading': 'Cargando' } },
+					React.createElement(AsyncVideoPlayer, { playerOptions: { src: '/static-assets/video.mp4' } })
+				)
+			);
+		});
+		const loading = host.querySelector('.async-video-player--loading');
+		assert.equal(loading?.textContent, 'Cargando');
+		assert.equal(loading?.getAttribute('role'), 'status');
+		resolveFetch({ status: 404 });
 	});
 });

@@ -20,6 +20,7 @@ import { useOpenedOnce } from '../../hooks/useOpenedOnce';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import AlertDialog from '../AlertDialog';
+import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
 import PrimaryButton from '../PrimaryButton';
 
 export interface MountOnFirstOpenProps {
@@ -38,7 +39,8 @@ export interface MountOnFirstOpenProps {
  *
  * Once opened, children remain mounted. This is on purpose: it lets the dialog play its exit transition, call `onClosed`
  * and keep the state it had before (the same as when it was always mounted). Each host has its own `Suspense` boundary so
- * the first load of the chunk doesn't hide any sibling that is already on screen.
+ * the first load of the chunk doesn't hide any sibling that is already on screen. While the chunk downloads for the first
+ * time, a loading indicator is shown (see `DialogLoadingIndicator`, which only appears if the load takes a while).
  *
  * If the children throw while loading (e.g. the chunk request fails), the failure stays here: a message is shown in
  * place of the dialog, and the next time `open` becomes `true` the load is attempted again. For that retry to request
@@ -59,7 +61,7 @@ export function MountOnFirstOpen(props: MountOnFirstOpenProps) {
 			retryWhen={open}
 			fallback={<LoadFailedDialog open={open} onClose={onClose} onClosed={onMessageClosed} />}
 		>
-			<Suspense fallback="">{children}</Suspense>
+			<Suspense fallback={<DialogLoadingIndicator />}>{children}</Suspense>
 		</LoadFailureBoundary>
 	) : null;
 }

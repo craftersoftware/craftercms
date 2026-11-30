@@ -35,6 +35,10 @@ const messages = defineMessages({
 		id: 'asyncVideoPlayer.videoBeingProcessed',
 		defaultMessage: 'Video is being processed, preview will be available when processing is complete'
 	},
+	loading: {
+		id: 'words.loading',
+		defaultMessage: 'Loading'
+	},
 	videoPlayerLoadFailed: {
 		id: 'asyncVideoPlayer.videoPlayerLoadFailed',
 		defaultMessage: 'The video player could not be loaded. Check your connection and try again.'
@@ -79,8 +83,8 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 				>
 					<Suspense
 						fallback={
-							<div className="async-video-player--loading" style={errMessageStyle}>
-								Loading...
+							<div className="async-video-player--loading" style={errMessageStyle} role="status">
+								{formatMessage(messages.loading)}
 							</div>
 						}
 					>
@@ -92,8 +96,8 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	} else {
 		if (playable === null) {
 			return (
-				<div className="async-video-player--loading" style={errMessageStyle}>
-					Loading...
+				<div className="async-video-player--loading" style={errMessageStyle} role="status">
+					{formatMessage(messages.loading)}
 				</div>
 			);
 		} else {
