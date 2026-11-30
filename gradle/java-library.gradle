@@ -54,8 +54,8 @@ plugins.withType(JavaPlugin).configureEach {
 	// JUnit Platform runs Jupiter (JUnit 5) and Vintage (JUnit 4). Gradle 9 does not
 	// put junit-platform-launcher on the test classpath, so declare it explicitly.
 	dependencies {
-		testImplementation libs.junit.jupiter.engine
-		testImplementation libs.junit.vintage.engine
+		testRuntimeOnly libs.junit.jupiter.engine
+		testRuntimeOnly libs.junit.vintage.engine
 		testRuntimeOnly libs.junit.platform.launcher
 	}
 

@@ -29,7 +29,7 @@ configurations {
 	classesRuntime {
 		canBeConsumed = true
 		canBeResolved = false
-		extendsFrom configurations.runtimeClasspath
+		extendsFrom configurations.implementation, configurations.runtimeOnly
 	}
 }
 
@@ -120,10 +120,10 @@ dependencies {
 	testImplementation libs.tomcat.jasper.el
 	testImplementation libs.spring.test
 	testImplementation libs.junit
+	// Jupiter tests compile against the API. The engine is test runtime only.
+	testImplementation libs.junit.jupiter.api
 	testImplementation libs.mockito.core
 	testImplementation libs.testng
-	testImplementation libs.junit.jupiter.engine
-	testImplementation libs.junit.vintage.engine
 	testImplementation libs.testng.engine
 }
 

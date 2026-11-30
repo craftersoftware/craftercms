@@ -248,6 +248,7 @@ aws-sso = { module = "software.amazon.awssdk:sso", version.ref = "aws-sdk" }
 aws-ssooidc = { module = "software.amazon.awssdk:ssooidc", version.ref = "aws-sdk" }
 tomcat-jasper-el = { module = "org.apache.tomcat:tomcat-jasper-el", version.ref = "tomcat" }
 testng = { module = "org.testng:testng", version.ref = "testng" }
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit-jupiter" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine", version.ref = "junit-vintage" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
