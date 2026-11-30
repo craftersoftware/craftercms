@@ -24,7 +24,7 @@ import PoliteStatus from '../PoliteStatus/PoliteStatus';
 const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage: 'Loading' } });
 
 /**
- * Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash.
+ * Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 400 ms so fast loads don't flash.
  * The status region is mounted from the start and receives its text on reveal, since screen readers announce changes to
  * the text of a live region and not the text it mounts with. It is rendered in a portal at the document body: an open
  * dialog (e.g. History, under View Version) sets aria-hidden on its siblings, which would silence a region inside them.
@@ -33,7 +33,7 @@ export function DialogLoadingIndicator() {
 	const { formatMessage } = useIntl();
 	const [reveal, setReveal] = useState(false);
 	useEffect(() => {
-		const timeout = setTimeout(() => setReveal(true), 200);
+		const timeout = setTimeout(() => setReveal(true), 400);
 		return () => clearTimeout(timeout);
 	}, []);
 	return (

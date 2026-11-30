@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { ReactNode, Suspense } from 'react';
+import React, { ReactNode, Suspense, useEffect, useRef } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { useOpenedOnce } from '../../hooks/useOpenedOnce';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
@@ -40,7 +40,10 @@ export interface MountOnFirstOpenProps {
  * Once opened, children remain mounted. This is on purpose: it lets the dialog play its exit transition, call `onClosed`
  * and keep the state it had before (the same as when it was always mounted). Each host has its own `Suspense` boundary so
  * the first load of the chunk doesn't hide any sibling that is already on screen. While the chunk downloads for the first
- * time, a loading indicator is shown (see `DialogLoadingIndicator`, which only appears if the load takes a while).
+ * time, a loading indicator is shown (see `DialogLoadingIndicator`, which only appears if the load takes a while). If the
+ * dialog is closed before its chunk arrives, the indicator goes away and `onClosed` is called right then, since the
+ * dialog never rendered and so has no exit transition to wait for. Once the chunk arrives, the dialog mounts closed,
+ * which doesn't call its `onClosed` again.
  *
  * If the children throw while loading (e.g. the chunk request fails), the failure stays here: a message is shown in
  * place of the dialog, and the next time `open` becomes `true` the load is attempted again. For that retry to request
@@ -61,9 +64,25 @@ export function MountOnFirstOpen(props: MountOnFirstOpenProps) {
 			retryWhen={open}
 			fallback={<LoadFailedDialog open={open} onClose={onClose} onClosed={onMessageClosed} />}
 		>
-			<Suspense fallback={<DialogLoadingIndicator />}>{children}</Suspense>
+			<Suspense fallback={<PendingDialog open={open} onClosed={onClosed} />}>{children}</Suspense>
 		</LoadFailureBoundary>
 	) : null;
+}
+
+/**
+ * Stands in for the dialog while its chunk downloads: shows the loading indicator while open and, when closed before the
+ * dialog could render, calls `onClosed` in its place. It only reacts to a change from open to closed, so mounting while
+ * closed (e.g. if something inside an already loaded, closed dialog suspends) doesn't call `onClosed`.
+ */
+function PendingDialog(props: { open: boolean; onClosed?(): void }) {
+	const { open, onClosed } = props;
+	const onClosedRef = useUpdateRefs(onClosed);
+	const wasOpenRef = useRef(open);
+	useEffect(() => {
+		if (wasOpenRef.current && !open) onClosedRef.current?.();
+		wasOpenRef.current = open;
+	}, [open, onClosedRef]);
+	return open ? <DialogLoadingIndicator /> : null;
 }
 
 function LoadFailedDialog(props: { open: boolean; onClose?(): void; onClosed?(): void }) {

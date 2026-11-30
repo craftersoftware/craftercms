@@ -41,7 +41,8 @@ afterEach(async () => {
 });
 
 function setup() {
-	const events = { chunkRequests: 0, renders: [] as boolean[], unmounts: 0 };
+	const events = { chunkRequests: 0, renders: [] as boolean[], unmounts: 0, onClosed: 0 };
+	const onClosed = () => void events.onClosed++;
 	// Holds the chunk back (still "downloading") until released.
 	let release: () => void;
 	const chunk = new Promise<void>((resolve) => (release = resolve));
@@ -51,8 +52,16 @@ function setup() {
 		events.chunkRequests++;
 		if (gated) await chunk;
 		return {
-			default: function Dialog(props: { open: boolean }) {
+			default: function Dialog(props: { open: boolean; onClosed?(): void }) {
 				React.useEffect(() => () => void events.unmounts++, []);
+				// Like a MUI dialog, it calls `onClosed` when it goes from open to closed (once its exit transition ends), and
+				// not when it mounts closed, since a closed MUI dialog renders nothing and has no transition to play.
+				const { open, onClosed } = props;
+				const wasOpen = React.useRef(open);
+				React.useEffect(() => {
+					if (wasOpen.current && !open) onClosed?.();
+					wasOpen.current = open;
+				}, [open, onClosed]);
 				events.renders.push(props.open);
 				return React.createElement('div', { 'data-testid': 'dialog', 'data-open': String(props.open) });
 			}
@@ -68,7 +77,7 @@ function setup() {
 				React.createElement(
 					IntlProvider,
 					{ locale: 'en', messages: {} },
-					React.createElement(MountOnFirstOpen, { open }, React.createElement(LazyDialog, { open }))
+					React.createElement(MountOnFirstOpen, { open, onClosed }, React.createElement(LazyDialog, { open, onClosed }))
 				)
 			);
 		});
@@ -136,23 +145,23 @@ describe('MountOnFirstOpen', () => {
 				.map((node) => node.textContent)
 				.filter(Boolean);
 
-		it('does not show a loading indicator before 200 ms, so fast loads do not flash one', async () => {
+		it('does not show a loading indicator before 400 ms, so fast loads do not flash one', async () => {
 			const { render, host, holdChunk, releaseChunk } = setup();
 			holdChunk();
 			await render(true);
-			await wait(50);
+			await wait(250);
 			assert.equal(loadingIndicator(host), undefined);
 			assert.equal(announcements().length, 0, 'nothing is announced before the reveal');
 			assert.equal(document.body.querySelectorAll('[role="status"]').length, 1, 'the region is already mounted, empty');
 			await releaseChunk();
 		});
 
-		it('shows a progressbar named Loading after 200 ms, and removes it once the dialog renders', async () => {
+		it('shows a progressbar named Loading after 400 ms, and removes it once the dialog renders', async () => {
 			const { render, host, dialog, holdChunk, releaseChunk } = setup();
 			holdChunk();
 			await render(true);
 			assert.equal(dialog(), null);
-			await wait(300);
+			await wait(500);
 			const indicator = loadingIndicator(host);
 			assert.ok(indicator, 'a progressbar is visible while the chunk is pending');
 			assert.equal(accessibleName(indicator), 'Loading');
@@ -168,7 +177,7 @@ describe('MountOnFirstOpen', () => {
 		it('shows no indicator, and requests no chunk, while the dialog has never been open', async () => {
 			const { render, host, events } = setup();
 			await render(false);
-			await wait(300);
+			await wait(500);
 			assert.equal(host.querySelector('[role="progressbar"]'), null);
 			assert.equal(events.chunkRequests, 0);
 		});
@@ -178,8 +187,70 @@ describe('MountOnFirstOpen', () => {
 			await render(true);
 			await render(false);
 			await render(true);
-			await wait(300);
+			await wait(500);
 			assert.equal(host.querySelector('[role="progressbar"]'), null);
+		});
+	});
+
+	describe('when the dialog is closed while its chunk is still downloading', () => {
+		const wait = (ms: number) => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, ms))));
+
+		it('removes the loading indicator and calls onClosed once, right away', async () => {
+			const { render, host, events, dialog, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await wait(500);
+			assert.ok(host.querySelector('[role="progressbar"]'), 'the indicator is showing');
+			await render(false);
+			assert.equal(events.onClosed, 1);
+			assert.equal(host.querySelector('[role="progressbar"]'), null);
+			assert.equal(dialog(), null);
+			await releaseChunk();
+		});
+
+		it('does not call onClosed again when the chunk arrives and the dialog mounts closed', async () => {
+			const { render, events, dialog, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await render(false);
+			await releaseChunk();
+			assert.equal(dialog()?.getAttribute('data-open'), 'false');
+			assert.equal(events.onClosed, 1);
+		});
+
+		it('calls onClosed once per close afterwards, from the dialog itself', async () => {
+			const { render, events, dialog, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await render(false);
+			await releaseChunk();
+			await render(true);
+			assert.equal(dialog()?.getAttribute('data-open'), 'true');
+			await render(false);
+			assert.equal(events.onClosed, 2);
+		});
+
+		it('calls onClosed for each close when it is opened and closed again before the chunk arrives', async () => {
+			const { render, host, events, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await render(false);
+			await render(true);
+			await wait(500);
+			assert.ok(host.querySelector('[role="progressbar"]'), 'the indicator shows again while it is open');
+			await render(false);
+			assert.equal(events.onClosed, 2);
+			await releaseChunk();
+			assert.equal(events.onClosed, 2);
+		});
+
+		it('does not call onClosed when the chunk arrives while it is open', async () => {
+			const { render, events, dialog, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await releaseChunk();
+			assert.equal(dialog()?.getAttribute('data-open'), 'true');
+			assert.equal(events.onClosed, 0);
 		});
 	});
 });

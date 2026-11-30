@@ -15,7 +15,7 @@
  */
 
 /**
- * DialogLoadingIndicator is the Suspense fallback of a lazily loaded dialog: a spinner revealed after 200 ms, and a
+ * DialogLoadingIndicator is the Suspense fallback of a lazily loaded dialog: a spinner revealed after 400 ms, and a
  * polite status region that is mounted empty and given the text "Loading" on reveal.
  *
  * The announcement must be heard when it appears over an open dialog. An open MUI Dialog sets aria-hidden on its
@@ -90,9 +90,9 @@ describe('DialogLoadingIndicator over an open dialog', () => {
 
 	it('announces exactly "Loading" once, after the reveal, in a region that is not aria-hidden', async () => {
 		await mountOverOpenDialog();
-		await wait(50);
+		await wait(250);
 		assert.equal(announcements().length, 0, 'nothing before the reveal');
-		await wait(300);
+		await wait(250);
 		const [region, ...others] = announcements();
 		assert.equal(others.length, 0, 'a single announcement');
 		assert.equal(region.textContent, 'Loading');
@@ -102,7 +102,7 @@ describe('DialogLoadingIndicator over an open dialog', () => {
 
 	it('would be silent without the portal: the spinner itself stays inside the hidden app root', async () => {
 		const host = await mountOverOpenDialog();
-		await wait(300);
+		await wait(500);
 		const spinner = host.querySelector('[role="progressbar"]');
 		assert.ok(spinner);
 		assert.equal(inAriaHiddenSubtree(spinner), true);
@@ -139,7 +139,7 @@ describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
 
 	it('keeps an empty status region mounted, and shows no spinner, before the reveal', async () => {
 		const { releaseChunk } = await mountSuspended();
-		await wait(50);
+		await wait(250);
 		assert.equal(visibleSpinner(), undefined);
 		assert.equal(statusRegions().length, 1, 'the region is mounted from the start');
 		assert.equal(announcements().length, 0, 'and nothing is announced yet');
@@ -148,7 +148,7 @@ describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
 
 	it('shows a spinner named "Loading" next to the status region, not inside the backdrop, after the reveal', async () => {
 		const { releaseChunk } = await mountSuspended();
-		await wait(300);
+		await wait(500);
 		const spinner = visibleSpinner();
 		assert.ok(spinner, 'the spinner is visible');
 		assert.equal(accessibleName(spinner), 'Loading');
@@ -162,7 +162,7 @@ describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
 
 	it('removes the spinner and the announcement when the dialog renders', async () => {
 		const { host, releaseChunk } = await mountSuspended();
-		await wait(300);
+		await wait(500);
 		await releaseChunk();
 		assert.ok(host.querySelector('[data-testid="dialog"]'));
 		assert.equal(document.body.querySelector('[role="progressbar"]'), null);
@@ -173,7 +173,7 @@ describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
 		const { host, releaseChunk } = await mountSuspended();
 		await wait(50);
 		await releaseChunk();
-		await wait(300);
+		await wait(500);
 		assert.ok(host.querySelector('[data-testid="dialog"]'));
 		assert.equal(announcements().length, 0);
 		assert.equal(document.body.querySelector('[role="progressbar"]'), null);
