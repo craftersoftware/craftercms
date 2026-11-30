@@ -15,8 +15,12 @@
  */
 
 /**
- * While a lazy dialog's chunk downloads, the Suspense fallback shows a spinner after 200 ms and tells screen readers
- * about it through a polite status region that is mounted empty and given its text on reveal.
+ * DialogLoadingIndicator is the Suspense fallback of a lazily loaded dialog: a spinner revealed after 200 ms, and a
+ * polite status region that is mounted empty and given the text "Loading" on reveal.
+ *
+ * The announcement must be heard when it appears over an open dialog. An open MUI Dialog sets aria-hidden on its
+ * siblings in the document body (View Version and Compare Versions open over History), so the status region is rendered
+ * in a portal at the body, added after the dialog opened and not hidden by it.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -24,11 +28,14 @@ import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 
+Object.defineProperty(globalThis, 'ShadowRoot', { value: window.ShadowRoot, configurable: true, writable: true });
+
 const React = await import('react');
 const { act, lazy, Suspense } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { IntlProvider } = await import('react-intl');
-const { DialogLoadingIndicator } = await import('./DialogLoadingIndicator.tsx');
+const { default: Dialog } = await import('@mui/material/Dialog');
+const { default: DialogLoadingIndicator } = await import('./DialogLoadingIndicator.tsx');
 const { accessibleName } = await import('../../../test/accessibleName.ts');
 
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
@@ -41,86 +48,134 @@ afterEach(async () => {
 });
 
 const wait = (ms: number) => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, ms))));
+const inAriaHiddenSubtree = (node: Element) => Boolean(node.closest('[aria-hidden="true"]'));
+const statusRegions = () => [...document.body.querySelectorAll<HTMLElement>('[role="status"]')];
+const announcements = () => statusRegions().filter((node) => node.textContent);
+// The backdrop stays in the DOM, hidden (so out of the accessibility tree), until it is revealed.
+const visibleSpinner = () =>
+	[...document.body.querySelectorAll<HTMLElement>('[role="progressbar"]')].find(
+		(node) => node.closest<HTMLElement>('.MuiBackdrop-root')?.style.visibility !== 'hidden'
+	);
 
-async function setup() {
-	let release: () => void;
-	const chunk = new Promise<void>((resolve) => (release = resolve));
-	const LazyDialog = lazy(async () => {
-		await chunk;
-		return { default: () => React.createElement('div', { 'data-testid': 'dialog' }) };
-	});
+async function mountOverOpenDialog() {
 	const host = document.createElement('div');
 	document.body.append(host);
 	const root = createRoot(host);
 	mounted.push({ unmount: () => root.unmount(), host });
-	await act(async () => {
-		root.render(
-			React.createElement(
-				IntlProvider,
-				{ locale: 'en', messages: {} },
+	const render = (withIndicator: boolean) =>
+		act(async () => {
+			root.render(
 				React.createElement(
-					Suspense,
-					{ fallback: React.createElement(DialogLoadingIndicator) },
-					React.createElement(LazyDialog)
+					IntlProvider,
+					{ locale: 'en', messages: {} },
+					React.createElement(Dialog, { open: true }, React.createElement('div', null, 'History')),
+					withIndicator ? React.createElement(DialogLoadingIndicator) : null
 				)
-			)
-		);
-	});
-	return { host, releaseChunk: () => act(async () => release()) };
+			);
+		});
+	await render(false);
+	await render(true);
+	return host;
 }
 
-// The backdrop stays in the DOM, hidden (so out of the accessibility tree), until it is revealed.
-const loadingIndicator = (host: HTMLElement) =>
-	[...host.querySelectorAll<HTMLElement>('[role="progressbar"]')].find(
-		(node) => node.closest<HTMLElement>('.MuiBackdrop-root')?.style.visibility !== 'hidden'
-	);
+describe('DialogLoadingIndicator over an open dialog', () => {
+	it('renders its status region at the document body, outside the aria-hidden subtree the dialog creates', async () => {
+		const host = await mountOverOpenDialog();
+		assert.equal(host.getAttribute('aria-hidden'), 'true', 'the open dialog hides the app root, as in Studio');
+		const region = document.body.querySelector('[role="status"]');
+		assert.ok(region);
+		assert.equal(region.parentElement, document.body);
+		assert.equal(inAriaHiddenSubtree(region), false);
+	});
 
-// Text currently held by the polite status regions.
-const announcements = (host: HTMLElement) =>
-	[...host.querySelectorAll<HTMLElement>('[role="status"]')].map((node) => node.textContent).filter(Boolean);
-
-describe('DialogLoadingIndicator as a Suspense fallback', () => {
-	it('keeps an empty status region mounted and shows nothing before the reveal', async () => {
-		const { host, releaseChunk } = await setup();
+	it('announces exactly "Loading" once, after the reveal, in a region that is not aria-hidden', async () => {
+		await mountOverOpenDialog();
 		await wait(50);
-		assert.equal(loadingIndicator(host), undefined);
-		assert.equal(host.querySelectorAll('[role="status"]').length, 1, 'the region is mounted from the start');
-		assert.deepEqual(announcements(host), [], 'and nothing is announced yet');
+		assert.equal(announcements().length, 0, 'nothing before the reveal');
+		await wait(300);
+		const [region, ...others] = announcements();
+		assert.equal(others.length, 0, 'a single announcement');
+		assert.equal(region.textContent, 'Loading');
+		assert.equal(inAriaHiddenSubtree(region), false);
+		assert.equal(document.body.querySelectorAll('[role="status"]').length, 1);
+	});
+
+	it('would be silent without the portal: the spinner itself stays inside the hidden app root', async () => {
+		const host = await mountOverOpenDialog();
+		await wait(300);
+		const spinner = host.querySelector('[role="progressbar"]');
+		assert.ok(spinner);
+		assert.equal(inAriaHiddenSubtree(spinner), true);
+	});
+});
+
+describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
+	async function mountSuspended() {
+		let release: () => void;
+		const chunk = new Promise<void>((resolve) => (release = resolve));
+		const LazyDialog = lazy(async () => {
+			await chunk;
+			return { default: () => React.createElement('div', { 'data-testid': 'dialog' }) };
+		});
+		const host = document.createElement('div');
+		document.body.append(host);
+		const root = createRoot(host);
+		mounted.push({ unmount: () => root.unmount(), host });
+		await act(async () => {
+			root.render(
+				React.createElement(
+					IntlProvider,
+					{ locale: 'en', messages: {} },
+					React.createElement(
+						Suspense,
+						{ fallback: React.createElement(DialogLoadingIndicator) },
+						React.createElement(LazyDialog)
+					)
+				)
+			);
+		});
+		return { host, releaseChunk: () => act(async () => release()) };
+	}
+
+	it('keeps an empty status region mounted, and shows no spinner, before the reveal', async () => {
+		const { releaseChunk } = await mountSuspended();
+		await wait(50);
+		assert.equal(visibleSpinner(), undefined);
+		assert.equal(statusRegions().length, 1, 'the region is mounted from the start');
+		assert.equal(announcements().length, 0, 'and nothing is announced yet');
 		await releaseChunk();
 	});
 
-	it('announces "Loading" once, next to a named spinner, after the reveal', async () => {
-		const { host, releaseChunk } = await setup();
+	it('shows a spinner named "Loading" next to the status region, not inside the backdrop, after the reveal', async () => {
+		const { releaseChunk } = await mountSuspended();
 		await wait(300);
-		const indicator = loadingIndicator(host);
-		assert.ok(indicator, 'the spinner is visible');
-		assert.equal(accessibleName(indicator), 'Loading');
-		assert.deepEqual(announcements(host), ['Loading']);
-		const status = host.querySelector('[role="status"]');
-		assert.equal(
-			status.closest('.MuiBackdrop-root'),
-			null,
-			'the status region sits beside the backdrop, not inside it'
+		const spinner = visibleSpinner();
+		assert.ok(spinner, 'the spinner is visible');
+		assert.equal(accessibleName(spinner), 'Loading');
+		assert.deepEqual(
+			announcements().map((node) => node.textContent),
+			['Loading']
 		);
+		assert.equal(statusRegions()[0].closest('.MuiBackdrop-root'), null);
 		await releaseChunk();
 	});
 
 	it('removes the spinner and the announcement when the dialog renders', async () => {
-		const { host, releaseChunk } = await setup();
+		const { host, releaseChunk } = await mountSuspended();
 		await wait(300);
 		await releaseChunk();
 		assert.ok(host.querySelector('[data-testid="dialog"]'));
-		assert.equal(host.querySelector('[role="progressbar"]'), null);
-		assert.equal(host.querySelectorAll('[role="status"]').length, 0);
+		assert.equal(document.body.querySelector('[role="progressbar"]'), null);
+		assert.equal(statusRegions().length, 0);
 	});
 
 	it('shows nothing, and never announces, when the dialog arrives before the reveal', async () => {
-		const { host, releaseChunk } = await setup();
+		const { host, releaseChunk } = await mountSuspended();
 		await wait(50);
 		await releaseChunk();
 		await wait(300);
 		assert.ok(host.querySelector('[data-testid="dialog"]'));
-		assert.deepEqual(announcements(host), []);
-		assert.equal(host.querySelector('[role="progressbar"]'), null);
+		assert.equal(announcements().length, 0);
+		assert.equal(document.body.querySelector('[role="progressbar"]'), null);
 	});
 });

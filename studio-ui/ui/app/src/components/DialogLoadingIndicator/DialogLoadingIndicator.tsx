@@ -18,6 +18,7 @@ import React, { useEffect, useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import Backdrop from '@mui/material/Backdrop';
 import CircularProgress from '@mui/material/CircularProgress';
+import Portal from '@mui/material/Portal';
 import PoliteStatus from '../PoliteStatus/PoliteStatus';
 
 const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage: 'Loading' } });
@@ -25,7 +26,8 @@ const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage
 /**
  * Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash.
  * The status region is mounted from the start and receives its text on reveal, since screen readers announce changes to
- * the text of a live region and not the text it mounts with.
+ * the text of a live region and not the text it mounts with. It is rendered in a portal at the document body: an open
+ * dialog (e.g. History, under View Version) sets aria-hidden on its siblings, which would silence a region inside them.
  */
 export function DialogLoadingIndicator() {
 	const { formatMessage } = useIntl();
@@ -39,7 +41,9 @@ export function DialogLoadingIndicator() {
 			<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
 				<CircularProgress color="inherit" aria-label={formatMessage(messages.loading)} />
 			</Backdrop>
-			<PoliteStatus message={reveal ? formatMessage(messages.loading) : ''} />
+			<Portal>
+				<PoliteStatus message={reveal ? formatMessage(messages.loading) : ''} />
+			</Portal>
 		</>
 	);
 }
