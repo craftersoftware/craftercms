@@ -43,8 +43,6 @@ import { useActiveUser } from '../../hooks/useActiveUser';
 import { useSpreadState } from '../../hooks/useSpreadState';
 import { useSitesBranch } from '../../hooks/useSitesBranch';
 import Paper from '@mui/material/Paper';
-import Backdrop from '@mui/material/Backdrop';
-import CircularProgress from '@mui/material/CircularProgress';
 import { createComponentId, getSystemLink, pushErrorDialog } from '../../utils/system';
 import { useEnhancedDialogState } from '../../hooks/useEnhancedDialogState';
 import Card from '@mui/material/Card';
@@ -62,6 +60,7 @@ import { ErrorState } from '../ErrorState';
 import { useOpenedOnce } from '../../hooks/useOpenedOnce';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
+import { DialogLoadingIndicator } from '../DialogLoadingIndicator/DialogLoadingIndicator';
 
 // None of these dialogs are on screen when the page loads, so their code loads the first time they open. A failed
 // load is contained by a LoadFailureBoundary and retried the next time the dialog opens.
@@ -69,22 +68,6 @@ const CreateSiteDialog = lazyWithRetry(() => import('../CreateSiteDialog/CreateS
 const PublishingStatusDialog = lazyWithRetry(() => import('../PublishingStatusDialog/PublishingStatusDialog'));
 const DuplicateSiteDialog = lazyWithRetry(() => import('../DuplicateSiteDialog/DuplicateSiteDialog'));
 const ConfirmDialog = lazyWithRetry(() => import('../ConfirmDialog/ConfirmDialog'));
-
-// Shown while a dialog's code downloads. It waits a moment before appearing so that a dialog whose code is already
-// cached doesn't flash it.
-function DialogLoadingIndicator() {
-	const { formatMessage } = useIntl();
-	const [reveal, setReveal] = useState(false);
-	useEffect(() => {
-		const timeout = setTimeout(() => setReveal(true), 200);
-		return () => clearTimeout(timeout);
-	}, []);
-	return (
-		<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
-			<CircularProgress color="inherit" aria-label={formatMessage({ defaultMessage: 'Loading' })} />
-		</Backdrop>
-	);
-}
 
 const translations = defineMessages({
 	siteDeleted: {
