@@ -18,6 +18,7 @@ import React, { useEffect, useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import Backdrop from '@mui/material/Backdrop';
 import CircularProgress from '@mui/material/CircularProgress';
+import PoliteStatus from '../PoliteStatus/PoliteStatus';
 
 const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage: 'Loading' } });
 
@@ -29,10 +30,14 @@ export function DialogLoadingIndicator() {
 		const timeout = setTimeout(() => setReveal(true), 200);
 		return () => clearTimeout(timeout);
 	}, []);
+	const loadingLabel = formatMessage(messages.loading);
 	return (
-		<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
-			<CircularProgress color="inherit" aria-label={formatMessage(messages.loading)} />
-		</Backdrop>
+		<>
+			<PoliteStatus message={reveal ? loadingLabel : ''} />
+			<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
+				<CircularProgress color="inherit" aria-label={loadingLabel} />
+			</Backdrop>
+		</>
 	);
 }
 
