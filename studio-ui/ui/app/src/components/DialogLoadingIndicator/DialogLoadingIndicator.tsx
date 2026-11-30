@@ -18,10 +18,15 @@ import React, { useEffect, useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import Backdrop from '@mui/material/Backdrop';
 import CircularProgress from '@mui/material/CircularProgress';
+import PoliteStatus from '../PoliteStatus/PoliteStatus';
 
 const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage: 'Loading' } });
 
-/** Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash. */
+/**
+ * Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash.
+ * The status region is mounted from the start and receives its text on reveal, since screen readers announce changes to
+ * the text of a live region and not the text it mounts with.
+ */
 export function DialogLoadingIndicator() {
 	const { formatMessage } = useIntl();
 	const [reveal, setReveal] = useState(false);
@@ -30,9 +35,12 @@ export function DialogLoadingIndicator() {
 		return () => clearTimeout(timeout);
 	}, []);
 	return (
-		<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
-			<CircularProgress color="inherit" aria-label={formatMessage(messages.loading)} />
-		</Backdrop>
+		<>
+			<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
+				<CircularProgress color="inherit" aria-label={formatMessage(messages.loading)} />
+			</Backdrop>
+			<PoliteStatus message={reveal ? formatMessage(messages.loading) : ''} />
+		</>
 	);
 }
 

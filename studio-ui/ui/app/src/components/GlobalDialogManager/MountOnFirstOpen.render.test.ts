@@ -129,12 +129,18 @@ describe('MountOnFirstOpen', () => {
 				(node) => node.closest<HTMLElement>('.MuiBackdrop-root')?.style.visibility !== 'hidden'
 			);
 
+		// Text currently held by the polite status regions. The region is mounted empty and is only given text on reveal.
+		const announcements = (host: HTMLElement) =>
+			[...host.querySelectorAll<HTMLElement>('[role="status"]')].map((node) => node.textContent).filter(Boolean);
+
 		it('does not show a loading indicator before 200 ms, so fast loads do not flash one', async () => {
 			const { render, host, holdChunk, releaseChunk } = setup();
 			holdChunk();
 			await render(true);
 			await wait(50);
 			assert.equal(loadingIndicator(host), undefined);
+			assert.equal(announcements(host).length, 0, 'nothing is announced before the reveal');
+			assert.equal(host.querySelectorAll('[role="status"]').length, 1, 'the region is already mounted, empty');
 			await releaseChunk();
 		});
 
@@ -147,11 +153,13 @@ describe('MountOnFirstOpen', () => {
 			const indicator = loadingIndicator(host);
 			assert.ok(indicator, 'a progressbar is visible while the chunk is pending');
 			assert.equal(accessibleName(indicator), 'Loading');
+			assert.deepEqual(announcements(host), ['Loading'], 'announced once, in a polite status region, after the reveal');
 			assert.equal(dialog(), null);
 
 			await releaseChunk();
 			assert.equal(dialog()?.getAttribute('data-open'), 'true');
 			assert.equal(host.querySelector('[role="progressbar"]'), null);
+			assert.equal(announcements(host).length, 0, 'the announcement goes away with the indicator');
 		});
 
 		it('shows no indicator, and requests no chunk, while the dialog has never been open', async () => {
