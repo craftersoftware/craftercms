@@ -142,7 +142,10 @@ dependencies {
 	implementation platform("org.apache.groovy:groovy-bom:${libs.versions.groovy.get()}")
 	implementation 'org.apache.groovy:groovy-jsr223'
 
-	testImplementation project(path: ':engine', configuration: 'classes')
+	// classesRuntime is the classes jar plus Engine's runtime libraries. SpringContextTest
+	// loads Engine's application context; the classes jar alone does not bring those libraries
+	// (for example spring-security-access and groovy-grape-ivy).
+	testImplementation project(path: ':engine', configuration: 'classesRuntime')
 	testImplementation libs.jgit.junit
 	testImplementation libs.junit.jupiter.engine
 	testImplementation libs.junit.vintage.engine
@@ -217,8 +220,31 @@ tasks.named('compileJava') {
 	dependsOn ':engine:classesJar'
 }
 
+// JGit reads ~/.gitconfig. A developer global commit.gpgsign=true makes the
+// SpringContextTest global-repo commit fail (no ssh-agent connector). Give the
+// test JVM a home whose gitconfig does not sign commits.
+def studioTestUserHome = layout.buildDirectory.dir('test-user-home')
+
 tasks.named('test') {
 	exclude '**/integration/**'
+	def homeDir = studioTestUserHome.get().asFile
+	doFirst {
+		homeDir.mkdirs()
+		new File(homeDir, '.gitconfig').text = '''[user]
+	name = Crafter Test
+	email = crafter-test@example.com
+[commit]
+	gpgsign = false
+'''
+	}
+	systemProperty 'user.home', homeDir.absolutePath
+	environment 'HOME', homeDir.absolutePath
+	environment 'GIT_CONFIG_NOSYSTEM', '1'
+	// Same value Engine sets at startup (crafter.engine.configuration.schemes). Commons
+	// Configuration reads it when the location strategy is first created. Other tests can
+	// do that before SpringContextTest, which then cannot read craftercms:/ site config
+	// and retries for several minutes.
+	systemProperty 'org.apache.commons.configuration2.io.FileLocationStrategy.schemes', 'file,jar,site'
 }
 
 tasks.named('javadoc') {

@@ -36,6 +36,7 @@ import org.springframework.context.ApplicationContext;
 import javax.script.ScriptException;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,19 +79,57 @@ public class ContentLifecycleImplTest {
 	private ContentLifecycleImpl contentLifecycle;
 
 	static Logger mockLogger;
+	static Logger originalLogger;
 	static MockedStatic<LoggerFactory> loggerFactoryMockedStatic;
 
 	@BeforeClass
-	public static void setUpClass() {
+	public static void setUpClass() throws Exception {
+		// SpringContextTest boots the application and initializes this static logger
+		// before this class runs. mockStatic does not replace a field that is already set.
+		originalLogger = currentLogger();
 		loggerFactoryMockedStatic = mockStatic(LoggerFactory.class);
 		mockLogger = mock(Logger.class);
 		loggerFactoryMockedStatic.when(() -> LoggerFactory.getLogger(ContentLifecycleImpl.class)).thenReturn(mockLogger);
+		setLogger(mockLogger);
 	}
 
 	@AfterClass
 	public static void tearDownClass() {
-		// Close the static mock
-		loggerFactoryMockedStatic.close();
+		try {
+			if (originalLogger != null) {
+				setLogger(originalLogger);
+			}
+		} finally {
+			if (loggerFactoryMockedStatic != null) {
+				loggerFactoryMockedStatic.close();
+			}
+		}
+	}
+
+	private static Logger currentLogger() throws Exception {
+		Field field = ContentLifecycleImpl.class.getDeclaredField("logger");
+		field.setAccessible(true);
+		return (Logger) field.get(null);
+	}
+
+	/**
+	 * {@code logger} is static final. A VarHandle from another class cannot write it on
+	 * Java 21, so use the unsafe field offset the JDK still allows in tests.
+	 */
+	private static void setLogger(Logger logger) {
+		try {
+			Field field = ContentLifecycleImpl.class.getDeclaredField("logger");
+			field.setAccessible(true);
+			Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+			unsafeField.setAccessible(true);
+			Object unsafe = unsafeField.get(null);
+			Object base = unsafe.getClass().getMethod("staticFieldBase", Field.class).invoke(unsafe, field);
+			long offset = (long) unsafe.getClass().getMethod("staticFieldOffset", Field.class).invoke(unsafe, field);
+			unsafe.getClass().getMethod("putObject", Object.class, long.class, Object.class)
+				.invoke(unsafe, base, offset, logger);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Unable to replace ContentLifecycleImpl logger", e);
+		}
 	}
 
 	@Before

@@ -23,6 +23,20 @@ ext.crafterManifestTitle = 'Crafter Engine'
 apply from: "${rootDir}/gradle/java-library.gradle"
 apply from: "${rootDir}/gradle/war.gradle"
 
+// The classes configuration publishes only the classes jar. Studio's SpringContextTest
+// loads this module's Spring context, so it also needs the runtime libraries.
+configurations {
+	classesRuntime {
+		canBeConsumed = true
+		canBeResolved = false
+		extendsFrom configurations.runtimeClasspath
+	}
+}
+
+artifacts {
+	classesRuntime(tasks.named('classesJar'))
+}
+
 base {
 	archivesName = 'crafter-engine'
 }
