@@ -22,7 +22,11 @@ import PoliteStatus from '../PoliteStatus/PoliteStatus';
 
 const messages = defineMessages({ loading: { id: 'words.loading', defaultMessage: 'Loading' } });
 
-/** Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash. */
+/**
+ * Suspense fallback for a lazily loaded dialog: a backdrop spinner, revealed after 200 ms so fast loads don't flash.
+ * The status region is mounted from the start and receives its text on reveal, since screen readers announce changes to
+ * the text of a live region and not the text it mounts with.
+ */
 export function DialogLoadingIndicator() {
 	const { formatMessage } = useIntl();
 	const [reveal, setReveal] = useState(false);
@@ -30,13 +34,12 @@ export function DialogLoadingIndicator() {
 		const timeout = setTimeout(() => setReveal(true), 200);
 		return () => clearTimeout(timeout);
 	}, []);
-	const loadingLabel = formatMessage(messages.loading);
 	return (
 		<>
-			<PoliteStatus message={reveal ? loadingLabel : ''} />
 			<Backdrop open={reveal} sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}>
-				<CircularProgress color="inherit" aria-label={loadingLabel} />
+				<CircularProgress color="inherit" aria-label={formatMessage(messages.loading)} />
 			</Backdrop>
+			<PoliteStatus message={reveal ? formatMessage(messages.loading) : ''} />
 		</>
 	);
 }
