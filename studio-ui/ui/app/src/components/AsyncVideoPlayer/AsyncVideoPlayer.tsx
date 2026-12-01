@@ -55,9 +55,11 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	const { playerOptions, nonPlayableMessage = formatMessage(messages.videoBeingProcessed) } = props,
 		{ src } = playerOptions,
 		[result, setResult] = useState<{ src: string; playable: boolean }>(null),
-		[playerAttempt, setPlayerAttempt] = useState(0),
+		[playerAttempt, setPlayerAttempt] = useState({ src, n: 0 }),
 		// A result only counts for the src it was obtained for, so a new src starts over as "not known yet".
 		playable = result?.src === src ? result.playable : null,
+		// Same for the retry count: a new src starts at 0 without a setState in the fetch effect.
+		attempt = playerAttempt.src === src ? playerAttempt.n : 0,
 		errMessageStyle = {
 			height: playerOptions.height ? playerOptions.height : 150,
 			width: playerOptions.width ? playerOptions.width : 300
@@ -66,7 +68,6 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	useEffect(() => {
 		// async request to check for 404
 		// if response is 200 the video is playable
-		setPlayerAttempt(0);
 		const controller = new AbortController();
 		let cancelled = false;
 		fetch(src, { signal: controller.signal })
@@ -89,14 +90,14 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	const playerSectionRef = useRef<HTMLElement>(null);
 	useLayoutEffect(() => {
 		// Retry unmounts the button that had focus; move it to the player so it doesn't drop to <body>.
-		if (playerAttempt > 0) playerSectionRef.current?.focus();
-	}, [playerAttempt]);
+		if (attempt > 0) playerSectionRef.current?.focus();
+	}, [attempt]);
 
 	if (playable) {
 		return (
 			<section className="async-video-player" ref={playerSectionRef} tabIndex={-1}>
 				<LoadFailureBoundary
-					key={`${src}:${playerAttempt}`}
+					key={`${src}:${attempt}`}
 					fallback={
 						<div className="async-video-player--unavailable-message" style={errMessageStyle} role="alert">
 							{formatMessage(messages.videoPlayerLoadFailed)}
@@ -105,7 +106,7 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 									size="small"
 									variant="outlined"
 									color="inherit"
-									onClick={() => setPlayerAttempt((attempt) => attempt + 1)}
+									onClick={() => setPlayerAttempt({ src, n: attempt + 1 })}
 								>
 									{formatMessage(messages.retry)}
 								</Button>

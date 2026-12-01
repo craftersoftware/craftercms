@@ -175,7 +175,9 @@ describe('version dialogs in GlobalDialogManager when their code fails to load',
 				false
 			);
 
-			await act(async () => message.querySelector('button').click());
+			const closeButton = [...(message?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Close');
+			assert.ok(closeButton);
+			await act(async () => closeButton.click());
 			assert.ok(
 				dispatched.some((action) => action.type === close.type),
 				'closing the message dispatches the close action'
