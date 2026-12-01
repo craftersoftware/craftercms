@@ -50,7 +50,6 @@ import TextView from './FieldTypesViews/TextView';
 const VersionDialogContext = createContext(null);
 
 export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProps) {
-	// contentTypesBranch is accepted for callers and ignored; content types come from the store.
 	const { version, showXml, data: preFetchedData, error } = props;
 	const [content, setContent] = useState<ContentInstance>(preFetchedData?.content);
 	const [xml, setXml] = useState<string>(preFetchedData?.xml);

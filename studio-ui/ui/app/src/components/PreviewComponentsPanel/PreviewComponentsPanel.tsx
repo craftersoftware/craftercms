@@ -91,7 +91,7 @@ type ContentTypeData = {
 };
 
 export function PreviewComponentsPanel() {
-	const contentTypesBranch = useSelection((state) => state.contentTypes);
+	const contentTypesState = useSelection((state) => state.contentTypes);
 	const allowedTypesData = useSelection((state) => state.preview.guest?.allowedContentTypes);
 	const awaitingGuestCheckIn = nou(allowedTypesData);
 	const contentTypesUpdated = useSelection((state) => state.preview.guest?.contentTypesUpdated);
@@ -101,9 +101,9 @@ export function PreviewComponentsPanel() {
 		const allowedTypes: ContentType[] = [];
 		const otherTypes: ContentType[] = [];
 		const result = { allowedTypes, otherTypes };
-		if (!contentTypesBranch.byId || !allowedTypesData) return result;
+		if (!contentTypesState.byId || !allowedTypesData) return result;
 		const lowerCaseKeyword = keyword.trim().toLowerCase();
-		const typeLookup = contentTypesBranch.byId;
+		const typeLookup = contentTypesState.byId;
 		for (const id in typeLookup) {
 			const contentType = typeLookup[id];
 			if (
@@ -133,7 +133,7 @@ export function PreviewComponentsPanel() {
 		allowedTypes.sort(sorter);
 		otherTypes.sort(sorter);
 		return result;
-	}, [contentTypesBranch.byId, keyword, allowedTypesData]);
+	}, [contentTypesState.byId, keyword, allowedTypesData]);
 	const dispatch = useDispatch();
 	const theme = useTheme();
 	// region Context Menu
@@ -221,7 +221,7 @@ export function PreviewComponentsPanel() {
 					autoFocus
 				/>
 			</Box>
-			{contentTypesBranch.isFetching ? (
+			{contentTypesState.isFetching ? (
 				<LoadingState
 					title={<FormattedMessage id="componentsPanel.suspenseStateMessage" defaultMessage="Retrieving Page Model" />}
 				/>
@@ -317,7 +317,7 @@ export function PreviewComponentsPanel() {
 								<List dense>
 									{contentTypeData.otherTypes.map((type) => {
 										const { backgroundColor, textColor } = getAvatarWithIconColors(
-											contentTypesBranch.byId[type.id].name,
+											contentTypesState.byId[type.id].name,
 											theme,
 											darken
 										);

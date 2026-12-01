@@ -50,15 +50,7 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const {
-		selectedA,
-		selectedB,
-		selectionContent: preFetchedContent,
-		fields,
-		versionsBranch,
-		contentTypesBranch,
-		compareXml
-	} = props;
+	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
@@ -67,6 +59,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	const item = versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
+	const contentTypes = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
 	const { username } = useActiveUser();
 	const viewModes = getCompareVersionDialogViewModes(username);
@@ -102,7 +95,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		} else {
 			return (
 				compareVersionsBranch?.compareVersions &&
-				contentTypesBranch?.byId &&
+				contentTypes?.byId &&
 				item?.contentTypeId &&
 				selectionContent.a.content &&
 				selectionContent.b.content
@@ -111,14 +104,14 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	}, [
 		preFetchedContent,
 		compareVersionsBranch?.compareVersions,
-		contentTypesBranch?.byId,
+		contentTypes?.byId,
 		item?.contentTypeId,
 		selectionContent
 	]);
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);
 	const selectedFieldRef = useRef(null);
 	selectedFieldRef.current = selectedField;
-	const contentType = contentTypesBranch?.byId[item.contentTypeId];
+	const contentType = contentTypes?.byId[item.contentTypeId];
 	const contentTypeFields = useMemo(() => {
 		return !isAsset && isCompareDataReady
 			? [
@@ -174,11 +167,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 				} else {
 					setSelectionContent({
 						a: {
-							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypesBranch.byId, {}),
+							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypes.byId, {}),
 							xml: contentA as string
 						},
 						b: {
-							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypesBranch.byId, {}),
+							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypes.byId, {}),
 							xml: contentB as string
 						}
 					});
@@ -186,7 +179,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			});
 			return () => subscription.unsubscribe();
 		}
-	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypesBranch, isAsset]);
+	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypes, isAsset]);
 
 	useEffect(() => {
 		if (contentTypeFields?.length && !fieldIdsWithChanges.includes(selectedFieldRef.current?.id)) {
@@ -238,8 +231,8 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			>
 				{!isCompareDataReady ? (
 					<LoadingState />
-				) : compareVersionsBranch?.error || contentTypesBranch?.error ? (
-					<ApiResponseErrorState error={compareVersionsBranch.error ?? contentTypesBranch.error} />
+				) : compareVersionsBranch?.error || contentTypes?.error ? (
+					<ApiResponseErrorState error={compareVersionsBranch.error ?? contentTypes.error} />
 				) : compareXml ? (
 					<TextDiffView aXml={selectionContent.a.xml} bXml={selectionContent.b.xml} editorProps={{ height: '100%' }} />
 				) : (

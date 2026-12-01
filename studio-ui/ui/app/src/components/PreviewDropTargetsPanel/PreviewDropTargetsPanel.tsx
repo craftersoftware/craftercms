@@ -75,11 +75,11 @@ const translations = defineMessages({
 export function PreviewDropTargetsPanel() {
 	const hostToGuest$ = getHostToGuestBus();
 	const dropTargetsBranch = useSelection((state) => state.preview.dropTargets);
-	const contentTypesBranch = useSelection((state) => state.contentTypes);
+	const contentTypesState = useSelection((state) => state.contentTypes);
 	const editMode = useSelection((state) => state.preview.editMode);
 	const contentTypesUpdated = useSelection((state) => state.preview.guest?.contentTypesUpdated);
-	const contentTypes = contentTypesBranch.byId
-		? Object.values(contentTypesBranch.byId).filter((contentType) => contentType.type === 'component')
+	const contentTypes = contentTypesState.byId
+		? Object.values(contentTypesState.byId).filter((contentType) => contentType.type === 'component')
 		: null;
 	const { formatMessage } = useIntl();
 	const contentTypeLabelId = useId();

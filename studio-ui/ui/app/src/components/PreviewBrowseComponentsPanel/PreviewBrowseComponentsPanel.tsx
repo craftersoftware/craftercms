@@ -53,10 +53,10 @@ export function PreviewBrowseComponentsPanel() {
 	const contentTypesUpdated = useSelection((state) => state.preview.guest?.contentTypesUpdated);
 	const componentsState = useSelection((state) => state.preview.components);
 	const [keyword, setKeyword] = useState(componentsState.query.keywords);
-	const contentTypesBranch = useSelection((state) => state.contentTypes);
+	const contentTypesState = useSelection((state) => state.contentTypes);
 	const editMode = useSelection((state) => state.preview.editMode);
-	const contentTypes = contentTypesBranch.byId
-		? Object.values(contentTypesBranch.byId).filter(
+	const contentTypes = contentTypesState.byId
+		? Object.values(contentTypesState.byId).filter(
 				(contentType) => contentType.type === 'component' && !contentType.id.includes('/level-descriptor')
 			)
 		: null;
@@ -90,10 +90,10 @@ export function PreviewBrowseComponentsPanel() {
 
 	useEffect(() => {
 		// We want guest to check in, so we can retrieve the compatible types when fetching the items.
-		if (siteId && contentTypesBranch.isFetching === false && !awaitingGuestCheckIn) {
+		if (siteId && contentTypesState.isFetching === false && !awaitingGuestCheckIn) {
 			dispatch(fetchComponentsByContentType({ sortBy: 'internalName', sortOrder: 'asc' }));
 		}
-	}, [siteId, contentTypesBranch, dispatch, awaitingGuestCheckIn]);
+	}, [siteId, contentTypesState, dispatch, awaitingGuestCheckIn]);
 
 	const { formatMessage } = useIntl();
 	const contentTypeLabelId = useId();
@@ -107,7 +107,7 @@ export function PreviewBrowseComponentsPanel() {
 		hostToGuest$.next(
 			componentInstanceDragStarted({
 				instance: item,
-				contentType: contentTypesBranch.byId[item.craftercms.contentTypeId]
+				contentType: contentTypesState.byId[item.craftercms.contentTypeId]
 			})
 		);
 	};
