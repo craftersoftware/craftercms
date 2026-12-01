@@ -359,7 +359,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const item = useCurrentPreviewItem();
 	const { currentUrlPath } = usePreviewNavigation();
 	const contentTypes = useContentTypes();
-	const contentTypes$Ref = useRef<BehaviorSubject<Record<string, ContentType>>>(undefined);
 	const guestParseReady$Ref = useRef<BehaviorSubject<boolean>>(undefined);
 	const { authoringBase, guestBase, xsrfArgument } = useSelection((state) => state.env);
 	const priorState = useRef({ site: siteId });
@@ -514,7 +513,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		},
 		env,
 		xbCompatConsoleWarningPrinted: false,
-		contentTypes$: contentTypes$Ref.current,
 		guestParseReady$: guestParseReady$Ref.current!
 	});
 
@@ -709,8 +707,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	// Post content types
 	useEffect(() => {
 		contentTypes && getHostToGuestBus().next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
-		if (!contentTypes$Ref.current) contentTypes$Ref.current = new BehaviorSubject(contentTypes);
-		contentTypes$Ref.current.next(contentTypes);
 	}, [contentTypes]);
 
 	// Descriptor parsing waits until uiConfig has settled, then uses the content types projected from it.

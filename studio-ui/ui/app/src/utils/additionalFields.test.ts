@@ -57,27 +57,19 @@ function contentDoc(fieldsXml: string) {
 const path = '/site/website/articles/index.xml';
 
 describe('mergeAdditionalFieldIds', () => {
-	it('expands control-descriptor macros when nothing was saved', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('publishDate_dt', undefined, ['{id}_tz']), ['publishDate_dt_tz']);
+	it('expands control-descriptor macros', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('publishDate_dt', ['{id}_tz']), ['publishDate_dt_tz']);
 	});
 
-	it('keeps saved ids first and does not duplicate an expanded descriptor id', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['title_s_bk', 'title_s_alt'], ['{id}_bk']), [
+	it('drops duplicate expanded ids', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['{id}_bk', '{id}_bk', '{id}_alt']), [
 			'title_s_bk',
 			'title_s_alt'
 		]);
 	});
 
-	it('keeps a saved id the descriptor does not list and backfills only the missing expansion', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['title_s_custom', 'title_s_bk'], ['{id}_bk', '{id}_alt']), [
-			'title_s_custom',
-			'title_s_bk',
-			'title_s_alt'
-		]);
-	});
-
-	it('keeps saved ids when the descriptor has no templates', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['title_s_custom'], undefined), ['title_s_custom']);
+	it('returns no ids when the descriptor has no templates', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('title_s', undefined), []);
 	});
 });
 

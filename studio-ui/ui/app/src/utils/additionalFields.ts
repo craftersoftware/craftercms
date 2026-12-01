@@ -57,28 +57,12 @@ export function expandAdditionalFieldTemplates(
 	return descriptorAdditionalFields.map((additionalField) => processAdditionalFieldMacro(fieldId, additionalField));
 }
 
-/**
- * Form-definition ids are authoritative. Descriptor additionalFields only backfill ids that were never
- * persisted; an empty descriptor does not clear stored ids, and a persisted id that differs from
- * the descriptor is kept.
- */
+/** Expands descriptor `metadata.additionalFields` templates for one field id. Duplicate ids are dropped. */
 export function mergeAdditionalFieldIds(
 	fieldId: string,
-	persisted: readonly string[] | null | undefined,
 	descriptorAdditionalFields: readonly string[] | null | undefined
 ): string[] {
-	const persistedAdditionalFields = persisted ?? [];
-	const expandedAdditionalFields = expandAdditionalFieldTemplates(fieldId, descriptorAdditionalFields);
-	if (expandedAdditionalFields.length === 0) return [...persistedAdditionalFields];
-	const seen = new Set(persistedAdditionalFields);
-	const missingAdditionalFields: string[] = [];
-	for (const additionalFieldId of expandedAdditionalFields) {
-		if (seen.has(additionalFieldId)) continue;
-		seen.add(additionalFieldId);
-		missingAdditionalFields.push(additionalFieldId);
-	}
-	if (missingAdditionalFields.length === 0) return [...persistedAdditionalFields];
-	return [...persistedAdditionalFields, ...missingAdditionalFields];
+	return [...new Set(expandAdditionalFieldTemplates(fieldId, descriptorAdditionalFields))];
 }
 
 /**
@@ -118,7 +102,7 @@ export function projectFieldCompanionIds(
 	for (const [key, field] of Object.entries(fields)) {
 		const nested = projectFieldCompanionIds(field.fields, controls);
 		const templates = field.id ? controls?.[field.type]?.metadata?.additionalFields : undefined;
-		const merged = field.id ? mergeAdditionalFieldIds(field.id, undefined, templates) : [];
+		const merged = field.id ? mergeAdditionalFieldIds(field.id, templates) : [];
 		const additionalFields = merged.length > 0 ? merged : undefined;
 		if (sameIds(field.additionalFields, additionalFields) && nested === field.fields) {
 			next[key] = field;
