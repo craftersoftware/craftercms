@@ -150,4 +150,80 @@ describe('AsyncVideoPlayer', () => {
 		assert.equal(loading?.getAttribute('role'), 'status');
 		resolveFetch({ status: 404 });
 	});
+
+	describe('when src changes', () => {
+		// Each fetch is held until the test answers it, and records the signal it was given.
+		function controlFetch() {
+			const requests = new Map<string, { answer(status: number): void; signal?: AbortSignal }>();
+			globalThis.fetch = ((url: string, init?: RequestInit) =>
+				new Promise((resolve, reject) => {
+					const request = { answer: (status: number) => resolve({ status }), signal: init?.signal };
+					init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+					requests.set(url, request);
+				})) as unknown as typeof fetch;
+			return requests;
+		}
+		async function mountPlayer() {
+			const host = document.createElement('div');
+			document.body.append(host);
+			const root = createRoot(host);
+			mounted.push({ unmount: () => root.unmount(), host });
+			const render = (src: string) =>
+				act(async () => {
+					root.render(
+						React.createElement(
+							IntlProvider,
+							{ locale: 'en', messages: { 'words.loading': 'Cargando' } },
+							React.createElement(AsyncVideoPlayer, { playerOptions: { src, controls: true } })
+						)
+					);
+				});
+			return { host, render, root };
+		}
+		const settle = () => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, 0))));
+
+		it('goes back to loading, instead of keeping the previous result, until the new src is checked', async () => {
+			const requests = controlFetch();
+			const { host, render } = await mountPlayer();
+			await render('/a.mp4');
+			await act(async () => requests.get('/a.mp4').answer(404));
+			assert.match(host.textContent, /Video is being processed/);
+
+			await render('/b.mp4');
+			assert.equal(host.querySelector('.async-video-player--loading')?.textContent, 'Cargando');
+			assert.doesNotMatch(host.textContent, /Video is being processed/);
+
+			await act(async () => requests.get('/b.mp4').answer(200));
+			await settle();
+			assert.ok(host.querySelector('section.async-video-player'));
+			assert.equal((globals.__videoPlayerProps.at(-1) as { src: string }).src, '/b.mp4');
+		});
+
+		it('ignores the answer for a previous src that arrives late, and aborts that request', async () => {
+			const requests = controlFetch();
+			const { host, render } = await mountPlayer();
+			await render('/slow.mp4');
+			const slow = requests.get('/slow.mp4');
+			await render('/fast.mp4');
+			assert.equal(slow.signal.aborted, true, 'the request for the previous src is aborted');
+			await act(async () => requests.get('/fast.mp4').answer(200));
+			await settle();
+			assert.ok(host.querySelector('section.async-video-player'));
+
+			await act(async () => slow.answer(404));
+			await settle();
+			assert.ok(host.querySelector('section.async-video-player'), 'the late 404 does not replace the player');
+			assert.doesNotMatch(host.textContent, /Video is being processed/);
+		});
+
+		it('ignores an answer that arrives after it was unmounted, and aborts the request', async () => {
+			const requests = controlFetch();
+			const { render, root } = await mountPlayer();
+			await render('/gone.mp4');
+			const request = requests.get('/gone.mp4');
+			await act(async () => root.unmount());
+			assert.equal(request.signal.aborted, true);
+			await act(async () => request.answer(200));
+		});
+	});
 });

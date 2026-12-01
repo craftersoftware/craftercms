@@ -15,6 +15,7 @@
  */
 
 import React, { Suspense, useEffect, useState } from 'react';
+import Button from '@mui/material/Button';
 import type { VideoPlayerProps } from '../VideoPlayer/VideoPlayer';
 import '../../styles/async-video-player.scss';
 import { defineMessages, useIntl } from 'react-intl';
@@ -22,7 +23,7 @@ import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 // video.js is large, and it's only needed once the video is known to be playable. If its chunk fails to load, the failure
-// is contained here (see LoadFailureBoundary) and requested again the next time a player mounts.
+// is contained here (see LoadFailureBoundary) and requested again when the user retries or a player mounts again.
 const VideoPlayer = lazyWithRetry(() => import('../VideoPlayer/VideoPlayer'));
 
 interface AsyncVideoPlayerProps {
@@ -39,6 +40,10 @@ const messages = defineMessages({
 		id: 'words.loading',
 		defaultMessage: 'Loading'
 	},
+	retry: {
+		id: 'words.retry',
+		defaultMessage: 'Retry'
+	},
 	videoPlayerLoadFailed: {
 		id: 'asyncVideoPlayer.videoPlayerLoadFailed',
 		defaultMessage: 'The video player could not be loaded. Check your connection and try again.'
@@ -48,7 +53,11 @@ const messages = defineMessages({
 function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	const { formatMessage } = useIntl();
 	const { playerOptions, nonPlayableMessage = formatMessage(messages.videoBeingProcessed) } = props,
-		[playable, setPlayable] = useState(null),
+		{ src } = playerOptions,
+		[result, setResult] = useState<{ src: string; playable: boolean }>(null),
+		[playerAttempt, setPlayerAttempt] = useState(0),
+		// A result only counts for the src it was obtained for, so a new src starts over as "not known yet".
+		playable = result?.src === src ? result.playable : null,
 		errMessageStyle = {
 			height: playerOptions.height ? playerOptions.height : 150,
 			width: playerOptions.width ? playerOptions.width : 300
@@ -56,28 +65,41 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 
 	useEffect(() => {
 		// async request to check for 404
-		// if response is 200 setPlayable(true)
-		fetch(playerOptions.src)
+		// if response is 200 the video is playable
+		const controller = new AbortController();
+		let cancelled = false;
+		fetch(src, { signal: controller.signal })
 			.then(function (response) {
-				if (response.status === 200) {
-					setPlayable(true);
-				} else {
-					setPlayable(false);
-				}
+				if (!cancelled) setResult({ src, playable: response.status === 200 });
 			})
 			.catch(function () {
-				setPlayable(false);
+				if (!cancelled) setResult({ src, playable: false });
 			});
-	}, [playerOptions.src]);
+		return () => {
+			// A slow answer for a previous src must not replace the one for the current src, nor update an unmounted player.
+			cancelled = true;
+			controller.abort();
+		};
+	}, [src]);
 
 	if (playable) {
 		return (
 			<section className="async-video-player">
 				<LoadFailureBoundary
-					key={playerOptions.src}
+					key={`${src}:${playerAttempt}`}
 					fallback={
 						<div className="async-video-player--unavailable-message" style={errMessageStyle} role="alert">
 							{formatMessage(messages.videoPlayerLoadFailed)}
+							<div>
+								<Button
+									size="small"
+									variant="outlined"
+									color="inherit"
+									onClick={() => setPlayerAttempt((attempt) => attempt + 1)}
+								>
+									{formatMessage(messages.retry)}
+								</Button>
+							</div>
 						</div>
 					}
 				>

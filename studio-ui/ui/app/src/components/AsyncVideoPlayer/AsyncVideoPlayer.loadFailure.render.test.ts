@@ -26,23 +26,41 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, describe, it, mock } from 'node:test';
 
-const globals = globalThis as unknown as { __videoPlayerLoadAttempts: number };
+const globals = globalThis as unknown as {
+	__videoPlayerLoadAttempts: number;
+	__videoPlayerLoads: number;
+	__videoPlayerProps: unknown[];
+};
 globals.__videoPlayerLoadAttempts = 0;
+globals.__videoPlayerLoads = 0;
+globals.__videoPlayerProps = [];
 
-const emptyModule = 'data:text/javascript,';
-const stubSource = `globalThis.__videoPlayerLoadAttempts++;
+// Every import() of VideoPlayer is resolved to a module of its own: the first `failFirst` of them fail when evaluated, which
+// is how a failed chunk request surfaces, and later ones work. (An evaluated module stays cached, so a retry could not
+// succeed if it were handed the same module again.)
+const failures = { failFirst: Infinity, resolved: 0 };
+const dataPrefix = 'data:text/javascript,';
+const failingSource = (n: number) => `// stub ${n}
+globalThis.__videoPlayerLoadAttempts++;
 throw new Error('Loading chunk failed');`;
-const stubUrl = `data:text/javascript,${encodeURIComponent(stubSource)}`;
+const workingSource = (n: number) => `// stub ${n}
+globalThis.__videoPlayerLoadAttempts++;
+globalThis.__videoPlayerLoads++;
+export default function VideoPlayerStub(props) { globalThis.__videoPlayerProps.push(props); return null; }`;
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		if (specifier.endsWith('.scss')) return { url: emptyModule, shortCircuit: true };
+		if (specifier.endsWith('.scss')) return { url: dataPrefix, shortCircuit: true };
 		if (specifier === '../VideoPlayer/VideoPlayer' && context.parentURL?.endsWith('/AsyncVideoPlayer.tsx')) {
-			return { url: stubUrl, format: 'module', shortCircuit: true };
+			const n = ++failures.resolved;
+			const source = n <= failures.failFirst ? failingSource(n) : workingSource(n);
+			return { url: `${dataPrefix}${encodeURIComponent(source)}`, format: 'module', shortCircuit: true };
 		}
 		return nextResolve(specifier, context);
 	},
 	load(url, context, nextLoad) {
-		return url === stubUrl ? { format: 'module', source: stubSource, shortCircuit: true } : nextLoad(url, context);
+		return url.startsWith(dataPrefix) && url.length > dataPrefix.length
+			? { format: 'module', source: decodeURIComponent(url.slice(dataPrefix.length)), shortCircuit: true }
+			: nextLoad(url, context);
 	}
 });
 
@@ -58,13 +76,14 @@ const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 afterEach(async () => {
 	mock.restoreAll();
 	globalThis.fetch = realFetch;
+	failures.failFirst = Infinity;
 	for (const { unmount, host } of mounted.splice(0)) {
 		await act(async () => unmount());
 		host.remove();
 	}
 });
 
-async function render() {
+async function render(messages: Record<string, string> = {}) {
 	globalThis.fetch = (async () => ({ status: 200 })) as unknown as typeof fetch;
 	const host = document.createElement('div');
 	document.body.append(host);
@@ -74,7 +93,7 @@ async function render() {
 		root.render(
 			React.createElement(
 				IntlProvider,
-				{ locale: 'en', messages: {} },
+				{ locale: 'en', messages },
 				React.createElement('aside', null, 'sibling'),
 				React.createElement(AsyncVideoPlayer, { playerOptions: { src: '/static-assets/video.mp4', controls: true } })
 			)
@@ -85,6 +104,10 @@ async function render() {
 }
 
 describe('AsyncVideoPlayer when the video player code fails to load', () => {
+	const settle = () => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, 0))));
+	const retryButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[role="alert"] button');
+	const failNext = (times: number) => void (failures.failFirst = failures.resolved + times);
+
 	it('contains the failure, shows a message and leaves its siblings rendered', async () => {
 		mock.method(console, 'error', () => {});
 		const host = await render();
@@ -92,5 +115,40 @@ describe('AsyncVideoPlayer when the video player code fails to load', () => {
 		assert.match(host.querySelector('[role="alert"]')?.textContent ?? '', /video player could not be loaded/);
 		assert.equal(host.querySelector('.async-video-player--loading'), null);
 		assert.ok(globals.__videoPlayerLoadAttempts >= 1);
+	});
+
+	it('offers a translated Retry button in the message, and does not retry by itself', async () => {
+		mock.method(console, 'error', () => {});
+		failNext(1);
+		const host = await render({ 'words.retry': 'Reintentar' });
+		assert.equal(retryButton(host)?.textContent, 'Reintentar');
+		const requests = failures.resolved;
+		await settle();
+		assert.equal(failures.resolved, requests, 'no new request until the user retries');
+	});
+
+	// Once a load succeeds the player code stays loaded for the rest of the process, so this is the last test to load it.
+	it('requests the player code again on each Retry click, keeps the message while it fails, and shows the player once it loads', async () => {
+		mock.method(console, 'error', () => {});
+		failNext(2);
+		const loadsBefore = globals.__videoPlayerLoads;
+		const requestsBefore = failures.resolved;
+		const host = await render();
+		assert.ok(host.querySelector('[role="alert"]'));
+		assert.equal(failures.resolved, requestsBefore + 1);
+
+		await act(async () => retryButton(host).click());
+		await settle();
+		assert.equal(failures.resolved, requestsBefore + 2, 'the first retry requests the code again');
+		assert.ok(host.querySelector('[role="alert"]'), 'still the message after a retry that fails too');
+		assert.equal(globals.__videoPlayerLoads, loadsBefore);
+
+		await act(async () => retryButton(host).click());
+		await settle();
+		assert.equal(failures.resolved, requestsBefore + 3, 'the second retry requests it once more');
+		assert.equal(globals.__videoPlayerLoads, loadsBefore + 1);
+		assert.equal(host.querySelector('[role="alert"]'), null);
+		assert.deepEqual(globals.__videoPlayerProps.at(-1), { src: '/static-assets/video.mp4', controls: true });
+		assert.equal(host.querySelector('aside')?.textContent, 'sibling');
 	});
 });
