@@ -129,7 +129,7 @@ describe('ValidationErrorsAlert', () => {
 		assert.equal(name, 'Show the field');
 	});
 
-	it('points describedby at the sentence only and announces that sentence when the wording changes', async () => {
+	it('points describedby at the sentence only and announces when the wording variant changes', async () => {
 		const draft = 'The form has a validation error. This will save as a draft until the error is fixed.';
 		const { host, announcements, update } = await render({
 			id: 'save-blocker',
@@ -142,21 +142,14 @@ describe('ValidationErrorsAlert', () => {
 		assert.equal(note?.id, '');
 		assert.equal(described?.textContent, draft);
 		assert.equal(described?.querySelector('button'), null);
-		assert.equal(announcements.length, 1);
-		assert.equal(announcements[0], draft);
+		assert.deepEqual(announcements, [draft]);
 		await update({ id: 'save-blocker', count: 1, fieldName: 'Page URL' });
 		assert.deepEqual(announcements, [draft]);
 		const many = 'The form has 3 validation errors. This will save as a draft until the errors are fixed.';
 		await update({ id: 'save-blocker', count: 3, fieldName: 'Page URL' });
-		assert.deepEqual(announcements, [draft, many]);
-		assert.equal(host.querySelector('#save-blocker')?.textContent, many);
 		await update({ id: 'save-blocker', count: 4, fieldName: 'Page URL' });
-		await update({ id: 'save-blocker', count: 4, fieldName: 'Page URL' });
-		assert.equal(
-			announcements.at(-1),
-			'The form has 4 validation errors. This will save as a draft until the errors are fixed.'
-		);
-		assert.equal(announcements.length, 3);
+		assert.equal(host.querySelector('#save-blocker')?.textContent, many.replace('3', '4'));
+		assert.deepEqual(announcements, [draft]);
 		const blocked = 'Internal Name is required to save this content.';
 		await update({
 			id: 'save-blocker',
@@ -164,10 +157,33 @@ describe('ValidationErrorsAlert', () => {
 			fieldName: 'Internal Name',
 			minimumRequirements: { copy: 'internalName', fileName: 'File Name', internalName: 'Internal Name' }
 		});
-		assert.equal(announcements.at(-1), blocked);
-		assert.equal(announcements.length, 4);
+		assert.deepEqual(announcements, [draft, blocked]);
 		assert.equal(host.querySelector('#save-blocker')?.textContent, blocked);
 		assert.doesNotMatch(host.querySelector('#save-blocker')?.textContent ?? '', /Show/);
+		await update({
+			id: 'save-blocker',
+			count: 9,
+			fieldName: 'Internal Name',
+			minimumRequirements: { copy: 'internalName', fileName: 'File Name', internalName: 'Internal Name' }
+		});
+		assert.deepEqual(announcements, [draft, blocked]);
+		const fileName = 'Page URL is required to save this content.';
+		await update({
+			id: 'save-blocker',
+			count: 9,
+			fieldName: 'Page URL',
+			minimumRequirements: { copy: 'fileName', fileName: 'Page URL', internalName: 'Internal Name' }
+		});
+		const both = 'Page URL and Title are required to save this content.';
+		await update({
+			id: 'save-blocker',
+			count: 9,
+			fieldName: 'Page URL',
+			minimumRequirements: { copy: 'both', fileName: 'Page URL', internalName: 'Title' }
+		});
+		const draftAgain = 'The form has 2 validation errors. This will save as a draft until the errors are fixed.';
+		await update({ id: 'save-blocker', count: 2, fieldName: 'Page URL' });
+		assert.deepEqual(announcements, [draft, blocked, fileName, both, draftAgain]);
 	});
 
 	it('speaks a blur announcement, then the blocker sentence after the invalid-field debounce', async () => {

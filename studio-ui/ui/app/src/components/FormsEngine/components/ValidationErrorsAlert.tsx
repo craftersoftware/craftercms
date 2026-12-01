@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import Box from '@mui/material/Box';
@@ -56,6 +56,19 @@ function alertSentence(
 	}
 }
 
+/** Draft error counts share one variant. A blocker, or a different required-field name, is another. */
+function alertWordingVariant(notice: MinimumRequirementsNotice | undefined): string {
+	if (!notice) return 'draft';
+	switch (notice.copy) {
+		case 'both':
+			return JSON.stringify(['both', notice.fileName, notice.internalName]);
+		case 'fileName':
+			return JSON.stringify(['fileName', notice.fileName]);
+		default:
+			return JSON.stringify(['internalName', notice.internalName]);
+	}
+}
+
 export function ValidationErrorsAlert(props: {
 	/** Lets the Save button point `aria-describedby` at the sentence, not the Show button. */
 	id?: string;
@@ -71,12 +84,18 @@ export function ValidationErrorsAlert(props: {
 		? formatMessage({ defaultMessage: 'Show {field}' }, { field: props.fieldName })
 		: formatMessage({ defaultMessage: 'Show the field' });
 	const sentence = alertSentence(formatMessage, props.count, props.minimumRequirements);
+	const wording = alertWordingVariant(props.minimumRequirements);
 	// The panel is mounted already filled. A polite live region inserted that way is unreliable, and
 	// role="alert" (the MUI default) would be assertive. The form's always-mounted region speaks the
-	// sentence. The Show button stays out of that text.
+	// sentence on mount and when the wording changes (draft versus a blocker, or which field the blocker
+	// names). A later change to only the draft error count stays quiet, so it cannot replace a field blur
+	// that landed in the announcer's 40 ms slot.
+	const announcedVariant = useRef<string | null>(null);
 	useEffect(() => {
+		if (announcedVariant.current === wording) return;
+		announcedVariant.current = wording;
 		announce(sentence);
-	}, [announce, sentence]);
+	}, [announce, sentence, wording]);
 	return (
 		<Alert role="note" severity="warning" icon={<WarningAmberRounded fontSize="inherit" />}>
 			<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>

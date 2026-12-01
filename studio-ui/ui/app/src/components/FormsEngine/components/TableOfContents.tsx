@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { RefObject, SyntheticEvent, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { RefObject, SyntheticEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import visuallyHidden from '@mui/utils/visuallyHidden';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { ContentTypeField } from '../../../models';
@@ -228,9 +228,13 @@ export function FieldScopeNotice({ countFieldIds }: { countFieldIds: string[] })
 					{ defaultMessage: 'Showing {showing} of {total, plural, one {# field} other {# fields}}' },
 					{ showing: counts.showing, total: counts.total }
 				);
-	// Mounted already filled, and it contains a button. role="note" is not a live region. The form
-	// announcer speaks the sentence only, and only when that sentence changes.
+	// Mounted already filled, and it contains a button. role="note" is not a live region. The sentence is
+	// announced only after the author uses the toggle. On mount, on a Save reveal and on a drawer remount it
+	// stays silent, so it cannot replace a pending message in the announcer's single 40 ms slot.
+	const announceNext = useRef(false);
 	useEffect(() => {
+		if (!announceNext.current) return;
+		announceNext.current = false;
 		if (sentence) announce(sentence);
 	}, [announce, sentence]);
 	if (!visible || !counts) return null;
@@ -244,6 +248,7 @@ export function FieldScopeNotice({ countFieldIds }: { countFieldIds: string[] })
 				sx={{ px: 0, minWidth: 0 }}
 				disabled={!viewingFullForm && stackSubmitting}
 				onClick={() => {
+					announceNext.current = true;
 					const current = store.get(stableForm.atoms.formVisibility);
 					if (viewingFullForm) {
 						commitFormVisibility(store.set, stableForm.atoms, returnToLaunchScope(current));
