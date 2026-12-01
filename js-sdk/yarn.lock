@@ -81,7 +81,7 @@ __metadata:
     query-string: "npm:^10.0.0"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     url-search-params-polyfill: "npm:^8.2.5"
     xhr2: "npm:^0.2.1"
   languageName: unknown
@@ -104,7 +104,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     whatwg-fetch: "npm:^3.6.20"
     xhr-mock: "npm:^2.5.1"
   languageName: unknown
@@ -126,7 +126,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   peerDependencies:
     react: ^18.0.0
   languageName: unknown
@@ -140,7 +140,7 @@ __metadata:
     "@rollup/plugin-node-resolve": "npm:^16.0.3"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   languageName: unknown
   linkType: soft
 
@@ -162,7 +162,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     tslib: "npm:^2.8.1"
     xhr-mock: "npm:^2.5.1"
   languageName: unknown
@@ -195,7 +195,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     uuid: "npm:^14.0.3"
     xhr-mock: "npm:^2.5.1"
     xhr2: "npm:^0.2.1"
@@ -211,7 +211,7 @@ __metadata:
     mocha: "npm:^12.0.3"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   languageName: unknown
   linkType: soft
 
@@ -4079,9 +4079,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"terser@npm:^5.51.2":
-  version: 5.51.2
-  resolution: "terser@npm:5.51.2"
+"terser@npm:^5.51.3":
+  version: 5.51.3
+  resolution: "terser@npm:5.51.3"
   dependencies:
     "@jridgewell/source-map": "npm:^0.3.3"
     acorn: "npm:^8.15.0"
@@ -4089,7 +4089,7 @@ __metadata:
     source-map-support: "npm:~0.5.20"
   bin:
     terser: bin/terser
-  checksum: e6dd3d9152ad51b5a990e55bf0647701278970193d2ce2359a401623e65827a27a1803f5d58593a1f0b5e10ff3fa316a8d014d4f88a28d98ea94fb69359aeae5
+  checksum: bc945b5134499d78188e24ae26e732241bdb53e5d68cf8d8201a01413d8dd7aa5a69d2fb6fbda4eab35ac1d6a426ecd8ecf9991f3ad82e5107b0644222caacc8
   languageName: node
   linkType: hard
 
