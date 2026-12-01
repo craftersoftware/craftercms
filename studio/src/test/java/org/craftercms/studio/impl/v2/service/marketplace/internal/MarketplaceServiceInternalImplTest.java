@@ -342,7 +342,67 @@ public class MarketplaceServiceInternalImplTest {
 		}
 	}
 
+	@Test
+	public void wiringRecordsNonCatalogTypeWhenElementXpathDoesNotMatch() throws Exception {
+		Path repo = repoWithConfig(new ClassPathResource("crafter/studio/marketplace/wiring-preview-app-no-match/config.xml"),
+			"preview-app", "crafter/studio/marketplace/wiring/ui.xslt");
+		try {
+			Path uiXml = repo.resolve("config/studio/ui.xml");
+			Plugin plugin;
+			try (InputStream pluginContent =
+				     new ClassPathResource("crafter/studio/marketplace/wiring-preview-app-no-match/plugin.json").getInputStream()) {
+				plugin = MAPPER.readValue(pluginContent, Plugin.class);
+			}
+			List<String> changedFiles = new ArrayList<>();
+			List<ConfigRecord> wiring = new ArrayList<>();
+
+			marketplaceService.performConfigurationWiring(plugin, SITE_ID, changedFiles, wiring);
+
+			Document document = DocumentHelper.parseText(Files.readString(uiXml));
+			assertNotNull(document.selectSingleNode(
+				"//widget[@id='craftercms.components.ToolsPanel']/configuration/widgets/widget[@id='org.craftercms.plugin.test.Panel']"));
+			assertEquals(changedFiles, List.of("config/studio/ui.xml"));
+			assertEquals(wiring.size(), 1);
+			assertEquals(wiring.getFirst().getType(), "preview-app");
+			assertEquals(wiring.getFirst().getElementXpath(), "//plugin[@id='org.craftercms.plugin.test']");
+		} finally {
+			FileUtils.deleteDirectory(repo.toFile());
+		}
+	}
+
+	@Test
+	public void wiringThrowsWhenElementXpathIsEmpty() throws Exception {
+		Path repo = repoWithConfig(new ClassPathResource("crafter/studio/marketplace/wiring-preview-app-no-match/config.xml"),
+			"preview-app", "crafter/studio/marketplace/wiring/ui.xslt");
+		try {
+			Path uiXml = repo.resolve("config/studio/ui.xml");
+			byte[] original = Files.readAllBytes(uiXml);
+			Plugin plugin;
+			try (InputStream pluginContent =
+				     new ClassPathResource("crafter/studio/marketplace/wiring-empty-xpath/plugin.json").getInputStream()) {
+				plugin = MAPPER.readValue(pluginContent, Plugin.class);
+			}
+			List<String> changedFiles = new ArrayList<>();
+			List<ConfigRecord> wiring = new ArrayList<>();
+
+			PluginInstallationException e = expectThrows(PluginInstallationException.class, () ->
+				marketplaceService.performConfigurationWiring(plugin, SITE_ID, changedFiles, wiring));
+
+			assertTrue(e.getMessage().contains("org.craftercms.plugin.test"), e.getMessage());
+			assertTrue(e.getMessage().contains("config/studio/ui.xml"), e.getMessage());
+			assertEquals(changedFiles.size(), 0);
+			assertEquals(wiring.size(), 0);
+			assertTrue(Arrays.equals(original, Files.readAllBytes(uiXml)));
+		} finally {
+			FileUtils.deleteDirectory(repo.toFile());
+		}
+	}
+
 	private Path repoWithConfig(Resource config) throws IOException {
+		return repoWithConfig(config, "form-control", "crafter/studio/marketplace/wiring/control.xslt");
+	}
+
+	private Path repoWithConfig(Resource config, String wiringType, String templatePath) throws IOException {
 		Path repo = Files.createTempDirectory("plugin-wiring");
 		Path uiXml = repo.resolve("config/studio/ui.xml");
 		Files.createDirectories(uiXml.getParent());
@@ -356,9 +416,8 @@ public class MarketplaceServiceInternalImplTest {
 		HierarchicalConfiguration mapping = mock(HierarchicalConfiguration.class);
 		when(mapping.getString(MODULE_CONFIG_KEY)).thenReturn(MODULE);
 		when(mapping.getString(PATH_CONFIG_KEY)).thenReturn("ui.xml");
-		when(mapping.getString(TEMPLATE_CONFIG_KEY))
-			.thenReturn("crafter/studio/marketplace/wiring/control.xslt");
-		when(widgetMapping.configurationAt("form-control")).thenReturn(mapping);
+		when(mapping.getString(TEMPLATE_CONFIG_KEY)).thenReturn(templatePath);
+		when(widgetMapping.configurationAt(wiringType)).thenReturn(mapping);
 		return repo;
 	}
 
