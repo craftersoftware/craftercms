@@ -79,12 +79,7 @@ export interface CompareVersionsDialogContainerProps
 		CompareVersionsDialogBaseProps,
 		Pick<
 			CompareVersionsDialogProps,
-			| 'versionsBranch'
-			| 'selectedA'
-			| 'selectedB'
-			| 'disableItemSwitching'
-			| 'selectionContent'
-			| 'fields'
+			'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
 		> {
 	compareXml: boolean;
 }

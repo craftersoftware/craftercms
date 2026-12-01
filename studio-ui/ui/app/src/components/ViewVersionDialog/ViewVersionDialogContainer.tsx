@@ -84,10 +84,12 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 
 	useEffect(() => {
 		if (version) {
-			fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe((content) => {
+			const subscription = fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe((content) => {
 				setContent(parseContentXML(fromString(content as string), version.path, contentTypesById, {}));
 				setXml(content as string);
 			});
+			// Unsubscribing cancels the request and drops results for a previous version or site.
+			return () => subscription.unsubscribe();
 		}
 	}, [version, siteId, contentTypesById]);
 
