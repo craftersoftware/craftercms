@@ -54,6 +54,7 @@ import java.util.function.Supplier;
 
 import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.*;
+import static org.apache.commons.lang3.Strings.CS;
 
 /**
  * Implementation of {@link org.craftercms.core.store.ContentStoreAdapter} to read files from AWS S3.
@@ -304,6 +305,8 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
     protected boolean shouldCache(S3Context context, String key, long contentLength) {
         String folderPrefix = context.getKey();
         String path = removeStart(stripStart(key, DELIMITER), stripStart(folderPrefix, DELIMITER));
+        // Patterns are relative to the site root and start with a single delimiter, with or without a base key
+        path = CS.prependIfMissing(path, DELIMITER);
 
         if (!RegexUtils.matchesAny(path, cacheAllowedPaths)) {
             return false;
