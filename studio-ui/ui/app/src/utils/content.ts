@@ -87,7 +87,7 @@ import { nanoid } from 'nanoid';
 import { createComponentId, showContentFormAction } from './system';
 import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { ImageRestrictions } from '../components/ImageEditorDialog/types';
-import { AdditionalFieldsControlLookup, isCompanionFieldTag } from './additionalFields';
+import { isCompanionFieldTag } from './additionalFields';
 
 export function isEditableAsset(path: string) {
 	return (
@@ -246,8 +246,7 @@ export function parseContentXML(
 	path: string = null,
 	contentTypesLookup: LookupTable<ContentType>,
 	instanceLookup: LookupTable<ContentInstance>,
-	unflattenedPaths?: LookupTable<ContentInstance>,
-	controls?: AdditionalFieldsControlLookup
+	unflattenedPaths?: LookupTable<ContentInstance>
 ): ContentInstance {
 	let id = nnou(doc) ? getInnerHtml(doc.querySelector(':scope > objectId')) : null;
 	if (id === null && !/^[a-f\d]{4}(?:[a-f\d]{4}-){4}[a-f\d]{12}$/i.test((id = fileNameFromPath(path)))) {
@@ -298,9 +297,9 @@ export function parseContentXML(
 				const contentTypeFields = contentTypesLookup[sourceContentTypeId ?? contentTypeId]?.fields;
 				const field = contentTypeFields?.[tagName];
 				if (!field) {
-					// Companions (e.g. `{id}_tz`, `{id}_bk`) are not content-type fields. Prefer persisted
-					// additionalFields, then control-descriptor patterns when `controls` is provided.
-					if (!isCompanionFieldTag(tagName, contentTypeFields, controls)) {
+					// Companions (e.g. `{id}_tz`, `{id}_bk`) are not content-type fields. Ids come from
+					// field.additionalFields (expanded in the store); `{id}_tz` is also accepted as a fallback.
+					if (!isCompanionFieldTag(tagName, contentTypeFields)) {
 						console.error(
 							`[parseContentXML] Field "${tagName}" was not found on "${
 								sourceContentTypeId ?? contentTypeId
@@ -313,8 +312,7 @@ export function parseContentXML(
 					field,
 					contentTypesLookup,
 					instanceLookup,
-					unflattenedPaths,
-					controls
+					unflattenedPaths
 				);
 			}
 		});
@@ -334,8 +332,7 @@ export function parseElementByContentType(
 	field: ContentTypeField,
 	contentTypesLookup: LookupTable<ContentType>,
 	instanceLookup: LookupTable<ContentInstance>,
-	unflattenedPaths?: LookupTable<ContentInstance>,
-	controls?: AdditionalFieldsControlLookup
+	unflattenedPaths?: LookupTable<ContentInstance>
 ) {
 	if (!field) {
 		return getInnerHtml(element) ?? '';
@@ -358,8 +355,7 @@ export function parseElementByContentType(
 						field.fields[fieldTagName],
 						contentTypesLookup,
 						instanceLookup,
-						unflattenedPaths,
-						controls
+						unflattenedPaths
 					);
 				});
 				array.push(repeatItem);
@@ -401,8 +397,7 @@ export function parseElementByContentType(
 								path,
 								contentTypesLookup,
 								instanceLookup,
-								unflattenedPaths,
-								controls
+								unflattenedPaths
 							);
 							array.push(instance);
 						}

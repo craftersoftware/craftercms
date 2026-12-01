@@ -14,7 +14,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ContentTypeField } from '../../models/ContentType';
+import { EntityState } from '../../models/EntityState';
+import ContentType, { ContentTypeField } from '../../models/ContentType';
 import { DialogHeaderStateAction } from '../DialogHeader';
 import { DialogHeaderActionProps } from '../DialogHeaderAction';
 import { ApiResponse } from '../../models/ApiResponse';
@@ -38,6 +39,10 @@ export interface ViewVersionDialogBaseProps {
 }
 
 export interface ViewVersionDialogProps extends ViewVersionDialogBaseProps, EnhancedDialogProps {
+	/**
+	 * @deprecated Ignored. Version dialogs read content types from the store.
+	 */
+	contentTypesBranch?: EntityState<ContentType>;
 	leftActions?: DialogHeaderActionProps[];
 	rightActions?: DialogHeaderActionProps[];
 }
@@ -49,7 +54,8 @@ export interface ViewVersionDialogStateProps extends ViewVersionDialogBaseProps,
 	onClosed?: StandardAction;
 }
 
-export interface ViewVersionDialogContainerProps extends ViewVersionDialogBaseProps {
+export interface ViewVersionDialogContainerProps
+	extends ViewVersionDialogBaseProps, Pick<ViewVersionDialogProps, 'contentTypesBranch'> {
 	showXml: boolean;
 }
 
