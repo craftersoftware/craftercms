@@ -41,7 +41,7 @@ afterEach(async () => {
 });
 
 function setup() {
-	const events = { chunkRequests: 0, renders: [] as boolean[], unmounts: 0, onClosed: 0 };
+	const events = { chunkRequests: 0, renders: [] as boolean[], unmounts: 0, onClosed: 0, onClose: 0 };
 	const onClosed = () => void events.onClosed++;
 	// Holds the chunk back (still "downloading") until released.
 	let release: () => void;
@@ -71,15 +71,29 @@ function setup() {
 	document.body.append(host);
 	const root = createRoot(host);
 	mounted.push({ unmount: () => root.unmount(), host });
+	// Like the real host, closing (`onClose`) results in the dialog being rendered with `open` false.
+	const renderNow = (open: boolean) =>
+		root.render(
+			React.createElement(
+				IntlProvider,
+				{ locale: 'en', messages: {} },
+				React.createElement(
+					MountOnFirstOpen,
+					{
+						open,
+						onClose: () => {
+							events.onClose++;
+							renderNow(false);
+						},
+						onClosed
+					},
+					React.createElement(LazyDialog, { open, onClosed })
+				)
+			)
+		);
 	const render = (open: boolean) =>
 		act(async () => {
-			root.render(
-				React.createElement(
-					IntlProvider,
-					{ locale: 'en', messages: {} },
-					React.createElement(MountOnFirstOpen, { open, onClosed }, React.createElement(LazyDialog, { open, onClosed }))
-				)
-			);
+			renderNow(open);
 		});
 	const dialog = () => host.querySelector('[data-testid="dialog"]');
 	const holdChunk = () => void (gated = true);
@@ -250,6 +264,49 @@ describe('MountOnFirstOpen', () => {
 			await render(true);
 			await releaseChunk();
 			assert.equal(dialog()?.getAttribute('data-open'), 'true');
+			assert.equal(events.onClosed, 0);
+		});
+	});
+
+	describe('when the loading indicator is cancelled', () => {
+		const wait = (ms: number) => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, ms))));
+		const press = (key: string) =>
+			act(async () => void document.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })));
+
+		it('closes the dialog and calls onClosed once when Escape is pressed while the chunk is downloading', async () => {
+			const { render, host, events, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await press('Escape');
+			assert.equal(events.onClose, 1);
+			assert.equal(events.onClosed, 1);
+			assert.equal(host.querySelector('[role="progressbar"]'), null);
+			await releaseChunk();
+			assert.equal(events.onClosed, 1, 'not again when the chunk arrives and the dialog mounts closed');
+		});
+
+		it('does the same when the visible backdrop is clicked', async () => {
+			const { render, events, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(true);
+			await wait(500);
+			await act(async () => document.body.querySelector<HTMLElement>('.MuiBackdrop-root').click());
+			assert.equal(events.onClose, 1);
+			assert.equal(events.onClosed, 1);
+			assert.equal(document.body.querySelector('[role="progressbar"]'), null);
+			await releaseChunk();
+		});
+
+		it('does not react to Escape once the dialog has rendered, or while it has never been open', async () => {
+			const { render, events, dialog, holdChunk, releaseChunk } = setup();
+			holdChunk();
+			await render(false);
+			await press('Escape');
+			await render(true);
+			await releaseChunk();
+			assert.equal(dialog()?.getAttribute('data-open'), 'true');
+			await press('Escape');
+			assert.equal(events.onClose, 0);
 			assert.equal(events.onClosed, 0);
 		});
 	});

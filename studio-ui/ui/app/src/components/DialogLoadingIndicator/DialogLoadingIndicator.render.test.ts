@@ -179,3 +179,102 @@ describe('DialogLoadingIndicator as the fallback of a lazy dialog', () => {
 		assert.equal(document.body.querySelector('[role="progressbar"]'), null);
 	});
 });
+
+describe('DialogLoadingIndicator onCancel', () => {
+	const press = (target: EventTarget, key: string) =>
+		act(
+			async () =>
+				void target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+		);
+
+	async function mountCancellable(onCancel?: () => void) {
+		const host = document.createElement('div');
+		document.body.append(host);
+		const root = createRoot(host);
+		mounted.push({ unmount: () => root.unmount(), host });
+		await act(async () => {
+			root.render(
+				React.createElement(
+					IntlProvider,
+					{ locale: 'en', messages: {} },
+					React.createElement(DialogLoadingIndicator, { onCancel })
+				)
+			);
+		});
+		return { host, root };
+	}
+	const backdrop = () => document.body.querySelector<HTMLElement>('.MuiBackdrop-root');
+
+	it('calls onCancel on Escape at any time while mounted, including before the reveal', async () => {
+		let cancels = 0;
+		await mountCancellable(() => void cancels++);
+		await press(document.body, 'Escape');
+		assert.equal(cancels, 1, 'Escape before the reveal');
+		await wait(500);
+		await press(document.body, 'Escape');
+		assert.equal(cancels, 2, 'Escape after the reveal');
+	});
+
+	it('ignores other keys', async () => {
+		let cancels = 0;
+		await mountCancellable(() => void cancels++);
+		await wait(500);
+		await press(document.body, 'Enter');
+		await press(document.body, 'a');
+		assert.equal(cancels, 0);
+	});
+
+	it('calls onCancel when the backdrop is clicked once it is visible, and not before', async () => {
+		let cancels = 0;
+		await mountCancellable(() => void cancels++);
+		await act(async () => backdrop().click());
+		assert.equal(cancels, 0, 'a click before the reveal does nothing');
+		await wait(500);
+		assert.ok(visibleSpinner());
+		await act(async () => backdrop().click());
+		assert.equal(cancels, 1);
+	});
+
+	it('stops listening for Escape when it goes away', async () => {
+		let cancels = 0;
+		const { root } = await mountCancellable(() => void cancels++);
+		await act(async () => root.unmount());
+		await press(document.body, 'Escape');
+		assert.equal(cancels, 0);
+	});
+
+	it('does nothing, and does not throw, on Escape or click without onCancel', async () => {
+		await mountCancellable();
+		await wait(500);
+		await press(document.body, 'Escape');
+		await act(async () => backdrop().click());
+		assert.ok(visibleSpinner(), 'still showing');
+	});
+
+	it('handles Escape instead of the dialog it opens over, which stays open', async () => {
+		let cancels = 0;
+		let dialogCloses = 0;
+		const host = document.createElement('div');
+		document.body.append(host);
+		const root = createRoot(host);
+		mounted.push({ unmount: () => root.unmount(), host });
+		await act(async () => {
+			root.render(
+				React.createElement(
+					IntlProvider,
+					{ locale: 'en', messages: {} },
+					React.createElement(
+						Dialog,
+						{ open: true, onClose: () => void dialogCloses++ },
+						React.createElement('div', null, 'History')
+					),
+					React.createElement(DialogLoadingIndicator, { onCancel: () => void cancels++ })
+				)
+			);
+		});
+		const paper = document.body.querySelector('.MuiDialog-paper');
+		await press(paper, 'Escape');
+		assert.equal(cancels, 1);
+		assert.equal(dialogCloses, 0, 'the dialog underneath does not also close');
+	});
+});

@@ -26,7 +26,7 @@ import PrimaryButton from '../PrimaryButton';
 export interface MountOnFirstOpenProps {
 	open: boolean;
 	children: ReactNode;
-	/** Closes the dialog. Used by the message shown when the dialog's code fails to load. */
+	/** Closes the dialog. Used by the load-failure message, and to cancel the loading indicator. */
 	onClose?(): void;
 	/** Called once the message shown when the dialog's code fails to load is gone, in place of the dialog's own `onClosed`. */
 	onClosed?(): void;
@@ -64,25 +64,27 @@ export function MountOnFirstOpen(props: MountOnFirstOpenProps) {
 			retryWhen={open}
 			fallback={<LoadFailedDialog open={open} onClose={onClose} onClosed={onMessageClosed} />}
 		>
-			<Suspense fallback={<PendingDialog open={open} onClosed={onClosed} />}>{children}</Suspense>
+			<Suspense fallback={<PendingDialog open={open} onClose={onClose} onClosed={onClosed} />}>{children}</Suspense>
 		</LoadFailureBoundary>
 	) : null;
 }
 
 /**
  * Stands in for the dialog while its chunk downloads: shows the loading indicator while open and, when closed before the
- * dialog could render, calls `onClosed` in its place. It only reacts to a change from open to closed, so mounting while
- * closed (e.g. if something inside an already loaded, closed dialog suspends) doesn't call `onClosed`.
+ * dialog could render, calls `onClosed` in its place. The indicator can be cancelled (Escape, or a click on its
+ * backdrop), which closes the dialog through `onClose`, so `onClosed` follows as it does for any other close. It only
+ * reacts to a change from open to closed, so mounting while closed (e.g. if something inside an already loaded, closed
+ * dialog suspends) doesn't call `onClosed`.
  */
-function PendingDialog(props: { open: boolean; onClosed?(): void }) {
-	const { open, onClosed } = props;
+function PendingDialog(props: { open: boolean; onClose?(): void; onClosed?(): void }) {
+	const { open, onClose, onClosed } = props;
 	const onClosedRef = useUpdateRefs(onClosed);
 	const wasOpenRef = useRef(open);
 	useEffect(() => {
 		if (wasOpenRef.current && !open) onClosedRef.current?.();
 		wasOpenRef.current = open;
 	}, [open, onClosedRef]);
-	return open ? <DialogLoadingIndicator /> : null;
+	return open ? <DialogLoadingIndicator onCancel={onClose} /> : null;
 }
 
 function LoadFailedDialog(props: { open: boolean; onClose?(): void; onClosed?(): void }) {
