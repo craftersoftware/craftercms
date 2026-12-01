@@ -106,6 +106,7 @@
 	"ai5Wcb": "Estrategia de creación",
 	"anN9PU": "Crear Token de Vista Previa",
 	"asyncVideoPlayer.videoBeingProcessed": "El video se está procesando, la vista previa estará disponible cuando se complete el procesamiento",
+	"asyncVideoPlayer.videoPlayerLoadFailed": "No se pudo cargar el reproductor de video. Verifique su conexión e inténtelo de nuevo.",
 	"pathSelector.searchInPath": "Buscar en la ruta: {path}",
 	"previewAudiencesPanel.anonymousValueLabel": "Anónimo",
 	"audiencesPanel.apply": "Aplicar",

@@ -106,6 +106,7 @@
 	"ai5Wcb": "Art der Erstellung",
 	"anN9PU": "Vorschau-Token erstellen",
 	"asyncVideoPlayer.videoBeingProcessed": "Video wird verarbeitet, Vorschau ist verfügbar, wenn die Verarbeitung abgeschlossen ist",
+	"asyncVideoPlayer.videoPlayerLoadFailed": "Der Videoplayer konnte nicht geladen werden. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
 	"pathSelector.searchInPath": "Im Pfad suchen: {path}",
 	"previewAudiencesPanel.anonymousValueLabel": "Allgemein",
 	"audiencesPanel.apply": "Sich bewerben",
