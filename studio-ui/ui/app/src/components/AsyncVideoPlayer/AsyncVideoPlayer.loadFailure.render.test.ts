@@ -127,6 +127,24 @@ describe('AsyncVideoPlayer when the video player code fails to load', () => {
 		assert.equal(failures.resolved, requests, 'no new request until the user retries');
 	});
 
+	it('moves focus to the player section when Retry is pressed', async () => {
+		mock.method(console, 'error', () => {});
+		failNext(2);
+		const host = await render();
+		const button = retryButton(host);
+		assert.ok(button);
+		button.focus();
+		assert.equal(document.activeElement, button);
+
+		await act(async () => button.click());
+		await settle();
+		const section = host.querySelector('section.async-video-player');
+		assert.ok(section);
+		assert.equal(section.getAttribute('tabindex'), '-1');
+		assert.equal(document.activeElement, section, 'focus stays in the player instead of dropping to body');
+		assert.ok(host.querySelector('[role="alert"]'), 'this retry still fails, so the message remains');
+	});
+
 	// Once a load succeeds the player code stays loaded for the rest of the process, so this is the last test to load it.
 	it('requests the player code again on each Retry click, keeps the message while it fails, and shows the player once it loads', async () => {
 		mock.method(console, 'error', () => {});

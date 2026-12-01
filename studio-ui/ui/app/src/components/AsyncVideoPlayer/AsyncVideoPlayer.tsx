@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Button from '@mui/material/Button';
 import type { VideoPlayerProps } from '../VideoPlayer/VideoPlayer';
 import '../../styles/async-video-player.scss';
@@ -66,6 +66,7 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 	useEffect(() => {
 		// async request to check for 404
 		// if response is 200 the video is playable
+		setPlayerAttempt(0);
 		const controller = new AbortController();
 		let cancelled = false;
 		fetch(src, { signal: controller.signal })
@@ -85,9 +86,15 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 		};
 	}, [src]);
 
+	const playerSectionRef = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		// Retry unmounts the button that had focus; move it to the player so it doesn't drop to <body>.
+		if (playerAttempt > 0) playerSectionRef.current?.focus();
+	}, [playerAttempt]);
+
 	if (playable) {
 		return (
-			<section className="async-video-player">
+			<section className="async-video-player" ref={playerSectionRef} tabIndex={-1}>
 				<LoadFailureBoundary
 					key={`${src}:${playerAttempt}`}
 					fallback={
