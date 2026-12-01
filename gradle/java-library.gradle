@@ -51,8 +51,16 @@ plugins.withType(JavaPlugin).configureEach {
 		options.docTitle = title
 	}
 
+	// JUnit Platform runs Jupiter (JUnit 5) and Vintage (JUnit 4). Gradle 9 does not
+	// put junit-platform-launcher on the test classpath, so declare it explicitly.
+	dependencies {
+		testRuntimeOnly libs.junit.jupiter.engine
+		testRuntimeOnly libs.junit.vintage.engine
+		testRuntimeOnly libs.junit.platform.launcher
+	}
+
 	tasks.withType(Test).configureEach {
-		useJUnit()
+		useJUnitPlatform()
 	}
 
 	group = 'org.craftercms'
