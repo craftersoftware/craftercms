@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { ReactNode, Suspense, useEffect, useRef } from 'react';
+import React, { ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { useOpenedOnce } from '../../hooks/useOpenedOnce';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
@@ -22,6 +22,7 @@ import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import AlertDialog from '../AlertDialog';
 import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
 import PrimaryButton from '../PrimaryButton';
+import SecondaryButton from '../SecondaryButton';
 
 export interface MountOnFirstOpenProps {
 	open: boolean;
@@ -46,23 +47,36 @@ export interface MountOnFirstOpenProps {
  * which doesn't call its `onClosed` again.
  *
  * If the children throw while loading (e.g. the chunk request fails), the failure stays here: a message is shown in
- * place of the dialog, and the next time `open` becomes `true` the load is attempted again. For that retry to request
- * the chunk anew, declare the lazy dialog with `lazyWithRetry` instead of `lazy`.
+ * place of the dialog, with Retry (which requests the chunk again) and Close. The next time `open` becomes `true` the
+ * load is also attempted again. For those retries to request the chunk anew, declare the lazy dialog with
+ * `lazyWithRetry` instead of `lazy`.
  **/
 export function MountOnFirstOpen(props: MountOnFirstOpenProps) {
 	const { open, children, onClose, onClosed } = props;
 	const mounted = useOpenedOnce(open);
 	const openRef = useUpdateRefs(open);
 	const onClosedRef = useUpdateRefs(onClosed);
+	// Keyed so Retry remounts the boundary and the lazy content; `lazyWithRetry` then requests the chunk again
+	// instead of rethrowing the cached rejection.
+	const [attempt, setAttempt] = useState(0);
 	// The message is also removed, without having been closed by the user, when the dialog opens again and retries the
-	// load. In that case the dialog is open again, so its `onClosed` (which resets its state) must not run.
+	// load, or when Retry is pressed. In those cases the dialog is still (or again) open, so its `onClosed` (which
+	// resets its state) must not run.
 	const onMessageClosed = () => {
 		if (!openRef.current) onClosedRef.current?.();
 	};
 	return mounted ? (
 		<LoadFailureBoundary
+			key={attempt}
 			retryWhen={open}
-			fallback={<LoadFailedDialog open={open} onClose={onClose} onClosed={onMessageClosed} />}
+			fallback={
+				<LoadFailedDialog
+					open={open}
+					onClose={onClose}
+					onClosed={onMessageClosed}
+					onRetry={() => setAttempt((n) => n + 1)}
+				/>
+			}
 		>
 			<Suspense fallback={<PendingDialog open={open} onClose={onClose} onClosed={onClosed} />}>{children}</Suspense>
 		</LoadFailureBoundary>
@@ -87,8 +101,8 @@ function PendingDialog(props: { open: boolean; onClose?(): void; onClosed?(): vo
 	return open ? <DialogLoadingIndicator onCancel={onClose} /> : null;
 }
 
-function LoadFailedDialog(props: { open: boolean; onClose?(): void; onClosed?(): void }) {
-	const { open, onClose, onClosed } = props;
+function LoadFailedDialog(props: { open: boolean; onClose?(): void; onClosed?(): void; onRetry?(): void }) {
+	const { open, onClose, onClosed, onRetry } = props;
 	return (
 		<AlertDialog
 			open={open}
@@ -96,9 +110,14 @@ function LoadFailedDialog(props: { open: boolean; onClose?(): void; onClosed?():
 			onClosed={onClosed}
 			body={<FormattedMessage defaultMessage="This dialog could not be loaded. Check your connection and try again." />}
 			buttons={
-				<PrimaryButton fullWidth onClick={() => onClose?.()}>
-					<FormattedMessage defaultMessage="Close" />
-				</PrimaryButton>
+				<>
+					<PrimaryButton fullWidth onClick={() => onRetry?.()}>
+						<FormattedMessage id="words.retry" defaultMessage="Retry" />
+					</PrimaryButton>
+					<SecondaryButton fullWidth onClick={() => onClose?.()}>
+						<FormattedMessage defaultMessage="Close" />
+					</SecondaryButton>
+				</>
 			}
 		/>
 	);

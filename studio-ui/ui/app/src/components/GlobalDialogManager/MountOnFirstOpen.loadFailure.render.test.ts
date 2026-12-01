@@ -16,8 +16,8 @@
 
 /**
  * When the code of a dialog hosted by MountOnFirstOpen fails to load (a lazy chunk request that fails), the failure must
- * stay inside the host: siblings keep rendering, the user gets a message with a way to close the dialog, and the next
- * time the dialog opens the code is requested again.
+ * stay inside the host: siblings keep rendering, the user gets a message with Retry and Close, and Retry or the next
+ * time the dialog opens requests the code again.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -45,7 +45,7 @@ afterEach(async () => {
 	}
 });
 
-function setup() {
+function setup(messages: Record<string, string> = {}) {
 	const network = { online: false };
 	const events = { chunkRequests: 0, closes: 0, closed: 0 };
 	const LazyDialog = lazyWithRetry(() => {
@@ -70,7 +70,7 @@ function setup() {
 					{ theme: createTheme() },
 					React.createElement(
 						IntlProvider,
-						{ locale: 'en', messages: {} },
+						{ locale: 'en', messages },
 						React.createElement('main', null, 'page'),
 						React.createElement(
 							MountOnFirstOpen,
@@ -101,10 +101,45 @@ describe('MountOnFirstOpen when the dialog code fails to load', () => {
 		mock.method(console, 'error', () => {});
 		const { render, alert, events } = setup();
 		await render(true);
-		const button = alert()?.querySelector('button');
+		const button = [...(alert()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Close');
 		assert.ok(button);
 		await act(async () => button.click());
 		assert.equal(events.closes, 1);
+	});
+
+	it('requests the code again when Retry is pressed, without closing, and shows the dialog once it loads', async () => {
+		mock.method(console, 'error', () => {});
+		const settle = () => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, 0))));
+		const { network, render, events, alert, host } = setup();
+		await render(true);
+		const afterFailure = events.chunkRequests;
+		const retry = [...(alert()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Retry');
+		assert.ok(retry);
+
+		await act(async () => retry.click());
+		await settle();
+		assert.equal(events.chunkRequests, afterFailure + 1, 'Retry requests the code again while the dialog stays open');
+		assert.equal(events.closes, 0);
+		assert.equal(events.closed, 0);
+		assert.match(alert()?.textContent ?? '', /could not be loaded/, 'still the message after a retry that fails too');
+
+		network.online = true;
+		const retryAgain = [...(alert()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Retry');
+		await act(async () => retryAgain.click());
+		await settle();
+		assert.equal(events.chunkRequests, afterFailure + 2);
+		assert.equal(host.querySelector('[data-testid="dialog"]')?.getAttribute('data-open'), 'true');
+		assert.equal(alert(), null);
+		assert.equal(events.closes, 0);
+		assert.equal(events.closed, 0);
+	});
+
+	it('offers a translated Retry button in the message', async () => {
+		mock.method(console, 'error', () => {});
+		const { render, alert } = setup({ 'words.retry': 'Reintentar' });
+		await render(true);
+		const labels = [...(alert()?.querySelectorAll('button') ?? [])].map((b) => b.textContent);
+		assert.deepEqual(labels, ['Reintentar', 'Close']);
 	});
 
 	it('requests the code again, and shows the dialog, the next time it opens', async () => {
