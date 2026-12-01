@@ -66,7 +66,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	const item = versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
-	const contentTypes = useSelection((state) => state.contentTypes);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
 	const { username } = useActiveUser();
 	const viewModes = getCompareVersionDialogViewModes(username);
@@ -102,7 +102,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		} else {
 			return (
 				compareVersionsBranch?.compareVersions &&
-				contentTypes?.byId &&
+				contentTypesBranch?.byId &&
 				item?.contentTypeId &&
 				selectionContent.a.content &&
 				selectionContent.b.content
@@ -111,14 +111,14 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	}, [
 		preFetchedContent,
 		compareVersionsBranch?.compareVersions,
-		contentTypes?.byId,
+		contentTypesBranch?.byId,
 		item?.contentTypeId,
 		selectionContent
 	]);
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);
 	const selectedFieldRef = useRef(null);
 	selectedFieldRef.current = selectedField;
-	const contentType = contentTypes?.byId[item.contentTypeId];
+	const contentType = contentTypesBranch?.byId[item.contentTypeId];
 	const contentTypeFields = useMemo(() => {
 		return !isAsset && isCompareDataReady
 			? [
@@ -174,11 +174,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 				} else {
 					setSelectionContent({
 						a: {
-							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypes.byId, {}),
+							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypesBranch.byId, {}),
 							xml: contentA as string
 						},
 						b: {
-							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypes.byId, {}),
+							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypesBranch.byId, {}),
 							xml: contentB as string
 						}
 					});
@@ -186,7 +186,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			});
 			return () => subscription.unsubscribe();
 		}
-	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypes, isAsset]);
+	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypesBranch, isAsset]);
 
 	useEffect(() => {
 		if (contentTypeFields?.length && !fieldIdsWithChanges.includes(selectedFieldRef.current?.id)) {
@@ -238,8 +238,8 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			>
 				{!isCompareDataReady ? (
 					<LoadingState />
-				) : compareVersionsBranch?.error || contentTypes?.error ? (
-					<ApiResponseErrorState error={compareVersionsBranch.error ?? contentTypes.error} />
+				) : compareVersionsBranch?.error || contentTypesBranch?.error ? (
+					<ApiResponseErrorState error={compareVersionsBranch.error ?? contentTypesBranch.error} />
 				) : compareXml ? (
 					<TextDiffView aXml={selectionContent.a.xml} bXml={selectionContent.b.xml} editorProps={{ height: '100%' }} />
 				) : (
