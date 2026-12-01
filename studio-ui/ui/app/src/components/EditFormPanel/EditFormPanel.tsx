@@ -147,7 +147,7 @@ export function EditFormPanel(props: EditFormPanelProps) {
 function EditFormPanelBody(props: EditFormPanelBodyProps) {
 	const { titleId, onDismiss, selected, models, modelIdByPath, hierarchyMap } = props;
 	const dispatch = useDispatch();
-	const contentTypesState = useSelection((state) => state.contentTypes);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const site = useActiveSiteId();
 	const { formatMessage } = useIntl();
 	const authoringBase = useSelection<string>((state) => state.env.authoringBase);
@@ -155,13 +155,13 @@ function EditFormPanelBody(props: EditFormPanelBodyProps) {
 	const item = selected[0];
 	const fieldId = item.fieldId[0];
 	let model = models[item.modelId];
-	let contentType = contentTypesState.byId[model.craftercms.contentTypeId];
+	let contentType = contentTypesBranch.byId[model.craftercms.contentTypeId];
 	const levelDescriptorPath = model.craftercms.sourceMap?.[fieldId];
 	if (levelDescriptorPath) {
 		// Is inherited field
 		const modelId = modelIdByPath[levelDescriptorPath];
 		model = models[modelId];
-		contentType = contentTypesState.byId[model.craftercms.contentTypeId];
+		contentType = contentTypesBranch.byId[model.craftercms.contentTypeId];
 	}
 
 	const field = fieldId ? getField(contentType, fieldId) : null;

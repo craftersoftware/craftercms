@@ -50,7 +50,14 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
+	const {
+		selectedA,
+		selectedB,
+		selectionContent: preFetchedContent,
+		fields,
+		versionsBranch,
+		compareXml
+	} = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);

@@ -451,7 +451,7 @@ export function PreviewPageExplorerPanel() {
 	const guest = usePreviewGuest();
 	const currentModelId = guest?.modelId;
 	const { formatMessage } = useIntl();
-	const contentTypesState = useSelection((state) => state.contentTypes);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const hostToGuest$ = getHostToGuestBus();
 	const hostToHost$ = getHostToHostBus();
 	const site = useActiveSiteId();
@@ -470,7 +470,7 @@ export function PreviewPageExplorerPanel() {
 
 	const [nodeLookup, setNodeLookup] = useSpreadState<any>({});
 
-	const ContentTypesById = contentTypesState?.byId;
+	const ContentTypesById = contentTypesBranch?.byId;
 	const models = guest?.models;
 
 	const processedModels = useRef({});

@@ -125,7 +125,12 @@ export function ViewVersionDialog(props: ViewVersionDialogProps) {
 			{...rest}
 		>
 			<VersionsDialogContext.Provider value={context}>
-				<ViewVersionDialogContainer version={version} error={error} isFetching={isFetching} showXml={showXml} />
+				<ViewVersionDialogContainer
+					version={version}
+					error={error}
+					isFetching={isFetching}
+					showXml={showXml}
+				/>
 
 				{/* Sub-view for inner viewVersionDialog */}
 				<Backdrop
