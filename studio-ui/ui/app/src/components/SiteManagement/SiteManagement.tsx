@@ -197,6 +197,19 @@ export function SiteManagement() {
 	const mountDuplicateSiteDialog = useOpenedOnce(duplicateSiteDialogState.open);
 	const mountConfirmDeleteDialog = useOpenedOnce(confirmDeleteState.open);
 
+	// Close paths used both when a dialog's code fails to load and when the user gives up waiting for it (Escape or a
+	// click on the loading backdrop). Neither has a rendered dialog to run its own onClose/onClosed.
+	const closePublishingStatusDialog = () => {
+		publishingStatusDialogState.onClose();
+		setSelectedSiteStatus(null);
+	};
+	const closeCreateSiteDialog = () => setOpenCreateSiteDialog(false);
+	const closeDuplicateSiteDialog = () => {
+		setDuplicateSiteId(null);
+		duplicateSiteDialogState.onClose();
+	};
+	const closeConfirmDeleteDialog = () => setConfirmDeleteState(confirmDeleteInitialState);
+
 	const onDialogLoadError = (closeDialog: () => void) => (error: unknown) => {
 		console.error(error);
 		closeDialog();
@@ -316,12 +329,15 @@ export function SiteManagement() {
 				<LoadFailureBoundary
 					fallback={null}
 					retryWhen={publishingStatusDialogState.open}
-					onError={onDialogLoadError(() => {
-						publishingStatusDialogState.onClose();
-						setSelectedSiteStatus(null);
-					})}
+					onError={onDialogLoadError(closePublishingStatusDialog)}
 				>
-					<Suspense fallback={<DialogLoadingIndicator />}>
+					<Suspense
+						fallback={
+							publishingStatusDialogState.open ? (
+								<DialogLoadingIndicator onCancel={closePublishingStatusDialog} />
+							) : null
+						}
+					>
 						<PublishingStatusDialog
 							open={publishingStatusDialogState.open}
 							onClose={publishingStatusDialogState.onClose}
@@ -341,9 +357,11 @@ export function SiteManagement() {
 				<LoadFailureBoundary
 					fallback={null}
 					retryWhen={openCreateSiteDialog}
-					onError={onDialogLoadError(() => setOpenCreateSiteDialog(false))}
+					onError={onDialogLoadError(closeCreateSiteDialog)}
 				>
-					<Suspense fallback={<DialogLoadingIndicator />}>
+					<Suspense
+						fallback={openCreateSiteDialog ? <DialogLoadingIndicator onCancel={closeCreateSiteDialog} /> : null}
+					>
 						<CreateSiteDialog
 							open={openCreateSiteDialog}
 							onClose={() => setOpenCreateSiteDialog(false)}
@@ -359,12 +377,13 @@ export function SiteManagement() {
 				<LoadFailureBoundary
 					fallback={null}
 					retryWhen={duplicateSiteDialogState.open}
-					onError={onDialogLoadError(() => {
-						setDuplicateSiteId(null);
-						duplicateSiteDialogState.onClose();
-					})}
+					onError={onDialogLoadError(closeDuplicateSiteDialog)}
 				>
-					<Suspense fallback={<DialogLoadingIndicator />}>
+					<Suspense
+						fallback={
+							duplicateSiteDialogState.open ? <DialogLoadingIndicator onCancel={closeDuplicateSiteDialog} /> : null
+						}
+					>
 						<DuplicateSiteDialog
 							siteId={duplicateSiteId}
 							open={duplicateSiteDialogState.open}
@@ -384,9 +403,11 @@ export function SiteManagement() {
 				<LoadFailureBoundary
 					fallback={null}
 					retryWhen={confirmDeleteState.open}
-					onError={onDialogLoadError(() => setConfirmDeleteState(confirmDeleteInitialState))}
+					onError={onDialogLoadError(closeConfirmDeleteDialog)}
 				>
-					<Suspense fallback={<DialogLoadingIndicator />}>
+					<Suspense
+						fallback={confirmDeleteState.open ? <DialogLoadingIndicator onCancel={closeConfirmDeleteDialog} /> : null}
+					>
 						<ConfirmDialog
 							open={confirmDeleteState.open}
 							body={
