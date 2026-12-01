@@ -92,6 +92,7 @@ import { ViewPackagesDialogProps } from '../ViewPackagesDialog';
 import {
 	buildSectionExpandedStateAtoms,
 	createFileNameAtom,
+	newItemFileName,
 	commitFormVisibility,
 	createFormsEngineAtoms,
 	extractAtomValues,
@@ -197,6 +198,7 @@ import { useInvalidFieldIds } from './lib/useInvalidFieldIds';
 import { useMinimumSaveRequirements } from './lib/useMinimumSaveRequirements';
 import {
 	blockingFieldName,
+	contentTypeDefinesInternalName,
 	firstBlockingFieldId,
 	minimumRequirementsNotice,
 	validationAlertVariant
@@ -532,11 +534,13 @@ function FormBootstrap(props: FormsEngineProps) {
 			pluginPreloadFailures: ControlPluginPreloadFailure[] = []
 		) => {
 			stableFormContextRef.current.atoms = atoms;
-			// A repeat item form is a nested scope: it passes no path, like `setFieldAtoms`. A create form has none yet: `''`.
+			// A repeat item form is a nested scope: it passes no path, like `setFieldAtoms`. A create form passes `''`
+			// and the type's file-name default, so only that default is kept.
 			stableFormContextRef.current.originalValues = withPathFileName(
 				values,
 				atoms,
-				isChildForm && repeat?.fieldId ? undefined : (itemMeta.path ?? '')
+				isChildForm && repeat?.fieldId ? undefined : (itemMeta.path ?? ''),
+				newItemFileName(itemMeta.contentType)
 			);
 			stableFormContextRef.current.itemMeta = itemMeta;
 			stableFormContextRef.current.affectedPluginControlFields = (() => {
@@ -755,7 +759,7 @@ function FormBootstrap(props: FormsEngineProps) {
 					lockResult: lockResultAtom,
 					readonly: atom(false),
 					expandedStateBySectionId: buildSectionExpandedStateAtoms(contentType.sections),
-					fileName: createFileNameAtom('', stableFormContextRef),
+					fileName: createFileNameAtom('', stableFormContextRef, newItemFileName(contentType)),
 					// Default version comment for new content.
 					versionComment: atom(generateDefaultCreationComment('', formatMessage))
 				},
@@ -1033,7 +1037,9 @@ function FormOrchestrator(props: FormsEngineProps) {
 	const isStackedForm = stackIndex > 0;
 	const hasStackedForms = !isStackedForm && stackFormCount > 0;
 	const isEmbedded = isEmbeddedForm({ update, create });
-	const isCreateMode = Boolean(create?.path);
+	// Any `create` prop is create mode (including embedded creates). Do not require `create.path`:
+	// nested embeds opened from an unsaved create can briefly lack a path; they still must not use EditModeHeader.
+	const isCreateMode = Boolean(create);
 	const isRepeatMode = Boolean(repeat?.fieldId);
 	const affectedPackages = lockStatus.affectedPackages?.length > 0;
 	const contentTypeFields = contentType.fields;
@@ -1254,12 +1260,21 @@ function FormOrchestrator(props: FormsEngineProps) {
 	);
 	// What the save refuses to write without. A selected-fields item form saves through its parent,
 	// so it reports the parent's requirements, by the parent's own mode.
-	const localMinimum = useMinimumSaveRequirements(atoms, { isRepeatMode, isEmbedded }, fieldUpdates$);
+	const localMinimum = useMinimumSaveRequirements(
+		atoms,
+		{
+			isRepeatMode,
+			isEmbedded,
+			hasInternalNameField: contentTypeDefinesInternalName(contentType)
+		},
+		fieldUpdates$
+	);
 	const parentMinimum = useMinimumSaveRequirements(
 		itemMode === 'selected' ? parentAtoms : null,
 		{
 			isRepeatMode: Boolean(parentEntry?.props?.repeat?.fieldId),
-			isEmbedded: isEmbeddedForm(parentEntry?.props ?? {})
+			isEmbedded: isEmbeddedForm(parentEntry?.props ?? {}),
+			hasInternalNameField: contentTypeDefinesInternalName(parentEntry?.itemMeta.contentType)
 		},
 		parentEntry?.fieldUpdates$
 	);
@@ -1778,21 +1793,25 @@ function FormOrchestrator(props: FormsEngineProps) {
 						<Box sx={[isDialog && { position: 'absolute', top: theme.spacing(1), right: theme.spacing(1) }]}>
 							{props.onMinimize && (
 								<Tooltip title={minimizeLabel}>
-									<IconButton size="small" onClick={props.onMinimize}>
+									<IconButton size="small" onClick={props.onMinimize} aria-label={minimizeLabel}>
 										<MinimizeIconRounded />
 									</IconButton>
 								</Tooltip>
 							)}
 							{(props.onCancelFullScreen || props.onFullScreen) && (
 								<Tooltip title={fullscreenLabel}>
-									<IconButton size="small" onClick={isFullScreen ? props.onCancelFullScreen : props.onFullScreen}>
+									<IconButton
+										size="small"
+										onClick={isFullScreen ? props.onCancelFullScreen : props.onFullScreen}
+										aria-label={fullscreenLabel}
+									>
 										{isFullScreen ? <CloseFullscreenOutlined /> : <MaximiseIcon fontSize="small" />}
 									</IconButton>
 								</Tooltip>
 							)}
 							{handleClose && (
 								<Tooltip title={closeLabel}>
-									<IconButton size="small" onClick={handleClose}>
+									<IconButton size="small" onClick={handleClose} aria-label={closeLabel}>
 										<Close />
 									</IconButton>
 								</Tooltip>
