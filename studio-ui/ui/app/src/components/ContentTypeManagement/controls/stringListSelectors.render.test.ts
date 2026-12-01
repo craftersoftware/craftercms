@@ -151,7 +151,8 @@ describe('string list selectors render', () => {
 		assert.deepEqual(inputs, ['author', 'admin']);
 		const focused = document.activeElement;
 		assert.ok(focused instanceof HTMLInputElement);
-		assert.equal(focused.getAttribute('aria-label'), 'Role 2');
+		assert.equal(focused.hasAttribute('aria-label'), false);
+		assert.equal(rowName(focused), 'Role 2');
 		assert.equal(focused.value, 'admin');
 	});
 
@@ -360,9 +361,19 @@ async function clickAdd(host: HTMLElement, label: string) {
 	});
 }
 
+function rowName(input: HTMLInputElement): string {
+	const fromLabel = [...(input.labels ?? [])]
+		.map((label) => label.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+		.filter(Boolean)
+		.join(' ');
+	if (fromLabel) return fromLabel;
+	return input.getAttribute('aria-label') ?? '';
+}
+
 function assertFocusedRow(label: string, value: string) {
 	const focused = document.activeElement;
 	assert.ok(focused instanceof HTMLInputElement);
-	assert.equal(focused.getAttribute('aria-label'), label);
+	assert.equal(focused.hasAttribute('aria-label'), false);
+	assert.equal(rowName(focused), label);
 	assert.equal(focused.value, value);
 }
