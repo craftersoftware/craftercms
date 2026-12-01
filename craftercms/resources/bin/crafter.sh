@@ -730,7 +730,15 @@ function doUpgradeDB() {
       mkdir -p "$CRAFTER_BIN_DIR/dbms"
       banner "Starting DB"
       java -jar -DmariaDB4j.port=$MARIADB_PORT -DmariaDB4j.baseDir="$CRAFTER_BIN_DIR/dbms" -DmariaDB4j.dataDir="$MARIADB_DATA_DIR" $CRAFTER_BIN_DIR/mariaDB4j-app.jar &
-      sleep 30
+      DB_PID=$!
+      "$CRAFTER_BIN_DIR"/wait-for-it.sh -h "$MARIADB_HOST" -p "$MARIADB_PORT" -t $MARIADB_TCP_TIMEOUT
+      WAIT_EXIT_CODE=$?
+      if [ $WAIT_EXIT_CODE != 0 ]; then
+        cecho "The embedded DB did not open port $MARIADB_PORT within $MARIADB_TCP_TIMEOUT seconds, stopping it\n" "error"
+        killProcess "$DB_PID"
+        (exit $WAIT_EXIT_CODE)
+        abortOnError
+      fi
       DB_STARTED=true
     fi
 
@@ -761,13 +769,13 @@ function doUpgradeDBIfNeeded() {
 }
 
 function checkIfDBUpgradeIsNeeded() {
-  if [ ! -f "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info ]; then
+  if [ ! -f "$MARIADB_DATA_DIR"/mariadb_upgrade_info ]; then
   		echo "MariaDB upgrade information missing, assuming required"
   		return 0
   fi
   mariadbVersion="@MARIADB_VERSION@"
 
-  read -r dataCurrentVersion < "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info || true
+  read -r dataCurrentVersion < "$MARIADB_DATA_DIR"/mariadb_upgrade_info || true
 
   IFS='.-' read -ra newversion <<<"$mariadbVersion"
   IFS='.-' read -ra oldversion <<<"$dataCurrentVersion"
