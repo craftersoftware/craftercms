@@ -25,7 +25,7 @@ import '../../../test/stringListDomSetup.mjs';
 import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 const globals = globalThis as unknown as {
 	__videoPlayerLoads: number;
@@ -154,10 +154,18 @@ describe('AsyncVideoPlayer', () => {
 	describe('when src changes', () => {
 		// Each fetch is held until the test answers it, and records the signal it was given.
 		function controlFetch() {
-			const requests = new Map<string, { answer(status: number): void; signal?: AbortSignal }>();
+			const requests = new Map<
+				string,
+				{ answer(status: number): void; signal?: AbortSignal; bodyCancel: ReturnType<typeof mock.fn> }
+			>();
 			globalThis.fetch = ((url: string, init?: RequestInit) =>
 				new Promise((resolve, reject) => {
-					const request = { answer: (status: number) => resolve({ status }), signal: init?.signal };
+					const bodyCancel = mock.fn(() => Promise.resolve());
+					const request = {
+						answer: (status: number) => resolve({ status, body: { cancel: bodyCancel } }),
+						signal: init?.signal,
+						bodyCancel
+					};
 					init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
 					requests.set(url, request);
 				})) as unknown as typeof fetch;
@@ -187,6 +195,11 @@ describe('AsyncVideoPlayer', () => {
 			const { host, render } = await mountPlayer();
 			await render('/a.mp4');
 			await act(async () => requests.get('/a.mp4').answer(404));
+			assert.equal(
+				requests.get('/a.mp4').bodyCancel.mock.callCount(),
+				1,
+				'the body is cancelled once the status is known'
+			);
 			assert.match(host.textContent, /Video is being processed/);
 
 			await render('/b.mp4');
@@ -195,6 +208,7 @@ describe('AsyncVideoPlayer', () => {
 
 			await act(async () => requests.get('/b.mp4').answer(200));
 			await settle();
+			assert.equal(requests.get('/b.mp4').bodyCancel.mock.callCount(), 1);
 			assert.ok(host.querySelector('section.async-video-player'));
 			assert.equal((globals.__videoPlayerProps.at(-1) as { src: string }).src, '/b.mp4');
 		});

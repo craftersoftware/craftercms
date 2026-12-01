@@ -70,6 +70,9 @@ function AsyncVideoPlayer(props: AsyncVideoPlayerProps) {
 		let cancelled = false;
 		fetch(src, { signal: controller.signal })
 			.then(function (response) {
+				// Only the status is needed; cancel the body so the video itself is not downloaded.
+				const cancel = response.body?.cancel();
+				if (cancel) void cancel.catch(() => {});
 				if (!cancelled) setResult({ src, playable: response.status === 200 });
 			})
 			.catch(function () {
