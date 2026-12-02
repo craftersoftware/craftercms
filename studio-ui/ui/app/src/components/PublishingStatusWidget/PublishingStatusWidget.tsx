@@ -48,9 +48,7 @@ export function PublishingStatusWidget(props: PublishingStatusWidgetProps) {
 				enabled={enabled}
 				published={published}
 				currentTask={currentTask}
-				// Every fetch sets isFetching, including the once-a-second poll while a task is publishing.
-				// The placeholder is only for the first load, before a status exists.
-				isFetching={isFetching && enabled === null}
+				isFetching={isFetching}
 				onClose={null}
 				onRefresh={onRefresh}
 				onStartStop={onStartStop}
