@@ -56,6 +56,7 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 					onRefresh && {
 						icon: { id: '@mui/icons-material/RefreshRounded' },
 						onClick: onRefresh,
+						disabled: isFetching,
 						tooltip: formatMessage(publishingStatusMessages.refresh)
 					}
 				].filter(Boolean)}

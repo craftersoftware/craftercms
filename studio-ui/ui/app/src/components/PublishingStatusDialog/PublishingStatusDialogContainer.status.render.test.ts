@@ -34,7 +34,7 @@ const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { createTestIntl } = await import('../../../test/createTestIntl.mjs');
 const { default: publishing } = await import('../../state/reducers/publishing.ts');
-const { fetchPublishingStatus, fetchPublishingStatusComplete } =
+const { fetchPublishingStatus, fetchPublishingStatusComplete, fetchPublishingStatusFailed } =
 	await import('../../state/actions/publishingStatus.ts');
 const { changeSiteComplete } = await import('../../state/actions/sites.ts');
 const { PublishingStatusDialogContainer } = await import('./PublishingStatusDialogContainer.tsx');
@@ -152,6 +152,35 @@ it('shows a placeholder only while the active project has no status yet', async 
 		null,
 		'a refresh that already has a status shows no placeholder'
 	);
+	assert.equal(statusText(host), 'Ready');
+});
+
+const refreshButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+
+it('disables Refresh while a status fetch is in progress', async () => {
+	let refreshes = 0;
+	const store = createStore(ready);
+	const host = await renderContainer(store, {
+		onRefresh() {
+			refreshes += 1;
+		}
+	});
+	const button = refreshButton(host);
+	assert.ok(button, 'Refresh is shown');
+	assert.equal(button.disabled, false);
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatus());
+	});
+	assert.equal(button.disabled, true, 'Refresh is disabled while the fetch is in progress');
+	await act(async () => void button.click());
+	assert.equal(refreshes, 0);
+	assert.equal(statusText(host), 'Ready');
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusFailed());
+	});
+	assert.equal(button.disabled, false);
 	assert.equal(statusText(host), 'Ready');
 });
 
