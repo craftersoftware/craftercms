@@ -166,8 +166,8 @@ export function SiteManagement() {
 	) => {
 		event.preventDefault();
 		event.stopPropagation();
-		// The card passes no status while its own fetch is in flight or after that fetch fails. Null fields
-		// tell the dialog the details did not load, instead of falling back to the active project.
+		// The card passes no status only when its own fetch failed (the button is disabled while it is in flight). Null
+		// fields tell the dialog the details did not load, instead of falling back to the active project.
 		setSelectedSiteStatus(status ?? { enabled: null, published: null, currentTask: null });
 		publishingStatusDialogState.onOpen();
 	};
