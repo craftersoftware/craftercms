@@ -37,7 +37,9 @@ import java.io.FileNotFoundException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
@@ -52,6 +54,12 @@ import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
 public class S3SyncProcessor extends AbstractS3Processor {
 
 	public static final String CONFIG_KEY_IGNORE_BLOBS = "ignoreBlobs";
+
+	/**
+	 * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose upload to
+	 * S3 completed successfully during the deployment
+	 */
+	public static final String UPLOADED_FILES_PARAM_NAME = "s3SyncUploadedFiles";
 
 	/**
 	 * URL for the local git repository
@@ -101,8 +109,9 @@ public class S3SyncProcessor extends AbstractS3Processor {
 			List<String> changedFiles =
 				ListUtils.union(filteredChangeSet.getCreatedFiles(), filteredChangeSet.getUpdatedFiles());
 
+			Set<String> uploadedFiles = getUploadedFiles(deployment);
 			if (CollectionUtils.isNotEmpty(changedFiles)) {
-				uploadFiles(asyncClient, changedFiles);
+				uploadFiles(asyncClient, changedFiles, uploadedFiles);
 			}
 
 
@@ -118,6 +127,23 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	}
 
 	/**
+	 * Returns the set of uploaded files stored in the deployment params, creating it if needed
+	 *
+	 * @param deployment the current deployment
+	 * @return the concurrent set of paths confirmed as uploaded
+	 */
+	@SuppressWarnings("unchecked")
+	protected Set<String> getUploadedFiles(Deployment deployment) {
+		Object param = deployment.getParam(UPLOADED_FILES_PARAM_NAME);
+		if (param instanceof Set<?> set) {
+			return (Set<String>) set;
+		}
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+		deployment.addParam(UPLOADED_FILES_PARAM_NAME, uploadedFiles);
+		return uploadedFiles;
+	}
+
+	/**
 	 * Performs the upload of the given files.
 	 *
 	 * @param client AWS S3 async client
@@ -125,6 +151,20 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * @throws DeployerException if there is any error reading or uploading the files
 	 */
 	protected void uploadFiles(S3AsyncClient client, List<String> paths) throws DeployerException {
+		uploadFiles(client, paths, ConcurrentHashMap.newKeySet());
+	}
+
+	/**
+	 * Performs the upload of the given files, adding each path to {@code uploadedFiles} once its upload completes
+	 * successfully.
+	 *
+	 * @param client        AWS S3 async client
+	 * @param paths         list of files to upload
+	 * @param uploadedFiles concurrent set that receives the paths confirmed as uploaded
+	 * @throws DeployerException if there is any error reading or uploading the files
+	 */
+	protected void uploadFiles(S3AsyncClient client, List<String> paths, Set<String> uploadedFiles)
+		throws DeployerException {
 		logger.info("Uploading {} files", paths.size());
 
 		S3TransferManager transferManager = buildTransferManager(client);
@@ -133,7 +173,8 @@ public class S3SyncProcessor extends AbstractS3Processor {
 			List<CompletableFuture<Void>> futures = paths.stream().map(item -> {
 				Path path = Paths.get(localRepoUrl, item);
 				if (path.toFile().exists()) {
-					return scheduleUpload(transferManager, path, item);
+					return scheduleUpload(transferManager, path, item)
+						.thenRun(() -> uploadedFiles.add(item));
 				}
 				String pointerItem = item + blobExtension;
 				Path pointerPath = Paths.get(localRepoUrl, pointerItem);

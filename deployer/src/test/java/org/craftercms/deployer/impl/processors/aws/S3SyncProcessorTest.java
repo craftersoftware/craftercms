@@ -38,12 +38,14 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -151,6 +153,39 @@ public class S3SyncProcessorTest {
 			assertTrue(expected.getMessage().contains(PAGE));
 			assertTrue(causedByMessage(expected, "upload failed"));
 		}
+	}
+
+	@Test
+	public void testConfirmedUploadIsRecorded() throws Exception {
+		Files.writeString(repo.resolve("static-assets/index.xml"), "<page/>");
+		Files.writeString(repo.resolve("static-assets/hero.png.blob"), "pointer");
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+
+		processor(true).uploadFiles(null, List.of(PAGE, IMAGE), uploadedFiles);
+
+		assertEquals(Set.of(PAGE), uploadedFiles);
+	}
+
+	@Test
+	public void testFailedUploadIsNotRecorded() throws Exception {
+		Files.writeString(repo.resolve("static-assets/index.xml"), "<page/>");
+		Files.writeString(repo.resolve("static-assets/hero.png"), "bytes");
+		FileUpload failedUpload = mock(FileUpload.class);
+		when(failedUpload.completionFuture())
+			.thenReturn(CompletableFuture.failedFuture(new RuntimeException("upload failed")));
+		when(transferManager.uploadFile(any(UploadFileRequest.class))).thenAnswer(invocation -> {
+			UploadFileRequest request = invocation.getArgument(0);
+			return request.putObjectRequest().key().endsWith("hero.png") ? failedUpload : fileUpload;
+		});
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+
+		try {
+			processor(true).uploadFiles(null, List.of(PAGE, IMAGE), uploadedFiles);
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(causedByMessage(expected, "upload failed"));
+		}
+		assertEquals(Set.of(PAGE), uploadedFiles);
 	}
 
 	@Test
