@@ -262,13 +262,6 @@ export const updateLauncher = /*#__PURE__*/ createAction<Partial<LauncherStatePr
 export const closeLauncher = /*#__PURE__*/ createAction('CLOSE_LAUNCHER');
 // endregion
 
-// region PublishingStatusDialog
-export const showPublishingStatusDialog = /*#__PURE__*/ createAction<Partial<PublishingStatusDialogStateProps>>(
-	'SHOW_PUBLISHING_STATUS_DIALOG'
-);
-export const closePublishingStatusDialog = /*#__PURE__*/ createAction('HIDE_PUBLISHING_STATUS_DIALOG');
-// endregion
-
 // region Widget Dialog
 export const showWidgetDialog = /*#__PURE__*/ createAction<Partial<WidgetDialogStateProps>>('SHOW_WIDGET_DIALOG');
 export const closeWidgetDialog = /*#__PURE__*/ createAction<StandardAction>('CLOSE_WIDGET_DIALOG');
