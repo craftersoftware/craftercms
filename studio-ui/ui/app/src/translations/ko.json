@@ -1049,6 +1049,7 @@
 	"publishingStatusMessages.publishingMessage": "항목을 게시합니다. {totalItems} 중 {numberOfItems} {numberOfItems, plural, one {item} other {items}} 을(를) {publishingTarget}에 게시했습니다. 패키지 ID는 {submissionId}입니다.",
 	"publishingStatusMessages.publishingStatus": "출판 현황",
 	"publishingStatusMessages.queuedMessage": "항목이 게시될 예정입니다.",
+	"publishingStatusMessages.refreshFailed": "게시 상태를 새로 고칠 수 없습니다.",
 	"publishingStatusMessages.stoppedMessage": "게시자가 관리자에 의해 중지되었습니다.",
 	"publishOnDemand.formPathExample": "e.g. /site/website/about/index.xml",
 	"publishOnDemand.formPathExamplePreview": "여러 개를 쉼표로 구분하여 입력할 수 있습니다.",

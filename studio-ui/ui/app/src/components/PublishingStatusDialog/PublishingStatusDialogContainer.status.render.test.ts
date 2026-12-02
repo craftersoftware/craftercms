@@ -155,33 +155,44 @@ it('shows a placeholder only while the active project has no status yet', async 
 	assert.equal(statusText(host), 'Ready');
 });
 
-const refreshButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+// While Refresh is disabled its tooltip is cleared, so it no longer carries the accessible name.
+const refreshButton = (host: HTMLElement) =>
+	host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]') ??
+	[...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.disabled);
 
-it('disables Refresh while a status fetch is in progress', async () => {
-	let refreshes = 0;
+it('disables Refresh only while a refresh the user started is in flight', async () => {
 	const store = createStore(ready);
 	const host = await renderContainer(store, {
 		onRefresh() {
-			refreshes += 1;
+			store.dispatch(fetchPublishingStatus());
 		}
 	});
-	const button = refreshButton(host);
-	assert.ok(button, 'Refresh is shown');
-	assert.equal(button.disabled, false);
+	assert.equal(refreshButton(host)?.disabled, false);
 
 	await act(async () => {
 		store.dispatch(fetchPublishingStatus());
 	});
-	assert.equal(button.disabled, true, 'Refresh is disabled while the fetch is in progress');
-	await act(async () => void button.click());
-	assert.equal(refreshes, 0);
-	assert.equal(statusText(host), 'Ready');
+	assert.equal(refreshButton(host)?.disabled, false, 'a poll leaves Refresh enabled');
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusComplete(ready));
+	});
 
+	await act(async () => void refreshButton(host).click());
+	assert.equal(refreshButton(host)?.disabled, true, 'a click disables Refresh');
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusComplete(ready));
+	});
+	assert.equal(refreshButton(host)?.disabled, false, 'Refresh enables when the fetch completes');
+	assert.equal(host.querySelector('[role="alert"]'), null);
+
+	await act(async () => void refreshButton(host).click());
+	assert.equal(refreshButton(host)?.disabled, true);
 	await act(async () => {
 		store.dispatch(fetchPublishingStatusFailed());
 	});
-	assert.equal(button.disabled, false);
+	assert.equal(refreshButton(host)?.disabled, false, 'Refresh enables when the fetch fails');
 	assert.equal(statusText(host), 'Ready');
+	assert.equal(host.querySelector('[role="alert"]')?.textContent, 'The publisher status could not be refreshed.');
 });
 
 it('replaces the previous project’s status with a placeholder when the active project changes', async () => {

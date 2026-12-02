@@ -84,6 +84,10 @@ export const publishingStatusMessages = defineMessages({
 		id: 'publishingStatusMessages.publishingStatus',
 		defaultMessage: 'Publishing Status'
 	},
+	refreshFailed: {
+		id: 'publishingStatusMessages.refreshFailed',
+		defaultMessage: 'The publisher status could not be refreshed.'
+	},
 	lockOwner: {
 		id: 'publishingStatusMessages.lockOwnerDisplayMessage',
 		defaultMessage: 'Locked by {lockOwner}'

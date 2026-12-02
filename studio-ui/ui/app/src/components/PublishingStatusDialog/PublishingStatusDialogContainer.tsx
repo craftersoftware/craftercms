@@ -17,7 +17,8 @@
 import { useIntl } from 'react-intl';
 import DialogHeader from '../DialogHeader';
 import DialogBody from '../DialogBody/DialogBody';
-import * as React from 'react';
+import { useEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
 import PublishingStatusDisplay, { publishingStatusMessages } from '../PublishingStatusDisplay';
 import { PublishingStatusDialogContainerProps } from './utils';
 import useActiveUser from '../../hooks/useActiveUser';
@@ -32,6 +33,15 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 	// A caller that passes a status (the Projects page, for a project that is not the active one) must not
 	// follow later updates to the active project's status. Callers that pass none (toolbar, Launcher) do.
 	const { enabled, published, currentTask, isFetching } = props.enabled === undefined ? activeProjectStatus : props;
+	// Polls set isFetching once a second while a task is publishing. Only a refresh this dialog started
+	// disables the button, so a poll does not take focus from it. A failed one of those refreshes is announced here.
+	const [refreshing, setRefreshing] = useState(false);
+	const [refreshError, setRefreshError] = useState(false);
+	useEffect(() => {
+		if (!refreshing || isFetching) return;
+		setRefreshing(false);
+		setRefreshError(true);
+	}, [refreshing, isFetching, activeProjectStatus.failed]);
 	const { formatMessage } = useIntl();
 	const user = useActiveUser();
 	const siteId = useActiveSiteId();
@@ -55,8 +65,12 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 						},
 					onRefresh && {
 						icon: { id: '@mui/icons-material/RefreshRounded' },
-						onClick: onRefresh,
-						disabled: isFetching,
+						onClick: () => {
+							setRefreshError(false);
+							setRefreshing(true);
+							onRefresh();
+						},
+						disabled: refreshing,
 						tooltip: formatMessage(publishingStatusMessages.refresh)
 					}
 				].filter(Boolean)}
@@ -67,6 +81,7 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 					placeContent: 'center'
 				}}
 			>
+				{refreshError && <Alert severity="error">{formatMessage(publishingStatusMessages.refreshFailed)}</Alert>}
 				<PublishingStatusDisplay
 					enabled={enabled}
 					// Same rule as the dashboard widget: a refresh of a known status must not swap in the placeholder.
