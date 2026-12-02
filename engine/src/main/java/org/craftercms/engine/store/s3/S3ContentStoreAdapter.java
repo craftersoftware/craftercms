@@ -171,7 +171,7 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
         S3Context s3Context = (S3Context) context;
         String bucketName = s3Context.getBucket();
-        String key = stripStart(appendIfMissing(s3Context.getKey(), path), DELIMITER);
+        String key = toS3Key(s3Context, path);
 
         if (isEmpty(FilenameUtils.getExtension(key))) {
             // If it is a folder, check if there are objects with the prefix
@@ -269,6 +269,15 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
     private boolean isHidden(final String path) {
         return FilenameUtils.getName(path).startsWith(".");
+    }
+
+    /**
+     * Builds an S3 object key from the context base key and a store path.
+     * An empty base key never produces a leading slash.
+     */
+    protected String toS3Key(S3Context context, String storePath) {
+        String key = CS.appendIfMissing(context.getKey(), DELIMITER) + stripStart(storePath, DELIMITER);
+        return stripStart(key, DELIMITER);
     }
 
     /**

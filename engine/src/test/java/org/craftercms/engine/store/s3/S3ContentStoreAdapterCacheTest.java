@@ -17,6 +17,7 @@ package org.craftercms.engine.store.s3;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.regions.Region;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Properties;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -94,6 +96,22 @@ public class S3ContentStoreAdapterCacheTest {
         }
         objectLength = CONTENT_MAX_LENGTH + 1;
         assertFalse("larger than contentMaxLength", isCachedInMemory(context, baseKey + "site/website/index.xml"));
+    }
+
+
+    @Test
+    public void testDoFindFileJoinsBaseKeyAndUnnormalizedEventsPath() {
+        ArgumentCaptor<GetObjectRequest> captor = ArgumentCaptor.forClass(GetObjectRequest.class);
+
+        adapter.doFindFile(createContext("s3://bkt/sites/acme"), "deployment-events.properties");
+        adapter.doFindFile(createContext("s3://ns-site-acme"), "deployment-events.properties");
+
+        verify(client, times(2)).getObject(captor.capture());
+        String withBaseKey = captor.getAllValues().get(0).key();
+        String withEmptyKey = captor.getAllValues().get(1).key();
+        assertEquals("sites/acme/deployment-events.properties", withBaseKey);
+        assertEquals("deployment-events.properties", withEmptyKey);
+        assertFalse(withEmptyKey.startsWith("/"));
     }
 
     @Test
