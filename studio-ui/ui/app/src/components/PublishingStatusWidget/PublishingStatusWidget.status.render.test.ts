@@ -15,8 +15,8 @@
  */
 
 /**
- * The publishing dashboard widget follows the active project's status, including the placeholder it
- * shows while that status is refreshing.
+ * The publishing dashboard widget follows the active project's status. The placeholder shows only
+ * while that status has not loaded; a later refresh keeps the current text.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -48,7 +48,9 @@ afterEach(async () => {
 
 const statusText = (host: HTMLElement) => host.querySelector('.MuiListItemText-primary')?.textContent?.trim() ?? '';
 
-it('shows the active project’s status and a placeholder while it refreshes', async () => {
+const stoppedMessage = 'The publisher was stopped by an administrator.';
+
+it('shows a placeholder only while the status has not loaded', async () => {
 	const store = configureStore({
 		reducer: {
 			publishing,
@@ -56,7 +58,7 @@ it('shows the active project’s status and a placeholder while it refreshes', a
 			sites: (state = { active: 'editorial' }) => state
 		},
 		preloadedState: {
-			publishing: { isFetching: false, enabled: false, published: false, currentTask: null }
+			publishing: { isFetching: true, enabled: null, published: null, currentTask: null }
 		}
 	});
 	const host = document.createElement('div');
@@ -77,17 +79,21 @@ it('shows the active project’s status and a placeholder while it refreshes', a
 	});
 	mounted.push({ unmount: () => root.unmount(), host });
 
-	assert.equal(statusText(host), 'The publisher was stopped by an administrator.');
+	assert.ok(host.querySelector('.MuiSkeleton-root'), 'a first load with no status shows a placeholder');
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusComplete({ enabled: false, published: false, currentTask: null } as never));
+	});
+	assert.equal(host.querySelector('.MuiSkeleton-root'), null);
+	assert.equal(statusText(host), stoppedMessage);
 
 	await act(async () => {
 		store.dispatch(fetchPublishingStatus());
 	});
-	assert.ok(host.querySelector('.MuiSkeleton-root'), 'a refresh shows a placeholder');
-	assert.equal(statusText(host).includes('stopped'), false);
-
-	await act(async () => {
-		store.dispatch(fetchPublishingStatusComplete({ enabled: true, published: true, currentTask: null } as never));
-	});
-	assert.equal(host.querySelector('.MuiSkeleton-root'), null);
-	assert.equal(statusText(host), 'Ready');
+	assert.equal(
+		host.querySelector('.MuiSkeleton-root'),
+		null,
+		'a refresh that already has a status shows no placeholder'
+	);
+	assert.equal(statusText(host), stoppedMessage);
 });

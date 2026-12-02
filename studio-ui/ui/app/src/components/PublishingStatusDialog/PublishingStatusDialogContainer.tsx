@@ -68,7 +68,8 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 			>
 				<PublishingStatusDisplay
 					enabled={enabled}
-					isFetching={isFetching}
+					// Same rule as the dashboard widget: a refresh of a known status must not swap in the placeholder.
+					isFetching={isFetching && enabled === null}
 					published={published}
 					currentTask={currentTask}
 				/>

@@ -34,7 +34,8 @@ const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { createTestIntl } = await import('../../../test/createTestIntl.mjs');
 const { default: publishing } = await import('../../state/reducers/publishing.ts');
-const { fetchPublishingStatusComplete } = await import('../../state/actions/publishingStatus.ts');
+const { fetchPublishingStatus, fetchPublishingStatusComplete } =
+	await import('../../state/actions/publishingStatus.ts');
 const { PublishingStatusDialogContainer } = await import('./PublishingStatusDialogContainer.tsx');
 
 const ready = { isFetching: false, enabled: true, published: true, currentTask: null };
@@ -129,4 +130,26 @@ it('shows the active project’s live redux status when none is passed', async (
 		store.dispatch(fetchPublishingStatusComplete(inProgress));
 	});
 	assert.equal(statusText(host), publishingMessage);
+});
+
+it('shows a placeholder only while the active project has no status yet', async () => {
+	const store = createStore({ isFetching: true, enabled: null, published: null, currentTask: null });
+	const host = await renderContainer(store);
+	assert.ok(host.querySelector('.MuiSkeleton-root'), 'a first load with no status shows a placeholder');
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusComplete(ready));
+	});
+	assert.equal(host.querySelector('.MuiSkeleton-root'), null);
+	assert.equal(statusText(host), 'Ready');
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatus());
+	});
+	assert.equal(
+		host.querySelector('.MuiSkeleton-root'),
+		null,
+		'a refresh that already has a status shows no placeholder'
+	);
+	assert.equal(statusText(host), 'Ready');
 });
