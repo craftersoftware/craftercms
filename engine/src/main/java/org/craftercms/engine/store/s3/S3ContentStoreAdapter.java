@@ -28,6 +28,7 @@ import org.craftercms.core.service.CachingOptions;
 import org.craftercms.core.service.Content;
 import org.craftercms.core.service.Context;
 import org.craftercms.core.store.impl.File;
+import org.craftercms.core.util.ContentStoreUtils;
 import org.craftercms.core.util.cache.CacheTemplate;
 import org.craftercms.core.util.cache.impl.CachingAwareList;
 import org.craftercms.engine.exception.s3.S3BucketNotConfiguredException;
@@ -67,10 +68,18 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
     public static final String DELIMITER = "/";
 
+    public static final String DEFAULT_DEPLOYMENT_EVENTS_FILE_URL = "deployment-events.properties";
+
     protected final S3ClientBuilder clientBuilder;
     protected S3Client client;
     protected final int contentMaxLength;
     protected final String[] cacheAllowedPaths;
+
+    /**
+     * Store path of the deployment events file. This file is always read in a single request,
+     * regardless of the allowed paths.
+     */
+    protected String deploymentEventsFileUrl = DEFAULT_DEPLOYMENT_EVENTS_FILE_URL;
 
     @ConstructorProperties({"pathValidator", "descriptorFileExtension", "metadataFileExtension", "cacheTemplate",
                             "clientBuilder", "contentMaxLength", "cacheAllowedPaths"})
@@ -90,6 +99,20 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
     public void destroy() {
         client.close();
+    }
+
+    public void setDeploymentEventsFileUrl(String deploymentEventsFileUrl) {
+        this.deploymentEventsFileUrl = deploymentEventsFileUrl;
+    }
+
+    /**
+     * Indicates if the given store path is the deployment events file.
+     */
+    protected boolean isDeploymentEventsFile(String path) {
+        if (isEmpty(deploymentEventsFileUrl)) {
+            return false;
+        }
+        return ContentStoreUtils.normalizePath(deploymentEventsFileUrl).equals(ContentStoreUtils.normalizePath(path));
     }
 
     /**
@@ -294,8 +317,10 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
     /**
      * Indicates if the content should be cached in memory.
-     * Content is cached if path matches the 'cacheAllowedPaths` and
-     * the content length is not greater than contentMaxLength
+     * Content is cached if path matches the 'cacheAllowedPaths` or is the deployment events file,
+     * and the content length is not greater than contentMaxLength. The deployment events file is always read
+     * in a single request, so it never depends on a conditional second request that can fail when the file
+     * is replaced in between.
      *
      * @param context       the S3 context
      * @param key           the S3 object key
@@ -308,7 +333,7 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
         // Patterns are relative to the site root and start with a single delimiter, with or without a base key
         path = CS.prependIfMissing(path, DELIMITER);
 
-        if (!RegexUtils.matchesAny(path, cacheAllowedPaths)) {
+        if (!isDeploymentEventsFile(path) && !RegexUtils.matchesAny(path, cacheAllowedPaths)) {
             return false;
         }
 

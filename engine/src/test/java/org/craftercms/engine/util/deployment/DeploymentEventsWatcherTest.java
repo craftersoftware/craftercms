@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.Properties;
 import java.util.function.Consumer;
 
@@ -155,6 +156,34 @@ public class DeploymentEventsWatcherTest {
 		verify(siteContext, times(1)).startCacheClear(any(Runnable.class));
 		verify(siteContext, times(1)).startGraphQLSchemaBuild(any(Runnable.class));
 		verify(watcher.latestDeploymentEventsPerSite, times(1)).put(SITENAME, currDeploymentEvents);
+	}
+
+	@Test
+	public void checkContinuesAfterRuntimeException() throws IOException {
+		String otherSiteName = "othersite";
+		SiteContext otherSite = mock(SiteContext.class);
+		Context otherContext = mock(Context.class);
+		ContentStoreService otherStore = mock(ContentStoreService.class);
+		when(otherSite.getSiteName()).thenReturn(otherSiteName);
+		when(otherSite.getContext()).thenReturn(otherContext);
+		when(otherSite.getStoreService()).thenReturn(otherStore);
+		when(siteContextManager.listContexts()).thenReturn(List.of(siteContext, otherSite));
+
+		Content failedContent = mock(Content.class);
+		when(failedContent.getInputStream()).thenThrow(new RuntimeException("events file is not cached"));
+		when(contentStoreService.findContent(context, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(failedContent);
+
+		Instant now = Instant.now();
+		Properties deploymentEvents = createDeploymentEvents(now, now, now);
+		Content deploymentEventsContent = getDeploymentEventsAsContent(deploymentEvents);
+		when(otherStore.findContent(otherContext, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(deploymentEventsContent);
+
+		watcher.checkForEvents();
+
+		verify(watcher.latestDeploymentEventsPerSite, never()).put(eq(SITENAME), any());
+		verify(watcher.latestDeploymentEventsPerSite, times(1)).put(otherSiteName, deploymentEvents);
 	}
 
 	private Properties createDeploymentEvents(Instant rebuildContextEvent, Instant clearCacheEvent, Instant rebuildGraphQLEvent) {
