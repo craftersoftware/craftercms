@@ -101,6 +101,13 @@ function VersionListItem(props: VersionListItemProps) {
 			}}
 			aria-keyshortcuts={tooltipScrollable ? 'PageUp PageDown' : undefined}
 			onKeyDown={(e) => {
+				if (e.key === 'Escape' && tooltipOpen) {
+					// Dismiss the tooltip without also closing the dialog.
+					e.stopPropagation();
+					setTooltipOpen(false);
+					setTooltipScrollable(false);
+					return;
+				}
 				// The tooltip isn't focusable, so scroll a long comment from the row. Leave the key to the dialog when it can't move.
 				const tooltip = tooltipRef.current;
 				if (!tooltipOpen || !tooltip || (e.key !== 'PageDown' && e.key !== 'PageUp')) return;
@@ -194,7 +201,8 @@ function VersionListItem(props: VersionListItemProps) {
 								}
 							}}
 						>
-							<span>{version.comment}</span>
+							{/* MUI's describeChild sets title on the child while closed; clear it so only the truncation-gated tooltip shows and screen readers don't announce the comment twice. */}
+							<span title={undefined}>{version.comment}</span>
 						</Tooltip>
 					) : null
 				}
