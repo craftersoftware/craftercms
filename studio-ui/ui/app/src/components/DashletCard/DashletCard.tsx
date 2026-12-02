@@ -104,15 +104,52 @@ function isInvisible(element: Element): boolean {
 	return visibility === 'hidden' || visibility === 'collapse';
 }
 
-/** Whether an element's own content gives a text alternative: text, an image's alt text or an aria-label. */
+/** aria-labelledby IDs on this element and its descendants, in document order, first occurrence only. */
+function referencedLabelIds(root: Element): string[] {
+	const ids: string[] = [];
+	const add = (value: string | null) => {
+		for (const id of (value ?? '').split(/\s+/).filter(Boolean)) {
+			if (!ids.includes(id)) {
+				ids.push(id);
+			}
+		}
+	};
+	add(root.getAttribute('aria-labelledby'));
+	root.querySelectorAll('[aria-labelledby]').forEach((element) => add(element.getAttribute('aria-labelledby')));
+	return ids;
+}
+
+function hasOwnTextAlternative(element: Element): boolean {
+	if ((element.getAttribute('aria-label') ?? '').trim() !== '') {
+		return true;
+	}
+	return element.tagName === 'IMG' && (element.getAttribute('alt') ?? '').trim() !== '';
+}
+
+/**
+ * Whether an element's own content gives a text alternative: text, an image's alt text or an aria-label.
+ * A hidden referenced label (accname) still contributes, including hidden descendants. A visible one does not
+ * count hidden descendants, and whitespace-only alt / aria-label values are ignored.
+ */
 function hasTextAlternative(element: Element): boolean {
-	if ((element.textContent ?? '').trim() !== '' || (element.getAttribute('aria-label') ?? '').trim() !== '') {
-		return true;
-	}
-	if (element.tagName === 'IMG' && (element.getAttribute('alt') ?? '').trim() !== '') {
-		return true;
-	}
-	return element.querySelector('img[alt]:not([alt=""]), [aria-label]:not([aria-label=""])') !== null;
+	const includeHidden = isRemovedFromName(element) || isInvisible(element);
+	const visit = (node: Element): boolean => {
+		if (!includeHidden && node !== element && (isRemovedFromName(node) || isInvisible(node))) {
+			return false;
+		}
+		if (hasOwnTextAlternative(node)) {
+			return true;
+		}
+		if (
+			Array.from(node.childNodes).some(
+				(child) => child.nodeType === 3 /* TEXT_NODE */ && (child.textContent ?? '').trim() !== ''
+			)
+		) {
+			return true;
+		}
+		return Array.from(node.children).some(visit);
+	};
+	return visit(element);
 }
 
 /**
@@ -208,15 +245,35 @@ export function DashletCard(props: DashletCardProps) {
 		if (!button || typeof MutationObserver === 'undefined') {
 			return;
 		}
-		const observer = new MutationObserver(() => setTitleNamesToggle(renderedHasName(button)));
-		observer.observe(button, {
+		const observerOptions: MutationObserverInit = {
 			childList: true,
 			subtree: true,
 			characterData: true,
 			attributes: true,
 			// class and style can show or hide title content (display / visibility).
 			attributeFilter: ['alt', 'aria-label', 'aria-labelledby', 'aria-hidden', 'hidden', 'class', 'style']
+		};
+		let watchedKey = '';
+		const observer = new MutationObserver(() => {
+			setTitleNamesToggle(renderedHasName(button));
+			const nextKey = referencedLabelIds(button).join(' ');
+			if (nextKey !== watchedKey) {
+				watch();
+			}
 		});
+		const watch = () => {
+			observer.disconnect();
+			watchedKey = referencedLabelIds(button).join(' ');
+			observer.observe(button, observerOptions);
+			// A referenced label can sit outside the toggle (e.g. aria-labelledby pointing at a page heading).
+			for (const id of referencedLabelIds(button)) {
+				const label = button.ownerDocument.getElementById(id);
+				if (label && !button.contains(label)) {
+					observer.observe(label, observerOptions);
+				}
+			}
+		};
+		watch();
 		return () => observer.disconnect();
 	}, [renderCardHeader, isToggleable]);
 	const untitledToggleLabel = formatMessage({ defaultMessage: 'Toggle section' });

@@ -252,19 +252,36 @@ describe('getTokenSchedule', () => {
 	it('adopts a new session expiry when the server deadline moves by less than a second', () => {
 		const now = 1_000_000;
 		const first = getTokenSchedule(
-			{ token: 'a', expiresAt: now + 600_000, expiresIn: 600, sessionExpiresAt: now + 30_000, sessionExpiresIn: 30 },
+			{
+				token: 'a',
+				expiresAt: now + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: now + 30_800,
+				sessionExpiresIn: 30
+			},
 			warningLeadTimeMs,
 			now
 		);
+		assert.equal(first.current.sessionExpiresAt, now + 30_000);
+
+		// The deadline moves 500ms, crossing a countdown-second boundary. Re-basing 31s on the later clock yields
+		// now + 31_100. The old 2s window would have kept now + 30_000 (the two local expiries are only 1.1s apart).
+		const later = now + 100;
 		const moved = getTokenSchedule(
-			{ token: 'b', expiresAt: now + 600_000, expiresIn: 600, sessionExpiresAt: now + 30_500, sessionExpiresIn: 30 },
+			{
+				token: 'b',
+				expiresAt: later + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: now + 31_300,
+				sessionExpiresIn: 31
+			},
 			warningLeadTimeMs,
-			now,
+			later,
 			first.current,
 			first.serverSessionExpiresAt
 		);
-		assert.equal(moved.serverSessionExpiresAt, now + 30_500);
-		assert.equal(moved.current.sessionExpiresAt, now + 30_000);
+		assert.equal(moved.serverSessionExpiresAt, now + 31_300);
+		assert.equal(moved.current.sessionExpiresAt, now + 31_100);
 	});
 
 	it('adopts a new session expiry when the limit is extended', () => {
