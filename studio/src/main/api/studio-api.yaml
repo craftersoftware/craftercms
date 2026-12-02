@@ -10483,6 +10483,8 @@ components:
                                 type: boolean
                                 description: include soft dependencies (also includes soft dependencies of children)
                                 default: false
+                        required:
+                            - path
                 commitIds:
                     type: array
                     items:

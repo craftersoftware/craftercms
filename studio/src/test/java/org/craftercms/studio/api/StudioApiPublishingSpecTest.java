@@ -78,6 +78,7 @@ public class StudioApiPublishingSpecTest {
 		JsonNode request = schemas.path("PublishPackageRequest");
 		assertEquals(List.of("publishingTarget"), textValues(request.path("required")));
 		assertPublishingTarget(request.path("properties").path("publishingTarget"));
+		assertEquals(List.of("path"), textValues(request.path("properties").path("paths").path("items").path("required")));
 
 		JsonNode calculate = requestSchema("/api/2/publish/{siteId}/calculate", "post");
 		assertEquals("#/components/schemas/PublishPackageRequest",
