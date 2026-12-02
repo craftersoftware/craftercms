@@ -141,10 +141,11 @@
 		event.preventDefault();
 
 		// Skip navigation when XB edit mode is on (`craftercms-ice-on` on <html> without `craftercms-ice-bypass`,
-		// which XB adds while the bypass key is held) and the link is either itself an XB zone (e.g. editable email)
-		// or a direct child of an XB-marked <article> (e.g. the image link in the articles widget). Let the click
-		// bubble up so XB can start editing. If XB is off, the link behaves normally.
-		if (isXbEditing() && ($a.is('[data-craftercms-model-id]') || $a.parent().is('article[data-craftercms-model-id]')))
+		// which XB adds while the bypass key is held) and the link is inside an XB field zone (the link itself,
+		// e.g. an editable email, or any ancestor, e.g. a link in a rich-text field) or is a direct child of an
+		// XB-marked <article> (e.g. the image link in the articles widget). Let the click bubble up so XB can start
+		// editing. If XB is off, the link behaves normally.
+		if (isXbEditing() && ($a.closest('[data-craftercms-field-id]', $sidebar[0]).length || $a.parent().is('article[data-craftercms-model-id]')))
 			return;
 
 		event.stopPropagation();
