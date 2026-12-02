@@ -140,9 +140,10 @@ public class S3SyncProcessor extends AbstractS3Processor {
                     return CompletableFuture
                             .runAsync(() -> transferManager.uploadFile(uploadFileRequest).completionFuture().join(), threadPoolTaskExecutor)
                             .thenRun(() -> logger.debug("Uploaded file: {}", item))
-                            .exceptionally(e -> {
-                                logger.error("Error uploading file: {}", item, e);
-                                return null;
+                            .whenComplete((ignored, error) -> {
+                                if (error != null) {
+                                    logger.error("Error uploading file: {}", item, error);
+                                }
                             });
                 }
                 if (Paths.get(localRepoUrl, item + blobExtension).toFile().exists()) {
