@@ -87,62 +87,61 @@ public class DeploymentEventsWatcher implements ApplicationListener<ApplicationE
 
     public void checkForSiteEvents(SiteContext siteContext) {
         String siteName = siteContext.getSiteName();
-        Properties latestDeploymentEvents = latestDeploymentEventsPerSite.get(siteName);
-        Properties currentDeploymentEvents;
 
         try {
-            currentDeploymentEvents = loadDeploymentEvents(siteContext);
-        } catch (IOException | RuntimeException e) {
-            // A failed read, including an unchecked SDK error from a lazy stream, must not abort
-            // the poll for the remaining sites.
-            logger.error("Unable to load deployment events for site '{}'", siteName, e);
-            return;
-        }
+            Properties latestDeploymentEvents = latestDeploymentEventsPerSite.get(siteName);
+            Properties currentDeploymentEvents = loadDeploymentEvents(siteContext);
 
-        logger.debug("Checking deployment events for site {}...", siteName);
+            logger.debug("Checking deployment events for site {}...", siteName);
 
-        if (latestDeploymentEvents == null) {
-            logger.debug("No previous deployment events detected for site {}. Saving latest...", siteName);
+            if (latestDeploymentEvents == null) {
+                logger.debug("No previous deployment events detected for site {}. Saving latest...", siteName);
 
-            latestDeploymentEventsPerSite.put(siteName, currentDeploymentEvents);
-        } else if (Objects.equals(currentDeploymentEvents, latestDeploymentEvents)) {
-            logger.debug("No new deployment events for site {}", siteName);
-        } else {
-            logger.debug("New deployment events received for site {}", siteName);
-
-            long latestRebuildContextEvent = getEventProperty(latestDeploymentEvents, REBUILD_CONTEXT_EVENT_KEY);
-            long currentRebuildContextEvent = getEventProperty(currentDeploymentEvents, REBUILD_CONTEXT_EVENT_KEY);
-
-            if (latestRebuildContextEvent < currentRebuildContextEvent) {
-                logger.info("Rebuild context deployment event received. Rebuilding context for site {}...", siteName);
-
-                siteContextManager.startContextRebuild(
-                        siteContext.getSiteName(),
-                        siteContext.isFallback(),
-                        newContext -> logger.info("Context rebuild for site {} completed", siteName));
+                latestDeploymentEventsPerSite.put(siteName, currentDeploymentEvents);
+            } else if (Objects.equals(currentDeploymentEvents, latestDeploymentEvents)) {
+                logger.debug("No new deployment events for site {}", siteName);
             } else {
-                long latestCacheClearEvent = getEventProperty(latestDeploymentEvents, CLEAR_CACHE_EVENT_KEY);
-                long currentClearCacheEvent = getEventProperty(currentDeploymentEvents, CLEAR_CACHE_EVENT_KEY);
+                logger.debug("New deployment events received for site {}", siteName);
 
-                if (latestCacheClearEvent < currentClearCacheEvent) {
-                    logger.info("Clear cache deployment event received. Clearing cache for site {}...", siteName);
+                long latestRebuildContextEvent = getEventProperty(latestDeploymentEvents, REBUILD_CONTEXT_EVENT_KEY);
+                long currentRebuildContextEvent = getEventProperty(currentDeploymentEvents, REBUILD_CONTEXT_EVENT_KEY);
 
-                    siteContext.startCacheClear(
-                            () -> logger.info("Clear cache for site {} completed", siteName));
+                if (latestRebuildContextEvent < currentRebuildContextEvent) {
+                    logger.info("Rebuild context deployment event received. Rebuilding context for site {}...", siteName);
+
+                    siteContextManager.startContextRebuild(
+                            siteContext.getSiteName(),
+                            siteContext.isFallback(),
+                            newContext -> logger.info("Context rebuild for site {} completed", siteName));
+                } else {
+                    long latestCacheClearEvent = getEventProperty(latestDeploymentEvents, CLEAR_CACHE_EVENT_KEY);
+                    long currentClearCacheEvent = getEventProperty(currentDeploymentEvents, CLEAR_CACHE_EVENT_KEY);
+
+                    if (latestCacheClearEvent < currentClearCacheEvent) {
+                        logger.info("Clear cache deployment event received. Clearing cache for site {}...", siteName);
+
+                        siteContext.startCacheClear(
+                                () -> logger.info("Clear cache for site {} completed", siteName));
+                    }
+
+                    long latestRebuildGraphQLEvent = getEventProperty(latestDeploymentEvents, REBUILD_GRAPHQL_EVENT_KEY);
+                    long currentRebuildGraphQLEvent = getEventProperty(currentDeploymentEvents, REBUILD_GRAPHQL_EVENT_KEY);
+
+                    if (latestRebuildGraphQLEvent < currentRebuildGraphQLEvent) {
+                        logger.info("Rebuild GraphQL deployment event received. Rebuilding schema for site {}...", siteName);
+
+                        siteContext.startGraphQLSchemaBuild(
+                                () -> logger.info("GraphQL schema rebuild for site {} completed", siteName));
+                    }
                 }
 
-                long latestRebuildGraphQLEvent = getEventProperty(latestDeploymentEvents, REBUILD_GRAPHQL_EVENT_KEY);
-                long currentRebuildGraphQLEvent = getEventProperty(currentDeploymentEvents, REBUILD_GRAPHQL_EVENT_KEY);
-
-                if (latestRebuildGraphQLEvent < currentRebuildGraphQLEvent) {
-                    logger.info("Rebuild GraphQL deployment event received. Rebuilding schema for site {}...", siteName);
-
-                    siteContext.startGraphQLSchemaBuild(
-                            () -> logger.info("GraphQL schema rebuild for site {} completed", siteName));
-                }
+                latestDeploymentEventsPerSite.put(siteName, currentDeploymentEvents);
             }
-
-            latestDeploymentEventsPerSite.put(siteName, currentDeploymentEvents);
+        } catch (IOException | RuntimeException e) {
+            // A failure while loading or applying events, including a malformed
+            // timestamp or an error from cache clear or context rebuild, must not
+            // abort the poll for the remaining sites.
+            logger.error("Unable to process deployment events for site '{}'", siteName, e);
         }
     }
 
