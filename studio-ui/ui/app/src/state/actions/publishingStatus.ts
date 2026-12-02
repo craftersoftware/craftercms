@@ -15,7 +15,6 @@
  */
 
 import { createAction } from '@reduxjs/toolkit';
-import { PublishingStatusDialogStateProps } from '../../components/PublishingStatusDialog';
 import { PublishingStatus } from '../../models/Publishing';
 
 export const fetchPublishingStatus = /*#__PURE__*/ createAction('FETCH_PUBLISHING_STATUS');
