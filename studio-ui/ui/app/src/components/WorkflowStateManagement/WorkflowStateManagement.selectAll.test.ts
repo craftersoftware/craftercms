@@ -133,10 +133,12 @@ async function renderTool() {
 }
 
 async function setPathFilter(value: string) {
-	const filters = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Filters'));
-	await act(async () => {
-		filters.click();
-	});
+	if (!document.querySelector('input[type="text"]')) {
+		const filters = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Filters'));
+		await act(async () => {
+			filters.click();
+		});
+	}
 	const input = document.querySelector('input[type="text"]') as HTMLInputElement;
 	const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
 	await act(async () => {
@@ -149,7 +151,7 @@ async function setPathFilter(value: string) {
 	});
 }
 
-async function confirmSelectAll() {
+async function selectAllAcrossPages() {
 	const table = document.querySelector('table');
 	const rowCheckbox = table.querySelectorAll('input[type="checkbox"]');
 	await act(async () => {
@@ -162,7 +164,15 @@ async function confirmSelectAll() {
 	await act(async () => {
 		selectAll.click();
 	});
-	const edit = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Edit');
+}
+
+function editButton() {
+	return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Edit');
+}
+
+async function confirmSelectAll() {
+	await selectAllAcrossPages();
+	const edit = editButton();
 	await act(async () => {
 		edit.click();
 	});
@@ -173,6 +183,15 @@ async function confirmSelectAll() {
 	const confirm = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Confirm');
 	await act(async () => {
 		confirm.click();
+	});
+}
+
+async function clearFilters() {
+	const clear = [...document.querySelectorAll('button')].find((button) =>
+		button.textContent?.includes('Clear Filters')
+	);
+	await act(async () => {
+		clear.click();
 	});
 }
 
@@ -191,5 +210,27 @@ describe('WorkflowStateManagement select all', () => {
 		await confirmSelectAll();
 
 		assert.deepEqual(globalThis.__workflowQueryCalls, ['/site/website/.*']);
+	});
+
+	it('clears a cross-page selection when filters are cleared', async () => {
+		await renderTool();
+		await setPathFilter('/site/website/.*');
+		await selectAllAcrossPages();
+		assert.ok(editButton());
+		await clearFilters();
+
+		assert.equal(editButton(), undefined);
+		assert.deepEqual(globalThis.__workflowQueryCalls, []);
+	});
+
+	it('clears a cross-page selection when the path filter changes', async () => {
+		await renderTool();
+		await setPathFilter('/site/website/.*');
+		await selectAllAcrossPages();
+		assert.ok(editButton());
+		await setPathFilter('   ');
+
+		assert.equal(editButton(), undefined);
+		assert.deepEqual(globalThis.__workflowQueryCalls, []);
 	});
 });

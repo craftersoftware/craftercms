@@ -207,6 +207,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 	};
 
 	const onClearFilters = () => {
+		clearSelectedItems();
 		setOffset(0);
 		setFiltersLookup(createPresenceTable(states, false));
 		setDebouncePathRegex('');
@@ -247,7 +248,6 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 			setOpenSetStateDialog(true);
 		} else if (option === 'clearSelected') {
 			clearSelectedItems();
-			setIsSelectedItemsOnAllPages(false);
 		} else if (option === 'selectAll') {
 			clearSelectedItems();
 			setIsSelectedItemsOnAllPages(true);
@@ -256,6 +256,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 
 	const clearSelectedItems = () => {
 		setSelectedItems({});
+		setIsSelectedItemsOnAllPages(false);
 	};
 
 	const onToggleSelectAllItems = () => {
