@@ -193,8 +193,8 @@
 		if (breakpoints.active('>large'))
 			return;
 
-		// Don't close when interacting with the sidebar itself or with the TinyMCE UI (inline editing).
-		if ($(event.target).closest('#sidebar, .tox, .tox-tinymce-aux').length)
+		// Don't close when interacting with the sidebar itself, Experience Builder zones, the TinyMCE UI (inline editing), or the Experience Builder tooltip.
+		if ($(event.target).closest('#sidebar, .tox, .tox-tinymce-aux, craftercms-portal, .craftercms-zone-marker-tooltip, [role="menu"]').length)
 			return;
 
 		// Deactivate.
