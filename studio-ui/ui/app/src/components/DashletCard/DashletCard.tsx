@@ -104,9 +104,21 @@ function isInvisible(element: Element): boolean {
 	return visibility === 'hidden' || visibility === 'collapse';
 }
 
+/** Whether an element's own content gives a text alternative: text, an image's alt text or an aria-label. */
+function hasTextAlternative(element: Element): boolean {
+	if ((element.textContent ?? '').trim() !== '' || (element.getAttribute('aria-label') ?? '').trim() !== '') {
+		return true;
+	}
+	if (element.tagName === 'IMG' && (element.getAttribute('alt') ?? '').trim() !== '') {
+		return true;
+	}
+	return element.querySelector('img[alt]:not([alt=""]), [aria-label]:not([aria-label=""])') !== null;
+}
+
 /**
- * Whether an element names itself: an image's alt text, an aria-label, or an aria-labelledby reference to
- * an element with text. A referenced label counts even when it is hidden (accname).
+ * Whether an element names itself: an image's alt text, an aria-label, or an aria-labelledby reference to an
+ * element with a text alternative (text, an image's alt text or an aria-label). A referenced label counts even
+ * when it is hidden (accname).
  */
 function hasOwnLabel(element: Element): boolean {
 	if (element.tagName === 'IMG' && (element.getAttribute('alt') ?? '').trim() !== '') {
@@ -120,10 +132,7 @@ function hasOwnLabel(element: Element): boolean {
 		.filter(Boolean)
 		.some((id) => {
 			const label = element.ownerDocument.getElementById(id);
-			return (
-				label !== null &&
-				((label.textContent ?? '').trim() !== '' || (label.getAttribute('aria-label') ?? '').trim() !== '')
-			);
+			return label !== null && hasTextAlternative(label);
 		});
 }
 

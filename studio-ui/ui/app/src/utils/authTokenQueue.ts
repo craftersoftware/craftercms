@@ -64,37 +64,43 @@ export function getNextRefreshDelay(
 }
 
 /**
- * How far a newly received client-local session expiry may sit from the previous one and still be the same server
- * limit. The server counts whole seconds and each response is re-based on the clock at receipt, so a routine refresh
- * lands up to about a second off, plus a little delay before the response is read. A real extension moves the limit
- * by minutes.
- */
-export const sameSessionLimitWindowMs = 2000;
-
-/**
  * The client-local token, the access-token refresh interval, and the delay until the next refresh.
  *
- * `sessionExpiresAt` is kept from `previous` when the new value is within `sameSessionLimitWindowMs`. AuthMonitor and
- * useSessionTimeoutWarning compare that value by equality, so a refresh that did not move the server limit must not
- * look like a new expiry. The countdown and the refresh delay still use the client-local value.
+ * The server's session deadline (`token.sessionExpiresAt`, an absolute instant that stays the same across refreshes
+ * until the limit actually moves) is the identity of the session limit. `sessionExpiresAt` of the previous client-local
+ * token is kept while that deadline is unchanged, however long the response took to arrive, and a newly converted one is
+ * adopted when the deadline changes. AuthMonitor and useSessionTimeoutWarning compare that value by equality, so a
+ * refresh that did not move the server limit must not look like a new expiry. The countdown and the refresh delay
+ * still use the client-local value.
+ *
+ * The caller keeps `serverSessionExpiresAt` from the result and passes it back with the previous client-local token.
  */
 export function getTokenSchedule(
 	token: ObtainAuthTokenResponse,
 	warningLeadTimeMs: number,
 	receivedAt = Date.now(),
-	previous?: Pick<ObtainAuthTokenResponse, 'sessionExpiresAt'> | null
-): { current: ObtainAuthTokenResponse; refreshInterval: number; delay: number } {
+	previous?: Pick<ObtainAuthTokenResponse, 'sessionExpiresAt'> | null,
+	previousServerSessionExpiresAt?: number | null
+): {
+	current: ObtainAuthTokenResponse;
+	/** The server's absolute session deadline in this response, to pass back on the next call. */
+	serverSessionExpiresAt: number | null;
+	refreshInterval: number;
+	delay: number;
+} {
 	const local = applyClientLocalExpiry(token, receivedAt);
+	const serverSessionExpiresAt = token.sessionExpiresAt ?? null;
 	const previousSessionExpiresAt = previous?.sessionExpiresAt;
 	const current =
 		previousSessionExpiresAt != null &&
-		local.sessionExpiresAt != null &&
-		Math.abs(local.sessionExpiresAt - previousSessionExpiresAt) < sameSessionLimitWindowMs
+		serverSessionExpiresAt != null &&
+		previousServerSessionExpiresAt === serverSessionExpiresAt
 			? { ...local, sessionExpiresAt: previousSessionExpiresAt }
 			: local;
 	const refreshInterval = getAccessTokenRefreshInterval(current.expiresAt, receivedAt);
 	return {
 		current,
+		serverSessionExpiresAt,
 		refreshInterval,
 		delay: getNextRefreshDelay(current, refreshInterval, warningLeadTimeMs, receivedAt)
 	};
