@@ -28,8 +28,10 @@ const permittedRoles = ['developer', 'admin'];
 
 export function PublishingStatusDialogContainer(props: PublishingStatusDialogContainerProps) {
 	const { onClose, onRefresh, onStartStop, titleId } = props;
-	const state = useSelection((state) => state.publishing);
-	const { enabled, published, currentTask, isFetching } = state;
+	const activeProjectStatus = useSelection((state) => state.publishing);
+	// A caller that passes a status (the Projects page, for a project that is not the active one) must not
+	// follow later updates to the active project's status. Callers that pass none (toolbar, Launcher) do.
+	const { enabled, published, currentTask, isFetching } = props.enabled === undefined ? activeProjectStatus : props;
 	const { formatMessage } = useIntl();
 	const user = useActiveUser();
 	const siteId = useActiveSiteId();
