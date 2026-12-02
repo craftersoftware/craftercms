@@ -92,7 +92,8 @@ const makeVersion = (versionNumber: string, comment: string, modifiedDate = '202
 async function render(
 	comment: string,
 	onItemClick: (version: unknown) => void = () => {},
-	versions = [makeVersion('2', comment)]
+	versions = [makeVersion('2', comment)],
+	wrap: (children: import('react').ReactElement) => import('react').ReactElement = (children) => children
 ) {
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -100,17 +101,19 @@ async function render(
 	mounted.push({ unmount: () => root.unmount(), host });
 	await act(async () => {
 		root.render(
-			React.createElement(
-				Provider,
-				{ store },
+			wrap(
 				React.createElement(
-					RawIntlProvider,
-					{ value: intl },
-					React.createElement(VersionList, {
-						versions,
-						selected: [],
-						onItemClick
-					} as never)
+					Provider,
+					{ store },
+					React.createElement(
+						RawIntlProvider,
+						{ value: intl },
+						React.createElement(VersionList, {
+							versions,
+							selected: [],
+							onItemClick
+						} as never)
+					)
 				)
 			)
 		);
@@ -211,6 +214,15 @@ describe('version list comment tooltip', () => {
 		assert.equal(document.querySelector('[role="tooltip"]'), null, 'keyboard focus opened the tooltip');
 		assert.equal(getRow(host).getAttribute('aria-keyshortcuts'), null);
 	});
+	it('does not set a native title on the comment of a short comment', async () => {
+		const host = await render(shortComment);
+		const comment = Array.from(host.querySelectorAll<HTMLElement>('span')).find(
+			(el) => el.textContent === shortComment
+		);
+		assert.ok(comment, 'comment element');
+		assert.equal(comment.getAttribute('title'), null);
+	});
+
 	it('does not ripple the row on mousedown inside the tooltip', async () => {
 		const host = await render(longComment);
 		await hover(getCommentTarget(host));
@@ -254,6 +266,25 @@ describe('version list comment tooltip', () => {
 		assert.equal(press('PageUp'), false, 'PageUp at the top is left to the dialog');
 		scrollHeight = 100;
 		assert.equal(press('PageDown'), false, 'PageDown is left to the dialog when the comment fits');
+	});
+
+	it('closes the tooltip on Escape without letting the key reach ancestors', async () => {
+		const seen: string[] = [];
+		const host = await render(
+			longComment,
+			() => {},
+			[makeVersion('2', longComment)],
+			(children) => React.createElement('div', { onKeyDown: (e: { key: string }) => seen.push(e.key) }, children)
+		);
+		const row = getRow(host);
+		await focusViaKeyboard(row);
+		assert.ok(document.querySelector('[role="tooltip"]'), 'tooltip');
+		await act(async () => {
+			row.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		});
+		await wait();
+		assert.equal(document.querySelector('[role="tooltip"]'), null, 'the tooltip did not close');
+		assert.deepEqual(seen, [], 'the Escape key reached the wrapper');
 	});
 
 	it('does not re-render other rows when one row opens its tooltip', async () => {
