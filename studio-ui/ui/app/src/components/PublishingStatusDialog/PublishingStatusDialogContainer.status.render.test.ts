@@ -36,6 +36,7 @@ const { createTestIntl } = await import('../../../test/createTestIntl.mjs');
 const { default: publishing } = await import('../../state/reducers/publishing.ts');
 const { fetchPublishingStatus, fetchPublishingStatusComplete } =
 	await import('../../state/actions/publishingStatus.ts');
+const { changeSiteComplete } = await import('../../state/actions/sites.ts');
 const { PublishingStatusDialogContainer } = await import('./PublishingStatusDialogContainer.tsx');
 
 const ready = { isFetching: false, enabled: true, published: true, currentTask: null };
@@ -152,4 +153,16 @@ it('shows a placeholder only while the active project has no status yet', async 
 		'a refresh that already has a status shows no placeholder'
 	);
 	assert.equal(statusText(host), 'Ready');
+});
+
+it('replaces the previous project’s status with a placeholder when the active project changes', async () => {
+	const store = createStore(ready);
+	const host = await renderContainer(store);
+	assert.equal(statusText(host), 'Ready');
+
+	await act(async () => {
+		store.dispatch(changeSiteComplete({ nextSite: 'another', nextUrl: '/' }));
+	});
+	assert.ok(host.querySelector('.MuiSkeleton-root'), 'a project change shows a placeholder');
+	assert.equal(statusText(host), '');
 });

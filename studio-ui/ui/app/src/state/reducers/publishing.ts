@@ -20,6 +20,7 @@ import {
 	fetchPublishingStatusComplete,
 	fetchPublishingStatusFailed
 } from '../actions/publishingStatus';
+import { changeSiteComplete } from '../actions/sites';
 import type { GlobalState } from '../../models';
 
 const initialState: GlobalState['publishing'] = {
@@ -37,7 +38,10 @@ const publishing = createReducer<GlobalState['publishing']>(initialState, (build
 			...(payload as Partial<GlobalState['publishing']>),
 			isFetching: false
 		}))
-		.addCase(fetchPublishingStatusFailed, (state) => ({ ...state, isFetching: false }));
+		.addCase(fetchPublishingStatusFailed, (state) => ({ ...state, isFetching: false }))
+		// changeSiteComplete starts a fetch for the new project. Drop the previous project's status so the
+		// placeholder shows until that fetch returns, and a failed fetch ends on "did not load" instead.
+		.addCase(changeSiteComplete, () => ({ ...initialState, isFetching: true }));
 });
 
 export default publishing;
