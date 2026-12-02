@@ -63,6 +63,12 @@ public class S3SyncProcessor extends AbstractS3Processor {
     public static final String UPLOADED_FILES_PARAM_NAME = "s3SyncUploadedFiles";
 
     /**
+     * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose deletion from
+     * S3 completed successfully during the deployment
+     */
+    public static final String DELETED_FILES_PARAM_NAME = "s3SyncDeletedFiles";
+
+    /**
      * URL for the local git repository
      */
     protected String localRepoUrl;
@@ -110,15 +116,34 @@ public class S3SyncProcessor extends AbstractS3Processor {
             List<String> changedFiles =
                 ListUtils.union(filteredChangeSet.getCreatedFiles(), filteredChangeSet.getUpdatedFiles());
 
-            Set<String> uploadedFiles = getUploadedFiles(deployment);
+            Set<String> uploadedFiles = getFileSet(deployment, UPLOADED_FILES_PARAM_NAME);
+            Set<String> deletedFiles = getFileSet(deployment, DELETED_FILES_PARAM_NAME);
+
+            // The deletes run even if some uploads fail, so a failed upload doesn't leave deleted files in S3
+            DeployerException uploadError = null;
             if (CollectionUtils.isNotEmpty(changedFiles)) {
-                uploadFiles(asyncClient, changedFiles, uploadedFiles);
+                try {
+                    uploadFiles(asyncClient, changedFiles, uploadedFiles);
+                } catch (DeployerException e) {
+                    uploadError = e;
+                }
             }
 
+            try {
+                S3Client client = buildClient();
+                if (CollectionUtils.isNotEmpty(filteredChangeSet.getDeletedFiles())) {
+                    deleteFiles(client, filteredChangeSet.getDeletedFiles(), deletedFiles);
+                }
+            } catch (DeployerException | RuntimeException e) {
+                if (uploadError != null) {
+                    uploadError.addSuppressed(e);
+                } else {
+                    throw e;
+                }
+            }
 
-            S3Client client = buildClient();
-            if (CollectionUtils.isNotEmpty(filteredChangeSet.getDeletedFiles())) {
-                deleteFiles(client, filteredChangeSet.getDeletedFiles());
+            if (uploadError != null) {
+                throw uploadError;
             }
         } catch (S3Exception e) {
             throw new DeployerException("Error connecting to S3", e);
@@ -128,19 +153,21 @@ public class S3SyncProcessor extends AbstractS3Processor {
     }
 
     /**
-     * Returns the set of uploaded files stored in the deployment params, creating it if needed
+     * Returns the set of files stored in the given deployment param, creating it if needed
+     *
      * @param deployment the current deployment
-     * @return the concurrent set of paths confirmed as uploaded
+     * @param paramName  the name of the param
+     * @return the concurrent set of paths
      */
     @SuppressWarnings("unchecked")
-    protected Set<String> getUploadedFiles(Deployment deployment) {
-        Object param = deployment.getParam(UPLOADED_FILES_PARAM_NAME);
+    protected Set<String> getFileSet(Deployment deployment, String paramName) {
+        Object param = deployment.getParam(paramName);
         if (param instanceof Set<?> set) {
             return (Set<String>) set;
         }
-        Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
-        deployment.addParam(UPLOADED_FILES_PARAM_NAME, uploadedFiles);
-        return uploadedFiles;
+        Set<String> files = ConcurrentHashMap.newKeySet();
+        deployment.addParam(paramName, files);
+        return files;
     }
 
     /**
@@ -205,32 +232,57 @@ public class S3SyncProcessor extends AbstractS3Processor {
 
     /**
      * Performs the delete of the given files.
+     *
      * @param client AWS S3 client
-     * @param files list of files to delete
+     * @param files  list of files to delete
      * @throws DeployerException if there is any error deleting the files
      */
     protected void deleteFiles(S3Client client, List<String> files) throws DeployerException {
-        if(CollectionUtils.isNotEmpty(files)) {
+        deleteFiles(client, files, ConcurrentHashMap.newKeySet());
+    }
+
+    /**
+     * Performs the delete of the given files, adding each path to {@code deletedFiles} once S3 confirms its deletion.
+     *
+     * @param client       AWS S3 client
+     * @param files        list of files to delete
+     * @param deletedFiles concurrent set that receives the paths confirmed as deleted
+     * @throws DeployerException if there is any error deleting the files
+     */
+    protected void deleteFiles(S3Client client, List<String> files, Set<String> deletedFiles)
+        throws DeployerException {
+        if (CollectionUtils.isNotEmpty(files)) {
             logger.info("Deleting {} files", files.size());
             logger.debug("Deleting files: {}", files);
-            List<String> keys =
-                files.stream().map(this::getS3Key).collect(Collectors.toList());
 
             try {
-                for (List<String> subList : ListUtils.partition(keys, AwsS3Utils.MAX_DELETE_KEYS_PER_REQUEST)) {
-                    List<ObjectIdentifier> identifiers = subList.stream().map(s ->
+                for (List<String> subList : ListUtils.partition(files, AwsS3Utils.MAX_DELETE_KEYS_PER_REQUEST)) {
+                    List<ObjectIdentifier> identifiers = subList.stream().map(file ->
                             ObjectIdentifier.builder()
-                                    .key(s)
-                                    .build())
-                            .collect(Collectors.toList());
+                                .key(getS3Key(file))
+                                .build())
+                        .collect(Collectors.toList());
 
                     DeleteObjectsRequest request = DeleteObjectsRequest.builder()
-                            .bucket(getBucket())
-                            .delete(Delete.builder().objects(identifiers).build())
-                            .build();
+                        .bucket(getBucket())
+                        .delete(Delete.builder().objects(identifiers).build())
+                        .build();
                     DeleteObjectsResponse result = client.deleteObjects(request);
 
                     logger.debug("Deleted files: {}", result.deleted());
+
+                    // S3 reports the keys it couldn't delete in the response instead of failing the request
+                    Set<String> failedKeys = result.errors().stream()
+                        .map(S3Error::key)
+                        .collect(Collectors.toSet());
+                    for (String file : subList) {
+                        if (!failedKeys.contains(getS3Key(file))) {
+                            deletedFiles.add(file);
+                        }
+                    }
+                    if (!failedKeys.isEmpty()) {
+                        logger.error("S3 couldn't delete the keys {}: {}", failedKeys, result.errors());
+                    }
                 }
             } catch (Exception e) {
                 throw new DeployerException("Error deleting files", e);
