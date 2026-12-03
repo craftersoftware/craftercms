@@ -527,11 +527,85 @@ public class SitesServiceInternalImplTest {
 	}
 
 	@Test
+	public void enableStagingStoresThePendingCopyBeforeCreatingTheBranch() throws Exception {
+		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenReturn(true);
+		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		InOrder inOrder = inOrder(siteDAO, contentRepository);
+		inOrder.verify(siteDAO).setStagingBlobsCopied(SITE_ID, false);
+		inOrder.verify(contentRepository).createStagingBranchFromLive(SITE_ID, "live", "staging");
+		inOrder.verify(siteDAO).setStagingBlobsCopied(SITE_ID, true);
+		verify(siteDAO, times(1)).setStagingBlobsCopied(SITE_ID, false);
+	}
+
+	/**
+	 * Studio stops right after the staging branch is created. Nothing after that runs, not even the failure
+	 * cleanup. The retry finds the branch and the pending copy that was stored before it, so it creates the
+	 * branch again from live, initializes the item targets and copies the blobs.
+	 */
+	@Test
+	public void enableStagingRetryAfterStoppingRightAfterBranchCreationInitializesStaging() throws Exception {
+		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
+		// The stored flag and the staging branch survive the stop
+		doAnswer(invocation -> {
+			site.setStagingBlobsCopied(invocation.getArgument(1));
+			return null;
+		}).when(siteDAO).setStagingBlobsCopied(eq(SITE_ID), anyBoolean());
+		AtomicBoolean branchExists = new AtomicBoolean(false);
+		AtomicBoolean stopAfterCreate = new AtomicBoolean(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "staging")).thenAnswer(invocation -> branchExists.get());
+		when(contentRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenAnswer(invocation -> {
+			if (branchExists.get()) {
+				return false;
+			}
+			branchExists.set(true);
+			if (stopAfterCreate.getAndSet(false)) {
+				throw new StudioStopped();
+			}
+			return true;
+		});
+		when(contentRepository.deletePublishedBranch(SITE_ID, "staging")).thenAnswer(invocation -> {
+			branchExists.set(false);
+			return true;
+		});
+
+		assertThrows(StudioStopped.class, () -> sitesServiceInternal.enableStaging(SITE_ID));
+		assertTrue(branchExists.get());
+		assertFalse(site.isStagingBlobsCopied());
+		verify(itemTargetDao, never()).initStaging(anyLong(), anyString(), anyString());
+		verify(contentRepository, never()).copyBlobs(anyString(), anyString(), anyString(), anyString());
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		verify(contentRepository).deletePublishedBranch(SITE_ID, "staging");
+		verify(itemTargetDao).initStaging(0L, "staging", "live");
+		verify(contentRepository).copyBlobs(SITE_ID, "live", "staging", "staging");
+		assertTrue(branchExists.get());
+		assertTrue(site.isStagingBlobsCopied());
+		verify(siteDAO).setStagingEnabled(SITE_ID);
+	}
+
+	/** Studio stopping in the middle of a call. It is not an exception, so no failure cleanup runs. */
+	private static class StudioStopped extends Error {
+	}
+
+	@Test
 	public void enableStagingExistingBranchSkipsBlobCopy() throws Exception {
 		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");
 		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
 		when(contentRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
 		when(contentRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "staging")).thenReturn(true);
 		when(contentRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenReturn(false);
 		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(true);
 		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
@@ -567,7 +641,7 @@ public class SitesServiceInternalImplTest {
 		verify(contentRepository, times(2)).createStagingBranchFromLive(SITE_ID, "live", "staging");
 		verify(itemTargetDao).initStaging(0L, "staging", "live");
 		verify(contentRepository).copyBlobs(SITE_ID, "live", "staging", "staging");
-		verify(siteDAO).setStagingBlobsCopied(SITE_ID, false);
+		verify(siteDAO, never()).setStagingBlobsCopied(SITE_ID, false);
 		verify(siteDAO).setStagingBlobsCopied(SITE_ID, true);
 		verify(siteDAO).setStagingEnabled(SITE_ID);
 		verifyEnableStagingLockReleased();
@@ -588,7 +662,8 @@ public class SitesServiceInternalImplTest {
 		verify(siteDAO).setStagingBlobsCopied(SITE_ID, false);
 		verify(siteDAO, never()).setStagingBlobsCopied(SITE_ID, true);
 		verify(contentRepository).deletePublishedBranch(SITE_ID, "staging");
-		verify(itemTargetDao).deleteForTarget(0L, "staging");
+		// Leftover targets are deleted before the branch is created, and the inserted ones on failure
+		verify(itemTargetDao, times(2)).deleteForTarget(0L, "staging");
 		verify(deployer, never()).createStagingTarget(SITE_ID);
 		verify(deployer, never()).deleteStagingTarget(SITE_ID);
 		verify(siteDAO, never()).setStagingEnabled(SITE_ID);
@@ -748,6 +823,7 @@ public class SitesServiceInternalImplTest {
 		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
 		when(contentRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
 		when(contentRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "staging")).thenReturn(true);
 		when(contentRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenReturn(false);
 		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(true);
 		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
@@ -816,7 +892,8 @@ public class SitesServiceInternalImplTest {
 		assertThrows(ServiceLayerException.class, () -> sitesServiceInternal.enableStaging(SITE_ID));
 
 		verify(siteDAO, never()).setStagingEnabled(SITE_ID);
-		verify(itemTargetDao).deleteForTarget(0L, "staging");
+		// Leftover targets are deleted before the branch is created, and the inserted ones on failure
+		verify(itemTargetDao, times(2)).deleteForTarget(0L, "staging");
 		verify(contentRepository).deletePublishedBranch(SITE_ID, "staging");
 		verify(deployer, never()).deleteStagingTarget(SITE_ID);
 		verifyEnableStagingLockReleased();

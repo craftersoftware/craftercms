@@ -1148,9 +1148,10 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 	 * target. The published repository lock is not held across blob copy or the deployer call. Branch create and
 	 * delete take that lock themselves.
 	 * Blobs are copied from live when this call creates the staging branch, and when a previous attempt left
-	 * {@code staging_blobs_copied} false. The flag is stored false before item targets and the blob copy, so a
-	 * retry that finds the branch still there copies instead of treating it as already published. An existing
-	 * branch whose flag is already true is left as published. While blobs are still pending, leftover item targets
+	 * {@code staging_blobs_copied} false. When the staging branch does not exist yet, the flag is stored false
+	 * before the branch is created, so a retry after an attempt that stopped right after creating the branch
+	 * copies the blobs and initializes the item targets instead of treating the branch as already published. An
+	 * existing branch whose flag is already true is left as published. While blobs are still pending, leftover item targets
 	 * are deleted whether this call created the branch or found it already there. An existing branch is created
 	 * again from live before the item targets and the blob copy.
 	 * Each of those steps reads live on its own. They stay consistent because this call holds the enable lock,
@@ -1180,19 +1181,21 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 		boolean blobsPending = !site.isStagingBlobsCopied();
 		try {
 			if (publishedToLive(siteId, liveBranch)) {
+				if (!blobsPending && !blobAwareRepository.isTargetPublished(siteId, stagingBranch)) {
+					// Store the pending copy before the branch exists, so an interrupted attempt is redone on retry
+					retryingDatabaseOperationFacade.retry(() -> siteDao.setStagingBlobsCopied(siteId, false));
+					blobsPending = true;
+				}
 				if (blobsPending) {
 					retryingDatabaseOperationFacade.retry(() -> itemTargetDao.deleteForTarget(site.getId(), stagingBranch));
 				}
 				createdBranch = blobAwareRepository.createStagingBranchFromLive(siteId, liveBranch, stagingBranch);
-				if (createdBranch) {
+				if (createdBranch && !blobsPending) {
+					// The branch appeared missing only now. Keep the copy pending all the same
 					retryingDatabaseOperationFacade.retry(() -> siteDao.setStagingBlobsCopied(siteId, false));
 					blobsPending = true;
-				} else if (blobsPending) {
+				} else if (!createdBranch && blobsPending) {
 					createdBranch = rebuildStagingBranchFromLive(siteId, liveBranch, stagingBranch);
-					if (createdBranch) {
-						retryingDatabaseOperationFacade.retry(() -> siteDao.setStagingBlobsCopied(siteId, false));
-						blobsPending = true;
-					}
 				}
 				if (!itemTargetDao.targetExists(site.getId(), stagingBranch)) {
 					retryingDatabaseOperationFacade.retry(() -> itemTargetDao.initStaging(site.getId(), stagingBranch, liveBranch));

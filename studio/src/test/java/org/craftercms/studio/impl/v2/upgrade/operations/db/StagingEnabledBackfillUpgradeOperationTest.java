@@ -38,12 +38,16 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.craftercms.studio.api.v1.constant.StudioConstants.MODULE_STUDIO;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.CONFIGURATION_ENVIRONMENT_ACTIVE;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.CONFIGURATION_SITE_GENERAL_CONFIG_FILE_NAME;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -120,6 +124,7 @@ public class StagingEnabledBackfillUpgradeOperationTest {
 		when(servicesConfig.getStagingEnvironment("pending")).thenReturn(STAGING);
 		when(contentRepository.publishedRepositoryExists("pending")).thenReturn(true);
 		when(contentRepository.isTargetPublished("pending", LIVE)).thenReturn(true);
+		when(contentRepository.isTargetPublished("pending", STAGING)).thenReturn(true);
 		when(contentRepository.createStagingBranchFromLive("pending", LIVE, STAGING)).thenReturn(false);
 		when(context.getConnection()).thenReturn(connection);
 		when(connection.prepareStatement(StagingEnabledBackfillUpgradeOperation.UPDATE_STAGING_ENABLED)).thenReturn(statement);
@@ -181,16 +186,75 @@ public class StagingEnabledBackfillUpgradeOperationTest {
 
 		operation.doExecute(context);
 
-		InOrder inOrder = inOrder(pendingStatement, connection, itemTargetDao, statement);
+		InOrder inOrder = inOrder(pendingStatement, connection, contentRepository, itemTargetDao, statement);
 		inOrder.verify(pendingStatement).setString(1, "pending");
 		inOrder.verify(pendingStatement).executeUpdate();
 		inOrder.verify(connection).commit();
+		inOrder.verify(contentRepository).createStagingBranchFromLive("pending", LIVE, STAGING);
 		inOrder.verify(itemTargetDao).initStaging(2L, STAGING, LIVE);
 		inOrder.verify(statement).setInt(1, 0);
 		inOrder.verify(statement).setString(2, "pending");
 		inOrder.verify(connection).commit();
 		verify(contentRepository, never()).copyBlobs(any(), any(), any());
 		verify(contentRepository, never()).copyBlobs(any(), any(), any(), any());
+	}
+
+	/**
+	 * Studio stops right after the backfill creates the staging branch. Nothing after that runs, not even the
+	 * branch cleanup. The retry finds the branch and the pending copy committed before it, so it copies the item
+	 * targets and enables staging with the blob copy still pending.
+	 */
+	@Test
+	public void retryAfterStoppingRightAfterBranchCreationInitializesStaging() throws Exception {
+		Site pending = site("pending", 2, false);
+		when(sitesService.getAllSites()).thenReturn(List.of(pending));
+		stubEnabledConfig("pending");
+		when(servicesConfig.getLiveEnvironment("pending")).thenReturn(LIVE);
+		when(servicesConfig.getStagingEnvironment("pending")).thenReturn(STAGING);
+		when(contentRepository.publishedRepositoryExists("pending")).thenReturn(true);
+		when(contentRepository.isTargetPublished("pending", LIVE)).thenReturn(true);
+		when(context.getConnection()).thenReturn(connection);
+		when(connection.prepareStatement(StagingEnabledBackfillUpgradeOperation.MARK_STAGING_BLOBS_PENDING)).thenReturn(pendingStatement);
+		when(connection.prepareStatement(StagingEnabledBackfillUpgradeOperation.UPDATE_STAGING_ENABLED)).thenReturn(statement);
+		// The committed flag and the staging branch survive the stop
+		when(pendingStatement.executeUpdate()).thenAnswer(invocation -> {
+			pending.setStagingBlobsCopied(false);
+			return 1;
+		});
+		when(statement.executeUpdate()).thenReturn(1);
+		AtomicBoolean branchExists = new AtomicBoolean(false);
+		AtomicBoolean stopAfterCreate = new AtomicBoolean(true);
+		when(contentRepository.isTargetPublished("pending", STAGING)).thenAnswer(invocation -> branchExists.get());
+		when(contentRepository.createStagingBranchFromLive("pending", LIVE, STAGING)).thenAnswer(invocation -> {
+			if (branchExists.get()) {
+				return false;
+			}
+			branchExists.set(true);
+			if (stopAfterCreate.getAndSet(false)) {
+				throw new StudioStopped();
+			}
+			return true;
+		});
+		when(itemTargetDao.targetExists(2L, STAGING)).thenReturn(false);
+
+		assertThrows(StudioStopped.class, () -> operation.doExecute(context));
+		assertTrue(branchExists.get());
+		assertFalse(pending.isStagingBlobsCopied());
+		verify(itemTargetDao, never()).initStaging(anyLong(), any(), any());
+		verify(statement, never()).executeUpdate();
+
+		operation.doExecute(context);
+
+		verify(itemTargetDao).initStaging(2L, STAGING, LIVE);
+		verify(statement).setInt(1, 0);
+		verify(statement).setString(2, "pending");
+		verify(statement).executeUpdate();
+		verify(contentRepository, never()).deletePublishedBranch(any(), any());
+		verify(pendingStatement).executeUpdate();
+	}
+
+	/** Studio stopping in the middle of the upgrade. It is not an exception, so no cleanup runs. */
+	private static class StudioStopped extends Error {
 	}
 
 	@Test

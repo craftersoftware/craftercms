@@ -42,11 +42,12 @@ import static java.lang.String.format;
 /**
  * Copies the legacy {@code enable-staging-environment} flag from each site's {@code site-config.xml}
  * into {@code site.staging_enabled}. A site whose flag is already set is skipped, so a retry does not
- * touch a site that finished on an earlier attempt. Blob-store assets are not copied here. When this
- * attempt creates the staging branch, {@code staging_blobs_copied} is committed false before item targets
- * are copied, so a retry that finds the branch still there keeps the copy pending. A branch that already
- * existed keeps the stored flag: true when staging was already published, false when an earlier attempt
- * created the branch and failed. The next staging publish copies the blobs and fails the package if the
+ * touch a site that finished on an earlier attempt. Blob-store assets are not copied here. When the
+ * staging branch does not exist yet, {@code staging_blobs_copied} is committed false before the branch is
+ * created, so a retry that finds the branch still there, even after an attempt that stopped right after
+ * creating it, keeps the copy pending and copies the item targets. A branch that already existed keeps the
+ * stored flag: true when staging was already published, false when an earlier attempt created the branch
+ * and did not finish. The next staging publish copies the blobs and fails the package if the
  * copy fails. If a later step fails, the new branch is deleted and this upgrade fails so the version does
  * not advance. The serverless staging target is created on a later staging publish, after the branch exists.
  * Runs before the site-config upgrade removes the element.
@@ -106,11 +107,18 @@ public class StagingEnabledBackfillUpgradeOperation extends AbstractUpgradeOpera
 		boolean blobsCopied = site.isStagingBlobsCopied();
 		try {
 			if (contentRepository.publishedRepositoryExists(siteId) && contentRepository.isTargetPublished(siteId, liveBranch)) {
+				if (blobsCopied && !contentRepository.isTargetPublished(siteId, stagingBranch)) {
+					markStagingBlobsPending(context, siteId);
+					blobsCopied = false;
+				}
 				createdBranch = contentRepository.createStagingBranchFromLive(siteId, liveBranch, stagingBranch);
 				if (createdBranch) {
 					logger.info("Created staging branch '{}' from '{}' for site '{}'", stagingBranch, liveBranch, siteId);
-					blobsCopied = false;
-					markStagingBlobsPending(context, siteId);
+					if (blobsCopied) {
+						// The branch appeared missing only now. Keep the copy pending all the same
+						markStagingBlobsPending(context, siteId);
+						blobsCopied = false;
+					}
 				}
 				if (!blobsCopied && !itemTargetDao.targetExists(site.getId(), stagingBranch)) {
 					itemTargetDao.initStaging(site.getId(), stagingBranch, liveBranch);
@@ -135,8 +143,8 @@ public class StagingEnabledBackfillUpgradeOperation extends AbstractUpgradeOpera
 	}
 
 	/**
-	 * Commit the pending blob copy before item targets are copied. A retry loads this value when the branch
-	 * created here is still present.
+	 * Commit the pending blob copy before the staging branch is created. A retry loads this value when the
+	 * branch created here is still present.
 	 */
 	private void markStagingBlobsPending(StudioUpgradeContext context, String siteId) throws SQLException {
 		try (Connection connection = context.getConnection();
