@@ -33,7 +33,7 @@ self.MonacoEnvironment = {
 			case 'javascript':
 				return new Worker(new URL('monaco-editor/language/typescript/ts.worker', import.meta.url));
 			default:
-				// Preserve workers from a prior factory (e.g. graphql from useMonacoLifecycle / setupMonacoWorkers).
+				// Preserve workers from a prior factory (e.g. graphql from GraphiQL's worker setup).
 				if (typeof previousGetWorker === 'function') {
 					return previousGetWorker(_, label);
 				}
