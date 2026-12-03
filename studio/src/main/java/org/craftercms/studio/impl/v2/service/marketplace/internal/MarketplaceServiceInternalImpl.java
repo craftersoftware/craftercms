@@ -153,6 +153,12 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 	public static final String PARAM_PLUGIN_ID = "pluginId";
 	public static final String PARAM_PLUGIN_PATH = "pluginPath";
 
+	/**
+	 * Wiring types that insert entries into the Type Builder catalog. A transform for these types that does not add
+	 * the element matched by {@code elementXpath} fails the installation.
+	 */
+	public static final Set<String> CATALOG_WIRING_TYPES = Set.of("form-control", "form-datasource");
+
 	private static final String HEADER_STUDIO_ID = "x-studio-id";
 	private static final String HEADER_STUDIO_BUILD = "x-studio-build";
 	private static final String HEADER_STUDIO_VERSION = "x-studio-version";
@@ -1002,19 +1008,22 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 					// load the existing configuration
 					String config = Files.readString(configFile);
 
+					String elementXpath = installation.getElementXpath();
+					if (isBlank(elementXpath)) {
+						throw new PluginInstallationException(format("Wiring of type '%s' for plugin '%s' in site " +
+							"'%s' has no elementXpath for file '%s'", installation.getType(), plugin.getId(), siteId,
+							configPath));
+					}
+
 					Installation.Element root = installation.getElement();
 					String parentXpath = installation.getParentXpath();
 					Document document = DocumentHelper.parseText(config);
 
 					// check if the wiring has already been performed
-					if (document.selectSingleNode(installation.getElementXpath()) != null) {
+					if (document.selectSingleNode(elementXpath) != null) {
 						logger.debug("Wiring of type '{}' was already performed for plugin '{}' in site '{}'," +
 							" skip...", installation.getType(), plugin.getId(), siteId);
 						continue;
-					}
-
-					if (wiring != null) {
-						wiring.add(ConfigRecord.from(installation));
 					}
 
 					// merge the new XML with the existing configuration (to avoid invalid XML)
@@ -1053,7 +1062,27 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 					executeTemplate(toInputStream(template, UTF_8), params, null,
 						toInputStream(config, UTF_8), output);
 
-					Files.write(configFile, output.toByteArray());
+					// A transform that does not match its parent leaves the document unchanged.
+					// For catalog types, fail before writing or recording that wiring.
+					byte[] wired = output.toByteArray();
+					Document wiredDocument = DocumentHelper.parseText(new String(wired, UTF_8));
+					if (wiredDocument.selectSingleNode(elementXpath) == null) {
+						if (CATALOG_WIRING_TYPES.contains(installation.getType())) {
+							throw new PluginInstallationException(format(
+								"Wiring of type '%s' for plugin '%s' in site '%s' did not add the element '%s' " +
+									"to file '%s'", installation.getType(), plugin.getId(), siteId, elementXpath,
+								configPath));
+						}
+						logger.warn("Wiring of type '{}' for plugin '{}' in site '{}' did not add an element " +
+								"matching '{}' to file '{}'", installation.getType(), plugin.getId(), siteId,
+							elementXpath, configPath);
+					}
+
+					if (wiring != null) {
+						wiring.add(ConfigRecord.from(installation));
+					}
+
+					Files.write(configFile, wired);
 					changedFiles.add(configPath);
 				} catch (ConfigurationRuntimeException e) {
 					logger.warn("Unsupported installation type '{}' for plugin '{}' in site '{}'",
