@@ -41,8 +41,9 @@ const publishing = createReducer<GlobalState['publishing']>(initialState, (build
 			failed: false
 		}))
 		.addCase(fetchPublishingStatusFailed, (state) => ({ ...state, isFetching: false, failed: true }))
-		// changeSiteComplete starts a fetch for the new project. Drop the previous project's status so the
-		// placeholder shows until that fetch returns, and a failed fetch ends on "did not load" instead.
+		// The fetch epic cancels an in-flight request and starts one for the new project. Drop the previous
+		// project's status so the placeholder shows until that fetch returns, and a failed fetch ends on
+		// "did not load" instead.
 		.addCase(changeSiteComplete, () => ({ ...initialState, isFetching: true }));
 });
 
