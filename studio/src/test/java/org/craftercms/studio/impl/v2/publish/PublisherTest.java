@@ -83,9 +83,11 @@ import static org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageSta
 import static org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageState.STAGING_SUCCESS;
 import static org.craftercms.studio.api.v2.utils.StudioUtils.getEnableStagingLockKey;
 import static org.craftercms.studio.api.v2.utils.StudioUtils.getPublishedRepoLockKey;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
@@ -645,6 +647,24 @@ public class PublisherTest {
 			}, true, LIVE);
 
 		assertEquals(java.util.Collections.singletonList(null), savedLiveCommitIds);
+	}
+
+	@Test
+	public void failureToRecordATargetFailureIsKeptWhenCompletingItsItemStatesAlsoFails() throws Exception {
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		RuntimeException recordFailure = new RuntimeException("record failed");
+		RuntimeException finishFailure = new RuntimeException("finish failed");
+		doThrow(recordFailure).when(publishDAO).updatePackage(publishPackage);
+		doThrow(finishFailure).when(publishDAO)
+			.updateItemStatesForCompletePackage(anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), any());
+
+		RuntimeException thrown = assertThrows(RuntimeException.class, () -> publisher.runTargetPublisher(publishPackage,
+			emptyList(), (packageTO, target, items) -> {
+				throw new IOException("git failed");
+			}, true, LIVE));
+
+		assertSame(recordFailure, thrown);
+		assertArrayEquals(new Throwable[]{finishFailure}, thrown.getSuppressed());
 	}
 
 	@Test

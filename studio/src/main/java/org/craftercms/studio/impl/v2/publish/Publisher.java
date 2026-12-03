@@ -517,7 +517,8 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * The target publisher runs in a savepoint of the package transaction, so if it fails, the changes it made to the
 	 * database are rolled back and the package transaction continues.
 	 * On exception, it will update the package and its PublishItems with the target-aware failing state.
-	 * If the failure cannot be recorded, the exception propagates and the package transaction is rolled back.
+	 * If the failure cannot be recorded, the exception propagates and the package transaction is rolled back. An
+	 * exception from completing the item states is then added to it as suppressed.
 	 */
 	protected void runTargetPublisher(final PublishPackage publishPackage,
 					final Collection<PublishItem> publishItems,
@@ -526,12 +527,26 @@ public class Publisher implements ApplicationEventPublisherAware {
 					final String target) throws SiteNotFoundException {
 		PublishPackageTO packageTO = getPublishPackageTO(publishPackage, isLiveTarget);
 		String liveTarget = servicesConfig.getLiveEnvironment(publishPackage.getSite().getSiteId());
+		Throwable failure = null;
 		try {
-			runInSavepoint(targetPublisher).run(packageTO, target, publishItems);
-		} catch (Exception e) {
-			recordTargetPublishFailure(publishPackage, packageTO, target, e);
+			try {
+				runInSavepoint(targetPublisher).run(packageTO, target, publishItems);
+			} catch (Exception e) {
+				recordTargetPublishFailure(publishPackage, packageTO, target, e);
+			}
+		} catch (Throwable t) {
+			failure = t;
+			throw t;
 		} finally {
-			finishTargetPublish(publishPackage, packageTO, liveTarget);
+			try {
+				finishTargetPublish(publishPackage, packageTO, liveTarget);
+			} catch (RuntimeException e) {
+				// Keep the first exception and add this one to it
+				if (failure == null) {
+					throw e;
+				}
+				failure.addSuppressed(e);
+			}
 		}
 	}
 
