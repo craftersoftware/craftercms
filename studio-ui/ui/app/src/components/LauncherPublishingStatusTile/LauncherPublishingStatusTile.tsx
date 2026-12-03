@@ -38,7 +38,7 @@ function LauncherPublishingStatusTile() {
 					published: state.published,
 					currentTask: state.currentTask
 				}}
-				isFetching={state.isFetching}
+				isFetching={state.isFetching && state.enabled === null}
 				sxs={{ root: { background: 'transparent' } }}
 				onClick={() => {
 					dispatch(closeLauncher());
