@@ -38,7 +38,12 @@ import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
 import org.craftercms.studio.api.v2.exception.StagingAlreadyEnabledException;
 import org.craftercms.studio.api.v2.deployment.Deployer;
 import org.craftercms.studio.api.v2.exception.CompositeException;
+import org.craftercms.studio.api.v1.constant.GitRepositories;
+import org.craftercms.studio.api.v2.repository.GitPublishCapableRepository;
 import org.craftercms.studio.api.v2.repository.blob.StudioBlobAwareContentRepository;
+import org.craftercms.studio.api.v2.repository.blob.StudioBlobStore;
+import org.craftercms.studio.api.v2.repository.blob.StudioBlobStoreResolver;
+import org.craftercms.studio.impl.v2.repository.blob.BlobAwareContentRepository;
 import org.craftercms.studio.api.v2.service.audit.AuditService;
 import org.craftercms.studio.api.v2.service.config.ConfigurationService;
 import org.craftercms.studio.api.v2.service.content.ContentService;
@@ -66,6 +71,7 @@ import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -88,6 +94,8 @@ import static org.mockito.Mockito.*;
 
 @RunWith(MockitoJUnitRunner.class)
 public class SitesServiceInternalImplTest {
+	private static final String READ_ONLY_ASSET = "/static-assets/read-only/image.png";
+	private static final String WRITABLE_ASSET = "/static-assets/writable/image.png";
 
 	private static final String ROOT_SITE_ID = "studio_root";
 	private static final String SITE_ID = "site1";
@@ -421,6 +429,88 @@ public class SitesServiceInternalImplTest {
 		verify(deployer).createStagingTarget(SITE_ID);
 		verify(siteDAO).setStagingEnabled(SITE_ID);
 		verifyEnableStagingLockReleased();
+	}
+
+	@Test
+	public void enableStagingWithAReadOnlyBlobStoreSkipsItsCopyAndFinishes() throws Exception {
+		StudioBlobStore readOnlyStore = blobStore("read-only-store", true);
+		GitPublishCapableRepository localRepository = useBlobAwareRepository(List.of(readOnlyStore),
+			Map.of(READ_ONLY_ASSET, readOnlyStore));
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		verify(readOnlyStore, never()).copyBlobs(any(), anyString(), anyString(), anyList());
+		verify(localRepository).createStagingBranchFromLive(SITE_ID, "live", "staging");
+		verify(itemTargetDao).initStaging(0L, "staging", "live");
+		verify(deployer).createStagingTarget(SITE_ID);
+		verify(siteDAO).setStagingBlobsCopied(SITE_ID, true);
+		verify(siteDAO).setStagingEnabled(SITE_ID);
+		verifyEnableStagingLockReleased();
+	}
+
+	@Test
+	public void enableStagingCopiesBlobsOfWritableStoresOnly() throws Exception {
+		StudioBlobStore readOnlyStore = blobStore("read-only-store", true);
+		StudioBlobStore writableStore = blobStore("writable-store", false);
+		useBlobAwareRepository(List.of(readOnlyStore, writableStore),
+			Map.of(READ_ONLY_ASSET, readOnlyStore, WRITABLE_ASSET, writableStore));
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		verify(writableStore).copyBlobs(writableStore, "live", "staging", List.of(WRITABLE_ASSET));
+		verify(readOnlyStore, never()).copyBlobs(any(), anyString(), anyString(), anyList());
+		verify(siteDAO).setStagingBlobsCopied(SITE_ID, true);
+		verify(siteDAO).setStagingEnabled(SITE_ID);
+		verifyEnableStagingLockReleased();
+	}
+
+	@Test
+	public void enableStagingCopiesBlobsOfAWritableStore() throws Exception {
+		StudioBlobStore writableStore = blobStore("writable-store", false);
+		useBlobAwareRepository(List.of(writableStore), Map.of(WRITABLE_ASSET, writableStore));
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		verify(writableStore).copyBlobs(writableStore, "live", "staging", List.of(WRITABLE_ASSET));
+		verify(siteDAO).setStagingEnabled(SITE_ID);
+	}
+
+	private static StudioBlobStore blobStore(String id, boolean readOnly) {
+		StudioBlobStore store = mock(StudioBlobStore.class);
+		lenient().when(store.getId()).thenReturn(id);
+		when(store.isReadOnly()).thenReturn(readOnly);
+		return store;
+	}
+
+	/**
+	 * Enable staging through a real blob aware repository over the given blob stores, for a site published to live
+	 * whose staging branch is created by this call. The live branch has one blob pointer per asset.
+	 */
+	private GitPublishCapableRepository useBlobAwareRepository(List<StudioBlobStore> stores,
+																Map<String, StudioBlobStore> storesByAsset) throws Exception {
+		GitPublishCapableRepository localRepository = mock(GitPublishCapableRepository.class);
+		StudioBlobStoreResolver blobStoreResolver = mock(StudioBlobStoreResolver.class);
+		BlobAwareContentRepository repository = new BlobAwareContentRepository();
+		repository.setFileExtension("blob");
+		repository.setLocalRepository(localRepository);
+		repository.setBlobStoreResolver(blobStoreResolver);
+		sitesServiceInternal.setBlobAwareRepository(repository);
+
+		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
+		when(localRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
+		when(localRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(localRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenReturn(true);
+		when(localRepository.getItemPaths(SITE_ID, GitRepositories.PUBLISHED, "staging"))
+			.thenReturn(storesByAsset.keySet().stream().sorted().map(asset -> asset + ".blob").toList());
+		when(blobStoreResolver.getAll(SITE_ID)).thenReturn(stores);
+		for (Map.Entry<String, StudioBlobStore> entry : storesByAsset.entrySet()) {
+			when(blobStoreResolver.getByPaths(SITE_ID, entry.getKey())).thenReturn(entry.getValue());
+		}
+		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
+		when(deployer.createStagingTarget(SITE_ID)).thenReturn(true);
+		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
+		return localRepository;
 	}
 
 	@Test

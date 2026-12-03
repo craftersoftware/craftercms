@@ -521,6 +521,7 @@ public class BlobAwareContentRepository implements StudioBlobAwareContentReposit
 
 	/**
 	 * Copy blob items from a source site revision into a target site publishing environment.
+	 * Read-only target blob stores are skipped, so their items keep the blobs the store already has.
 	 */
 	private void copyBlobItems(String sourceSiteId, String siteId, GitRepositories repoType, String sourceEnvironment, String targetEnvironment, String revstr) throws ServiceLayerException {
 		List<String> siteItemPaths = localRepository.getItemPaths(sourceSiteId, repoType, revstr)
@@ -544,6 +545,11 @@ public class BlobAwareContentRepository implements StudioBlobAwareContentReposit
 			StudioBlobStore sourceBlobStore = copyItem.getKey().getKey(0);
 			StudioBlobStore targetBlobStore = copyItem.getKey().getKey(1);
 			List<String> paths = copyItem.getValue();
+			if (targetBlobStore.isReadOnly()) {
+				logger.info("Skipping the copy of {} blobs from '{}' to '{}' for site '{}' because blob store '{}' is read-only",
+						paths.size(), sourceEnvironment, targetEnvironment, siteId, targetBlobStore.getId());
+				continue;
+			}
 			try {
 				targetBlobStore.copyBlobs(sourceBlobStore, sourceEnvironment, targetEnvironment, paths);
 			} catch (Exception e) {

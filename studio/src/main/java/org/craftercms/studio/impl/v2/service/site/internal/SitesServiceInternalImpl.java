@@ -1158,6 +1158,7 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 	 * and only a target this call created is removed on failure. There is no blob-prefix delete; deleting the new
 	 * branch lets the next attempt create it again and copy blobs. The pending flag is left false when the branch
 	 * cannot be deleted.
+	 * Blobs are not copied into read-only blob stores. Enabling staging skips them and finishes normally.
 	 */
 	protected void doEnableStaging(String siteId) throws ServiceLayerException {
 		Site site = siteDao.getSite(siteId);

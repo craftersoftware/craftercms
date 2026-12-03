@@ -424,7 +424,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 								     final Collection<T> blobStoreItems,
 								     final TaskProgress.Stage stage) {
 		final String siteId = publishPackage.getSite().getSiteId();
-		// If readonly, fail everything so shadow files are not committed
+		// If read-only, skip the blob store changes and report every item as successful, so the .blob files are still published
 		if (readOnly) {
 			logger.warn("Publish request ignored in blobstore '{}' for site '{}', package '{}' because it is readonly",
 				id, siteId, publishPackage.getId());
@@ -485,8 +485,15 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 		};
 	}
 
+	/**
+	 * Copy the given items from the source store. Nothing is copied when this store is read only.
+	 *
+	 * @throws BlobStoreNotWritableModeException if this store is read only
+	 */
 	@Override
-	public void copyBlobs(final StudioBlobStore source, final String sourceEnvironment, final String targetEnvironment, final List<String> items) {
+	public void copyBlobs(final StudioBlobStore source, final String sourceEnvironment, final String targetEnvironment,
+						  final List<String> items) throws ServiceLayerException {
+		checkReadWriteMode();
 		if (!(source instanceof StudioAwsS3BlobStore sourceStudioBlobStore)) {
 			throw new UnsupportedOperationException("Source blob store is not an instance of StudioAwsS3BlobStore");
 		}

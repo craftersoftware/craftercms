@@ -56,8 +56,9 @@ public interface StudioBlobStore extends BlobStore, ContentRepository {
 	 * @param sourceStore the source store
 	 * @param environment the environment (publishing target)
 	 * @param items       the items to copy
+	 * @throws ServiceLayerException if the items cannot be copied, for example because this store is read only
 	 */
-	default void copyBlobs(StudioBlobStore sourceStore, String environment, List<String> items) {
+	default void copyBlobs(StudioBlobStore sourceStore, String environment, List<String> items) throws ServiceLayerException {
 		copyBlobs(sourceStore, environment, environment, items);
 	}
 
@@ -68,8 +69,10 @@ public interface StudioBlobStore extends BlobStore, ContentRepository {
 	 * @param sourceEnvironment the source publishing target
 	 * @param targetEnvironment the target publishing target
 	 * @param items             the items to copy
+	 * @throws ServiceLayerException if the items cannot be copied, for example because this store is read only
 	 */
-	void copyBlobs(StudioBlobStore sourceStore, String sourceEnvironment, String targetEnvironment, List<String> items);
+	void copyBlobs(StudioBlobStore sourceStore, String sourceEnvironment, String targetEnvironment, List<String> items)
+			throws ServiceLayerException;
 
 	/**
 	 * Publish the given items to the given publishing target
