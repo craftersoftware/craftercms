@@ -258,6 +258,34 @@ public class StagingEnabledBackfillUpgradeOperationTest {
 	}
 
 	@Test
+	public void closeFailureAfterTheCommitKeepsTheCreatedBranch() throws Exception {
+		Site pending = site("pending", 2, false);
+		SQLException closeFailure = new SQLException("close failed");
+		when(sitesService.getAllSites()).thenReturn(List.of(pending));
+		stubEnabledConfig("pending");
+		when(servicesConfig.getLiveEnvironment("pending")).thenReturn(LIVE);
+		when(servicesConfig.getStagingEnvironment("pending")).thenReturn(STAGING);
+		when(contentRepository.publishedRepositoryExists("pending")).thenReturn(true);
+		when(contentRepository.isTargetPublished("pending", LIVE)).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive("pending", LIVE, STAGING)).thenReturn(true);
+		when(itemTargetDao.targetExists(2L, STAGING)).thenReturn(false);
+		when(context.getConnection()).thenReturn(connection);
+		when(connection.prepareStatement(StagingEnabledBackfillUpgradeOperation.MARK_STAGING_BLOBS_PENDING)).thenReturn(pendingStatement);
+		when(connection.prepareStatement(StagingEnabledBackfillUpgradeOperation.UPDATE_STAGING_ENABLED)).thenReturn(statement);
+		when(pendingStatement.executeUpdate()).thenReturn(1);
+		when(statement.executeUpdate()).thenReturn(1);
+		doThrow(closeFailure).when(statement).close();
+
+		UpgradeException error = assertThrows(UpgradeException.class, () -> operation.doExecute(context));
+
+		assertSame(closeFailure, error.getCause());
+		InOrder inOrder = inOrder(statement, connection);
+		inOrder.verify(statement).executeUpdate();
+		inOrder.verify(connection).commit();
+		verify(contentRepository, never()).deletePublishedBranch(any(), any());
+	}
+
+	@Test
 	public void failureStopsTheUpgradeBeforeLaterSites() throws Exception {
 		Site broken = site("broken", 3, false);
 		Site later = site("later", 4, false);

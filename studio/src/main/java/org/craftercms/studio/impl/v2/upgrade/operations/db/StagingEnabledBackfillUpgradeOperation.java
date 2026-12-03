@@ -48,8 +48,9 @@ import static java.lang.String.format;
  * creating it, keeps the copy pending and copies the item targets. A branch that already existed keeps the
  * stored flag: true when staging was already published, false when an earlier attempt created the branch
  * and did not finish. The next staging publish copies the blobs and fails the package if the
- * copy fails. If a later step fails, the new branch is deleted and this upgrade fails so the version does
- * not advance. The serverless staging target is created on a later staging publish, after the branch exists.
+ * copy fails. If a later step fails before staging is enabled, the new branch is deleted and this upgrade
+ * fails so the version does not advance. The serverless staging target is created on a later staging
+ * publish, after the branch exists.
  * Runs before the site-config upgrade removes the element.
  */
 public class StagingEnabledBackfillUpgradeOperation extends AbstractUpgradeOperation {
@@ -104,6 +105,7 @@ public class StagingEnabledBackfillUpgradeOperation extends AbstractUpgradeOpera
 		String liveBranch = servicesConfig.getLiveEnvironment(siteId);
 		String stagingBranch = servicesConfig.getStagingEnvironment(siteId);
 		boolean createdBranch = false;
+		boolean committed = false;
 		boolean blobsCopied = site.isStagingBlobsCopied();
 		try {
 			if (contentRepository.publishedRepositoryExists(siteId) && contentRepository.isTargetPublished(siteId, liveBranch)) {
@@ -132,12 +134,16 @@ public class StagingEnabledBackfillUpgradeOperation extends AbstractUpgradeOpera
 				statement.setString(2, siteId);
 				int updated = statement.executeUpdate();
 				connection.commit();
+				committed = true;
 				if (updated > 0) {
 					logger.info("Enabled staging for site '{}' from site-config.xml", siteId);
 				}
 			}
 		} catch (RuntimeException | SQLException | ServiceLayerException | IOException e) {
-			deleteCreatedStagingBranch(siteId, stagingBranch, createdBranch);
+			// Once staging_enabled is committed the site uses the new branch, so it is kept
+			if (!committed) {
+				deleteCreatedStagingBranch(siteId, stagingBranch, createdBranch);
+			}
 			throw e;
 		}
 	}
