@@ -60,7 +60,10 @@ const fetches: HeldFetch[] = [];
 		const held: HeldFetch = {
 			siteId,
 			closed: false,
-			emit: (status) => subscriber.next(status)
+			emit: (status) => {
+				subscriber.next(status);
+				subscriber.complete();
+			}
 		};
 		fetches.push(held);
 		return () => {
@@ -74,7 +77,8 @@ const { default: systemEpics } = await import('./system.ts');
 const { default: publishing } = await import('../reducers/publishing.ts');
 const { default: sites } = await import('../reducers/sites.ts');
 const { changeSiteComplete } = await import('../actions/sites.ts');
-const { startPublishingStatusFetcher, stopPublishingStatusFetcher } = await import('../actions/publishingStatus.ts');
+const { fetchPublishingStatus, startPublishingStatusFetcher, stopPublishingStatusFetcher } =
+	await import('../actions/publishingStatus.ts');
 
 const ready = { enabled: true, published: true, currentTask: null };
 const stopped = { enabled: false, published: false, currentTask: null };
@@ -143,5 +147,48 @@ describe('fetchPublishingStatus on project change', () => {
 			failed: false,
 			...stopped
 		});
+	});
+
+	it('stops the previous project’s 1 s poller on a project change', async () => {
+		const dispatched: string[] = [];
+		const epicMiddleware = createEpicMiddleware({
+			dependencies: {
+				getIntl: () => ({ formatMessage: () => '' }),
+				worker: { port: { postMessage() {} } },
+				get store() {
+					return store;
+				}
+			}
+		});
+		store = configureStore({
+			reducer: { publishing, sites },
+			middleware: (getDefaultMiddleware) =>
+				getDefaultMiddleware({ thunk: false, serializableCheck: false, immutableCheck: false })
+					.concat(() => (next) => (action: unknown) => {
+						dispatched.push((action as { type: string }).type);
+						return next(action);
+					})
+					.concat(epicMiddleware),
+			preloadedState: {
+				sites: { byId: {}, active: 'editorial', isFetching: false, error: null },
+				publishing: { isFetching: false, failed: false, enabled: null, published: null, currentTask: null }
+			}
+		});
+		epicMiddleware.run(combineEpics(...systemEpics));
+
+		store.dispatch(startPublishingStatusFetcher());
+		await waitFor(() => fetches.some((fetch) => fetch.siteId === 'editorial' && !fetch.closed));
+		// A publishing task starts the 1 s poller.
+		fetches.find((fetch) => fetch.siteId === 'editorial').emit({ ...ready, currentTask: { id: 1 } });
+
+		store.dispatch(changeSiteComplete({ nextSite: 'another', nextUrl: '/' }));
+		await waitFor(() => fetches.some((fetch) => fetch.siteId === 'another' && !fetch.closed));
+		const polls = dispatched.filter((type) => type === fetchPublishingStatus.type).length;
+		await new Promise((resolve) => setTimeout(resolve, 1100));
+		assert.equal(
+			dispatched.filter((type) => type === fetchPublishingStatus.type).length,
+			polls,
+			'no poll after the change'
+		);
 	});
 });
