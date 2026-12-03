@@ -351,6 +351,8 @@ function MyPicker({ field, inputId, labelId, value, setValue }) {
 
 The default wrapper takes its `sx` from `fieldSx` on the contribution.
 
+> **Outside a form.** `FormsEngineField` and `useFieldValue` on `craftercms.formsEngine.controls` load their implementation on first use. A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
+
 ### Control, hook and XML contracts
 
 Everything below is public contract. `ControlProps` and every hook context may gain members. Existing members and their meaning stay stable. `field` and `contentType` are `Readonly` and, for the hooks, frozen at runtime: assigning to a field definition throws.

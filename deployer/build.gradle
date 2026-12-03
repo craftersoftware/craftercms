@@ -35,6 +35,8 @@ ext.crafterManifestTitle = 'Crafter Deployer'
 ext['log4j2.version'] = libs.versions.log4j.get()
 ext['tomcat.version'] = libs.versions.tomcat.get()
 ext['netty.version'] = libs.versions.netty.get()
+ext['jackson-bom.version'] = libs.versions.jackson3.get()
+ext['jackson-2-bom.version'] = libs.versions.jackson.asProvider().get()
 
 dependencies {
 	implementation project(':commons:utilities')
@@ -92,7 +94,9 @@ dependencies {
 	implementation libs.spring.core
 
 	testImplementation libs.spring.boot.starter.test
-	testImplementation libs.junit.vintage.engine
+	// JUnit 4 tests compile against junit:junit. The vintage engine is test runtime
+	// only and no longer exposes that API.
+	testImplementation libs.junit
 }
 
 configurations.configureEach {
