@@ -15,7 +15,7 @@
  */
 
 import { ReactNode } from 'react';
-import { defineMessage, defineMessages, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, useIntl, type MessageValue } from 'react-intl';
 import IconButton, { IconButtonProps } from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 
@@ -23,12 +23,17 @@ export type ReorderControl = 'up' | 'down' | 'top' | 'bottom';
 
 type NameValues = { readonly name: MessageValue };
 
-const labelMessages = {
-	up: defineMessage<NameValues>({ defaultMessage: 'Move up: {name}' }),
-	down: defineMessage<NameValues>({ defaultMessage: 'Move down: {name}' }),
-	top: defineMessage<NameValues>({ defaultMessage: 'Move to top: {name}' }),
-	bottom: defineMessage<NameValues>({ defaultMessage: 'Move to bottom: {name}' })
-};
+const labelMessages = defineMessages<{
+	up: NameValues;
+	down: NameValues;
+	top: NameValues;
+	bottom: NameValues;
+}>({
+	up: { defaultMessage: 'Move up: {name}' },
+	down: { defaultMessage: 'Move down: {name}' },
+	top: { defaultMessage: 'Move to top: {name}' },
+	bottom: { defaultMessage: 'Move to bottom: {name}' }
+});
 
 const tooltipMessages = defineMessages({
 	up: { defaultMessage: 'Move up' },

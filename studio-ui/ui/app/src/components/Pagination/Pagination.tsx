@@ -20,7 +20,7 @@ import TablePagination, {
 	TablePaginationProps
 } from '@mui/material/TablePagination';
 import React from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import { PartialSxRecord } from '../../models/CustomRecord';
 import { Theme } from '@mui/material';
 import { inputBaseClasses } from '@mui/material/InputBase';
@@ -57,9 +57,13 @@ const translations = {
 			defaultMessage: 'No results'
 		}
 	}),
-	rangeOfMoreThan: defineMessage<{ readonly from: MessageValue; readonly to: MessageValue }>({
-		id: 'pagination.rangeOfMoreThan',
-		defaultMessage: '{from}-{to} of more than {to}'
+	...defineMessages<{
+		rangeOfMoreThan: { from: MessageValue; to: MessageValue };
+	}>({
+		rangeOfMoreThan: {
+			id: 'pagination.rangeOfMoreThan',
+			defaultMessage: '{from}-{to} of more than {to}'
+		}
 	})
 };
 

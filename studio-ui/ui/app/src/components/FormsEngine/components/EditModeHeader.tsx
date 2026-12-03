@@ -37,8 +37,7 @@ import {
 	type MessageDescriptor,
 	useIntl,
 	type MessageValue,
-	type MessageTag,
-	defineMessage
+	type MessageTag
 } from 'react-intl';
 import { EditOffOutlined, EditOutlined } from '@mui/icons-material';
 import CalendarTodayRounded from '@mui/icons-material/CalendarTodayRounded';
@@ -62,8 +61,12 @@ const copyMessages = {
 		copied: { defaultMessage: 'Copied' },
 		copyFailed: { defaultMessage: 'Could not copy to the clipboard' }
 	}),
-	copyValue: defineMessage<{ readonly value: MessageValue }>({
-		defaultMessage: 'Copy {value}'
+	...defineMessages<{
+		copyValue: { value: MessageValue };
+	}>({
+		copyValue: {
+			defaultMessage: 'Copy {value}'
+		}
 	})
 };
 
@@ -72,14 +75,17 @@ const tocMessages = defineMessages({
 	expand: { defaultMessage: 'Expand table of contents' }
 });
 
-const dateMessages = {
-	created: defineMessage<{ readonly when: MessageValue; readonly who: MessageTag }>({
+const dateMessages = defineMessages<{
+	created: { when: MessageValue; who: MessageTag };
+	updated: { when: MessageValue; who: MessageTag };
+}>({
+	created: {
 		defaultMessage: 'Created {when} by <who>who</who>'
-	}),
-	updated: defineMessage<{ readonly when: MessageValue; readonly who: MessageTag }>({
+	},
+	updated: {
 		defaultMessage: 'Updated {when} by <who>who</who>'
-	})
-};
+	}
+});
 
 // Theme spacing units. The title row uses `columnGap`; the toggle also keeps a small end margin.
 const titleRowGap = 1;

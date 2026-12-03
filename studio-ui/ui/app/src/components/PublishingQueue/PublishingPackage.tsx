@@ -18,7 +18,7 @@ import FormGroup from '@mui/material/FormGroup';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
 import React, { ChangeEvent, ReactNode, useRef } from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import '../../styles/animations.scss';
@@ -99,9 +99,13 @@ const translations = {
 			defaultMessage: 'Unknown'
 		}
 	}),
-	status: defineMessage<{ readonly environment: MessageValue; readonly state: MessageValue }>({
-		id: 'publishingDashboard.status',
-		defaultMessage: 'Status is {state} for {environment} target'
+	...defineMessages<{
+		status: { environment: MessageValue; state: MessageValue };
+	}>({
+		status: {
+			id: 'publishingDashboard.status',
+			defaultMessage: 'Status is {state} for {environment} target'
+		}
 	})
 };
 

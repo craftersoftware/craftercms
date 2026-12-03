@@ -76,7 +76,7 @@ import { getStoredShowToolsPanel } from '../../utils/state';
 import { closeToolsPanel, openToolsPanel } from '../actions/preview';
 import { getXSRFToken, removeSiteCookie, setSiteCookie } from '../../utils/auth';
 import { changeSiteComplete, fetchSites, popSite } from '../actions/sites';
-import { defineMessage, type MessageValue } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 import { batchActions } from '../actions/misc';
 import StandardAction from '../../models/StandardAction';
 import { ProjectLifecycleEvent } from '../../models/ProjectLifecycleEvent';
@@ -87,19 +87,21 @@ import { getPublishingStatusState } from '../../components/PublishingStatusDispl
 import { nanoid } from 'nanoid';
 import { popDialog } from '../actions/dialogStack';
 
-const msgs = {
-	siteSwitchedOnAnotherTab: defineMessage<{ readonly currentProject: MessageValue; readonly newProject: MessageValue }>(
-		{
-			defaultMessage: 'The active project was changed from "{currentProject}" to "{newProject}" on another tab.'
-		}
-	),
-	siteSwitchedOnAnotherTabPrimaryAction: defineMessage<{ readonly currentProject: MessageValue }>({
+const msgs = defineMessages<{
+	siteSwitchedOnAnotherTab: { currentProject: MessageValue; newProject: MessageValue };
+	siteSwitchedOnAnotherTabPrimaryAction: { currentProject: MessageValue };
+	siteSwitchedOnAnotherTabSecondaryAction: { newProject: MessageValue };
+}>({
+	siteSwitchedOnAnotherTab: {
+		defaultMessage: 'The active project was changed from "{currentProject}" to "{newProject}" on another tab.'
+	},
+	siteSwitchedOnAnotherTabPrimaryAction: {
 		defaultMessage: 'Continue on {currentProject}'
-	}),
-	siteSwitchedOnAnotherTabSecondaryAction: defineMessage<{ readonly newProject: MessageValue }>({
+	},
+	siteSwitchedOnAnotherTabSecondaryAction: {
 		defaultMessage: 'Switch to {newProject}'
-	})
-};
+	}
+});
 
 /** Forwards SYSTEM_EVENT payloads onto the host-to-host bus (one next per emit). */
 export const emitSystemEventEpic: CrafterCMSEpic = (action$) =>

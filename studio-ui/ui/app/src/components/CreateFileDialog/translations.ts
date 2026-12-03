@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { defineMessage, defineMessages, type MessageValue } from 'react-intl';
+import { defineMessages, type MessageValue } from 'react-intl';
 
 export const translations = {
 	...defineMessages({
@@ -26,7 +26,11 @@ export const translations = {
 			defaultMessage: 'Fetching items that reference the selected item'
 		}
 	}),
-	policyError: defineMessage<{ readonly detail: MessageValue; readonly fileName: MessageValue }>({
-		defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
+	...defineMessages<{
+		policyError: { detail: MessageValue; fileName: MessageValue };
+	}>({
+		policyError: {
+			defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
+		}
 	})
 };

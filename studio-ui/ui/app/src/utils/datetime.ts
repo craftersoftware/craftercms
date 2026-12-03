@@ -15,16 +15,18 @@
  */
 
 import moment, { Moment } from 'moment-timezone';
-import { defineMessage } from 'react-intl';
+import { defineMessages } from 'react-intl';
 import { getCurrentIntl } from './i18n';
 import GlobalState from '../models/GlobalState';
 
-const translations = {
-	ordinals: defineMessage<{ readonly day: number | bigint }>({
+const translations = defineMessages<{
+	ordinals: { day: number | bigint };
+}>({
+	ordinals: {
 		id: 'dateTime.ordinals',
 		defaultMessage: '{day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}'
-	})
-};
+	}
+});
 
 export interface TimezoneDescriptor {
 	name: string;

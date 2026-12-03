@@ -61,13 +61,18 @@ const messages = {
 			defaultMessage: 'Name of the branch this project will track. Pull operations will be done against this branch.'
 		}
 	}),
-	fieldMaxLength: defineMessage<{ readonly maxLength: MessageValue }>({
-		id: 'createSiteDialog.fieldMaxLength',
-		defaultMessage: 'Max length: {maxLength} characters.'
-	}),
-	required: defineMessage<{ readonly name: MessageValue }>({
-		id: 'createSiteDialog.required',
-		defaultMessage: '{name} is required.'
+	...defineMessages<{
+		fieldMaxLength: { maxLength: MessageValue };
+		required: { name: MessageValue };
+	}>({
+		fieldMaxLength: {
+			id: 'createSiteDialog.fieldMaxLength',
+			defaultMessage: 'Max length: {maxLength} characters.'
+		},
+		required: {
+			id: 'createSiteDialog.required',
+			defaultMessage: '{name} is required.'
+		}
 	})
 };
 

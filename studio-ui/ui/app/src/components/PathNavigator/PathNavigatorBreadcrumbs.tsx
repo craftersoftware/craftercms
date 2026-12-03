@@ -24,7 +24,7 @@ import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import CloseIconRounded from '@mui/icons-material/CloseRounded';
-import { defineMessage, useIntl, type MessageValue } from 'react-intl';
+import { useIntl, type MessageValue, defineMessages } from 'react-intl';
 import Box from '@mui/material/Box';
 import { PartialSxRecord } from '../../models';
 
@@ -40,12 +40,14 @@ export interface BreadcrumbsProps {
 	onCrumbSelected(breadcrumb: ContentItem, event: React.SyntheticEvent): void;
 }
 
-const messages = {
-	filter: defineMessage<{ readonly name: MessageValue }>({
+const messages = defineMessages<{
+	filter: { name: MessageValue };
+}>({
+	filter: {
 		id: 'pathNavigator.pathFilterInputPlaceholder',
 		defaultMessage: 'Filter children of {name}...'
-	})
-};
+	}
+});
 
 // PathBreadcrumbs + PathOptions + (Path)Search
 function PathNavigatorBreadcrumbs(props: BreadcrumbsProps) {

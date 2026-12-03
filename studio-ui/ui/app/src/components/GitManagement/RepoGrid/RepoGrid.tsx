@@ -18,7 +18,7 @@ import { MergeStrategy, Repository } from '../../../models/Repository';
 import RepoGridUI from './RepoGridUI';
 import React, { useState } from 'react';
 import PullDialog from '../PullDialog';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import PushDialog from '../PushDialog';
 import { deleteRemote as deleteRemoteService, PullResponse } from '../../../services/repositories';
 import { showSystemNotification } from '../../../state/actions/system';
@@ -71,9 +71,13 @@ const messages = {
 			defaultMessage: 'Successfully pushed.'
 		}
 	}),
-	pullSuccessMessage: defineMessage<{ readonly numberOfCommits: MessageValue }>({
-		id: 'repositories.pullSuccessMessage',
-		defaultMessage: 'Successfully pulled {numberOfCommits} commits. Would you like to publish this now?'
+	...defineMessages<{
+		pullSuccessMessage: { numberOfCommits: MessageValue };
+	}>({
+		pullSuccessMessage: {
+			id: 'repositories.pullSuccessMessage',
+			defaultMessage: 'Successfully pulled {numberOfCommits} commits. Would you like to publish this now?'
+		}
 	})
 };
 

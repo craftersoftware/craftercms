@@ -14,11 +14,13 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { defineMessage, type MessageValue } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 
-export const translations = {
-	installing: defineMessage<{ readonly name: MessageValue }>({
+export const translations = defineMessages<{
+	installing: { name: MessageValue };
+}>({
+	installing: {
 		id: 'installPluginDialog.installing',
 		defaultMessage: 'Installing "{name}"'
-	})
-};
+	}
+});

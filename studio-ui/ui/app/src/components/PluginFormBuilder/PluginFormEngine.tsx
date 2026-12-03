@@ -18,7 +18,7 @@ import React from 'react';
 import { MarketplacePluginParameter } from '../../models/MarketplacePlugin';
 import TextField from '@mui/material/TextField';
 import Grid from '@mui/material/Grid';
-import { defineMessage, useIntl, type MessageValue } from 'react-intl';
+import { useIntl, type MessageValue, defineMessages } from 'react-intl';
 import PasswordTextField from '../PasswordTextField/PasswordTextField';
 
 export interface PluginFormEngineProps {
@@ -31,12 +31,14 @@ export interface PluginFormEngineProps {
 	onKeyPress?(event: React.KeyboardEvent): any;
 }
 
-const messages = {
-	required: defineMessage<{ readonly name: MessageValue }>({
+const messages = defineMessages<{
+	required: { name: MessageValue };
+}>({
+	required: {
 		id: 'createSiteDialog.required',
 		defaultMessage: '{name} is required.'
-	})
-};
+	}
+});
 
 export function PluginFormEngine(props: PluginFormEngineProps) {
 	const { parameters, handleInputChange, submitted, fields, onKeyPress } = props;

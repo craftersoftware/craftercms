@@ -15,7 +15,7 @@
  */
 
 import { useAtom, useAtomValue } from 'jotai';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import { MouseEvent, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { StableFormContext } from '../lib/formsEngineContext';
 import Box from '@mui/material/Box';
@@ -63,17 +63,23 @@ const messages = {
 		},
 		noChanges: { defaultMessage: 'No changes detected' }
 	}),
-	requiredFileNameAndInternalName: defineMessage<{
-		readonly fileName: MessageValue;
-		readonly internalName: MessageValue;
+	...defineMessages<{
+		requiredFileNameAndInternalName: {
+			fileName: MessageValue;
+			internalName: MessageValue;
+		};
+		requiredFileName: { fileName: MessageValue };
+		requiredInternalName: { internalName: MessageValue };
 	}>({
-		defaultMessage: '{fileName} and {internalName} are required to save'
-	}),
-	requiredFileName: defineMessage<{ readonly fileName: MessageValue }>({
-		defaultMessage: '{fileName} is required to save'
-	}),
-	requiredInternalName: defineMessage<{ readonly internalName: MessageValue }>({
-		defaultMessage: '{internalName} is required to save'
+		requiredFileNameAndInternalName: {
+			defaultMessage: '{fileName} and {internalName} are required to save'
+		},
+		requiredFileName: {
+			defaultMessage: '{fileName} is required to save'
+		},
+		requiredInternalName: {
+			defaultMessage: '{internalName} is required to save'
+		}
 	})
 };
 

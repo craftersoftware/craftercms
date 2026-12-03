@@ -78,7 +78,7 @@ import EditTypeViewLayout, { EditAppLayoutProps } from './EditTypeViewLayout';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useActiveSiteId from '../../../hooks/useActiveSiteId';
 import { JotaiStore } from '../../FormsEngine/types';
-import { defineMessage, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
+import { FormattedMessage, useIntl, type MessageValue, defineMessages } from 'react-intl';
 import { createLookupTable, nnou, pluckProps, reversePluckProps } from '../../../utils/object';
 import Box, { BoxProps } from '@mui/material/Box';
 import useEnhancedDialogContext from '../../EnhancedDialog/useEnhancedDialogContext';
@@ -186,20 +186,25 @@ interface EditAppContextProps {
 	validationSeq: number;
 }
 
-const messages = {
-	noFieldControlDescriptor: defineMessage<{ readonly name: MessageValue; readonly type: MessageValue }>({
+const messages = defineMessages<{
+	noFieldControlDescriptor: { name: MessageValue; type: MessageValue };
+	noDataSourceControlDescriptor: { title: MessageValue; type: MessageValue };
+	noFieldTypeDescriptor: { fieldType: MessageValue };
+	noDataSourceDescriptor: { dataSourceType: MessageValue };
+}>({
+	noFieldControlDescriptor: {
 		defaultMessage: 'No control descriptor found for field "{name}" of type "{type}"'
-	}),
-	noDataSourceControlDescriptor: defineMessage<{ readonly title: MessageValue; readonly type: MessageValue }>({
+	},
+	noDataSourceControlDescriptor: {
 		defaultMessage: 'No control descriptor found for data source "{title}" of type "{type}"'
-	}),
-	noFieldTypeDescriptor: defineMessage<{ readonly fieldType: MessageValue }>({
+	},
+	noFieldTypeDescriptor: {
 		defaultMessage: 'No control descriptor found for field type "{fieldType}"'
-	}),
-	noDataSourceDescriptor: defineMessage<{ readonly dataSourceType: MessageValue }>({
+	},
+	noDataSourceDescriptor: {
 		defaultMessage: 'No data source descriptor found for type "{dataSourceType}"'
-	})
-};
+	}
+});
 
 export interface ContentTypeManagementConfig {
 	controls: LookupTable<{ descriptor?: DescriptorContentType; icon: { id: string }; id: string }>;

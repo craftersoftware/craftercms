@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { defineMessage, defineMessages, type MessageValue } from 'react-intl';
+import { defineMessages, type MessageValue } from 'react-intl';
 
 export const translations = {
 	...defineMessages({
@@ -75,20 +75,26 @@ export const translations = {
 			defaultMessage: 'An error occurred with the search service.'
 		}
 	}),
-	resultsSelected: defineMessage<{ readonly count: number | bigint }>({
-		id: 'search.resultsSelected',
-		defaultMessage: '{count, plural, one {{count} item selected} other {{count} items selected}}'
-	}),
-	resultsStatus: defineMessage<{
-		readonly from: MessageValue;
-		readonly to: MessageValue;
-		readonly count: number | bigint;
+	...defineMessages<{
+		resultsSelected: { count: number | bigint };
+		resultsStatus: {
+			from: MessageValue;
+			to: MessageValue;
+			count: number | bigint;
+		};
+		clearSelected: { count: MessageValue };
 	}>({
-		id: 'search.resultsStatus',
-		defaultMessage: '{from}-{to} of {count} results'
-	}),
-	clearSelected: defineMessage<{ readonly count: MessageValue }>({
-		id: 'search.clearSelected',
-		defaultMessage: 'Clear {count} selected'
+		resultsSelected: {
+			id: 'search.resultsSelected',
+			defaultMessage: '{count, plural, one {{count} item selected} other {{count} items selected}}'
+		},
+		resultsStatus: {
+			id: 'search.resultsStatus',
+			defaultMessage: '{from}-{to} of {count} results'
+		},
+		clearSelected: {
+			id: 'search.clearSelected',
+			defaultMessage: 'Clear {count} selected'
+		}
 	})
 };
