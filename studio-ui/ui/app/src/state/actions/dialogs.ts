@@ -22,7 +22,6 @@ import { PathSelectionDialogStateProps } from '../../components/PathSelectionDia
 import { ItemMenuStateProps } from '../../components/ItemActionsMenu';
 import { ItemMegaMenuStateProps } from '../../components/ItemMegaMenu';
 import { LauncherStateProps } from '../../components/Launcher';
-import { PublishingStatusDialogStateProps } from '../../components/PublishingStatusDialog';
 import { WidgetDialogStateProps } from '../../components/WidgetDialog/utils';
 import { CodeEditorDialogStateProps } from '../../components/CodeEditorDialog';
 import { PublishDialogStateProps } from '../../components/PublishDialog/utils';
