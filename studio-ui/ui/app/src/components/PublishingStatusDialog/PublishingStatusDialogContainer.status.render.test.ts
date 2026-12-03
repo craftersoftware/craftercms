@@ -155,10 +155,7 @@ it('shows a placeholder only while the active project has no status yet', async 
 	assert.equal(statusText(host), 'Ready');
 });
 
-// While Refresh is disabled its tooltip is cleared, so it no longer carries the accessible name.
-const refreshButton = (host: HTMLElement) =>
-	host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]') ??
-	[...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.disabled);
+const refreshButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
 
 it('disables Refresh only while a refresh the user started is in flight', async () => {
 	const store = createStore(ready);
