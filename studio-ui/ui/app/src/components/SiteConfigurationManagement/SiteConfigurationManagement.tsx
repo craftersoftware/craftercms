@@ -90,6 +90,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Link from '@mui/material/Link';
 import { enableStaging } from '../../services/sites';
 import { fetchSites } from '../../state/actions/sites';
+import { extractErrorPayload } from '../../utils/ajax';
 
 const SKELETON_ROW_COUNT = 15;
 
@@ -712,9 +713,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				);
 				setEnableStagingConfirm({ open: false, checked: false, submitting: false });
 			},
-			error({ response: { response } }) {
+			error(error) {
 				setEnableStagingConfirm((state) => ({ ...state, submitting: false }));
-				dispatch(pushErrorDialog({ props: { error: response } }));
+				dispatch(pushErrorDialog({ props: { error: extractErrorPayload(error) } }));
 			}
 		});
 	};
