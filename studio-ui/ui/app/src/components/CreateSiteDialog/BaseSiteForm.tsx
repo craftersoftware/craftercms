@@ -19,7 +19,7 @@ import TextField from '@mui/material/TextField';
 import { siteIdMaxLength, siteInputMaxLength, siteNameMaxLength } from './utils';
 import React from 'react';
 import { renderSiteFormHelperText } from './BlueprintForm';
-import { defineMessage, defineMessages, useIntl, type MessageValue } from 'react-intl';
+import { defineMessages, useIntl, type MessageValue } from 'react-intl';
 import { DuplicateSiteState, LookupTable, SiteState } from '../../models';
 
 const messages = {
