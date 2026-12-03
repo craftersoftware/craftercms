@@ -36,7 +36,7 @@ export type ListItemValidityProps = {
 };
 
 /** Localized "Field name: message" lines for one invalid list item. */
-export function formatInvalidListItemDetails(
+function formatInvalidListItemDetails(
 	fields: InvalidListItemField[],
 	formatMessage: ReturnType<typeof useIntl>['formatMessage']
 ): string {
