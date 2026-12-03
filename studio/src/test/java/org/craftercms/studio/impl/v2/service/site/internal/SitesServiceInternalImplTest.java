@@ -623,6 +623,32 @@ public class SitesServiceInternalImplTest {
 	}
 
 	@Test
+	public void enableStagingExistingBranchWithoutStagingItemTargetsIsRebuiltAndCopiesBlobs() throws Exception {
+		// A site that published with staging and later turned it off: the branch and the flag remain, the targets do not
+		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.isTargetPublished(SITE_ID, "staging")).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive(SITE_ID, "live", "staging")).thenReturn(false, true);
+		when(contentRepository.deletePublishedBranch(SITE_ID, "staging")).thenReturn(true);
+		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
+		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
+
+		sitesServiceInternal.enableStaging(SITE_ID);
+
+		InOrder inOrder = inOrder(siteDAO, contentRepository, itemTargetDao);
+		inOrder.verify(siteDAO).setStagingBlobsCopied(SITE_ID, false);
+		inOrder.verify(contentRepository).deletePublishedBranch(SITE_ID, "staging");
+		inOrder.verify(contentRepository).createStagingBranchFromLive(SITE_ID, "live", "staging");
+		inOrder.verify(itemTargetDao).initStaging(0L, "staging", "live");
+		inOrder.verify(contentRepository).copyBlobs(SITE_ID, "live", "staging", "staging");
+		inOrder.verify(siteDAO).setStagingBlobsCopied(SITE_ID, true);
+		inOrder.verify(siteDAO).setStagingEnabled(SITE_ID);
+		verifyEnableStagingLockReleased();
+	}
+
+	@Test
 	public void enableStagingRetryCopiesBlobsWhenTheFlagIsPending() throws Exception {
 		site.setStagingBlobsCopied(false);
 		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn("live");

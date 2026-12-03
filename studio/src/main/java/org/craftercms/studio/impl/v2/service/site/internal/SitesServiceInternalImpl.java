@@ -1151,7 +1151,9 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 	 * {@code staging_blobs_copied} false. When the staging branch does not exist yet, the flag is stored false
 	 * before the branch is created, so a retry after an attempt that stopped right after creating the branch
 	 * copies the blobs and initializes the item targets instead of treating the branch as already published. An
-	 * existing branch whose flag is already true is left as published. While blobs are still pending, leftover item targets
+	 * existing branch whose flag is already true is left as published when it has staging item targets. Without
+	 * them, the branch is left from staging that was turned off, so the flag is stored false and the branch is
+	 * handled as pending. While blobs are still pending, leftover item targets
 	 * are deleted whether this call created the branch or found it already there. An existing branch is created
 	 * again from live before the item targets and the blob copy.
 	 * Each of those steps reads live on its own. They stay consistent because this call holds the enable lock,
@@ -1181,8 +1183,11 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 		boolean blobsPending = !site.isStagingBlobsCopied();
 		try {
 			if (publishedToLive(siteId, liveBranch)) {
-				if (!blobsPending && !blobAwareRepository.isTargetPublished(siteId, stagingBranch)) {
-					// Store the pending copy before the branch exists, so an interrupted attempt is redone on retry
+				if (!blobsPending && (!blobAwareRepository.isTargetPublished(siteId, stagingBranch)
+						|| !itemTargetDao.targetExists(site.getId(), stagingBranch))) {
+					// Store the pending copy before the branch exists, so an interrupted attempt is redone on retry.
+					// A branch without staging item targets is left from staging that was turned off, so it is
+					// rebuilt from live like a pending one
 					retryingDatabaseOperationFacade.retry(() -> siteDao.setStagingBlobsCopied(siteId, false));
 					blobsPending = true;
 				}
