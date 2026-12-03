@@ -14,10 +14,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { CSSProperties, lazy, Suspense } from 'react';
+import React, { CSSProperties } from 'react';
 import '@videojs/react/video/skin.css';
 import { VideoPlayer as Player, VideoSkin, Video } from '@videojs/react/video';
 import { resolveSourceType } from './utils';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 export interface VideoPlayerProps {
 	src: string;
@@ -30,8 +31,12 @@ export interface VideoPlayerProps {
 	type?: string;
 }
 
-const HlsJsVideo = lazy(() => import('@videojs/react/media/hlsjs-video').then((m) => ({ default: m.HlsJsVideo })));
-const DashVideo = lazy(() => import('@videojs/react/media/dash-video').then((m) => ({ default: m.DashVideo })));
+const HlsJsVideo = lazyWithRetry(() =>
+	import('@videojs/react/media/hlsjs-video').then((m) => ({ default: m.HlsJsVideo }))
+);
+const DashVideo = lazyWithRetry(() =>
+	import('@videojs/react/media/dash-video').then((m) => ({ default: m.DashVideo }))
+);
 
 const HLS_TYPES = new Set(['application/x-mpegurl', 'application/vnd.apple.mpegurl']);
 const DASH_TYPES = new Set(['application/dash+xml']);
@@ -66,11 +71,7 @@ function VideoPlayer(props: VideoPlayerProps) {
 
 	const content = controls ? <VideoSkin style={skinStyle}>{media}</VideoSkin> : media;
 
-	return (
-		<Player poster={poster}>
-			<Suspense fallback="">{content}</Suspense>
-		</Player>
-	);
+	return <Player poster={poster}>{content}</Player>;
 }
 
 export default VideoPlayer;
