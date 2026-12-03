@@ -15,7 +15,7 @@
  */
 
 import { CompareVersionsDialogContainerProps, SelectionContentVersion } from './utils';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CompareFieldPanel } from './CompareFieldPanel';
 import DialogBody from '../DialogBody/DialogBody';
 import { LoadingState } from '../LoadingState';
@@ -50,23 +50,18 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const {
-		selectedA,
-		selectedB,
-		selectionContent: preFetchedContent,
-		fields,
-		versionsBranch,
-		contentTypesBranch,
-		compareXml
-	} = props;
+	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
-	fieldsViewStateRef.current = fieldsViewState;
+	useLayoutEffect(() => {
+		fieldsViewStateRef.current = fieldsViewState;
+	}, [fieldsViewState]);
 	const compareVersionsBranch = versionsBranch?.compareVersionsBranch;
 	const item = versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
 	const { username } = useActiveUser();
 	const viewModes = getCompareVersionDialogViewModes(username);

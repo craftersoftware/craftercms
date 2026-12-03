@@ -49,11 +49,9 @@ __metadata:
   linkType: hard
 
 "@babel/runtime@npm:^7.12.5":
-  version: 7.24.4
-  resolution: "@babel/runtime@npm:7.24.4"
-  dependencies:
-    regenerator-runtime: "npm:^0.14.0"
-  checksum: 785aff96a3aa8ff97f90958e1e8a7b1d47f793b204b47c6455eaadc3f694f48c97cd5c0a921fe3596d818e71f18106610a164fb0f1c71fd68c622a58269d537c
+  version: 7.29.16
+  resolution: "@babel/runtime@npm:7.29.16"
+  checksum: 5f75bf58c223c4d0f053e871dcec273bede6dfa988dcb0234a5e34be9a8ddb175b0851b5d019ac683e5496f5a56bb0f4babf59a61044826bcd2dd103db904b09
   languageName: node
   linkType: hard
 
@@ -83,7 +81,7 @@ __metadata:
     query-string: "npm:^10.0.0"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     url-search-params-polyfill: "npm:^8.2.5"
     xhr2: "npm:^0.2.1"
   languageName: unknown
@@ -106,7 +104,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     whatwg-fetch: "npm:^3.6.20"
     xhr-mock: "npm:^2.5.1"
   languageName: unknown
@@ -128,7 +126,7 @@ __metadata:
     react-dom: "npm:^19.3.1"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   peerDependencies:
     react: ^18.0.0
   languageName: unknown
@@ -142,7 +140,7 @@ __metadata:
     "@rollup/plugin-node-resolve": "npm:^16.0.3"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   languageName: unknown
   linkType: soft
 
@@ -164,7 +162,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     tslib: "npm:^2.8.1"
     xhr-mock: "npm:^2.5.1"
   languageName: unknown
@@ -197,7 +195,7 @@ __metadata:
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
     rxjs: "npm:^7.8.2"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
     uuid: "npm:^14.0.3"
     xhr-mock: "npm:^2.5.1"
     xhr2: "npm:^0.2.1"
@@ -213,7 +211,7 @@ __metadata:
     mocha: "npm:^12.0.3"
     rollup: "npm:^4.65.1"
     rollup-plugin-sourcemaps: "npm:^0.6.3"
-    terser: "npm:^5.51.2"
+    terser: "npm:^5.51.3"
   languageName: unknown
   linkType: soft
 
@@ -1319,11 +1317,11 @@ __metadata:
   linkType: hard
 
 "brace-expansion@npm:^2.0.1":
-  version: 2.1.4
-  resolution: "brace-expansion@npm:2.1.4"
+  version: 2.1.8
+  resolution: "brace-expansion@npm:2.1.8"
   dependencies:
     balanced-match: "npm:^1.0.0"
-  checksum: 6c0a0e2573eac1dc565b52b1e1bfbeba39bf1830d106ebbc61ff1eaefcf610e9111cd3baa091addd18e33292135c99e019d3184d966389d85dc958fdcdc1449f
+  checksum: 72e79fbb273a10ec3d01f45a09a4fb08344f1bac88477a1664401cd1b7730887e755a094b012a2487e3007ad73bef5fa54efb25aef389d7f41268cb137b857d8
   languageName: node
   linkType: hard
 
@@ -1493,13 +1491,13 @@ __metadata:
   linkType: hard
 
 "cross-spawn@npm:^7.0.0":
-  version: 7.0.3
-  resolution: "cross-spawn@npm:7.0.3"
+  version: 7.1.2
+  resolution: "cross-spawn@npm:7.1.2"
   dependencies:
     path-key: "npm:^3.1.0"
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
-  checksum: 5738c312387081c98d69c98e105b6327b069197f864a60593245d64c8089c8a0a744e16349281210d56835bb9274130d825a78b2ad6853ca13cfbeffc0c31750
+  checksum: cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
   languageName: node
   linkType: hard
 
@@ -2902,11 +2900,11 @@ __metadata:
   linkType: hard
 
 "min-document@npm:^2.19.0":
-  version: 2.19.0
-  resolution: "min-document@npm:2.19.0"
+  version: 2.19.2
+  resolution: "min-document@npm:2.19.2"
   dependencies:
     dom-walk: "npm:^0.1.0"
-  checksum: 783724da716fc73a51c171865d7b29bf2b855518573f82ef61c40d214f6898d7b91b5c5419e4d22693cdb78d4615873ebc3b37d7639d3dd00ca283e5a07c7af9
+  checksum: f6cd59ae07758583bda19cf86ffa8e072cc6e1d72d4e2a62fbf72af3ca630f66ac6a0b3e0ca2b83d5939886da2d006c309fbd0e94f17931ad117860c3fb51bf7
   languageName: node
   linkType: hard
 
@@ -3513,13 +3511,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"regenerator-runtime@npm:^0.14.0":
-  version: 0.14.1
-  resolution: "regenerator-runtime@npm:0.14.1"
-  checksum: 1b16eb2c4bceb1665c89de70dcb64126a22bc8eb958feef3cd68fe11ac6d2a4899b5cd1b80b0774c7c03591dc57d16631a7f69d2daa2ec98100e2f29f7ec4cc4
-  languageName: node
-  linkType: hard
-
 "regexp.prototype.flags@npm:^1.5.2":
   version: 1.5.2
   resolution: "regexp.prototype.flags@npm:1.5.2"
@@ -4088,9 +4079,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"terser@npm:^5.51.2":
-  version: 5.51.2
-  resolution: "terser@npm:5.51.2"
+"terser@npm:^5.51.3":
+  version: 5.51.3
+  resolution: "terser@npm:5.51.3"
   dependencies:
     "@jridgewell/source-map": "npm:^0.3.3"
     acorn: "npm:^8.15.0"
@@ -4098,7 +4089,7 @@ __metadata:
     source-map-support: "npm:~0.5.20"
   bin:
     terser: bin/terser
-  checksum: e6dd3d9152ad51b5a990e55bf0647701278970193d2ce2359a401623e65827a27a1803f5d58593a1f0b5e10ff3fa316a8d014d4f88a28d98ea94fb69359aeae5
+  checksum: bc945b5134499d78188e24ae26e732241bdb53e5d68cf8d8201a01413d8dd7aa5a69d2fb6fbda4eab35ac1d6a426ecd8ecf9991f3ad82e5107b0644222caacc8
   languageName: node
   linkType: hard
 
