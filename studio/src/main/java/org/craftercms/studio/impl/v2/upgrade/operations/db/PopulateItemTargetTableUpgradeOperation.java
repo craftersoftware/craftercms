@@ -106,7 +106,8 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	 * Calls the 'populate item target table' stored procedure. It takes the name from
 	 * the property 'spName'.
 	 * The SP is meant to read the item table and populate the item_target table for the active publishing targets
-	 * for the site
+	 * for the site. When site-config.xml enables staging but the staging branch does not exist, only live is
+	 * populated. {@link StagingEnabledBackfillUpgradeOperation} creates that branch and its item targets.
 	 *
 	 * @param context the upgrade context
 	 * @param site    the site id
@@ -119,6 +120,13 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 		// This step runs before site.staging_enabled exists. The flag still lives in site-config.xml.
 		if (StudioUtils.isLegacyStagingEnabled(site, studioConfiguration, configurationService)) {
 			String stagingTarget = servicesConfig.getStagingEnvironment(site);
+			if (repository.resolve(stagingTarget) == null) {
+				// A site can publish to live without ever publishing to staging. The staging backfill upgrade
+				// creates the staging branch from live and its item targets later.
+				logger.info("The staging target '{}' does not exist in the published repository for site '{}'. " +
+					"Leaving it to the staging backfill", stagingTarget, site);
+				return;
+			}
 			populateItemTarget(context, siteId, site, stagingTarget, repository);
 		}
 	}
