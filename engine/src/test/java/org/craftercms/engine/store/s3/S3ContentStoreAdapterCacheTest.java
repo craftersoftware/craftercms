@@ -15,6 +15,7 @@
  */
 package org.craftercms.engine.store.s3;
 
+import org.craftercms.core.store.impl.File;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,6 +27,7 @@ import software.amazon.awssdk.services.s3.S3Uri;
 import software.amazon.awssdk.services.s3.S3Utilities;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -98,6 +100,20 @@ public class S3ContentStoreAdapterCacheTest {
         assertFalse("larger than contentMaxLength", isCachedInMemory(context, baseKey + "site/website/index.xml"));
     }
 
+
+
+    @Test
+    public void testExtensionlessDeploymentEventsFileIsReadAsAFile() {
+        adapter.setDeploymentEventsFileUrl("events/current");
+        S3Context context = createContext("s3://bkt/sites/acme");
+
+        File file = adapter.doFindFile(context, "events/current");
+
+        assertTrue(file instanceof S3CachedObject);
+        verify(client).getObject(argThat((GetObjectRequest request) ->
+            "sites/acme/events/current".equals(request.key())));
+        verify(client, never()).listObjectsV2(any(ListObjectsV2Request.class));
+    }
 
     @Test
     public void testDoFindFileJoinsBaseKeyAndUnnormalizedEventsPath() {

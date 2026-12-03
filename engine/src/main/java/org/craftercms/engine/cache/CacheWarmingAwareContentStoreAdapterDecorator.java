@@ -27,6 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.Strings.CS;
+
 /**
  * {@link ContentStoreAdapterDecorator} that is aware of cache warming and uses the preloaded folders to check
  * if items exist before even going to the actual content store adapter, enhancing thus performance.
@@ -41,6 +44,7 @@ public class CacheWarmingAwareContentStoreAdapterDecorator implements ContentSto
     protected boolean warmUpEnabled;
     protected ContentStoreAdapter actualStoreAdapter;
     protected CacheService cacheService;
+    protected String deploymentEventsFileUrl;
 
     public CacheWarmingAwareContentStoreAdapterDecorator(boolean warmUpEnabled, CacheService cacheService) {
         this.warmUpEnabled = warmUpEnabled;
@@ -50,6 +54,10 @@ public class CacheWarmingAwareContentStoreAdapterDecorator implements ContentSto
     @Override
     public void setActualStoreAdapter(ContentStoreAdapter actualStoreAdapter) {
         this.actualStoreAdapter = actualStoreAdapter;
+    }
+
+    public void setDeploymentEventsFileUrl(String deploymentEventsFileUrl) {
+        this.deploymentEventsFileUrl = deploymentEventsFileUrl;
     }
 
     @Override
@@ -139,18 +147,28 @@ public class CacheWarmingAwareContentStoreAdapterDecorator implements ContentSto
 
     protected <T> T executeIfNotPreloadedOrIfExistsInPreloadedPaths(PreloadedFoldersAwareContext contextWrapper,
                                                                     String path, Supplier<T> actualCall) {
-        PreloadedFolder preloadedAncestor = findPreloadedAncestor(contextWrapper.getPreloadedFolders(), path);
-        if (preloadedAncestor != null) {
-            Boolean exists = preloadedAncestor.exists(path);
-            // Don't proceed if path is preloaded and doesn't exist (null means the path's level wasn't preloaded)
-            if (exists != null && !exists) {
-                logger.debug("Path {} not found in preloaded descendants of {}", path, preloadedAncestor);
+        if (!isDeploymentEventsFile(path)) {
+            PreloadedFolder preloadedAncestor = findPreloadedAncestor(contextWrapper.getPreloadedFolders(), path);
+            if (preloadedAncestor != null) {
+                Boolean exists = preloadedAncestor.exists(path);
+                // Don't proceed if path is preloaded and doesn't exist (null means the path's level wasn't preloaded)
+                if (exists != null && !exists) {
+                    logger.debug("Path {} not found in preloaded descendants of {}", path, preloadedAncestor);
 
-                return null;
+                    return null;
+                }
             }
         }
 
         return actualCall.get();
+    }
+
+    protected boolean isDeploymentEventsFile(String path) {
+        if (isEmpty(deploymentEventsFileUrl)) {
+            return false;
+        }
+        return CS.equals(ContentStoreUtils.normalizePath(deploymentEventsFileUrl),
+            ContentStoreUtils.normalizePath(path));
     }
 
     protected PreloadedFolder findPreloadedAncestor(List<PreloadedFolder> preloadedFolders, String path) {

@@ -19,7 +19,13 @@ package org.craftercms.engine.store.s3;
 import org.craftercms.core.cache.impl.CacheImpl;
 import org.craftercms.core.cache.impl.store.MapCacheStoreAdapter;
 import org.craftercms.core.service.CachingOptions;
-import org.craftercms.core.service.ContentStoreService;
+import org.craftercms.core.xml.mergers.DescriptorMerger;
+import org.craftercms.core.xml.mergers.DescriptorMergeStrategyResolver;
+import org.craftercms.core.store.ContentStoreAdapterRegistry;
+import org.craftercms.core.service.impl.ContentStoreServiceImpl;
+import org.craftercms.core.processors.ItemProcessorResolver;
+import org.craftercms.commons.file.blob.BlobUrlResolver;
+import org.craftercms.commons.file.blob.BlobStoreResolver;
 import org.craftercms.core.service.Context;
 import org.craftercms.core.service.impl.CacheServiceImpl;
 import org.craftercms.core.util.cache.impl.DefaultCacheTemplate;
@@ -60,8 +66,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Adapted from the reproduction in the issue report. Uses the real {@link DefaultCacheTemplate}, {@link S3ContentStoreAdapter}
- * and {@link DeploymentEventsWatcher} against a fake S3 client that fails with 412 when
+ * Adapted from the reproduction in the issue report. Uses the real {@link DefaultCacheTemplate}, {@link S3ContentStoreAdapter},
+ * {@link ContentStoreServiceImpl} and {@link DeploymentEventsWatcher} against a fake S3 client that fails with 412 when
  * {@code If-Unmodified-Since} is older than the object, to verify the watcher sees new deployment events
  * after the file was read with the default caching options and then replaced.
  */
@@ -141,9 +147,13 @@ public class S3DeploymentEventsRaceTest {
             false, true, 1000, true, s3Uri, Map.of());
         cacheService.addScope(s3Context);
 
-        ContentStoreService contentStoreService = mock(ContentStoreService.class);
-        when(contentStoreService.findContent(any(Context.class), any(CachingOptions.class), anyString()))
-            .thenAnswer(inv -> adapter.findContent(inv.getArgument(0), inv.getArgument(1), "/" + inv.getArgument(2)));
+        BlobUrlResolver blobUrlResolver = mock(BlobUrlResolver.class);
+        when(blobUrlResolver.getBlobUrl(anyString())).thenReturn("/__no_such_blob__");
+        ContentStoreServiceImpl contentStoreService = new ContentStoreServiceImpl(
+            cacheTemplate, mock(ContentStoreAdapterRegistry.class),
+            mock(DescriptorMergeStrategyResolver.class), mock(DescriptorMerger.class),
+            mock(ItemProcessorResolver.class), blobUrlResolver, mock(BlobStoreResolver.class),
+            "source", "sourceType", "content-type");
 
         siteContext = mock(SiteContext.class);
         when(siteContext.getSiteName()).thenReturn(SITE_NAME);

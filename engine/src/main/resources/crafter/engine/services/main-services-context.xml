@@ -512,6 +512,7 @@
           class="org.craftercms.engine.cache.CacheWarmingAwareContentStoreAdapterDecorator" scope="prototype">
         <constructor-arg name="warmUpEnabled" value="${crafter.engine.site.cache.warmUp.enabled}"/>
         <constructor-arg name="cacheService" ref="crafter.cacheService"/>
+        <property name="deploymentEventsFileUrl" value="${crafter.engine.store.s3.deploymentEventsFileUrl:deployment-events.properties}"/>
     </bean>
 
     <bean id="crafter.contentStoreAdapterPreloadedFoldersBasedCacheWarmer"

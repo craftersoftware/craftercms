@@ -172,6 +172,9 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
         S3Context s3Context = (S3Context) context;
         String bucketName = s3Context.getBucket();
         String key = toS3Key(s3Context, path);
+        if (isDeploymentEventsFile(path)) {
+            return getObject(s3Context, client, bucketName, key);
+        }
 
         if (isEmpty(FilenameUtils.getExtension(key))) {
             // If it is a folder, check if there are objects with the prefix
