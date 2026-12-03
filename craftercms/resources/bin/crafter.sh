@@ -698,6 +698,37 @@ function doRestore() {
   cecho "> Restore complete, you may now start the system\n" "strong"
 }
 
+# Wait until the embedded DB port is open, or until MARIADB_TCP_TIMEOUT
+# seconds elapse. wait-for-it.sh needs GNU/BusyBox timeout, which stock macOS
+# does not ship; fall back to a bounded /dev/tcp loop in that case.
+function waitForMariaDbPort() {
+  if command -v timeout >/dev/null 2>&1; then
+    "$CRAFTER_BIN_DIR"/wait-for-it.sh -h "$MARIADB_HOST" -p "$MARIADB_PORT" -t $MARIADB_TCP_TIMEOUT
+    return $?
+  fi
+
+  if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ]; then
+    cecho "Waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "info"
+  else
+    cecho "Waiting for $MARIADB_HOST:$MARIADB_PORT without a timeout\n" "info"
+  fi
+  start_ts=$(date +%s)
+  while :; do
+    (echo -n > /dev/tcp/"$MARIADB_HOST"/"$MARIADB_PORT") >/dev/null 2>&1
+    if [ $? -eq 0 ]; then
+      end_ts=$(date +%s)
+      cecho "$MARIADB_HOST:$MARIADB_PORT is available after $((end_ts - start_ts)) seconds\n" "info"
+      return 0
+    fi
+    now_ts=$(date +%s)
+    if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ] && [ $((now_ts - start_ts)) -ge "$MARIADB_TCP_TIMEOUT" ]; then
+      cecho "Timeout after waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "error"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 ########################################################################################################################
 ################################################### DB #################################################################
 function doUpgradeDB() {
@@ -712,7 +743,7 @@ function doUpgradeDB() {
       banner "Starting DB"
       java -jar -DmariaDB4j.port=$MARIADB_PORT -DmariaDB4j.baseDir="$CRAFTER_BIN_DIR/dbms" -DmariaDB4j.dataDir="$MARIADB_DATA_DIR" $CRAFTER_BIN_DIR/mariaDB4j-app.jar &
       DB_PID=$!
-      "$CRAFTER_BIN_DIR"/wait-for-it.sh -h "$MARIADB_HOST" -p "$MARIADB_PORT" -t $MARIADB_TCP_TIMEOUT
+      waitForMariaDbPort
       WAIT_EXIT_CODE=$?
       if [ $WAIT_EXIT_CODE != 0 ]; then
         cecho "The embedded DB did not open port $MARIADB_PORT within $MARIADB_TCP_TIMEOUT seconds, stopping it\n" "error"
