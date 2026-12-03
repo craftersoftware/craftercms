@@ -759,19 +759,31 @@ public class Publisher implements ApplicationEventPublisherAware {
 		}
 		runTargetPublisher(publishPackage, emptyList(), (packageTO, target, __) -> doInitialPublishTarget(packageTO, target, failedItems, true),
 			true, liveTarget);
+		boolean stagingFailed = stagingEnabled && isTargetFailed(publishPackage, false);
+		boolean liveFailed = isTargetFailed(publishPackage, true);
 
-		if (failedItems.isEmpty()) {
-			cancelAllOutstandingPackages(publishPackage.getSite().getId());
-		} else {
+		if (!failedItems.isEmpty()) {
 			// Insert failed items to publish_item table. This must use the package transaction: a separate connection
 			// would block on the publish_package row, which this transaction has already updated
 			insertInitialPublishItems(packageId, failedItems.values());
+		} else if (!stagingFailed && !liveFailed) {
+			cancelAllOutstandingPackages(publishPackage.getSite().getId());
 		}
-		// The items' states are updated after we have inserted the failed items into the publish_item table
-		if (stagingEnabled) {
+		// The items' states are updated after we have inserted the failed items into the publish_item table.
+		// A failed target has no initial publish commit, so its states are left as they are
+		if (stagingEnabled && !stagingFailed) {
 			updateStatesOnInitialPublish(publishPackage, stagingTarget, false);
 		}
-		updateStatesOnInitialPublish(publishPackage, liveTarget, true);
+		if (!liveFailed) {
+			updateStatesOnInitialPublish(publishPackage, liveTarget, true);
+		}
+	}
+
+	/**
+	 * Whether the package is marked failed for the live or the staging target.
+	 */
+	private boolean isTargetFailed(final PublishPackage publishPackage, final boolean isLiveTarget) {
+		return (publishPackage.getPackageState() & getPublishPackageTO(publishPackage, isLiveTarget).getFailedOnBits()) != 0;
 	}
 
 	/**

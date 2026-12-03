@@ -674,6 +674,47 @@ public class PublisherTest {
 	}
 
 	@Test
+	public void initialPublishWithAFailedTargetKeepsOutstandingPackagesAndItsItemStates() throws Exception {
+		preparePackagePublish(PublishPackage.PackageType.INITIAL_PUBLISH, LIVE);
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn(STAGING);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(true);
+		long[] packageState = trackPackageState();
+		doReturn(new GitPublishChangeSet<>("staging-commit", emptyList(), emptyList()))
+			.when(contentRepository).initialPublish(publishPackage, STAGING);
+		doThrow(new ServiceLayerException("live initial publish failed"))
+			.when(contentRepository).initialPublish(publishPackage, LIVE);
+
+		publisher.doPublish(publishPackage);
+
+		assertTrue(STAGING_SUCCESS.matches(packageState[0]));
+		assertTrue(LIVE_FAILED.matches(packageState[0]));
+		verify(publishDAO, never()).cancelAllOutstandingPackages(anyLong());
+		verify(itemTargetDAO).insertForInitialPublish(eq(SITE_NUMERIC_ID), anyLong(), anyLong(), eq(STAGING), any(), any());
+		verify(itemTargetDAO, never()).insertForInitialPublish(anyLong(), anyLong(), anyLong(), eq(LIVE), any(), any());
+		verify(publishDAO, times(1)).updateItemStatesForInitialPublish(anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong());
+	}
+
+	@Test
+	public void initialPublishWithEveryTargetSucceededCancelsOutstandingPackages() throws Exception {
+		preparePackagePublish(PublishPackage.PackageType.INITIAL_PUBLISH, LIVE);
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn(STAGING);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(true);
+		long[] packageState = trackPackageState();
+		doReturn(new GitPublishChangeSet<>("staging-commit", emptyList(), emptyList()))
+			.when(contentRepository).initialPublish(publishPackage, STAGING);
+		doReturn(new GitPublishChangeSet<>("live-commit", emptyList(), emptyList()))
+			.when(contentRepository).initialPublish(publishPackage, LIVE);
+
+		publisher.doPublish(publishPackage);
+
+		assertTrue(STAGING_SUCCESS.matches(packageState[0]));
+		assertTrue(LIVE_SUCCESS.matches(packageState[0]));
+		verify(publishDAO).cancelAllOutstandingPackages(SITE_NUMERIC_ID);
+		verify(itemTargetDAO).insertForInitialPublish(eq(SITE_NUMERIC_ID), anyLong(), anyLong(), eq(STAGING), any(), any());
+		verify(itemTargetDAO).insertForInitialPublish(eq(SITE_NUMERIC_ID), anyLong(), anyLong(), eq(LIVE), any(), any());
+	}
+
+	@Test
 	public void initialPublishFailedItemsAreInsertedInABatchBeforeTheyAreRead() throws Exception {
 		PublishDAO batchPublishDao = prepareInitialPublishWithFailedItem();
 		when(batchSqlSessionTemplate.flushStatements()).thenReturn(emptyList());
