@@ -49,7 +49,7 @@ registerHooks({
 type HeldFetch = {
 	siteId: string;
 	closed: boolean;
-	emit: (status: { enabled: boolean; published: boolean; currentTask: null }) => void;
+	emit: (status: { enabled: boolean; published: boolean; currentTask: unknown }) => void;
 };
 
 const fetches: HeldFetch[] = [];
