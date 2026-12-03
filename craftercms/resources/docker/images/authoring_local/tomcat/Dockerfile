@@ -14,12 +14,17 @@
 FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS main
 
 ############# INSTALL NATIVE TOMCAT #############
+# Build-time only. Gradle passes this from the version catalog; nothing in the image reads it at runtime.
+ARG TOMCAT_VERSION
 ENV CATALINA_HOME=/usr/local/tomcat \
-    TOMCAT_MAJOR="11" \
-    TOMCAT_VERSION="11.0.29"
+    TOMCAT_MAJOR="11"
 
 # Download Tomcat, and then Build tc-native
-RUN apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
+RUN if [ -z "$TOMCAT_VERSION" ]; then \
+        echo "ERROR: TOMCAT_VERSION build-arg is required. Pass --build-arg TOMCAT_VERSION=<version>." >&2; \
+        exit 1; \
+    fi && \
+    apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
     cd /tmp && \
     wget -O apache-tomcat.tar.gz http://archive.apache.org/dist/tomcat/tomcat-${TOMCAT_MAJOR}/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz && \
     tar -C /opt -xf apache-tomcat.tar.gz && \
