@@ -15,13 +15,12 @@
  */
 
 import { CompareVersionsDialogContainerProps, SelectionContentVersion } from './utils';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CompareFieldPanel } from './CompareFieldPanel';
 import DialogBody from '../DialogBody/DialogBody';
 import { LoadingState } from '../LoadingState';
 import useSpreadState from '../../hooks/useSpreadState';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
-import { useContentTypes } from '../../hooks/useContentTypes';
 import { forkJoin } from 'rxjs';
 import { fetchContentByCommitId } from '../../services/content';
 import { fromString } from '../../utils/xml';
@@ -51,23 +50,18 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const {
-		selectedA,
-		selectedB,
-		selectionContent: preFetchedContent,
-		fields,
-		versionsBranch,
-		contentTypesBranch,
-		compareXml
-	} = props;
+	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
-	fieldsViewStateRef.current = fieldsViewState;
+	useLayoutEffect(() => {
+		fieldsViewStateRef.current = fieldsViewState;
+	}, [fieldsViewState]);
 	const compareVersionsBranch = versionsBranch?.compareVersionsBranch;
 	const item = versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
 	const { username } = useActiveUser();
 	const viewModes = getCompareVersionDialogViewModes(username);
@@ -89,8 +83,6 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		}
 	);
 	const siteId = useActiveSiteId();
-	const contentTypesById = useContentTypes();
-	const controls = useSelection((state) => state.uiConfig?.controls);
 	const isCompareDataReady = useMemo(() => {
 		if (preFetchedContent) {
 			// Check that selectionContent is complete and synced with prefetchedContent
@@ -105,7 +97,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		} else {
 			return (
 				compareVersionsBranch?.compareVersions &&
-				contentTypesById &&
+				contentTypesBranch?.byId &&
 				item?.contentTypeId &&
 				selectionContent.a.content &&
 				selectionContent.b.content
@@ -114,14 +106,14 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	}, [
 		preFetchedContent,
 		compareVersionsBranch?.compareVersions,
-		contentTypesById,
+		contentTypesBranch?.byId,
 		item?.contentTypeId,
 		selectionContent
 	]);
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);
 	const selectedFieldRef = useRef(null);
 	selectedFieldRef.current = selectedField;
-	const contentType = contentTypesById?.[item.contentTypeId];
+	const contentType = contentTypesBranch?.byId[item.contentTypeId];
 	const contentTypeFields = useMemo(() => {
 		return !isAsset && isCompareDataReady
 			? [
@@ -177,25 +169,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 				} else {
 					setSelectionContent({
 						a: {
-							content: parseContentXML(
-								fromString(contentA as string),
-								selectedA.path,
-								contentTypesById,
-								{},
-								undefined,
-								controls
-							),
+							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypesBranch.byId, {}),
 							xml: contentA as string
 						},
 						b: {
-							content: parseContentXML(
-								fromString(contentB as string),
-								selectedB.path,
-								contentTypesById,
-								{},
-								undefined,
-								controls
-							),
+							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypesBranch.byId, {}),
 							xml: contentB as string
 						}
 					});
@@ -203,7 +181,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			});
 			return () => subscription.unsubscribe();
 		}
-	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypesById, controls, isAsset]);
+	}, [preFetchedContent, selectedA, selectedB, siteId, setSelectionContent, contentTypesBranch, isAsset]);
 
 	useEffect(() => {
 		if (contentTypeFields?.length && !fieldIdsWithChanges.includes(selectedFieldRef.current?.id)) {

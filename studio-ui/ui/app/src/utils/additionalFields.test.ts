@@ -24,26 +24,10 @@ globalThis.DOMParser = window.DOMParser;
 globalThis.XMLSerializer = window.XMLSerializer;
 globalThis.document = window.document;
 
-const { parseLegacyFormDefinition } = await import('../services/contentTypes.ts');
-const { buildContentTypeXml, prepareSerializeToXmlTypeObject } =
-	await import('../components/ContentTypeManagement/utils.ts');
-const { deserialize, entityEncodingTagValueProcessor, fromString } = await import('./xml.ts');
-const { parseContentXML } = await import('./content.ts');
-const { isCompanionFieldTag, mergeAdditionalFieldIds } = await import('./additionalFields.ts');
-
-function namedList<T>(value: T | T[] | null | undefined): T[] {
-	if (value == null) return [];
-	return Array.isArray(value) ? value : [value];
-}
-
-function parseFormXml(xml: string) {
-	return parseLegacyFormDefinition(
-		deserialize(xml, {
-			parseTagValue: false,
-			tagValueProcessor: entityEncodingTagValueProcessor
-		}).form
-	);
-}
+const { fromString } = await import('./xml.ts');
+const { parseContentXML, parseElementByContentType } = await import('./content.ts');
+const { isCompanionFieldTag, mergeAdditionalFieldIds, projectFieldCompanionIds } =
+	await import('./additionalFields.ts');
 
 function captureConsoleErrors(run: () => void): string[] {
 	const messages: string[] = [];
@@ -70,376 +54,109 @@ function contentDoc(fieldsXml: string) {
 </page>`);
 }
 
-describe('additionalFields form-definition round trip', () => {
-	it('keeps root and nested additionalFields through serialize and parse', () => {
-		const parsed = parseLegacyFormDefinition({
-			'content-type': '/page/article',
-			title: 'Article',
-			description: '',
-			objectType: 'page',
-			sections: {
-				section: {
-					title: 'Content',
-					description: '',
-					defaultOpen: 'true',
-					fields: {
-						field: [
-							{
-								id: 'publishDate_dt',
-								title: 'Publish Date',
-								description: '',
-								type: 'date-time',
-								additionalFields: { id: 'publishDate_dt_tz' }
-							},
-							{
-								id: 'title_s',
-								title: 'Title',
-								description: '',
-								type: 'backup-control',
-								additionalFields: { id: ['title_s_bk', 'title_s_alt'] }
-							},
-							{
-								id: 'items_o',
-								title: 'Items',
-								description: '',
-								type: 'repeat',
-								fields: {
-									field: {
-										id: 'expires_dt',
-										title: 'Expires',
-										description: '',
-										type: 'date-time',
-										additionalFields: { id: 'expires_dt_tz' }
-									}
-								}
-							}
-						]
-					}
-				}
-			}
-		} as never);
+const path = '/site/website/articles/index.xml';
 
-		assert.deepEqual(parsed.fields.publishDate_dt.additionalFields, ['publishDate_dt_tz']);
-		assert.deepEqual(parsed.fields.title_s.additionalFields, ['title_s_bk', 'title_s_alt']);
-		assert.deepEqual(parsed.fields.items_o.fields.expires_dt.additionalFields, ['expires_dt_tz']);
-
-		const xml = buildContentTypeXml(prepareSerializeToXmlTypeObject(parsed));
-		assert.match(xml, /<additionalFields>[\s\S]*<id>publishDate_dt_tz<\/id>/);
-		assert.match(xml, /<additionalFields>[\s\S]*<id>title_s_bk<\/id>[\s\S]*<id>title_s_alt<\/id>/);
-		assert.match(xml, /<id>expires_dt<\/id>[\s\S]*<additionalFields>[\s\S]*<id>expires_dt_tz<\/id>/);
-
-		const roundTripped = parseFormXml(xml);
-		assert.deepEqual(roundTripped.fields.publishDate_dt.additionalFields, ['publishDate_dt_tz']);
-		assert.deepEqual(roundTripped.fields.title_s.additionalFields, ['title_s_bk', 'title_s_alt']);
-		assert.deepEqual(roundTripped.fields.items_o.fields.expires_dt.additionalFields, ['expires_dt_tz']);
-
-		const saved = deserialize(xml, {
-			parseTagValue: false,
-			tagValueProcessor: entityEncodingTagValueProcessor
-		}).form;
-		const rootFields = namedList(namedList(saved.sections?.section)[0]?.fields?.field);
-		const nestedExpires = namedList(rootFields.find((field) => field.id === 'items_o')?.fields?.field).find(
-			(field) => field.id === 'expires_dt'
-		);
-		assert.deepEqual(namedList(nestedExpires?.additionalFields?.id), ['expires_dt_tz']);
+describe('mergeAdditionalFieldIds', () => {
+	it('expands control-descriptor macros', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('publishDate_dt', ['{id}_tz']), ['publishDate_dt_tz']);
 	});
 
-	it('expands a custom plugin descriptor through serialize and parse at root and inside a repeat', () => {
-		const parsed = parseLegacyFormDefinition({
-			'content-type': '/page/article',
-			title: 'Article',
-			description: '',
-			objectType: 'page',
-			sections: {
-				section: {
-					title: 'Content',
-					description: '',
-					defaultOpen: 'true',
-					fields: {
-						field: [
-							{
-								id: 'title_s',
-								title: 'Title',
-								description: '',
-								type: 'backup-control'
-							},
-							{
-								id: 'items_o',
-								title: 'Items',
-								description: '',
-								type: 'repeat',
-								fields: {
-									field: {
-										id: 'note_s',
-										title: 'Note',
-										description: '',
-										type: 'backup-control'
-									}
-								}
-							}
-						]
-					}
-				}
-			}
-		} as never);
-
-		assert.equal(parsed.fields.title_s.additionalFields, undefined);
-		assert.equal(parsed.fields.items_o.fields.note_s.additionalFields, undefined);
-
-		const xml = buildContentTypeXml(
-			prepareSerializeToXmlTypeObject(parsed, {
-				controlDescriptors: {
-					'backup-control': {
-						id: 'backup-control',
-						name: 'Backup',
-						description: '',
-						sections: [],
-						fields: {},
-						metadata: { additionalFields: ['{id}_bk'] }
-					}
-				} as never,
-				dataSourceDescriptors: {}
-			})
-		);
-		assert.match(xml, /<id>title_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>title_s_bk<\/id>/);
-		assert.match(xml, /<id>note_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>note_s_bk<\/id>/);
-
-		const roundTripped = parseFormXml(xml);
-		assert.deepEqual(roundTripped.fields.title_s.additionalFields, ['title_s_bk']);
-		assert.deepEqual(roundTripped.fields.items_o.fields.note_s.additionalFields, ['note_s_bk']);
-	});
-
-	it('preserves persisted ids when the resolved descriptor has no additionalFields (root and nested)', () => {
-		// Built-in `input` resolves to a descriptor whose metadata has suffixes only — no additionalFields.
-		// Serialize must keep form-def companions rather than treating an empty descriptor as a clear.
-		const parsed = parseLegacyFormDefinition({
-			'content-type': '/page/article',
-			title: 'Article',
-			description: '',
-			objectType: 'page',
-			sections: {
-				section: {
-					title: 'Content',
-					description: '',
-					defaultOpen: 'true',
-					fields: {
-						field: [
-							{
-								id: 'title_s',
-								title: 'Title',
-								description: '',
-								type: 'input',
-								additionalFields: { id: ['title_s_bk', 'title_s_alt'] }
-							},
-							{
-								id: 'items_o',
-								title: 'Items',
-								description: '',
-								type: 'repeat',
-								fields: {
-									field: {
-										id: 'note_s',
-										title: 'Note',
-										description: '',
-										type: 'input',
-										additionalFields: { id: 'note_s_bk' }
-									}
-								}
-							}
-						]
-					}
-				}
-			}
-		} as never);
-
-		assert.deepEqual(parsed.fields.title_s.additionalFields, ['title_s_bk', 'title_s_alt']);
-		assert.deepEqual(parsed.fields.items_o.fields.note_s.additionalFields, ['note_s_bk']);
-
-		const xml = buildContentTypeXml(prepareSerializeToXmlTypeObject(parsed));
-		assert.match(
-			xml,
-			/<id>title_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>title_s_bk<\/id>[\s\S]*<id>title_s_alt<\/id>/
-		);
-		assert.match(xml, /<id>note_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>note_s_bk<\/id>/);
-
-		const roundTripped = parseFormXml(xml);
-		assert.deepEqual(roundTripped.fields.title_s.additionalFields, ['title_s_bk', 'title_s_alt']);
-		assert.deepEqual(roundTripped.fields.items_o.fields.note_s.additionalFields, ['note_s_bk']);
-	});
-
-	it('keeps persisted ids and backfills missing descriptor ids on serialize (root and nested)', () => {
-		const parsed = parseLegacyFormDefinition({
-			'content-type': '/page/article',
-			title: 'Article',
-			description: '',
-			objectType: 'page',
-			sections: {
-				section: {
-					title: 'Content',
-					description: '',
-					defaultOpen: 'true',
-					fields: {
-						field: [
-							{
-								id: 'title_s',
-								title: 'Title',
-								description: '',
-								type: 'backup-control',
-								additionalFields: { id: 'title_s_custom' }
-							},
-							{
-								id: 'items_o',
-								title: 'Items',
-								description: '',
-								type: 'repeat',
-								fields: {
-									field: {
-										id: 'note_s',
-										title: 'Note',
-										description: '',
-										type: 'backup-control',
-										additionalFields: { id: 'note_s_custom' }
-									}
-								}
-							}
-						]
-					}
-				}
-			}
-		} as never);
-
-		const xml = buildContentTypeXml(
-			prepareSerializeToXmlTypeObject(parsed, {
-				controlDescriptors: {
-					'backup-control': {
-						id: 'backup-control',
-						name: 'Backup',
-						description: '',
-						sections: [],
-						fields: {},
-						metadata: { additionalFields: ['{id}_bk', '{id}_alt'] }
-					}
-				} as never,
-				dataSourceDescriptors: {}
-			})
-		);
-		assert.match(
-			xml,
-			/<id>title_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>title_s_custom<\/id>[\s\S]*<id>title_s_bk<\/id>[\s\S]*<id>title_s_alt<\/id>/
-		);
-		assert.match(
-			xml,
-			/<id>note_s<\/id>[\s\S]*<additionalFields>[\s\S]*<id>note_s_custom<\/id>[\s\S]*<id>note_s_bk<\/id>[\s\S]*<id>note_s_alt<\/id>/
-		);
-
-		const roundTripped = parseFormXml(xml);
-		assert.deepEqual(roundTripped.fields.title_s.additionalFields, ['title_s_custom', 'title_s_bk', 'title_s_alt']);
-		assert.deepEqual(roundTripped.fields.items_o.fields.note_s.additionalFields, [
-			'note_s_custom',
-			'note_s_bk',
-			'note_s_alt'
+	it('drops duplicate expanded ids', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['{id}_bk', '{id}_bk', '{id}_alt']), [
+			'title_s_bk',
+			'title_s_alt'
 		]);
+	});
+
+	it('returns no ids when the descriptor has no templates', () => {
+		assert.deepEqual(mergeAdditionalFieldIds('title_s', undefined), []);
 	});
 });
 
-const pluginControls = {
-	'backup-control': { metadata: { additionalFields: ['{id}_bk'] } }
-};
-
-const articleWithoutPersistedAdditionalFields = {
-	id: '/page/article',
-	fields: {
-		title_s: {
-			id: 'title_s',
-			name: 'Title',
-			type: 'backup-control',
-			validations: {},
-			properties: {},
-			defaultValue: ''
-		},
-		publishDate_dt: {
-			id: 'publishDate_dt',
-			name: 'Publish Date',
-			type: 'date-time',
-			validations: {},
-			properties: {},
-			defaultValue: ''
+describe('projectFieldCompanionIds', () => {
+	const controls = { 'backup-control': { metadata: { additionalFields: ['{id}_bk'] } } };
+	const fields = {
+		title_s: { id: 'title_s', type: 'backup-control', name: 'Title' },
+		items_o: {
+			id: 'items_o',
+			type: 'repeat',
+			name: 'Items',
+			fields: {
+				note_s: { id: 'note_s', type: 'backup-control', name: 'Note' }
+			}
 		}
-	}
-};
+	};
 
-describe('mergeAdditionalFieldIds', () => {
-	it('expands control-descriptor macros onto fields that lack persisted additionalFields', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('publishDate_dt', undefined, ['{id}_tz']), ['publishDate_dt_tz']);
+	it('expands root and nested fields and keeps the same lookup when run again', () => {
+		const projected = projectFieldCompanionIds(fields as never, controls);
+		assert.deepEqual(projected?.title_s.additionalFields, ['title_s_bk']);
+		assert.deepEqual(projected?.items_o.fields?.note_s.additionalFields, ['note_s_bk']);
+		assert.equal(projectFieldCompanionIds(projected, controls), projected);
 	});
 
-	it('keeps existing persisted ids and does not duplicate an expanded descriptor id', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['title_s_bk', 'title_s_alt'], ['{id}_bk']), [
-			'title_s_bk',
-			'title_s_alt'
-		]);
-	});
-
-	it('keeps a conflicting persisted id and backfills only the expanded id that is missing', () => {
-		assert.deepEqual(mergeAdditionalFieldIds('title_s', ['title_s_custom', 'title_s_bk'], ['{id}_bk', '{id}_alt']), [
-			'title_s_custom',
-			'title_s_bk',
-			'title_s_alt'
-		]);
+	it('replaces the previous expansion when controls change', () => {
+		const projected = projectFieldCompanionIds(fields as never, controls);
+		const next = projectFieldCompanionIds(projected, {
+			'backup-control': { metadata: { additionalFields: ['{id}_alt'] } }
+		});
+		assert.deepEqual(next?.title_s.additionalFields, ['title_s_alt']);
+		assert.deepEqual(next?.items_o.fields?.note_s.additionalFields, ['note_s_alt']);
 	});
 });
 
 describe('isCompanionFieldTag', () => {
-	it('recognizes persisted additionalFields and descriptor companions', () => {
-		const fields = articleWithoutPersistedAdditionalFields.fields as never;
+	it('recognizes field.additionalFields and the legacy _tz fallback', () => {
+		const fields = {
+			title_s: { id: 'title_s', type: 'backup-control' },
+			publishDate_dt: { id: 'publishDate_dt', type: 'date-time' }
+		} as never;
 		assert.equal(isCompanionFieldTag('title_s_bk', fields), false);
-		assert.equal(isCompanionFieldTag('title_s_bk', fields, pluginControls), true);
 		assert.equal(
 			isCompanionFieldTag('title_s_bk', {
-				title_s: { ...fields.title_s, additionalFields: ['title_s_bk'] }
+				title_s: { id: 'title_s', type: 'backup-control', additionalFields: ['title_s_bk'] }
 			} as never),
 			true
 		);
-	});
-
-	it('accepts legacy _tz when a sibling field exists, even without controls', () => {
-		const fields = articleWithoutPersistedAdditionalFields.fields as never;
 		assert.equal(isCompanionFieldTag('publishDate_dt_tz', fields), true);
 		assert.equal(isCompanionFieldTag('stale_prop', fields), false);
 	});
 });
 
-describe('parseContentXML companion detection via controls', () => {
-	const path = '/site/website/articles/index.xml';
-	const companionXml = '<title_s>Hello</title_s><title_s_bk>Backup</title_s_bk>';
-	const lookup = { '/page/article': articleWithoutPersistedAdditionalFields };
-
-	it('logs a plugin companion when controls are absent; stays quiet when controls are passed', () => {
-		const before = captureConsoleErrors(() => {
-			parseContentXML(contentDoc(companionXml), path, lookup as never, {});
+describe('parseContentXML additionalFields skip logic', () => {
+	it('does not log for a companion id stored on the field', () => {
+		const messages = captureConsoleErrors(() => {
+			parseContentXML(
+				contentDoc('<title_s>Hello</title_s><title_s_bk>Backup</title_s_bk>'),
+				path,
+				{
+					'/page/article': {
+						fields: {
+							title_s: {
+								id: 'title_s',
+								type: 'backup-control',
+								properties: { plugin: { pluginId: 'p' } },
+								additionalFields: ['title_s_bk']
+							}
+						}
+					}
+				} as never,
+				{}
+			);
 		});
 		assert.equal(
-			before.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
-			true
-		);
-
-		const after = captureConsoleErrors(() => {
-			parseContentXML(contentDoc(companionXml), path, lookup as never, {}, undefined, pluginControls);
-		});
-		assert.equal(
-			after.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
+			messages.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
 			false
 		);
 	});
 
-	it('does not require controls for legacy _tz (hardcoded sibling fallback)', () => {
+	it('does not log for a legacy _tz companion when additionalFields is absent', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
 				contentDoc(
 					'<publishDate_dt>2024-01-01T00:00:00.000Z</publishDate_dt><publishDate_dt_tz>UTC</publishDate_dt_tz>'
 				),
 				path,
-				lookup as never,
+				{ '/page/article': { fields: { publishDate_dt: { id: 'publishDate_dt', type: 'date-time' } } } } as never,
 				{}
 			);
 		});
@@ -449,62 +166,28 @@ describe('parseContentXML companion detection via controls', () => {
 		);
 	});
 
-	it('quiets a plugin companion inside a content type that only declares the parent field', () => {
+	it('still logs for a genuinely missing field', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
-				contentDoc(companionXml),
+				contentDoc('<title_s>Hello</title_s><stale_prop>leftover</stale_prop>'),
 				path,
-				{
-					'/page/article': {
-						fields: {
-							title_s: { id: 'title_s', type: 'backup-control' }
-						}
-					}
-				} as never,
-				{},
-				undefined,
-				pluginControls
+				{ '/page/article': { fields: { title_s: { id: 'title_s', type: 'input' } } } } as never,
+				{}
 			);
 		});
 		assert.equal(
-			messages.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
-			false
+			messages.some(
+				(message) =>
+					message.includes('[parseContentXML]') &&
+					message.includes('stale_prop') &&
+					message.includes('was not found') &&
+					message.includes('/page/article')
+			),
+			true
 		);
 	});
 
-	it('passes controls down to embedded components in a node-selector', () => {
-		const messages = captureConsoleErrors(() => {
-			parseContentXML(
-				contentDoc(`<components_o item-list="true">
-		<item inline="true">
-			<key>11111111-2222-3333-4444-555555555555</key>
-			<value>Card</value>
-			<component>
-				<objectId>11111111-2222-3333-4444-555555555555</objectId>
-				<content-type>/component/card</content-type>
-				<internal-name>Card</internal-name>
-				<title_s>Hello</title_s>
-				<title_s_bk>Backup</title_s_bk>
-			</component>
-		</item>
-	</components_o>`),
-				path,
-				{
-					'/page/article': { fields: { components_o: { id: 'components_o', type: 'node-selector' } } },
-					'/component/card': { fields: { title_s: { id: 'title_s', type: 'backup-control' } } }
-				} as never,
-				{},
-				undefined,
-				pluginControls
-			);
-		});
-		assert.equal(
-			messages.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
-			false
-		);
-	});
-
-	it('passes controls through a repeat group to embedded components', () => {
+	it('reads companion ids from an embedded component content type inside a repeat', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
 				contentDoc(`<sections_o>
@@ -535,34 +218,12 @@ describe('parseContentXML companion detection via controls', () => {
 							}
 						}
 					},
-					'/component/card': { fields: { title_s: { id: 'title_s', type: 'backup-control' } } }
-				} as never,
-				{},
-				undefined,
-				pluginControls
-			);
-		});
-		assert.equal(
-			messages.some((message) => message.includes('title_s_bk') && message.includes('was not found')),
-			false
-		);
-	});
-});
-
-describe('parseContentXML additionalFields skip logic', () => {
-	const path = '/site/website/articles/index.xml';
-
-	it('does not log for a configured companion field', () => {
-		const messages = captureConsoleErrors(() => {
-			parseContentXML(
-				contentDoc('<title_s>Hello</title_s><title_s_bk>Backup</title_s_bk>'),
-				path,
-				{
-					'/page/article': {
+					'/component/card': {
 						fields: {
 							title_s: {
 								id: 'title_s',
-								type: 'input',
+								type: 'backup-control',
+								properties: { plugin: { pluginId: 'p' } },
 								additionalFields: ['title_s_bk']
 							}
 						}
@@ -577,64 +238,8 @@ describe('parseContentXML additionalFields skip logic', () => {
 		);
 	});
 
-	it('does not log for a legacy _tz companion when additionalFields is absent', () => {
-		const messages = captureConsoleErrors(() => {
-			parseContentXML(
-				contentDoc(
-					'<publishDate_dt>2024-01-01T00:00:00.000Z</publishDate_dt><publishDate_dt_tz>UTC</publishDate_dt_tz>'
-				),
-				path,
-				{
-					'/page/article': {
-						fields: {
-							publishDate_dt: {
-								id: 'publishDate_dt',
-								type: 'date-time'
-							}
-						}
-					}
-				} as never,
-				{}
-			);
-		});
-		assert.equal(
-			messages.some((message) => message.includes('publishDate_dt_tz') && message.includes('was not found')),
-			false
-		);
-	});
-
-	it('still logs for a genuinely missing field', () => {
-		const messages = captureConsoleErrors(() => {
-			parseContentXML(
-				contentDoc('<title_s>Hello</title_s><stale_prop>leftover</stale_prop>'),
-				path,
-				{
-					'/page/article': {
-						fields: {
-							title_s: {
-								id: 'title_s',
-								type: 'input'
-							}
-						}
-					}
-				} as never,
-				{}
-			);
-		});
-		assert.equal(
-			messages.some(
-				(message) =>
-					message.includes('[parseContentXML]') &&
-					message.includes('stale_prop') &&
-					message.includes('was not found') &&
-					message.includes('/page/article')
-			),
-			true
-		);
-	});
-
-	it('parses a nested plugin companion value and still logs an unrelated root field', () => {
-		let instance: { items_o?: Array<{ note_s?: string; note_s_bk?: string }>; note_s_bk?: string };
+	it('does not silence a root tag via a nested field companion of the same name', () => {
+		let instance: { items_o?: Array<{ note_s?: string; note_s_bk?: string }> };
 		const messages = captureConsoleErrors(() => {
 			instance = parseContentXML(
 				contentDoc(`<note_s_bk>Root leftover</note_s_bk>
@@ -655,6 +260,7 @@ describe('parseContentXML additionalFields skip logic', () => {
 									note_s: {
 										id: 'note_s',
 										type: 'backup-control',
+										properties: { plugin: { pluginId: 'p' } },
 										additionalFields: ['note_s_bk']
 									}
 								}
@@ -667,7 +273,6 @@ describe('parseContentXML additionalFields skip logic', () => {
 		});
 		assert.equal(instance.items_o?.[0]?.note_s, 'Hello');
 		assert.equal(instance.items_o?.[0]?.note_s_bk, 'Backup');
-		// Nested companions are not root fields; do not silence a same-named root tag via a recursive scan.
 		assert.equal(
 			messages.some(
 				(message) =>
@@ -682,8 +287,7 @@ describe('parseContentXML additionalFields skip logic', () => {
 });
 
 describe('parseElementByContentType plugin fallthrough', () => {
-	it('does not log a missing type for a plugin control, but still does for an unknown built-in', async () => {
-		const { parseElementByContentType } = await import('./content.ts');
+	it('does not log a missing type for a plugin control, but still does for an unknown built-in', () => {
 		const element = contentDoc('<x_s>v</x_s>').documentElement.querySelector('x_s');
 		const logs: string[] = [];
 		const original = console.log;
@@ -696,12 +300,12 @@ describe('parseElementByContentType plugin fallthrough', () => {
 				{}
 			);
 			assert.equal(
-				logs.some((m) => m.includes('Missing type')),
+				logs.some((message) => message.includes('Missing type')),
 				false
 			);
 			parseElementByContentType(element, { id: 'x_s', type: 'not-a-control', properties: {} } as never, {}, {});
 			assert.equal(
-				logs.some((m) => m.includes('Missing type "not-a-control"')),
+				logs.some((message) => message.includes('Missing type "not-a-control"')),
 				true
 			);
 		} finally {

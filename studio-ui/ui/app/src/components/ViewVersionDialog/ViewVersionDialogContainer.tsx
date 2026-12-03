@@ -20,7 +20,6 @@ import React, { createContext, useEffect, useMemo, useRef, useState } from 'reac
 import { fetchContentByCommitId } from '../../services/content';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { useContentTypes } from '../../hooks/useContentTypes';
-import useSelection from '../../hooks/useSelection';
 import { getContentInstanceValueFromProp, parseContentXML } from '../../utils/content';
 import { fromString } from '../../utils/xml';
 import { ApiResponseErrorState } from '../ApiResponseErrorState';
@@ -56,7 +55,6 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 	const [xml, setXml] = useState<string>(preFetchedData?.xml);
 	const siteId = useActiveSiteId();
 	const contentTypesById = useContentTypes();
-	const controls = useSelection((state) => state.uiConfig?.controls);
 	const { formatMessage } = useIntl();
 	const contentTypeFields: ContentTypeField[] = useMemo(() => {
 		return content && (preFetchedData?.fields || contentTypesById?.[content.craftercms.contentTypeId].fields)
@@ -86,14 +84,14 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 
 	useEffect(() => {
 		if (version) {
-			fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe((content) => {
-				setContent(
-					parseContentXML(fromString(content as string), version.path, contentTypesById, {}, undefined, controls)
-				);
+			const subscription = fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe((content) => {
+				setContent(parseContentXML(fromString(content as string), version.path, contentTypesById, {}));
 				setXml(content as string);
 			});
+			// Unsubscribing cancels the request and drops results for a previous version or site.
+			return () => subscription.unsubscribe();
 		}
-	}, [version, siteId, contentTypesById, controls]);
+	}, [version, siteId, contentTypesById]);
 
 	useEffect(() => {
 		if (contentTypeFields?.length) {

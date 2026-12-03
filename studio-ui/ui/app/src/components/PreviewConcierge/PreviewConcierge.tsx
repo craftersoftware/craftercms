@@ -218,7 +218,7 @@ import type {
 	ResolvedDataSourceAction
 } from '../FormsEngine/dataSources/types';
 import { getField } from '../../utils/contentType';
-import { AdditionalFieldsControlLookup } from '../../utils/additionalFields';
+import { canParseGuestContent } from '../../utils/additionalFields';
 
 const issueDescriptorRequest = (props: {
 	site: string;
@@ -229,7 +229,6 @@ const issueDescriptorRequest = (props: {
 	dispatch: Dispatch;
 	completeActionCreator: ActionCreatorWithOptionalPayload<any>;
 	permissions: string[];
-	controls?: AdditionalFieldsControlLookup;
 }) => {
 	const {
 		site,
@@ -239,13 +238,12 @@ const issueDescriptorRequest = (props: {
 		flatten = true,
 		dispatch,
 		completeActionCreator,
-		permissions,
-		controls
+		permissions
 	} = props;
 	const hostToGuest$ = getHostToGuestBus();
 	const guestToHost$ = getGuestToHostBus();
 
-	fetchContentInstanceDescriptor(site, path, { flatten }, contentTypes, controls)
+	fetchContentInstanceDescriptor(site, path, { flatten }, contentTypes)
 		.pipe(
 			// If another check in comes while loading, this request should be cancelled.
 			// This may happen if navigating rapidly from one page to another (guest-side).
@@ -265,14 +263,14 @@ const issueDescriptorRequest = (props: {
 							}
 							if (!requestedSourceMapPaths.current[path]) {
 								requestedSourceMapPaths.current[path] = true;
-								requests.push(fetchContentInstance(site, path, contentTypes, controls));
+								requests.push(fetchContentInstance(site, path, contentTypes));
 							}
 						});
 					}
 				});
 				Object.keys(modelResponse.unflattenedPaths).forEach((path) => {
 					contentItemPaths.push(path);
-					requests.push(fetchContentInstance(site, path, contentTypes, controls));
+					requests.push(fetchContentInstance(site, path, contentTypes));
 				});
 				return forkJoin({
 					contentItems: fetchContentItems(site, contentItemPaths),
@@ -361,7 +359,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const item = useCurrentPreviewItem();
 	const { currentUrlPath } = usePreviewNavigation();
 	const contentTypes = useContentTypes();
-	const contentTypes$Ref = useRef<BehaviorSubject<Record<string, ContentType>>>(undefined);
+	const guestParseReady$Ref = useRef<BehaviorSubject<boolean>>(undefined);
 	const { authoringBase, guestBase, xsrfArgument } = useSelection((state) => state.env);
 	const priorState = useRef({ site: siteId });
 	const { enqueueSnackbar } = useSnackbar();
@@ -407,6 +405,9 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			})
 		);
 	};
+	if (!guestParseReady$Ref.current) {
+		guestParseReady$Ref.current = new BehaviorSubject(canParseGuestContent(contentTypes, uiConfig));
+	}
 	const env = useEnv();
 	const upToDateRefs = useUpdateRefs({
 		store,
@@ -420,7 +421,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		guestBase,
 		rteConfig,
 		contentTypes,
-		controls: uiConfig.controls,
 		xsrfArgument,
 		hierarchyMap,
 		highlightMode,
@@ -513,7 +513,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		},
 		env,
 		xbCompatConsoleWarningPrinted: false,
-		contentTypes$: contentTypes$Ref.current
+		guestParseReady$: guestParseReady$Ref.current!
 	});
 
 	const onRtePickerResult = (payload?: { path: string; name: string }) => {
@@ -707,9 +707,12 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	// Post content types
 	useEffect(() => {
 		contentTypes && getHostToGuestBus().next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
-		if (!contentTypes$Ref.current) contentTypes$Ref.current = new BehaviorSubject(contentTypes);
-		contentTypes$Ref.current.next(contentTypes);
 	}, [contentTypes]);
+
+	// Descriptor parsing waits until uiConfig has settled, then uses the content types projected from it.
+	useEffect(() => {
+		guestParseReady$Ref.current!.next(canParseGuestContent(contentTypes, uiConfig));
+	}, [contentTypes, uiConfig]);
 
 	// region guestToHost$ subscription
 	useEffect(() => {
@@ -731,7 +734,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				dispatch,
 				guestBase,
 				contentTypes,
-				controls,
 				hierarchyMap,
 				authoringBase,
 				formatMessage,
@@ -743,10 +745,13 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			// endregion
 			const { type, payload } = action;
 			const permissions = user?.permissionsBySite[siteId];
-			const contentTypes$ = upToDateRefs.current.contentTypes$.pipe(
-				filter((contentTypes) => Boolean(contentTypes)),
-				take(1)
-			);
+			// Do not parse the guest until content types and uiConfig are both in. Replays the latest value,
+			// so a check-in that arrived early parses once uiConfig (and the projected content types) land.
+			const whenGuestParseReady = (run: (contentTypes: Record<string, ContentType>) => void) => {
+				upToDateRefs.current.guestParseReady$.pipe(filter(Boolean), take(1)).subscribe(() => {
+					run(upToDateRefs.current.contentTypes);
+				});
+			};
 			switch (type) {
 				case guestSiteLoad.type:
 				case guestCheckIn.type:
@@ -785,12 +790,11 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					const { url, location } = payload;
 					const path = getPathFromPreviewURL(url);
 					dispatch(guestCheckIn({ location, site: siteId, path }));
-					contentTypes$.subscribe((contentTypes) => {
+					whenGuestParseReady((contentTypes) => {
 						issueDescriptorRequest({
 							site: siteId,
 							path,
 							contentTypes,
-							controls: upToDateRefs.current.controls,
 							requestedSourceMapPaths,
 							dispatch,
 							completeActionCreator: fetchPrimaryGuestModelComplete,
@@ -847,13 +851,12 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					} else {
 						const path = payload.path;
 
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							hostToGuest$.next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
 							issueDescriptorRequest({
 								site: siteId,
 								path,
 								contentTypes,
-								controls: upToDateRefs.current.controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchPrimaryGuestModelComplete,
@@ -865,12 +868,11 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case fetchGuestModel.type: {
 					if (payload.path?.startsWith('/')) {
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							issueDescriptorRequest({
 								site: siteId,
 								path: payload.path,
 								contentTypes,
-								controls: upToDateRefs.current.controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchGuestModelsComplete,
@@ -914,9 +916,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								updatedDocument,
 								parentModelId ? models[parentModelId].craftercms.path : models[modelId].craftercms.path,
 								contentTypes,
-								updatedModels,
-								undefined,
-								controls
+								updatedModels
 							);
 							dispatch(guestModelUpdated({ model: normalizeModel(updatedModels[modelId]) }));
 
@@ -924,7 +924,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								site: siteId,
 								path: path ?? models[parentModelId].craftercms.path,
 								contentTypes,
-								controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchGuestModelsComplete,
@@ -1012,7 +1011,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								site: siteId,
 								path: path ?? models[parentModelId].craftercms.path,
 								contentTypes,
-								controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchGuestModelsComplete,
@@ -1066,7 +1064,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								site: siteId,
 								path: newItem.path,
 								contentTypes,
-								controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchGuestModelsComplete,
@@ -1162,7 +1159,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								site: siteId,
 								path: path ?? models[parentModelId].craftercms.path,
 								contentTypes,
-								controls,
 								requestedSourceMapPaths,
 								dispatch,
 								completeActionCreator: fetchGuestModelsComplete,

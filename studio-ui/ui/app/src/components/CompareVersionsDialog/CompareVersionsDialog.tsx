@@ -53,7 +53,6 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 		isFetching,
 		error,
 		disableItemSwitching,
-		contentTypesBranch,
 		selectionContent,
 		fields,
 		TransitionComponent = Slide,
@@ -177,7 +176,6 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 					isFetching={isFetching}
 					error={error}
 					disableItemSwitching={disableItemSwitching}
-					contentTypesBranch={contentTypesBranch}
 					selectedA={selectedB}
 					selectedB={selectedA}
 					compareXml={compareXml}

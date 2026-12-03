@@ -83,8 +83,7 @@ export default [
 						? allowedContentTypes
 						: state.preview.components.contentTypeFilter,
 					state.contentTypes.byId,
-					state.preview.components.query,
-					state.uiConfig.controls
+					state.preview.components.query
 				).pipe(map(fetchComponentsByContentTypeComplete), catchAjaxError(fetchComponentsByContentTypeFailed));
 			})
 		),

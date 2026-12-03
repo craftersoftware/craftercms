@@ -276,7 +276,6 @@ export interface LegacyFormDefinitionField {
 	properties: { property: LegacyFormDefinitionProperty | Array<LegacyFormDefinitionProperty> };
 	fields?: { field: LegacyFormDefinitionField | Array<LegacyFormDefinitionField> };
 	plugin: FormDefinitionPlugin;
-	additionalFields?: { id: string | string[] };
 	// Repeat groups store these as elements and as properties. See utils/countLimits.ts.
 	minOccurs?: string;
 	maxOccurs?: string;
