@@ -206,6 +206,17 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * publish runs in a single transaction (see {@link #publishUnderPublishedRepoLock}). If anything escapes that
 	 * transaction, it is rolled back and the package is completed as failed in a new one (see
 	 * {@link #completeFailedPackage}). The original exception is rethrown after the package is completed.
+	 * <p>
+	 * Staging cannot be disabled, and a package for the staging target exists only while it is on. When staging is
+	 * on, the package publishes while holding the published-repo lock. A live package also publishes to staging.
+	 * When staging is off, the package is for live: it takes the enable-staging lock before it loads its items, so
+	 * it waits for enable-staging to finish and then reads the staging previous paths that enable-staging created.
+	 * It holds that lock until the publish completes, and reads the flag again under the published-repo lock, so a
+	 * package that blocked while enable ran still publishes to staging. The enable-staging lock is always taken
+	 * before the published-repo lock. The transaction that publishes the package is committed before the locks are
+	 * released. After the locks are released, the serverless staging target is created when the staging branch
+	 * exists. That call is skipped once deployer has accepted the target for the site. A deployer outage leaves
+	 * the completed Git publish in place.
 	 */
 	protected void doPublish(final PublishPackage publishPackage) throws ServiceLayerException {
 		long packageId = publishPackage.getId();
@@ -215,48 +226,32 @@ public class Publisher implements ApplicationEventPublisherAware {
 		TaskProgress<PublishTaskId, Long> taskProgress = taskManager.registerTask(new PublishTask(siteId, packageId));
 		taskProgress.start();
 		try {
-			Stage itemLoadStage = taskProgress.startStage("Loading items list");
-			publishDao.updatePublishItemsState(packageId, PublishItem.PublishState.PROCESSING.value, PublishItem.PublishState.PENDING.value);
-			Collection<PublishItem> publishItems = publishDao.getPublishItems(publishPackage.getSite().getSiteId(), packageId);
-			auditPublishOperation(publishPackage, OPERATION_PUBLISH_START);
-			itemLoadStage.complete();
+			boolean stagingEnabled = servicesConfig.isStagingEnvironmentEnabled(siteId);
+			String enableLockKey = getEnableStagingLockKey(siteId);
+			if (!stagingEnabled) {
+				generalLockService.lock(enableLockKey);
+			}
+			try {
+				Stage itemLoadStage = taskProgress.startStage("Loading items list");
+				publishDao.updatePublishItemsState(packageId, PublishItem.PublishState.PROCESSING.value, PublishItem.PublishState.PENDING.value);
+				Collection<PublishItem> publishItems = publishDao.getPublishItems(siteId, packageId);
+				auditPublishOperation(publishPackage, OPERATION_PUBLISH_START);
+				itemLoadStage.complete();
 
-			String activityOperation = auditOperation(publishPackage.getPackageType(), packageId, siteId);
-			publishPackage(publishPackage, publishItems, activityOperation, taskProgress);
+				String activityOperation = auditOperation(publishPackage.getPackageType(), packageId, siteId);
+				publishUnderPublishedRepoLock(publishPackage, publishItems, siteId, stagingEnabled, activityOperation, taskProgress);
+			} finally {
+				if (!stagingEnabled) {
+					generalLockService.unlock(enableLockKey);
+				}
+			}
+			ensureStagingDeployerTarget(siteId);
 		} catch (Exception e) {
 			completeFailedPackage(publishPackage, e);
 			throw e;
 		} finally {
 			taskProgress.complete(publishPackage.getPackageState());
 		}
-	}
-
-	/**
-	 * Publish one package. Staging cannot be disabled, and a package for the staging target exists only while it is
-	 * on. When staging is on, the package publishes while holding the published-repo lock. A live package also
-	 * publishes to staging. When staging is off, the package is for live: it waits for enable-staging to finish and
-	 * reads the flag again under the published-repo lock, so a package that blocked while enable ran still publishes
-	 * to staging. The transaction that publishes the package is committed before the locks are released. After
-	 * the locks are released, the serverless staging target is created when the staging branch
-	 * exists. That call is skipped once deployer has accepted the target for the site. A deployer outage leaves
-	 * the completed Git publish in place.
-	 */
-	private void publishPackage(final PublishPackage publishPackage, final Collection<PublishItem> publishItems,
-				    final String activityOperation, final TaskProgress<PublishTaskId, Long> taskProgress)
-			throws ServiceLayerException {
-		String siteId = publishPackage.getSite().getSiteId();
-		if (servicesConfig.isStagingEnvironmentEnabled(siteId)) {
-			publishUnderPublishedRepoLock(publishPackage, publishItems, siteId, true, activityOperation, taskProgress);
-		} else {
-			String enableLockKey = getEnableStagingLockKey(siteId);
-			generalLockService.lock(enableLockKey);
-			try {
-				publishUnderPublishedRepoLock(publishPackage, publishItems, siteId, false, activityOperation, taskProgress);
-			} finally {
-				generalLockService.unlock(enableLockKey);
-			}
-		}
-		ensureStagingDeployerTarget(siteId);
 	}
 
 	/**

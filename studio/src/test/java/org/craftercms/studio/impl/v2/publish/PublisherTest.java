@@ -60,6 +60,17 @@ import java.io.IOException;
 import java.sql.Statement;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static java.util.Collections.emptyList;
 import static org.craftercms.studio.api.v2.dal.AuditLogConstants.OPERATION_PUBLISH_START;
@@ -255,6 +266,124 @@ public class PublisherTest {
 		inOrder.verify(publisher).runTargetPublisher(eq(publishPackage), eq(emptyList()), any(), eq(true), eq(LIVE));
 		inOrder.verify(generalLockService).unlock(getPublishedRepoLockKey(SITE_ID));
 		inOrder.verify(generalLockService).unlock(getEnableStagingLockKey(SITE_ID));
+	}
+
+	/**
+	 * A live package renames {@code /old} to {@code /new} while staging is off, and waits while staging is enabled.
+	 * Enabling staging copies live into staging and records {@code /old} as the staging previous path of the item.
+	 * The package loads its items after enable finishes, so it also deletes {@code /old} from staging.
+	 */
+	@Test
+	public void liveRenameThatWaitsForEnableStagingRemovesTheOldPathFromStaging() throws Exception {
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn(STAGING);
+		AtomicBoolean stagingEnabled = new AtomicBoolean(false);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenAnswer(invocation -> stagingEnabled.get());
+		when(contentRepository.isTargetPublished(SITE_ID, STAGING)).thenAnswer(invocation -> stagingEnabled.get());
+		Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+		doAnswer(invocation -> {
+			locks.computeIfAbsent(invocation.getArgument(0), key -> new ReentrantLock()).lock();
+			return null;
+		}).when(generalLockService).lock(anyString());
+		doAnswer(invocation -> {
+			locks.get(invocation.<String>getArgument(0)).unlock();
+			return null;
+		}).when(generalLockService).unlock(anyString());
+		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
+		when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
+		doReturn(targetProgress).when(taskManager).getTask(any());
+
+		// The repositories and the staging previous path recorded in the database
+		Map<String, Set<String>> branches = new ConcurrentHashMap<>();
+		branches.put(LIVE, ConcurrentHashMap.newKeySet());
+		branches.get(LIVE).add("/old");
+		AtomicReference<String> stagingPreviousPath = new AtomicReference<>();
+		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenAnswer(invocation -> {
+			PublishItem item = publishItem(PublishItem.Action.UPDATE, "/new");
+			item.setLivePreviousPath("/old");
+			item.setStagingPreviousPath(stagingPreviousPath.get());
+			return List.of(item);
+		});
+		when(contentRepository.publish(any(), anyString(), any())).thenAnswer(invocation -> {
+			String target = invocation.getArgument(1);
+			List<PublishItemTOImpl> items = invocation.getArgument(2);
+			Set<String> branch = branches.get(target);
+			for (PublishItemTOImpl item : items) {
+				if (item.getAction() == PublishItem.Action.DELETE) {
+					branch.remove(item.getPath());
+				} else {
+					branch.add(item.getPath());
+				}
+			}
+			return new GitPublishChangeSet<>(target + "-commit", items, emptyList());
+		});
+
+		// Enable staging holds its lock while the package starts, then creates staging from live
+		String enableLockKey = getEnableStagingLockKey(SITE_ID);
+		CountDownLatch enableLockHeld = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> enable = executor.submit(() -> {
+				generalLockService.lock(enableLockKey);
+				try {
+					enableLockHeld.countDown();
+					awaitQueuedThread(locks.get(enableLockKey));
+					Set<String> staging = ConcurrentHashMap.newKeySet();
+					staging.addAll(branches.get(LIVE));
+					branches.put(STAGING, staging);
+					stagingPreviousPath.set("/old");
+					stagingEnabled.set(true);
+				} finally {
+					generalLockService.unlock(enableLockKey);
+				}
+				return null;
+			});
+			assertTrue(enableLockHeld.await(10, TimeUnit.SECONDS));
+			Future<?> publish = executor.submit(() -> {
+				publisher.doPublish(publishPackage);
+				return null;
+			});
+
+			enable.get(10, TimeUnit.SECONDS);
+			publish.get(10, TimeUnit.SECONDS);
+		} finally {
+			executor.shutdownNow();
+		}
+
+		assertEquals(Set.of("/new"), branches.get(LIVE));
+		assertEquals(Set.of("/new"), branches.get(STAGING));
+	}
+
+	/**
+	 * Wait until a thread is waiting for the lock. The package waits for the enable-staging lock.
+	 */
+	private static void awaitQueuedThread(ReentrantLock lock) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (!lock.hasQueuedThreads()) {
+			if (System.nanoTime() > deadline) {
+				throw new AssertionError("No thread waited for the enable-staging lock");
+			}
+			Thread.sleep(5);
+		}
+	}
+
+	@Test
+	public void livePublishLoadsItemsWhileHoldingTheEnableStagingLock() throws ServiceLayerException {
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
+		doNothing().when(publisher).runTargetPublisher(any(), any(), any(), anyBoolean(), anyString());
+
+		publisher.doPublish(publishPackage);
+
+		InOrder inOrder = inOrder(generalLockService, publishDAO);
+		inOrder.verify(generalLockService).lock(getEnableStagingLockKey(SITE_ID));
+		inOrder.verify(publishDAO).updatePublishItemsState(PACKAGE_ID, PublishItem.PublishState.PROCESSING.value,
+			PublishItem.PublishState.PENDING.value);
+		inOrder.verify(publishDAO).getPublishItems(SITE_ID, PACKAGE_ID);
+		inOrder.verify(generalLockService).lock(getPublishedRepoLockKey(SITE_ID));
+		inOrder.verify(generalLockService).unlock(getPublishedRepoLockKey(SITE_ID));
+		inOrder.verify(generalLockService).unlock(getEnableStagingLockKey(SITE_ID));
+		verify(generalLockService, times(1)).lock(getEnableStagingLockKey(SITE_ID));
 	}
 
 	@Test
