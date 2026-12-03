@@ -64,7 +64,7 @@ import { useActiveSiteId } from '../../hooks/useActiveSiteId';
 import { useMount } from '../../hooks/useMount';
 import { ConfirmDialogProps } from '../ConfirmDialog';
 import { onSubmittingAndOrPendingChangeProps } from '../../hooks/useEnhancedDialogState';
-import { findPendingEncryption } from './utils';
+import { findPendingEncryption, getConfigFileTargetKey } from './utils';
 import { getConfigFileHeadings, selectConfigFilePromptComponent } from './headings';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import { MAX_CONFIG_SIZE, UNDEFINED } from '../../utils/constants';
@@ -160,12 +160,20 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	const [disabledSaveButton, setDisabledSaveButton] = useState(true);
 	const [confirmDialogProps, setConfirmDialogProps] = useState<ConfirmDialogProps>(null);
 	const [keyword, setKeyword] = useState('');
+	// Key of the site, file and environment whose XML is in the editor. Null until that XML loads.
+	const [loadedTargetKey, setLoadedTargetKey] = useState<string>(null);
+	const currentTargetKey =
+		selectedConfigFile && environment
+			? getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment)
+			: null;
+	const editorMatchesSelection = loadedTargetKey !== null && loadedTargetKey === currentTargetKey;
 	const dispatch = useDispatch();
 	const setTool = useContext(SiteToolsContext)?.setTool;
 	const refs = useUpdateRefs({
 		disabledSaveButton,
 		selectedConfigFile,
-		setTool
+		setTool,
+		currentTargetKey
 	});
 	const functionRefs = useUpdateRefs({
 		onSubmittingAndOrPendingChange
@@ -270,6 +278,13 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 
 	useEffect(() => {
 		if (selectedConfigFile && environment) {
+			const targetKey = getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment);
+			// Drop the previous XML so it cannot be saved to another site, file or environment while this one loads.
+			setLoadedTargetKey(null);
+			setSelectedConfigFileXml(null);
+			setContentSize(0);
+			setDisabledSaveButton(true);
+			functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: false });
 			setConfigError(null);
 			const sessionData = JSON.parse(sessionStorage.getItem(sessionStorageKey));
 			const sessionMatchesSelection = sessionData?.selectedConfigFile?.id === selectedConfigFile.id;
@@ -277,9 +292,11 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				setSelectedConfigFileXml(sessionData.content);
 				setContentSize(sessionData.content.length);
 				setDisabledSaveButton(false);
+				setLoadedTargetKey(targetKey);
 				sessionStorage.removeItem(sessionStorageKey);
 				setLoadingXml(false);
 			} else {
+				setLoadingXml(true);
 				const subscription = fetchConfigurationXML(
 					site,
 					selectedConfigFile.path,
@@ -289,11 +306,13 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					next(xml) {
 						setSelectedConfigFileXml(xml ?? '');
 						setContentSize(xml?.length ?? 0);
+						setLoadedTargetKey(targetKey);
 						setLoadingXml(false);
 					},
 					error({ response }) {
 						if (response.response.code === 7000) {
 							setSelectedConfigFileXml('');
+							setLoadedTargetKey(targetKey);
 						} else {
 							setConfigError(response.response);
 						}
@@ -303,7 +322,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				return () => subscription.unsubscribe();
 			}
 		}
-	}, [selectedConfigFile, environment, site, ignoreEnv, refs, sessionStorageKey]);
+	}, [selectedConfigFile, environment, site, ignoreEnv, refs, functionRefs, sessionStorageKey]);
 
 	// Item Revert Propagation
 	useEffect(() => {
@@ -544,6 +563,11 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	};
 
 	const onSave = () => {
+		// The editor may still hold the XML of a previous site, file or environment while the current one loads.
+		if (!editorMatchesSelection) {
+			return;
+		}
+		const savedTargetKey = loadedTargetKey;
 		const content = editorRef.current.getValue();
 		const doc = parseValidateDocument(content);
 		if (typeof doc === 'string') {
@@ -578,15 +602,19 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					ignoreEnv ? null : environment
 				).subscribe({
 					next: () => {
-						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
 						dispatch(
 							showSystemNotification({
 								message: formatMessage(translations.configSaved)
 							})
 						);
-
-						setDisabledSaveButton(true);
-						setSelectedConfigFileXml(content);
+						// A different file may have been selected while the write was in progress.
+						if (refs.current.currentTargetKey === savedTargetKey) {
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
+							setDisabledSaveButton(true);
+							setSelectedConfigFileXml(content);
+						} else {
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+						}
 					},
 					error: ({ response: { response } }) => {
 						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
@@ -626,6 +654,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 			}
 		}
 	};
+
+	// The Ace save command is bound once per editor, so it calls the latest save handler through this ref.
+	const onSaveRef = useUpdateRefs(onSave);
 
 	const bold = {
 		bold: (msg) => (
@@ -692,7 +723,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		editor.commands.addCommand({
 			name: 'saveToCrafter',
 			bindKey: { win: 'Ctrl-S', mac: 'Command-S' },
-			exec: () => onSave(),
+			exec: () => onSaveRef.current(),
 			readOnly: false
 		});
 		trackScrollbarWidth(editor, setEditorScrollbarWidth);
@@ -1068,7 +1099,13 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 									<FormattedMessage id="words.cancel" defaultMessage="Cancel" />
 								</SecondaryButton>
 								<PrimaryButton
-									disabled={disabledSaveButton || encrypting || isSubmitting || contentSize > MAX_CONFIG_SIZE}
+									disabled={
+										disabledSaveButton ||
+										!editorMatchesSelection ||
+										encrypting ||
+										isSubmitting ||
+										contentSize > MAX_CONFIG_SIZE
+									}
 									onClick={onSave}
 								>
 									<FormattedMessage id="words.save" defaultMessage="Save" />
