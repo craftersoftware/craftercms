@@ -39,10 +39,7 @@ const item = (key: string, message = 'required') => ({
 });
 
 /** Waits until the sync derived atom has failing fields (unwrap has settled on an invalid item). */
-function waitUntilInvalid(
-	store: ReturnType<typeof createStore>,
-	itemAtom: ReturnType<typeof listItemValidityAtom>
-) {
+function waitUntilInvalid(store: ReturnType<typeof createStore>, itemAtom: ReturnType<typeof listItemValidityAtom>) {
 	if (store.get(itemAtom).length > 0) return Promise.resolve();
 	return new Promise<void>((resolve) => {
 		const unsub = store.sub(itemAtom, () => {
