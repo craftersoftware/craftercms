@@ -731,6 +731,7 @@ function waitForMariaDbPort() {
   else
     cecho "Waiting for $MARIADB_HOST:$MARIADB_PORT without a timeout\n" "info"
   fi
+  local start_ts end_ts now_ts
   start_ts=$(date +%s)
   while :; do
     (echo -n > /dev/tcp/"$MARIADB_HOST"/"$MARIADB_PORT") >/dev/null 2>&1
