@@ -77,8 +77,8 @@ const { default: systemEpics } = await import('./system.ts');
 const { default: publishing } = await import('../reducers/publishing.ts');
 const { default: sites } = await import('../reducers/sites.ts');
 const { changeSiteComplete } = await import('../actions/sites.ts');
-const { fetchPublishingStatus, startPublishingStatusFetcher, stopPublishingStatusFetcher } =
-	await import('../actions/publishingStatus.ts');
+const { sessionTimeout } = await import('../actions/user.ts');
+const { fetchPublishingStatus, startPublishingStatusFetcher } = await import('../actions/publishingStatus.ts');
 
 const ready = { enabled: true, published: true, currentTask: null };
 const stopped = { enabled: false, published: false, currentTask: null };
@@ -99,7 +99,7 @@ function waitFor(predicate: () => boolean) {
 
 describe('fetchPublishingStatus on project change', () => {
 	afterEach(() => {
-		store?.dispatch(stopPublishingStatusFetcher());
+		store?.dispatch(sessionTimeout());
 		fetches.length = 0;
 	});
 
