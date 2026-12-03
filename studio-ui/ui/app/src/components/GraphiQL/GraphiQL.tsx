@@ -17,6 +17,9 @@
 import React, { useMemo } from 'react';
 import { GraphiQL as GraphiQLComponent } from 'graphiql';
 import 'graphiql/style.css';
+// Configures `MonacoEnvironment.getWorker` (json, graphql & editor workers) for Vite. GraphiQL bundles its own copy of
+// monaco-editor/monaco-graphql, so it needs its own workers, separate from the `window.monaco` build used elsewhere.
+import '@graphiql/react/setup-workers/vite';
 import { createTransport } from '@graphiql/toolkit';
 import GlobalAppToolbar from '../GlobalAppToolbar';
 import { FormattedMessage } from 'react-intl';
@@ -26,7 +29,6 @@ import { defaultQuery } from './utils';
 import useEnv from '../../hooks/useEnv';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { GlobalStyles } from '@mui/material';
-import '../MonacoEditor/setupMonacoWorkers';
 
 export interface GraphiQLProps {
 	url?: string;
