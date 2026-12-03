@@ -15,8 +15,10 @@
  */
 package org.craftercms.engine.store.s3;
 
+import org.craftercms.core.store.impl.File;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.regions.Region;
@@ -25,6 +27,7 @@ import software.amazon.awssdk.services.s3.S3Uri;
 import software.amazon.awssdk.services.s3.S3Utilities;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -34,11 +37,16 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Properties;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -85,12 +93,78 @@ public class S3ContentStoreAdapterCacheTest {
             "static-assets/seo/robots.txt"}) {
             assertTrue(path, isCachedInMemory(context, baseKey + path));
         }
-        for (String path : new String[] {"static-assets/images/logo.png", "deployment-events.properties",
-            "sources/app.js"}) {
+        for (String path : new String[] {"static-assets/images/logo.png", "sources/app.js"}) {
             assertFalse(path, isCachedInMemory(context, baseKey + path));
         }
         objectLength = CONTENT_MAX_LENGTH + 1;
         assertFalse("larger than contentMaxLength", isCachedInMemory(context, baseKey + "site/website/index.xml"));
+    }
+
+
+
+    @Test
+    public void testExtensionlessDeploymentEventsFileIsReadAsAFile() {
+        adapter.setDeploymentEventsFileUrl("events/current");
+        S3Context context = createContext("s3://bkt/sites/acme");
+
+        File file = adapter.doFindFile(context, "events/current");
+
+        assertTrue(file instanceof S3CachedObject);
+        verify(client).getObject(argThat((GetObjectRequest request) ->
+            "sites/acme/events/current".equals(request.key())));
+        verify(client, never()).listObjectsV2(any(ListObjectsV2Request.class));
+    }
+
+    @Test
+    public void testDoFindFileJoinsBaseKeyAndUnnormalizedEventsPath() {
+        ArgumentCaptor<GetObjectRequest> captor = ArgumentCaptor.forClass(GetObjectRequest.class);
+
+        adapter.doFindFile(createContext("s3://bkt/sites/acme"), "deployment-events.properties");
+        adapter.doFindFile(createContext("s3://ns-site-acme"), "deployment-events.properties");
+
+        verify(client, times(2)).getObject(captor.capture());
+        String withBaseKey = captor.getAllValues().get(0).key();
+        String withEmptyKey = captor.getAllValues().get(1).key();
+        assertEquals("sites/acme/deployment-events.properties", withBaseKey);
+        assertEquals("deployment-events.properties", withEmptyKey);
+        assertFalse(withEmptyKey.startsWith("/"));
+    }
+
+    @Test
+    public void testDeploymentEventsFileWithBaseKey() {
+        assertDeploymentEventsFileIsReadInMemory(createContext("s3://bkt/sites/acme"), "sites/acme/");
+    }
+
+    @Test
+    public void testDeploymentEventsFileWithoutBaseKey() {
+        assertDeploymentEventsFileIsReadInMemory(createContext("s3://ns-site-acme"), "");
+    }
+
+    @Test
+    public void testCustomDeploymentEventsFileUrl() {
+        adapter.setDeploymentEventsFileUrl("events/deployment.properties");
+        S3Context context = createContext("s3://bkt/sites/acme");
+
+        assertTrue(isCachedInMemory(context, "sites/acme/events/deployment.properties"));
+        assertFalse(isCachedInMemory(context, "sites/acme/deployment-events.properties"));
+    }
+
+    @Test
+    public void testDeploymentEventsFileIsReadInASingleRequest() {
+        S3Context context = createContext("s3://bkt/sites/acme");
+
+        S3Object object = adapter.getObject(context, client, context.getBucket(),
+            "sites/acme/deployment-events.properties");
+
+        assertTrue(object instanceof S3CachedObject);
+        verify(client, times(1)).getObject(any(GetObjectRequest.class));
+        verify(client, never()).getObject(argThat((GetObjectRequest request) -> request.ifUnmodifiedSince() != null));
+    }
+
+    private void assertDeploymentEventsFileIsReadInMemory(S3Context context, String baseKey) {
+        assertTrue(isCachedInMemory(context, baseKey + "deployment-events.properties"));
+        objectLength = CONTENT_MAX_LENGTH + 1;
+        assertFalse("larger than contentMaxLength", isCachedInMemory(context, baseKey + "deployment-events.properties"));
     }
 
     private boolean isCachedInMemory(S3Context context, String key) {

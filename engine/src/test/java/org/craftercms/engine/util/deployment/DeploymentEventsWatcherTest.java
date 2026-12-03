@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.Properties;
 import java.util.function.Consumer;
 
@@ -156,6 +157,68 @@ public class DeploymentEventsWatcherTest {
 		verify(siteContext, times(1)).startGraphQLSchemaBuild(any(Runnable.class));
 		verify(watcher.latestDeploymentEventsPerSite, times(1)).put(SITENAME, currDeploymentEvents);
 	}
+
+	@Test
+	public void checkContinuesAfterRuntimeException() throws IOException {
+		String otherSiteName = "othersite";
+		SiteContext otherSite = mock(SiteContext.class);
+		Context otherContext = mock(Context.class);
+		ContentStoreService otherStore = mock(ContentStoreService.class);
+		when(otherSite.getSiteName()).thenReturn(otherSiteName);
+		when(otherSite.getContext()).thenReturn(otherContext);
+		when(otherSite.getStoreService()).thenReturn(otherStore);
+		when(siteContextManager.listContexts()).thenReturn(List.of(siteContext, otherSite));
+
+		Content failedContent = mock(Content.class);
+		when(failedContent.getInputStream()).thenThrow(new RuntimeException("events file is not cached"));
+		when(contentStoreService.findContent(context, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(failedContent);
+
+		Instant now = Instant.now();
+		Properties deploymentEvents = createDeploymentEvents(now, now, now);
+		Content deploymentEventsContent = getDeploymentEventsAsContent(deploymentEvents);
+		when(otherStore.findContent(otherContext, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(deploymentEventsContent);
+
+		watcher.checkForEvents();
+
+		verify(watcher.latestDeploymentEventsPerSite, never()).put(eq(SITENAME), any());
+		verify(watcher.latestDeploymentEventsPerSite, times(1)).put(otherSiteName, deploymentEvents);
+	}
+
+	@Test
+	public void checkContinuesAfterMalformedEventTimestamp() throws IOException {
+		String otherSiteName = "othersite";
+		SiteContext otherSite = mock(SiteContext.class);
+		Context otherContext = mock(Context.class);
+		ContentStoreService otherStore = mock(ContentStoreService.class);
+		when(otherSite.getSiteName()).thenReturn(otherSiteName);
+		when(otherSite.getContext()).thenReturn(otherContext);
+		when(otherSite.getStoreService()).thenReturn(otherStore);
+		when(siteContextManager.listContexts()).thenReturn(List.of(siteContext, otherSite));
+
+		Instant now = Instant.now();
+		Properties lastDeploymentEvents = createDeploymentEvents(now, now, now);
+		watcher.latestDeploymentEventsPerSite.put(SITENAME, lastDeploymentEvents);
+		clearInvocations(watcher.latestDeploymentEventsPerSite);
+
+		Properties malformedEvents = createDeploymentEvents(now, now, now);
+		malformedEvents.setProperty(REBUILD_CONTEXT_EVENT_KEY, "not-a-timestamp");
+		Content malformedContent = getDeploymentEventsAsContent(malformedEvents);
+		when(contentStoreService.findContent(context, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(malformedContent);
+
+		Properties deploymentEvents = createDeploymentEvents(now, now, now);
+		Content deploymentEventsContent = getDeploymentEventsAsContent(deploymentEvents);
+		when(otherStore.findContent(otherContext, CACHE_OFF_CACHING_OPTIONS, DEFAULT_DEPLOYMENT_EVENTS_FILE_URL))
+			.thenReturn(deploymentEventsContent);
+
+		watcher.checkForEvents();
+
+		verify(watcher.latestDeploymentEventsPerSite, never()).put(eq(SITENAME), any());
+		verify(watcher.latestDeploymentEventsPerSite, times(1)).put(otherSiteName, deploymentEvents);
+	}
+
 
 	private Properties createDeploymentEvents(Instant rebuildContextEvent, Instant clearCacheEvent, Instant rebuildGraphQLEvent) {
 		Properties deploymentEvents = new Properties();
