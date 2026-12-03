@@ -158,7 +158,7 @@ FE loads this (via Studio APIs / content-type catalog) to build the author form.
 
 ### config.xml (merged / dropped)
 
-Historical sibling of `form-definition.xml` (`<content-type>` root). The 5.0.0.2 upgrader (`content-type-merge-v5.0.0.2.xslt`, [#8769](https://github.com/craftersoftware/craftercms/pull/8769)) copies `previewable`, `noThumbnail`, `paths`, `delete-dependencies`, `copy-dependencies` and `allowed-roles` into the form definition, then deletes `config.xml`. `noThumbnail` is no longer modeled or shipped in blueprints ([#9310](https://github.com/craftersoftware/craftercms/pull/9310)). Blueprints no longer ship `config.xml`; TB2 does not write it.
+Historical sibling of `form-definition.xml` (`<content-type>` root). The 5.0.0.2 upgrader (`content-type-merge-v5.0.0.2.xslt`, [#8769](https://github.com/craftersoftware/craftercms/pull/8769)) copies `previewable`, `paths`, `delete-dependencies`, `copy-dependencies` and `allowed-roles` into the form definition, then deletes `config.xml`. `noThumbnail` is no longer modeled or shipped in blueprints ([#9310](https://github.com/craftersoftware/craftercms/pull/9310)). Blueprints no longer ship `config.xml`; TB2 does not write it.
 
 Studio’s content-type APIs (`ContentTypeServiceInternalImpl`) load **`form-definition.xml` only** for type metadata (paths, previewable, roles, thumbnail, …). `studio.configuration.site.contentTypes.configFileName` is still used, but only by `ContentTypeConfigMergeUpgrader` to locate the `config.xml` it merges and deletes. `createConfigPathFromTypeId` (`utils/contentType.ts`) is unused (stale import in EditTypeView.tsx). Neither is a live dual-file contract.
 
@@ -301,6 +301,8 @@ const { useFieldValue } = globalThis.craftercms?.formsEngine?.controls ?? {};
 // Inside the plugin control component:
 const [timezone, setTimezone, timezoneExists] = useFieldValue(`${field.id}_tz`);
 ```
+
+`useFieldValue` and `FormsEngineField` on the host are stand-ins defined in `lib/lazyHostMembers.ts`, so that the host (which is part of the `craftercms` global built at Studio startup) does not pull the form implementation into the startup bundle. They are used exactly like the real ones: the first render that uses one suspends until `lib/hostMembersImpl.ts` has loaded, and every render after that uses the real implementation directly. A form that is open already has it loaded (`renderControl.tsx` imports it), so plugin controls rendered by the form never suspend; only a caller outside a form can, and it must have a `Suspense` boundary above it. Do not import the real `FormsEngineField` / `formsEngineContext` from startup code — that undoes the split.
 
 `StableFormContext` and Jotai's `useAtom` are deliberately **not** host members: an earlier revision exposed them so plugins could reach `atoms.valueByFieldId` directly, but that leaked the atom map and a Jotai dependency to plugins. `useFieldValue` supersedes them — do not import Jotai or reach into the atoms map from plugin code.
 
@@ -907,6 +909,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
+- **2026-11-26** — Startup imports (craftersoftware/craftercms-e#1467). `craftercms.formsEngine.controls.useFieldValue` / `FormsEngineField` are lazy stand-ins (`lib/lazyHostMembers.ts`) backed by `lib/hostMembersImpl.ts`, so the FE2 form code and the Type Builder descriptors are no longer part of the startup bundle. Same API; see §5.5.
 - **2026-11-17** — [#9344](https://github.com/craftersoftware/craftercms/issues/9344): corrected stale “Allowed Destinations unavailable until config.xml removed” comments/docs. Post-5.0.0.2 model documented in §3; linked [#9288](https://github.com/craftersoftware/craftercms/issues/9288)/[#9289](https://github.com/craftersoftware/craftercms/issues/9289)/[#9310](https://github.com/craftersoftware/craftercms/pull/9310).
 - **2026-11-10** — FE2 save writes `<file-name>` again, derived from the final save path basename (`index.xml` / `foo.xml`), matching FE1/XB, and `<folder-name>` as the page folder slug (empty for home and non-pages). For non-embeds the form atom stays the path slug and only the XML serialize copy gets those path-derived names. Embeds keep their stored `<file-name>` and get `{objectId}.xml` only when they have none, set on the `values` object parents merge (NodeSelector does not use the XML copy). Path still wins for UI/validation and `originalValues`.
 - **2026-11-06** — Documented site-config field-name postfix enforcement in §5.4 next to descriptor `suffixes`: exact ignore match, `endsWith` (not TB1 anywhere-in-name), top-level-only; helper is `ContentTypeManagement/fieldNamePostfix.ts` (#9352).

@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { RefObject, SyntheticEvent, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { RefObject, SyntheticEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import visuallyHidden from '@mui/utils/visuallyHidden';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { ContentTypeField } from '../../../models';
@@ -38,6 +38,7 @@ import {
 	scopeFieldCounts,
 	scopeToggleVisible
 } from '../lib/formVisibility';
+import { FormValidationAnnouncerContext } from '../lib/fieldA11y';
 import { immutableEmptyArray } from '../../../utils/array';
 import Skeleton from '@mui/material/Skeleton';
 import ErrorBoundary from '../../ErrorBoundary';
@@ -200,34 +201,54 @@ export function TableOfContents({ containerRef, fields, sections, countFieldIds 
 
 export function FieldScopeNotice({ countFieldIds }: { countFieldIds: string[] }) {
 	const { formatMessage } = useIntl();
+	const announce = useContext(FormValidationAnnouncerContext);
 	const store = useJotaiStore();
 	const stableForm = useContext(StableFormContext);
 	const stackSubmitting = useStackSubmitting();
 	const visibility = useAtomValue(stableForm.atoms.formVisibility);
 	useAtomValue(stableForm.atoms.relevanceVersion);
 	const repeatFieldId = stableForm.props?.repeat?.fieldId;
-	if (!scopeToggleVisible(visibility)) return null;
-	const viewingFullForm = !isScopeActive(visibility.active);
-	const { showing, total } = scopeFieldCounts(countFieldIds, {
-		irrelevantFieldPaths: stableForm.formControllerState?.irrelevantFieldPaths,
-		parentPath: repeatFieldId,
-		scopeFieldIds: visibility.active.fieldIds
-	});
+	const visible = scopeToggleVisible(visibility);
+	const viewingFullForm = visible && !isScopeActive(visibility.active);
+	const counts = visible
+		? scopeFieldCounts(countFieldIds, {
+				irrelevantFieldPaths: stableForm.formControllerState?.irrelevantFieldPaths,
+				parentPath: repeatFieldId,
+				scopeFieldIds: visibility.active.fieldIds
+			})
+		: null;
+	const sentence = !counts
+		? ''
+		: viewingFullForm
+			? formatMessage(
+					{ defaultMessage: 'Showing all {total, plural, one {# field} other {# fields}}' },
+					{ total: counts.total }
+				)
+			: formatMessage(
+					{ defaultMessage: 'Showing {showing} of {total, plural, one {# field} other {# fields}}' },
+					{ showing: counts.showing, total: counts.total }
+				);
+	// Mounted already filled, and it contains a button. role="note" is not a live region. The sentence is
+	// announced only after the author uses the toggle. On mount, on a Save reveal and on a drawer remount it
+	// stays silent, so it cannot replace a pending message in the announcer's single 40 ms slot.
+	const announceNext = useRef(false);
+	useEffect(() => {
+		if (!announceNext.current) return;
+		announceNext.current = false;
+		if (sentence) announce(sentence);
+	}, [announce, sentence]);
+	if (!visible || !counts) return null;
 	return (
-		<Box role="status" sx={{ mb: 1 }}>
+		<Box role="note" sx={{ mb: 1 }}>
 			<Typography variant="body2" color="textSecondary">
-				{viewingFullForm
-					? formatMessage({ defaultMessage: 'Showing all {total, plural, one {# field} other {# fields}}' }, { total })
-					: formatMessage(
-							{ defaultMessage: 'Showing {showing} of {total, plural, one {# field} other {# fields}}' },
-							{ showing, total }
-						)}
+				{sentence}
 			</Typography>
 			<Button
 				size="small"
 				sx={{ px: 0, minWidth: 0 }}
 				disabled={!viewingFullForm && stackSubmitting}
 				onClick={() => {
+					announceNext.current = true;
 					const current = store.get(stableForm.atoms.formVisibility);
 					if (viewingFullForm) {
 						commitFormVisibility(store.set, stableForm.atoms, returnToLaunchScope(current));

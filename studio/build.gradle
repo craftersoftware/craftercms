@@ -14,6 +14,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.model.ObjectFactory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
 	id 'war'
 }
@@ -84,6 +93,7 @@ dependencies {
 	implementation libs.spring.data.commons
 	implementation libs.jackson3.databind
 	implementation libs.jackson.databind
+	implementation enforcedPlatform(libs.netty.bom)
 	implementation libs.aws.sts
 	implementation libs.aws.s3
 	implementation libs.aws.elastictranscoder
@@ -141,10 +151,16 @@ dependencies {
 	implementation platform("org.apache.groovy:groovy-bom:${libs.versions.groovy.get()}")
 	implementation 'org.apache.groovy:groovy-jsr223'
 
-	testImplementation project(path: ':engine', configuration: 'classes')
+	// classesRuntime is the classes jar plus Engine's runtime libraries. SpringContextTest
+	// loads Engine's application context; the classes jar alone does not bring those libraries
+	// (for example spring-security-access and groovy-grape-ivy).
+	testImplementation project(path: ':engine', configuration: 'classesRuntime')
 	testImplementation libs.jgit.junit
-	testImplementation libs.junit.jupiter.engine
-	testImplementation libs.junit.vintage.engine
+	// JUnit 4 tests compile against junit:junit. The vintage engine is test runtime
+	// only and no longer exposes that API. Jupiter tests compile against the API;
+	// the Jupiter engine is test runtime only too.
+	testImplementation libs.junit
+	testImplementation libs.junit.jupiter.api
 	testImplementation libs.testng.engine
 	testImplementation libs.tomcat.jasper.el
 	testImplementation libs.testng
@@ -216,8 +232,59 @@ tasks.named('compileJava') {
 	dependsOn ':engine:classesJar'
 }
 
+// JGit reads ~/.gitconfig. A developer global commit.gpgsign=true makes the
+// SpringContextTest global-repo commit fail. The test JVM gets a home under the
+// build directory whose gitconfig does not sign commits. The absolute path is only
+// a JVM argument, so it is not part of the test task's cache key.
+def studioTestUserHome = layout.buildDirectory.dir('test-user-home')
+def studioTestGitConfig = layout.buildDirectory.file('test-user-home/.gitconfig')
+
+tasks.register('writeStudioTestGitConfig') {
+	outputs.file(studioTestGitConfig)
+	doLast {
+		def file = studioTestGitConfig.get().asFile
+		file.parentFile.mkdirs()
+		file.text = '''[user]
+	name = Crafter Test
+	email = crafter-test@example.com
+[commit]
+	gpgsign = false
+'''
+	}
+}
+
 tasks.named('test') {
 	exclude '**/integration/**'
+	dependsOn tasks.named('writeStudioTestGitConfig')
+	def userHomeProvider = new StudioTestUserHomeProvider(objects)
+	userHomeProvider.gitConfig.set(studioTestGitConfig)
+	userHomeProvider.userHome.set(studioTestUserHome)
+	jvmArgumentProviders.add(userHomeProvider)
+	environment 'GIT_CONFIG_NOSYSTEM', '1'
+	// Same value Engine sets at startup (crafter.engine.configuration.schemes). Commons
+	// Configuration reads it when the location strategy is first created. Other tests can
+	// do that before SpringContextTest, which then cannot read craftercms:/ site config
+	// and retries for several minutes.
+	systemProperty 'org.apache.commons.configuration2.io.FileLocationStrategy.schemes', 'file,jar,site'
+}
+
+class StudioTestUserHomeProvider implements CommandLineArgumentProvider {
+	@InputFile
+	@PathSensitive(PathSensitivity.NONE)
+	final RegularFileProperty gitConfig
+
+	@Internal
+	final DirectoryProperty userHome
+
+	StudioTestUserHomeProvider(ObjectFactory objects) {
+		gitConfig = objects.fileProperty()
+		userHome = objects.directoryProperty()
+	}
+
+	@Override
+	Iterable<String> asArguments() {
+		['-Duser.home=' + userHome.get().asFile.absolutePath]
+	}
 }
 
 tasks.named('javadoc') {
