@@ -17,7 +17,7 @@
 import { useIntl } from 'react-intl';
 import DialogHeader from '../DialogHeader';
 import DialogBody from '../DialogBody/DialogBody';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import PublishingStatusDisplay, { publishingStatusMessages } from '../PublishingStatusDisplay';
 import { PublishingStatusDialogContainerProps } from './utils';
@@ -37,11 +37,15 @@ export function PublishingStatusDialogContainer(props: PublishingStatusDialogCon
 	// disables the button, so a poll does not take focus from it. A failed one of those refreshes is announced here.
 	const [refreshing, setRefreshing] = useState(false);
 	const [refreshError, setRefreshError] = useState(false);
-	useEffect(() => {
-		if (!refreshing || isFetching) return;
+	const failed = activeProjectStatus.failed;
+	if (!isFetching && refreshing) {
 		setRefreshing(false);
-		setRefreshError(true);
-	}, [refreshing, isFetching, activeProjectStatus.failed]);
+		setRefreshError(failed);
+	} else if (!isFetching && refreshError && !failed) {
+		// A later poll succeeded, so the error no longer describes the status shown.
+		setRefreshError(false);
+	}
+
 	const { formatMessage } = useIntl();
 	const user = useActiveUser();
 	const siteId = useActiveSiteId();

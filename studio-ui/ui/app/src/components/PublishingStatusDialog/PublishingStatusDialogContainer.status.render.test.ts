@@ -193,6 +193,15 @@ it('disables Refresh only while a refresh the user started is in flight', async 
 	assert.equal(refreshButton(host)?.disabled, false, 'Refresh enables when the fetch fails');
 	assert.equal(statusText(host), 'Ready');
 	assert.equal(host.querySelector('[role="alert"]')?.textContent, 'The publisher status could not be refreshed.');
+
+	await act(async () => {
+		store.dispatch(fetchPublishingStatus());
+	});
+	assert.equal(refreshButton(host)?.disabled, false, 'a later poll leaves Refresh enabled');
+	await act(async () => {
+		store.dispatch(fetchPublishingStatusComplete(ready));
+	});
+	assert.equal(host.querySelector('[role="alert"]'), null, 'a later successful fetch clears the alert');
 });
 
 it('replaces the previous project’s status with a placeholder when the active project changes', async () => {
