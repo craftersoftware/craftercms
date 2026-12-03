@@ -77,7 +77,8 @@ export function withMonaco(onReady: (api: Monaco) => void): void {
 		monaco$ = new ReplaySubject(1);
 		const script = document.createElement('script');
 		// The version in this file name is the monaco-editor version built into the bundle by ui/npm-content. Bump these together:
-		// the monaco-editor devDependency in ui/app/package.json (types only), the monaco-editor dependency in
+		// the monaco-editor dependency in ui/app/package.json (the types, plus the json/editor workers setupGraphiQLWorkers.ts
+		// bundles; keep it inside @graphiql/react's monaco-editor range), the monaco-editor dependency in
 		// ui/npm-content/package.json (the code that gets served) and this file name.
 		script.src = '/studio/static-assets/libs/monaco/monaco.0.57.0.js';
 		script.onload = () => {
