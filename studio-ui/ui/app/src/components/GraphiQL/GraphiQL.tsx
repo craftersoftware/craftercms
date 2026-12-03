@@ -17,9 +17,9 @@
 import React, { useMemo } from 'react';
 import { GraphiQL as GraphiQLComponent } from 'graphiql';
 import 'graphiql/style.css';
-// Configures `MonacoEnvironment.getWorker` (json, graphql & editor workers) for Vite. GraphiQL bundles its own copy of
-// monaco-editor/monaco-graphql, so it needs its own workers, separate from the `window.monaco` build used elsewhere.
-import '@graphiql/react/setup-workers/vite';
+// Configures `MonacoEnvironment.getWorker` (json & graphql workers) for GraphiQL's own Monaco copy, preserving any
+// factory previously installed for `window.monaco`.
+import './setupGraphiQLWorkers';
 import { createTransport } from '@graphiql/toolkit';
 import GlobalAppToolbar from '../GlobalAppToolbar';
 import { FormattedMessage } from 'react-intl';

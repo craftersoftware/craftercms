@@ -2302,7 +2302,7 @@ __metadata:
     marked: "npm:^18.1.2"
     marked-highlight: "npm:^2.2.4"
     moment-timezone: "npm:^0.6.6"
-    monaco-editor: "npm:0.54.0"
+    monaco-editor: "npm:0.57.0"
     monaco-graphql: "npm:2.0.1"
     nanoid: "npm:^6.0.2"
     ncp: "npm:^2.0.0"
@@ -9073,13 +9073,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dompurify@npm:3.1.7":
-  version: 3.1.7
-  resolution: "dompurify@npm:3.1.7"
-  checksum: 10/dc637a064306f83cf911caa267ffe1f973552047602020e3b6723c90f67962813edf8a65a0b62e8c9bc13fcd173a2691212a3719bc116226967f46bcd6181277
-  languageName: node
-  linkType: hard
-
 "dompurify@npm:3.4.15":
   version: 3.4.15
   resolution: "dompurify@npm:3.4.15"
@@ -13069,16 +13062,6 @@ __metadata:
   version: 2.31.0
   resolution: "moment@npm:2.31.0"
   checksum: 10/fd3708d46f820c64fe1e064a60747533a55ee0aefd944490e18f08b2a83a5b6418bb4f42e1de47ef1f1a29f450c7ac41edd1fa6f940db30ded247c9717301b9f
-  languageName: node
-  linkType: hard
-
-"monaco-editor@npm:0.54.0":
-  version: 0.54.0
-  resolution: "monaco-editor@npm:0.54.0"
-  dependencies:
-    dompurify: "npm:3.1.7"
-    marked: "npm:14.0.0"
-  checksum: 10/654aa19e8ed859627f8c545026e41955fd015eeac4a26330a5176b955e0afbcd590bbfba06fa9f22fa1bc97d7a33100059e26c754f9541b64d753379a6396711
   languageName: node
   linkType: hard
 

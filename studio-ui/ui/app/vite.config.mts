@@ -33,10 +33,7 @@ export default defineConfig(({ mode }) => ({
     }
   },
   optimizeDeps: {
-		include: ['@mui/material'],
-    // This module imports workers using Vite's `?worker` query, which the dependency optimizer can't load. It must go
-    // through Vite's regular transform pipeline instead.
-    exclude: ['@graphiql/react/setup-workers/vite']
+		include: ['@mui/material']
   },
   build: {
     minify: true,
