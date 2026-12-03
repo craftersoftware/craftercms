@@ -546,7 +546,7 @@ public class BlobAwareContentRepository implements StudioBlobAwareContentReposit
 			StudioBlobStore targetBlobStore = copyItem.getKey().getKey(1);
 			List<String> paths = copyItem.getValue();
 			if (targetBlobStore.isReadOnly()) {
-				logger.info("Skipping the copy of {} blobs from '{}' to '{}' for site '{}' because blob store '{}' is read-only",
+				logger.warn("Skipping the copy of {} blobs from '{}' to '{}' for site '{}' because blob store '{}' is read-only",
 						paths.size(), sourceEnvironment, targetEnvironment, siteId, targetBlobStore.getId());
 				continue;
 			}
