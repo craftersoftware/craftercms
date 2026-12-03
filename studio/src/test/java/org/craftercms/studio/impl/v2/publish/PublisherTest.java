@@ -290,6 +290,7 @@ public class PublisherTest {
 			return null;
 		}).when(generalLockService).unlock(anyString());
 		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
+		when(targetProgress.startStage(anyString())).thenReturn(mock(TaskProgress.Stage.class));
 		when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
 		doReturn(targetProgress).when(taskManager).getTask(any());
 
@@ -352,6 +353,9 @@ public class PublisherTest {
 
 		assertEquals(Set.of("/new"), branches.get(LIVE));
 		assertEquals(Set.of("/new"), branches.get(STAGING));
+		// Both targets completed: a target that fails after its Git publish would not update its ref
+		verify(contentRepository).updateRef(SITE_ID, PACKAGE_ID, LIVE + "-commit", LIVE);
+		verify(contentRepository).updateRef(SITE_ID, PACKAGE_ID, STAGING + "-commit", STAGING);
 	}
 
 	/**
