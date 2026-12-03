@@ -131,7 +131,7 @@ export function StringListEditor(props: StringListEditorProps) {
 							value={entry}
 							variant="outlined"
 							slotProps={{
-								htmlInput: { maxLength, 'aria-label': rowLabel }
+								htmlInput: { maxLength }
 							}}
 							inputRef={(node: HTMLInputElement | null) => {
 								if (node) inputRefs.current.set(id, node);
