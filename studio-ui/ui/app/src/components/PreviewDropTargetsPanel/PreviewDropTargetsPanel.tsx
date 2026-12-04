@@ -157,7 +157,7 @@ export function PreviewDropTargetsPanel() {
 							aria-labelledby={compatibleTypesLabelId}
 							subheader={
 								<ListSubheader id={compatibleTypesLabelId}>
-									<FormattedMessage defaultMessage="Compatible types" />
+									<FormattedMessage defaultMessage="Compatible Types" />
 								</ListSubheader>
 							}
 						>

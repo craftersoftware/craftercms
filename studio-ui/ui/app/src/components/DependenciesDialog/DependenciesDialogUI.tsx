@@ -63,7 +63,7 @@ export function DependenciesDialogUI(props: DependenciesDialogUIProps) {
 	const referencesLabel = formatMessage({ id: 'dependenciesDialog.references', defaultMessage: 'References' });
 	const referenceTypeLabel = formatMessage({
 		id: 'dependenciesDialog.referenceType',
-		defaultMessage: 'Reference type'
+		defaultMessage: 'Reference Type'
 	});
 	const filteredDependencies = dependencies?.filter((dependency) => assetsTypes[showTypes].filter(dependency));
 
