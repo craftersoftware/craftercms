@@ -1,6 +1,6 @@
 {
 	"+E4CL4": "게시된 전체 프로젝트",
-	"+fYahR": "호환형",
+	"MREzUU": "호환형",
 	"+vOP15": "콘텐츠 이름 바꾸기",
 	"/A7dEh": "마지막 게시가 오류와 함께 완료되었습니다. 자세한 내용은 로그를 참조하세요.",
 	"/GCoTA": "명확한",
@@ -280,7 +280,7 @@
 	"copyTokenDialog.helperText": "토큰이 성공적으로 생성되었습니다. 토큰의 가치를 다시 볼 수 없으므로 토큰을 복사하여 안전하게 보관하십시오.",
 	"copyTokenDialog.title": "생성된 액세스 토큰",
 	"CNXQN5": "코드 복사",
-	"cQi56v": "소스 프로젝트",
+	"8nFF4q": "소스 프로젝트",
 	"craftercms.pages.option.noLocales": "프로젝트에 선언된 로케일이 없습니다.",
 	"craftercms.pages.option.terminateSelection": "선택 종료",
 	"craftercms.pages.widget.itemsSelected": "{count, plural, one {{count}개 항목 선택됨} other {선택된 항목 {count}개}}",

@@ -1,6 +1,6 @@
 {
 	"+E4CL4": "Proyecto completo publicado",
-	"+fYahR": "Tipos compatibles",
+	"MREzUU": "Tipos compatibles",
 	"+vOP15": "Renombrar Contenido",
 	"/A7dEh": "Última publicación completada con errores, consulte los registros para obtener más información.",
 	"/GCoTA": "Limpiar",
@@ -281,7 +281,7 @@
 	"copyTokenDialog.helperText": "Token creado con éxito. Copie el token y guárdelo de forma segura, ya que no podrá volver a ver su valor.",
 	"copyTokenDialog.title": "Token de acceso creado",
 	"CNXQN5": "Copiar código",
-	"cQi56v": "Proyecto de origen",
+	"8nFF4q": "Proyecto de origen",
 	"craftercms.pages.option.noLocales": "El proyecto no tiene locales declarados.",
 	"craftercms.pages.option.terminateSelection": "Terminar selección",
 	"craftercms.pages.widget.itemsSelected": "{count, plural, one {{count} elemento seleccionado} other {{count} elementos seleccionados}}",
