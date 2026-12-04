@@ -37,7 +37,7 @@
     - samplePath: the path to a sample file to help the user update the file
 -->
 <config>
-	<version>5.0.0.0</version>
+	<version>5.0.0.1</version>
 	<files>
 		<file>
 			<module>studio</module>
