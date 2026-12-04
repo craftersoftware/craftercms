@@ -41,7 +41,7 @@
 
 	<bean id="crafter.componentRenderController" class="org.craftercms.engine.controller.ComponentRenderController">
 		<constructor-arg name="renderComponentViewName" value="/templates/web/render-component.ftl"/>
-		<property name="contentPathPolicy" ref="crafter.contentPathPolicy"/>
+		<constructor-arg name="contentPathPolicy" ref="crafter.contentPathPolicy"/>
 	</bean>
 
 	<bean id="crafter.profileRestController" class="org.craftercms.engine.controller.rest.preview.ProfileRestController"/>

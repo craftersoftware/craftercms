@@ -33,8 +33,8 @@ import java.beans.ConstructorProperties;
 
 
 /**
- * Renders a component. When a {@link ContentPathPolicy} is set, the {@code path} must be under its component render
- * allowed paths; other paths get a 403.
+ * Renders a component. The {@code path} must be under the component render allowed paths of the
+ * {@link ContentPathPolicy}; other paths get a 403.
  *
  * @author Alfonso Vásquez
  */
@@ -48,28 +48,22 @@ public class ComponentRenderController {
 	public final String COMPONENT_PATH_MODEL_NAME = "componentPath";
 
 	private final String renderComponentViewName;
+	private final ContentPathPolicy contentPathPolicy;
 
-	private ContentPathPolicy contentPathPolicy;
-
-	@ConstructorProperties({"renderComponentViewName"})
-	public ComponentRenderController(String renderComponentViewName) {
+	@ConstructorProperties({"renderComponentViewName", "contentPathPolicy"})
+	public ComponentRenderController(String renderComponentViewName, ContentPathPolicy contentPathPolicy) {
 		this.renderComponentViewName = renderComponentViewName;
-	}
-
-	public void setContentPathPolicy(ContentPathPolicy contentPathPolicy) {
 		this.contentPathPolicy = contentPathPolicy;
 	}
 
 	@RequestMapping(method = {RequestMethod.GET, RequestMethod.POST})
 	protected ModelAndView render(@NotEmpty @ValidExistingContentPath
 				      @RequestParam("path") String path) throws Exception {
-		String componentPath = path;
-		if (contentPathPolicy != null) {
-			try {
-				componentPath = contentPathPolicy.checkComponentRenderPath(path);
-			} catch (ForbiddenPathException e) {
-				throw new HttpStatusCodeException(HttpStatus.FORBIDDEN, e.getMessage(), e);
-			}
+		String componentPath;
+		try {
+			componentPath = contentPathPolicy.checkComponentRenderPath(path);
+		} catch (ForbiddenPathException e) {
+			throw new HttpStatusCodeException(HttpStatus.FORBIDDEN, e.getMessage(), e);
 		}
 		return new ModelAndView(renderComponentViewName, COMPONENT_PATH_MODEL_NAME, componentPath);
 	}

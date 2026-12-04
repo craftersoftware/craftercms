@@ -48,19 +48,8 @@ public class ComponentRenderControllerTest {
 		assertForbidden(controller, "/config/engine/site-config.xml");
 	}
 
-	@Test
-	public void pathIsNotCheckedWithoutPolicy() throws Exception {
-		ComponentRenderController controller = new ComponentRenderController(VIEW_NAME);
-
-		ModelAndView modelAndView = controller.render("/site/website/index.xml");
-
-		assertEquals("/site/website/index.xml", modelAndView.getModel().get(controller.COMPONENT_PATH_MODEL_NAME));
-	}
-
 	private ComponentRenderController createController() {
-		ComponentRenderController controller = new ComponentRenderController(VIEW_NAME);
-		controller.setContentPathPolicy(new ContentPathPolicy("/site/website", "/site/components"));
-		return controller;
+		return new ComponentRenderController(VIEW_NAME, new ContentPathPolicy("/site/website", "/site/components"));
 	}
 
 	private void assertForbidden(ComponentRenderController controller, String path) throws Exception {
