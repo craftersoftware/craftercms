@@ -16,6 +16,10 @@
 package org.craftercms.engine.controller;
 
 import org.craftercms.commons.validation.annotations.param.ValidExistingContentPath;
+import org.craftercms.core.exception.ForbiddenPathException;
+import org.craftercms.engine.exception.HttpStatusCodeException;
+import org.craftercms.engine.service.ContentPathPolicy;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +33,9 @@ import java.beans.ConstructorProperties;
 
 
 /**
+ * Renders a component. When a {@link ContentPathPolicy} is set, the {@code path} must be under its component render
+ * allowed paths; other paths get a 403.
+ *
  * @author Alfonso Vásquez
  */
 @Controller
@@ -42,15 +49,29 @@ public class ComponentRenderController {
 
 	private final String renderComponentViewName;
 
+	private ContentPathPolicy contentPathPolicy;
+
 	@ConstructorProperties({"renderComponentViewName"})
 	public ComponentRenderController(String renderComponentViewName) {
 		this.renderComponentViewName = renderComponentViewName;
 	}
 
+	public void setContentPathPolicy(ContentPathPolicy contentPathPolicy) {
+		this.contentPathPolicy = contentPathPolicy;
+	}
+
 	@RequestMapping(method = {RequestMethod.GET, RequestMethod.POST})
 	protected ModelAndView render(@NotEmpty @ValidExistingContentPath
 				      @RequestParam("path") String path) throws Exception {
-		return new ModelAndView(renderComponentViewName, COMPONENT_PATH_MODEL_NAME, path);
+		String componentPath = path;
+		if (contentPathPolicy != null) {
+			try {
+				componentPath = contentPathPolicy.checkComponentRenderPath(path);
+			} catch (ForbiddenPathException e) {
+				throw new HttpStatusCodeException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+			}
+		}
+		return new ModelAndView(renderComponentViewName, COMPONENT_PATH_MODEL_NAME, componentPath);
 	}
 
 }

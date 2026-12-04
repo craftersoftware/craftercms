@@ -1,0 +1,125 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.craftercms.engine.controller.rest;
+
+import org.craftercms.core.controller.rest.ExceptionHandlers;
+import org.craftercms.engine.navigation.NavBreadcrumbBuilder;
+import org.craftercms.engine.navigation.NavItem;
+import org.craftercms.engine.navigation.NavTreeBuilder;
+import org.craftercms.engine.service.ContentPathPolicy;
+import org.junit.Before;
+import org.junit.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+public class SiteNavigationControllerTest {
+
+	private static final String REST_BASE_URI = "/api/1";
+	private static final String TREE_URL = REST_BASE_URI + SiteNavigationController.URL_ROOT
+		+ SiteNavigationController.URL_TREE;
+	private static final String BREADCRUMB_URL = REST_BASE_URI + SiteNavigationController.URL_ROOT
+		+ SiteNavigationController.URL_BREADCRUMB;
+
+	private NavTreeBuilder navTreeBuilder;
+	private NavBreadcrumbBuilder navBreadcrumbBuilder;
+	private MockMvc mockMvc;
+
+	@Before
+	public void setUp() {
+		navTreeBuilder = mock(NavTreeBuilder.class);
+		navBreadcrumbBuilder = mock(NavBreadcrumbBuilder.class);
+		when(navTreeBuilder.getNavTree(anyString(), anyInt(), anyString())).thenReturn(new NavItem());
+		when(navBreadcrumbBuilder.getBreadcrumb(anyString(), anyString())).thenReturn(List.of());
+
+		ContentPathPolicy policy = new ContentPathPolicy("/site/website,/site/items", "/site/components");
+		SiteNavigationController controller = new SiteNavigationController(navTreeBuilder, navBreadcrumbBuilder,
+			policy);
+		mockMvc = MockMvcBuilders.standaloneSetup(controller)
+			.addPlaceholderValue("crafter.core.rest.base.uri", REST_BASE_URI)
+			.setControllerAdvice(new ExceptionHandlers())
+			.build();
+	}
+
+	@Test
+	public void treeWithAllowedUrlCallsBuilderWithNormalizedUrl() throws Exception {
+		mockMvc.perform(get(TREE_URL).param("url", "site//website/a").param("depth", "2"))
+			.andExpect(status().isOk());
+
+		verify(navTreeBuilder).getNavTree("/site/website/a", 2, "");
+	}
+
+	@Test
+	public void treeWithUrlOutsideAllowedPathsIsForbidden() throws Exception {
+		mockMvc.perform(get(TREE_URL).param("url", "/site/websitex")).andExpect(status().isForbidden());
+		mockMvc.perform(get(TREE_URL).param("url", "/config/engine")).andExpect(status().isForbidden());
+		mockMvc.perform(get(TREE_URL).param("url", "/")).andExpect(status().isForbidden());
+
+		verify(navTreeBuilder, never()).getNavTree(anyString(), anyInt(), anyString());
+	}
+
+	@Test
+	public void treeDoesNotCheckCurrentPageUrl() throws Exception {
+		mockMvc.perform(get(TREE_URL).param("url", "/site/website")
+				.param("currentPageUrl", "/config/engine/site-config.xml"))
+			.andExpect(status().isOk());
+
+		verify(navTreeBuilder).getNavTree("/site/website", 1, "/config/engine/site-config.xml");
+	}
+
+	@Test
+	public void breadcrumbWithAllowedUrlAndRootCallsBuilderWithNormalizedPaths() throws Exception {
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "//site/website/a/index.xml").param("root", "site/website"))
+			.andExpect(status().isOk());
+
+		verify(navBreadcrumbBuilder).getBreadcrumb("/site/website/a/index.xml", "/site/website");
+	}
+
+	@Test
+	public void breadcrumbWithEmptyRootStartsAtTheAllowedPathContainingTheUrl() throws Exception {
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/items/a/i.xml")).andExpect(status().isOk());
+
+		verify(navBreadcrumbBuilder).getBreadcrumb("/site/items/a/i.xml", "/site/items");
+	}
+
+	@Test
+	public void breadcrumbWithUrlOutsideAllowedPathsIsForbidden() throws Exception {
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/scripts/rest/a.get.groovy"))
+			.andExpect(status().isForbidden());
+
+		verify(navBreadcrumbBuilder, never()).getBreadcrumb(anyString(), any());
+	}
+
+	@Test
+	public void breadcrumbWithRootOutsideAllowedPathsIsForbidden() throws Exception {
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/website/a/index.xml").param("root", "/site"))
+			.andExpect(status().isForbidden());
+
+		verify(navBreadcrumbBuilder, never()).getBreadcrumb(anyString(), any());
+	}
+
+}
