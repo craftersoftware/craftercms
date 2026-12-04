@@ -154,6 +154,7 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
+import { CloseRounded } from '@mui/icons-material';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -921,39 +922,52 @@ function NodeSelector(props: NodeSelectorProps) {
 			{
 				key: MOVE_TO_FIELD_SNACKBAR_KEY,
 				action: (snackbarKey) => (
-					<Button
-						size="small"
-						color="inherit"
-						onClick={() => {
-							const {
-								formsStackData: latestStack,
-								contentTypes: latestContentTypes,
-								store: latestStore,
-								closeSnackbar: close
-							} = moveUndoRefs.current;
-							if (latestContentTypes) {
-								const undone = undoNodeSelectorMove({
+					<>
+						<Button
+							size="small"
+							color="inherit"
+							onClick={() => {
+								const {
+									formsStackData: latestStack,
+									contentTypes: latestContentTypes,
 									store: latestStore,
-									documentStack: documentFormStack(latestStack, stableForm),
-									contentTypesById: latestContentTypes,
-									applied: { ...undoSource, item: applied.item },
-									source: { ...undoTarget, index: undoTargetIndex }
-								});
-								// The item is back in its original field. Focus its row there.
-								if (undone) {
-									requestMovedRowFocus(
-										latestStore,
-										latestStack,
-										{ ...undoTarget, index: undone.insertedIndex },
-										undone.item.key
-									);
+									closeSnackbar: close
+								} = moveUndoRefs.current;
+								if (latestContentTypes) {
+									const undone = undoNodeSelectorMove({
+										store: latestStore,
+										documentStack: documentFormStack(latestStack, stableForm),
+										contentTypesById: latestContentTypes,
+										applied: { ...undoSource, item: applied.item },
+										source: { ...undoTarget, index: undoTargetIndex }
+									});
+									// The item is back in its original field. Focus its row there.
+									if (undone) {
+										requestMovedRowFocus(
+											latestStore,
+											latestStack,
+											{ ...undoTarget, index: undone.insertedIndex },
+											undone.item.key
+										);
+									}
 								}
-							}
-							close(snackbarKey);
-						}}
-					>
-						<FormattedMessage defaultMessage="Undo" />
-					</Button>
+								close(snackbarKey);
+							}}
+						>
+							<FormattedMessage defaultMessage="Undo" />
+						</Button>
+						<IconButton
+							size="small"
+							color="inherit"
+							aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
+							onClick={() => {
+								const { closeSnackbar } = moveUndoRefs.current;
+								closeSnackbar(snackbarKey);
+							}}
+						>
+							<CloseRounded />
+						</IconButton>
+					</>
 				)
 			}
 		);
