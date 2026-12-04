@@ -226,8 +226,8 @@
     * Plugins that import `video.js` or `video.js/dist/video-js.css` directly must declare `video.js` as their own dependency. Studio UI no longer provides it or its CSS.
     * Styles that target `.video-js` or `.vjs-*` classes no longer apply, because the component doesn't render them.
   * The props are unchanged (`src`, `autoplay`, `controls`, `height`, `width`, `muted`, `poster`, `type`). Behavior differences:
-    * With `controls`, the player fills the container width and uses a 16:9 aspect ratio unless `width` or `height` is set. Pass them explicitly if your layout depends on sizing.
-    * An explicit `type` still wins. Otherwise the type is inferred from the URL path extension, ignoring any query string. HLS (`.m3u8`, `application/x-mpegurl`, `application/vnd.apple.mpegurl`) and DASH (`.mpd`, `application/dash+xml`) are played by the HLS and DASH adapters, which load on demand.
+    * With `controls`, the player fills the container width unless `width` is set, and uses a 16:9 aspect ratio unless `height` is set. Pass them explicitly if your layout depends on sizing.
+    * An explicit `type` still wins. Otherwise the type is inferred from the URL path extension, ignoring any query string or fragment. HLS (`.m3u8`, `application/x-mpegurl`, `application/vnd.apple.mpegurl`) and DASH (`.mpd`, `application/dash+xml`) are played by the HLS and DASH adapters, which load on demand.
 
 ## 4.2.0
 
