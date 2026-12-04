@@ -18,6 +18,8 @@ FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS main
 ARG TOMCAT_VERSION
 ENV CATALINA_HOME=/usr/local/tomcat \
     TOMCAT_MAJOR="11"
+# Tomcat Native is installed in $CATALINA_HOME/lib, which is not on the default library path
+ENV LD_LIBRARY_PATH=$CATALINA_HOME/lib
 
 # Download Tomcat, and then Build tc-native
 RUN if [ -z "$TOMCAT_VERSION" ]; then \
@@ -59,7 +61,11 @@ RUN set -eux; \
     apk add --no-cache git; \
 #    apk add --no-cache vim; \
     apk add --no-cache nano; \
-    apk add --no-cache tini;
+    apk add --no-cache tini; \
+    # Runtime dependency of Tomcat Native (the build dependencies were removed above)
+    apk add --no-cache apr; \
+    # Fail the build if Tomcat Native has an unresolved shared library dependency
+    ldd $CATALINA_HOME/lib/libtcnative-2.so;
 
 # Create folders and make CRAFTER_HOME the workdir
 RUN mkdir -p /opt/crafter; \
@@ -98,6 +104,11 @@ COPY --chown=crafter:crafter ./bin/apache-tomcat/bin/setenv.sh ./bin/apache-tomc
 COPY --chown=crafter:crafter ./bin/apache-tomcat/conf ./bin/apache-tomcat/conf/
 COPY --chown=crafter:crafter ./bin/apache-tomcat/webapps ./bin/apache-tomcat/webapps/
 COPY --chown=crafter:crafter ./bin/apache-tomcat/shared ./bin/apache-tomcat/shared/
+
+# Keep JSSE as the default TLS implementation now that Tomcat Native is loaded.
+# Only the Listener element is changed (not the comment that mentions the class), and the build fails if the element is not found.
+RUN sed -i 's|<Listener className="org.apache.catalina.core.AprLifecycleListener" />|<Listener className="org.apache.catalina.core.AprLifecycleListener" useOpenSSL="false" />|' ./bin/apache-tomcat/conf/server.xml && \
+    grep -q 'useOpenSSL="false"' ./bin/apache-tomcat/conf/server.xml
 
 # Remove CATALINA_HOME from crafter-setenv.sh
 # Replace ports for default ones
