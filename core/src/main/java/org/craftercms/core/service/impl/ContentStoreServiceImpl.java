@@ -220,20 +220,20 @@ public class ContentStoreServiceImpl extends AbstractCachedContentStoreService i
 	@Override
 	public Content findContent(Context context, CachingOptions cachingOptions, String url)
 		throws InvalidContextException, StoreException {
-		if (context.getStoreAdapter().exists(context, cachingOptions, url)) {
-			return context.getStoreAdapter().findContent(context, cachingOptions, url);
-		} else {
-			String blobUrl = blobUrlResolver.getBlobUrl(url);
-			if (context.getStoreAdapter().exists(context, cachingOptions, blobUrl)) {
-				Content content = context.getStoreAdapter().findContent(context, cachingOptions, blobUrl);
-				try (InputStream is = content.getInputStream()) {
-					Blob blob = mapper.readValue(is, Blob.class);
-					BlobStore store = blobStoreResolver.getById(
-						new ConfigurationProviderImpl(cachingOptions, context), blob.getStoreId());
-					return new ResourceBasedContent(store.getResource(url, blob));
-				} catch (Exception e) {
-					throw new StoreException("Error reading blob file at " + blobUrl, e);
-				}
+		Content content = context.getStoreAdapter().findContent(context, cachingOptions, url);
+		if (content != null) {
+			return content;
+		}
+		String blobUrl = blobUrlResolver.getBlobUrl(url);
+		if (context.getStoreAdapter().exists(context, cachingOptions, blobUrl)) {
+			Content blobContent = context.getStoreAdapter().findContent(context, cachingOptions, blobUrl);
+			try (InputStream is = blobContent.getInputStream()) {
+				Blob blob = mapper.readValue(is, Blob.class);
+				BlobStore store = blobStoreResolver.getById(
+					new ConfigurationProviderImpl(cachingOptions, context), blob.getStoreId());
+				return new ResourceBasedContent(store.getResource(url, blob));
+			} catch (Exception e) {
+				throw new StoreException("Error reading blob file at " + blobUrl, e);
 			}
 		}
 		return null;

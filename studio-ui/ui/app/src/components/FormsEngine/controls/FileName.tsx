@@ -31,7 +31,7 @@ import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
 import { nanoid } from 'nanoid';
 import { nnou } from '../../../utils/object';
-import { getBasePath, getFileNameValueFromPath, getValidationValue, isFieldReadOnly } from '../lib/formUtils';
+import { getBasePath, getFileNameValueFromPath, getNumericValidationValue, isFieldReadOnly } from '../lib/formUtils';
 import { ensureSingleSlash } from '../../../utils/string';
 import type { Dispatch } from 'redux';
 import useLoadableAtom from '../lib/useLoadableAtom';
@@ -58,7 +58,7 @@ export function FileName(props: ControlProps<string>) {
 	const webUrlRoot = ensureSingleSlash(`${pathInSite.replace('/site/website', '/')}/`);
 	const dispatch = useDispatch();
 	const { formatMessage } = useIntl();
-	const maxLength: number | undefined = getValidationValue(field.validations, 'maxLength');
+	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	const readonly: boolean = isFieldReadOnly(field, formReadonly);
 	// Page URL (and component file name) rename is content_move on this item, exposed as the rename bit.
 	const canRename = useFormItemSelector((item) => Boolean(item?.availableActionsMap?.rename));
@@ -115,7 +115,11 @@ export function FileName(props: ControlProps<string>) {
 					!isNewForm &&
 					canRename && (
 						<Tooltip title={formatMessage({ defaultMessage: 'Edit' })}>
-							<IconButton onClick={handleEdit} disabled={readonly}>
+							<IconButton
+								onClick={handleEdit}
+								disabled={readonly}
+								aria-label={formatMessage({ defaultMessage: 'Edit' })}
+							>
 								<EditOutlinedIcon />
 							</IconButton>
 						</Tooltip>
