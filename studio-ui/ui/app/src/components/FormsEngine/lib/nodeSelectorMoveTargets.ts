@@ -39,6 +39,22 @@ export function documentFormStack(
 	return formsStackData.slice(start);
 }
 
+/**
+ * A repeat-item form carries the parent's item but only that item's fields, and it is not an embedded component, so
+ * Move to field would list the parent type's fields and apply nothing. The same is true of a form opened from it.
+ */
+export function repeatFormBlocksMove(formsStackData: StableFormContextProps[], form: StableFormContextProps): boolean {
+	const index = formsStackData.lastIndexOf(form);
+	if (index === -1) return Boolean(form.props?.repeat?.fieldId);
+	for (let i = index; i >= 0; i--) {
+		const entry = formsStackData[i];
+		if (entry.props?.repeat?.fieldId) return true;
+		// A repeat form is not embedded, so it is checked above. Anything else that is not embedded is the document root.
+		if (!isEmbeddedForm(entry.props ?? {})) return false;
+	}
+	return false;
+}
+
 /** Why a type-compatible destination cannot accept the move right now. */
 export type NodeSelectorMoveTargetReason = 'maxCount' | 'duplicate' | 'readonly';
 

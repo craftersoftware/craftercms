@@ -24,6 +24,7 @@ import type { NodeSelectorItem } from '../controls/NodeSelector';
 const {
 	collectEmbeddedSelfAndDescendantIds,
 	documentFormStack,
+	repeatFormBlocksMove,
 	embeddedItemContentTypeId,
 	enumerateNodeSelectorMoveTargets
 } = await import('./nodeSelectorMoveTargets.ts');
@@ -292,5 +293,24 @@ describe('documentFormStack', () => {
 
 	it('is empty when the form is not on the stack', () => {
 		assert.deepEqual(documentFormStack(stack, { props: {} } as never), []);
+	});
+});
+
+describe('repeatFormBlocksMove', () => {
+	const page = { props: { update: { path: '/site/website/index.xml' } } };
+	const repeat = { props: { repeat: { fieldId: 'slides_o' } } };
+	const embeddedInRepeat = { props: { update: { path: '/site/website/index.xml', modelId: 'slide-child' } } };
+	const embeddedOnPage = { props: { update: { path: '/site/website/index.xml', modelId: 'hero' } } };
+
+	it('blocks a repeat form and a form opened from it', () => {
+		const stack = [page, repeat, embeddedInRepeat] as never[];
+		assert.equal(repeatFormBlocksMove(stack, repeat as never), true);
+		assert.equal(repeatFormBlocksMove(stack, embeddedInRepeat as never), true);
+	});
+
+	it('allows the page and an embedded component that is not under a repeat', () => {
+		const stack = [page, embeddedOnPage] as never[];
+		assert.equal(repeatFormBlocksMove(stack, page as never), false);
+		assert.equal(repeatFormBlocksMove(stack, embeddedOnPage as never), false);
 	});
 });

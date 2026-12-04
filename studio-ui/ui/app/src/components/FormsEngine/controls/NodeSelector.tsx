@@ -126,6 +126,7 @@ import {
 	documentFormStack,
 	embeddedItemContentTypeId,
 	enumerateNodeSelectorMoveTargets,
+	repeatFormBlocksMove,
 	type NodeSelectorMoveTarget
 } from '../lib/nodeSelectorMoveTargets';
 import { applyNodeSelectorMove, readValuesWithOpenForms, undoNodeSelectorMove } from '../lib/applyNodeSelectorMove';
@@ -841,13 +842,14 @@ function NodeSelector(props: NodeSelectorProps) {
 		},
 		[moveUndoRefs, moveSnackbarOwnerToken]
 	);
+	const moveToFieldBlocked = repeatFormBlocksMove(formsStackData, stableForm);
 	const handleMoveToField = (target: NodeSelectorMoveTarget, targetIndex: number) => {
-		if (moveDialogIndex == null || !moveDialogItem || !contentTypes) return;
+		if (moveDialogIndex == null || !moveDialogItem || !contentTypes) return false;
 		const documentStack = documentFormStack(formsStackData, stableForm);
 		const rootForm = documentStack[0];
 		const rootModelId = rootForm?.itemMeta?.id;
 		const rootContentType = rootForm?.itemMeta?.contentType;
-		if (!rootForm || !rootModelId || !rootContentType) return;
+		if (!rootForm || !rootModelId || !rootContentType) return false;
 		const source = { modelId: id, fieldId: field.id, index: moveDialogIndex };
 		const applied = applyNodeSelectorMove({
 			store,
@@ -861,7 +863,8 @@ function NodeSelector(props: NodeSelectorProps) {
 			target: { modelId: target.modelId, fieldId: target.fieldId },
 			targetIndex
 		});
-		if (!applied) return;
+		// A move that does not apply leaves the dialog open. Closing it drops focus and reports nothing.
+		if (!applied) return false;
 		const focusRequested = requestMovedRowFocus(
 			store,
 			formsStackData,
@@ -995,7 +998,7 @@ function NodeSelector(props: NodeSelectorProps) {
 						</ListItemText>
 					</MenuItem>
 				)}
-				{!readonly && (
+				{!readonly && !moveToFieldBlocked && (
 					<MenuItem
 						onClick={() => {
 							const index = itemMenu!.index;

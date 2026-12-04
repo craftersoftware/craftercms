@@ -346,6 +346,47 @@ describe('NodeSelector Move to field entry', () => {
 			`Item More menu lists Move to field…; got: ${JSON.stringify(menuTexts)}`
 		);
 	});
+
+	it('does not offer Move to field… from a repeat-item form', async () => {
+		const store = createItemsStore({
+			...baseItems(),
+			[sourcePath]: {
+				...included,
+				availableActionsMap: { edit: true }
+			}
+		});
+		const entry = createEntry(['nodes_o']);
+		entry.props = { repeat: { fieldId: 'slides_o' } } as never;
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry },
+				React.createElement(NodeSelector as never, {
+					field: fieldFor('nodes_o', 'node-selector'),
+					value: [{ key: sourcePath, value: 'Source', include: sourcePath }],
+					setValue: () => undefined,
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} }
+				})
+			)
+		);
+		const more = host.querySelector<HTMLButtonElement>('button[aria-label="Options for Source"]');
+		assert.ok(more);
+		await act(async () => {
+			more.click();
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		});
+		const menuTexts = Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent);
+		assert.equal(
+			menuTexts.some((text) => (text ?? '').includes('Move to field')),
+			false,
+			`Item More menu lists Move to field…; got: ${JSON.stringify(menuTexts)}`
+		);
+	});
 });
 
 describe('NodeSelector reorder dialog', () => {

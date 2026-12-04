@@ -120,6 +120,26 @@ describe('MoveToFieldDialog', () => {
 		assert.deepEqual(accepted, [{ modelId: 'page-1', fieldId: 'right_o', targetIndex: 1 }]);
 	});
 
+	it('stays open when the move is rejected', async () => {
+		let closed = 0;
+		await renderDialog({
+			targets: destinations,
+			onClose() {
+				closed += 1;
+			},
+			onAccept() {
+				return false;
+			}
+		});
+		const move = Array.from(document.body.querySelectorAll('button')).find((button) => button.textContent === 'Move');
+		assert.ok(move);
+		await act(async () => {
+			(move as HTMLButtonElement).click();
+		});
+		assert.equal(closed, 0);
+		assert.ok(document.body.querySelector('[role="dialog"]'));
+	});
+
 	it('names the dialog and the destination list, and marks the selected destination as pressed', async () => {
 		await renderDialog({ targets: destinations });
 

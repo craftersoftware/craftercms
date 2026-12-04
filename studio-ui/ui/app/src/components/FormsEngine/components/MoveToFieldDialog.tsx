@@ -39,8 +39,8 @@ export interface MoveToFieldDialogProps {
 	itemLabel: string;
 	targets: NodeSelectorMoveTarget[];
 	onClose(): void;
-	/** Called when the user accepts a destination and insert position. */
-	onAccept?(target: NodeSelectorMoveTarget, targetIndex: number): void;
+	/** Called when the user accepts a destination and insert position. Return false to keep the dialog open. */
+	onAccept?(target: NodeSelectorMoveTarget, targetIndex: number): boolean | void;
 }
 
 export type MoveToFieldDialogBodyProps = Omit<MoveToFieldDialogProps, 'open' | 'itemLabel'>;
@@ -85,7 +85,7 @@ export function MoveToFieldDialogBody(props: MoveToFieldDialogBodyProps) {
 
 	const handleAccept = () => {
 		if (!selectedTarget) return;
-		onAccept?.(selectedTarget, position);
+		if (onAccept?.(selectedTarget, position) === false) return;
 		onClose();
 	};
 
