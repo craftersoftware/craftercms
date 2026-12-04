@@ -670,6 +670,14 @@ pipelines:
                 operations:
                     -   type: dbScriptUpgrader
                         filename: upgrade/5.0.x/5.0.0.27-to-5.0.0.28.sql
+            -   currentVersion: 5.0.0.28
+                nextVersion: 5.0.0.29
+                operations:
+                    -   type: globalRepoUpgrader
+                        files:
+                            -   src: repo-bootstrap/global/configuration/samples/sample-config-list.xml
+                                dest: /configuration/samples/sample-config-list.xml
+                        commitDetails: Remove legacy site config tools entry from the config list sample
 
     # Pipeline to upgrade site repositories
     site:
@@ -1125,6 +1133,12 @@ configurations:
                         -   type: xsltFileUpgrader
                             template: crafter/studio/upgrade/5.0.x/config/config-list/config-list-v5.0.0.0.xslt
                             commitDetails: Remove box configs
+                -   currentVersion: 5.0.0.0
+                    nextVersion: 5.0.0.1
+                    operations:
+                        -   type: xsltFileUpgrader
+                            template: crafter/studio/upgrade/5.0.x/config/config-list/config-list-v5.0.0.1.xslt
+                            commitDetails: Remove legacy site config tools entry
 
     site-config-tools:
         module: studio

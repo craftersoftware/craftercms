@@ -65,6 +65,9 @@ public class XsltTest {
 	private enum Scenario {
 		XSLT,
 		SHIPPED_SITE_CONFIG_TOOLS,
+		CONFIG_LIST_PIPELINE,
+		CONFIG_LIST_COMMENTS,
+		SHIPPED_CONFIG_LIST,
 		SHIPPED_SITE_CONFIG,
 		SITE_CONFIG_V10_CHAIN,
 		UI_PIPELINE,
@@ -108,6 +111,10 @@ public class XsltTest {
 		addXsltCases(rows, "globalPermissions50023Test", globalPermissions50023TestData());
 		addXsltCases(rows, "globalPermissions50025Test", globalPermissions50025TestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
+		addXsltCases(rows, "configList5001Test", configList5001TestData());
+		addScenario(rows, "configListUpgradeRemovesLegacySiteConfigToolsEntry", Scenario.CONFIG_LIST_PIPELINE);
+		addScenario(rows, "configListUpgradeKeepsComments", Scenario.CONFIG_LIST_COMMENTS);
+		addScenario(rows, "shippedConfigListsOmitLegacySiteConfigToolsEntry", Scenario.SHIPPED_CONFIG_LIST);
 		addScenario(rows, "shippedSiteConfigToolsRemoveLegacyContentTypesTool", Scenario.SHIPPED_SITE_CONFIG_TOOLS);
 		addScenario(rows, "shippedSiteConfigOmitsUnusedElements", Scenario.SHIPPED_SITE_CONFIG);
 		addScenario(rows, "cleanedVersion10SiteConfigUpgradeChain", Scenario.SITE_CONFIG_V10_CHAIN);
@@ -135,6 +142,9 @@ public class XsltTest {
 		switch (scenario) {
 			case XSLT -> testXsltTemplate(template, content, expected, params);
 			case SHIPPED_SITE_CONFIG_TOOLS -> shippedSiteConfigToolsRemoveLegacyContentTypesTool();
+			case CONFIG_LIST_PIPELINE -> configListUpgradeRemovesLegacySiteConfigToolsEntry();
+			case CONFIG_LIST_COMMENTS -> configListUpgradeKeepsComments();
+			case SHIPPED_CONFIG_LIST -> shippedConfigListsOmitLegacySiteConfigToolsEntry();
 			case SHIPPED_SITE_CONFIG -> shippedSiteConfigOmitsUnusedElements();
 			case SITE_CONFIG_V10_CHAIN -> cleanedVersion10SiteConfigUpgradeChain();
 			case UI_PIPELINE -> uiPipelineContinuesFrom4500ThroughContentTypeManagement();
@@ -659,6 +669,86 @@ public class XsltTest {
 		assertEquals(text(siteConfig, "live-url").trim(), "");
 		Element monitor = childElement(childElement(siteConfig, "contentMonitoring"), "monitor");
 		assertEquals(childElement(monitor, "name").getTextContent().trim(), "Content Expiring Tomorrow");
+	}
+
+	private static final String CONFIG_LIST_PIPELINE = "configurations.config-list.pipeline.versions";
+
+	private static final String CONFIG_LIST_V5001_TEMPLATE =
+		"crafter/studio/upgrade/5.0.x/config/config-list/config-list-v5.0.0.1.xslt";
+
+	private static final String LEGACY_SITE_CONFIG_TOOLS_PATH = "administration/site-config-tools.xml";
+
+	/**
+	 * The 5.0.0.1 step removes only the legacy site config tools entry. The fixtures cover a stock
+	 * list with the entry, a customized list (custom entries, a comment, a padded path and a similarly
+	 * named file that must stay), and a list that no longer has the entry. The version element is
+	 * updated by the upgrade manager, not the template.
+	 */
+	public static Object[][] configList5001TestData() {
+		ClassPathResource template = new ClassPathResource(CONFIG_LIST_V5001_TEMPLATE);
+		String base = "crafter/studio/upgrade/xslt/config-list/5.0.0.1/";
+		return new Object[][]{
+			new Object[]{
+				template,
+				new ClassPathResource(base + "removed/input.xml"),
+				new ClassPathResource(base + "removed/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				template,
+				new ClassPathResource(base + "custom/input.xml"),
+				new ClassPathResource(base + "custom/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				template,
+				new ClassPathResource(base + "absent/input.xml"),
+				new ClassPathResource(base + "absent/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	public void configListUpgradeRemovesLegacySiteConfigToolsEntry() throws Exception {
+		HierarchicalConfiguration config = productionUpgradeConfig();
+		assertEquals(templatesFrom(config, CONFIG_LIST_PIPELINE, "5.0.0.0"), List.of(CONFIG_LIST_V5001_TEMPLATE));
+		assertEquals(finalVersion(config, CONFIG_LIST_PIPELINE, "5.0.0.0"), "5.0.0.1");
+		assertEquals(templatesFrom(config, CONFIG_LIST_PIPELINE, "5.0-t"),
+			List.of("crafter/studio/upgrade/5.0.x/config/config-list/config-list-v5.0.0.0.xslt",
+				CONFIG_LIST_V5001_TEMPLATE));
+		assertTrue(templatesFrom(config, CONFIG_LIST_PIPELINE, "5.0.0.1").isEmpty(),
+			"lists already at 5.0.0.1 must not run another config-list step");
+	}
+
+	public void configListUpgradeKeepsComments() throws Exception {
+		String upgraded = applyTemplates(
+			readResource("crafter/studio/upgrade/xslt/config-list/5.0.0.1/custom/input.xml"),
+			CONFIG_LIST_V5001_TEMPLATE);
+		assertTrue(upgraded.contains("Added by the project"), "the project comment must be kept");
+		assertFalse(upgraded.contains(LEGACY_SITE_CONFIG_TOOLS_PATH + "</path>"));
+		assertTrue(upgraded.contains("administration/site-config-tools-extra.xml"));
+	}
+
+	/**
+	 * The four blueprints and the global sample ship at 5.0.0.1 without the entry, so new sites and
+	 * fresh installs do not depend on the 5.0.0.0 to 5.0.0.1 step.
+	 */
+	public void shippedConfigListsOmitLegacySiteConfigToolsEntry() throws Exception {
+		String[] paths = {
+			"repo-bootstrap/global/blueprints/1000_website_editorial/config/studio/administration/config-list.xml",
+			"repo-bootstrap/global/blueprints/2000_headless_store/config/studio/administration/config-list.xml",
+			"repo-bootstrap/global/blueprints/4000_empty/config/studio/administration/config-list.xml",
+			"repo-bootstrap/global/blueprints/5000_headless_blog/config/studio/administration/config-list.xml",
+			"repo-bootstrap/global/configuration/samples/sample-config-list.xml"
+		};
+		for (String path : paths) {
+			assertEquals(version(path), "5.0.0.1", path);
+			NodeList listed = parseXml(path).getElementsByTagName("path");
+			for (int i = 0; i < listed.getLength(); i++) {
+				assertFalse(LEGACY_SITE_CONFIG_TOOLS_PATH.equals(listed.item(i).getTextContent().trim()),
+					path + " still lists " + LEGACY_SITE_CONFIG_TOOLS_PATH);
+			}
+		}
 	}
 
 	public static Object[][] globalPermissions50010TestData() {

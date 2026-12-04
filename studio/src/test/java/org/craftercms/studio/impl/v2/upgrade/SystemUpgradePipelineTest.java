@@ -72,6 +72,17 @@ public class SystemUpgradePipelineTest {
 			"version:" + currentVersion, from4513.get(from4513.size() - 1));
 	}
 
+	@Test
+	public void lastStepRefreshesTheConfigListSample() throws Exception {
+		List<String> steps = pipelineSteps("5.0.0.28");
+		assertEquals(steps.toString(), 2, steps.size());
+		assertTrue(steps.get(0), steps.get(0).startsWith("globalRepoUpgrader 5.0.0.28->5.0.0.29 "));
+		assertTrue(steps.get(0), steps.get(0).contains(
+			"repo-bootstrap/global/configuration/samples/sample-config-list.xml"));
+		assertTrue(steps.get(0), steps.get(0).contains("/configuration/samples/sample-config-list.xml"));
+		assertEquals("version:5.0.0.29", steps.get(steps.size() - 1));
+	}
+
 	/**
 	 * Test resources ship a stub {@code pipelines.yaml} on the same classpath path, so this loads the
 	 * production file that sits next to the installed schema.
