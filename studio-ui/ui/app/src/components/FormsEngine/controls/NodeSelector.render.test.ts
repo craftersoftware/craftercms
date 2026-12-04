@@ -734,6 +734,19 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		assert.equal(document.activeElement, rowLabelled(host, 'Hero One'));
 	});
 
+	it('focuses a row in the source field when the destination field is not mounted', async () => {
+		const type = { ...pageType, fields: { ...pageType.fields, other_o: nsField('other_o', 'Other') } };
+		const page = formEntry('page-1', type, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);
+		page.atoms.valueByFieldId.other_o = atom([]) as never;
+		const { host, jotaiStore } = await mountField(page, [page], 'nodes_o');
+
+		await moveViaDialog(host, 'Hero Two', 'Other');
+
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'other_o'), ['hero-2']);
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero One'));
+	});
+
 	it('focuses the row that took the moved item’s place when the destination is in the parent form', async () => {
 		const [a, b, c] = [hero('hero-a', 'Hero A'), hero('hero-b', 'Hero B'), hero('hero-c', 'Hero C')];
 		const page = formEntry('page-1', pageType, 'nodes_o', [hero('hero-1', 'Hero One', [a, b, c])]);

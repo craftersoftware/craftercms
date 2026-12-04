@@ -48,6 +48,7 @@ import React, {
 	Suspense,
 	SyntheticEvent,
 	useEffect,
+	useId,
 	useMemo,
 	useState
 } from 'react';
@@ -130,7 +131,11 @@ import {
 	type NodeSelectorMoveTarget
 } from '../lib/nodeSelectorMoveTargets';
 import { applyNodeSelectorMove, readValuesWithOpenForms, undoNodeSelectorMove } from '../lib/applyNodeSelectorMove';
-import { nodeSelectorFocusRequestAtom, useNodeSelectorFocusRequest } from '../lib/nodeSelectorFocusRequest';
+import {
+	isNodeSelectorMounted,
+	nodeSelectorFocusRequestAtom,
+	useNodeSelectorFocusRequest
+} from '../lib/nodeSelectorFocusRequest';
 import MoveToFieldDialog from '../components/MoveToFieldDialog';
 import TypeList from '../../ContentTypeManagement/components/TypeList';
 import { SearchBar } from '../../SearchBar';
@@ -158,9 +163,9 @@ const MOVE_TO_FIELD_SNACKBAR_KEY = 'formsEngine.moveToField';
 const moveSnackbarOwner: { current: object | null } = { current: null };
 
 /**
- * Asks the destination row to take focus after a move. Only the top form's selectors can: the forms below it are
- * covered by the stacked-form drawer, and the fields of an embedded item are only shown in that item's own form. Returns
- * whether it asked, so the caller can keep focus somewhere else when it did not.
+ * Asks the destination row to take focus after a move. Only a selector mounted on the top form can take it: the forms
+ * below it are covered, an embedded item's fields show only in that item's form, and a field left off this form is not
+ * mounted. Returns whether it asked, so the caller can keep focus in the source field when it did not.
  */
 function requestMovedRowFocus(
 	store: JotaiStore,
@@ -170,7 +175,13 @@ function requestMovedRowFocus(
 ): boolean {
 	const top = formsStackData[formsStackData.length - 1];
 	const topModelId = top?.itemMeta?.id ?? top?.props?.update?.modelId;
-	if (topModelId == null || String(topModelId) !== destination.modelId) return false;
+	if (
+		topModelId == null ||
+		String(topModelId) !== destination.modelId ||
+		!isNodeSelectorMounted(destination.modelId, destination.fieldId)
+	) {
+		return false;
+	}
 	store.set(nodeSelectorFocusRequestAtom, { ...destination, key, at: Date.now() });
 	return true;
 }
@@ -307,6 +318,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const dispatch = useDispatch();
 	const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLButtonElement | null>(null);
 	const [itemMenu, setItemMenu] = useState<{ anchor: HTMLElement; index: number } | null>(null);
+	const itemMenuId = useId();
 	const [moveDialogIndex, setMoveDialogIndex] = useState<number | null>(null);
 	const contentTypes = useContentTypes();
 	const siteId = useActiveSiteId();
@@ -965,6 +977,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				onClose={closeItemMenu}
 				slotProps={{
 					list: {
+						id: itemMenuId,
 						'aria-label': formatMessage({ defaultMessage: 'Options for {item}' }, { item: itemMenuLabel })
 					}
 				}}
@@ -1252,18 +1265,21 @@ function NodeSelector(props: NodeSelectorProps) {
 													</ReorderMoveButton>
 												</>
 											)}
-											<IconButton
-												size="small"
-												aria-label={optionsLabel}
-												aria-haspopup="menu"
-												aria-expanded={itemMenu?.index === index}
-												onClick={(e) => {
-													e.stopPropagation();
-													setItemMenu({ anchor: e.currentTarget, index });
-												}}
-											>
-												<MoreVertRounded fontSize="small" />
-											</IconButton>
+											<Tooltip describeChild title={<FormattedMessage defaultMessage="Options" />}>
+												<IconButton
+													size="small"
+													aria-label={optionsLabel}
+													aria-haspopup="menu"
+													aria-expanded={itemMenu?.index === index}
+													aria-controls={itemMenu?.index === index ? itemMenuId : undefined}
+													onClick={(e) => {
+														e.stopPropagation();
+														setItemMenu({ anchor: e.currentTarget, index });
+													}}
+												>
+													<MoreVertRounded fontSize="small" />
+												</IconButton>
+											</Tooltip>
 										</Box>
 									</Box>
 								);

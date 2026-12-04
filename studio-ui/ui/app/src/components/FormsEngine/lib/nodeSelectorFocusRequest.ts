@@ -15,7 +15,7 @@
  */
 
 import { atom, type PrimitiveAtom, useStore } from 'jotai';
-import { type RefObject, useLayoutEffect } from 'react';
+import { type RefObject, useEffect, useLayoutEffect } from 'react';
 import type { NodeSelectorItem } from '../controls/NodeSelector';
 
 /** A request to focus one row of a node selector. Another instance (the move's destination) consumes it. */
@@ -37,6 +37,17 @@ export const FOCUS_REQUEST_MAX_AGE_MS = 1000;
 export const nodeSelectorFocusRequestAtom: PrimitiveAtom<NodeSelectorFocusRequest | null> = atom(
 	null as NodeSelectorFocusRequest | null
 );
+
+const mountedNodeSelectors = new Set<string>();
+
+function selectorKey(modelId: string, fieldId: string): string {
+	return `${modelId}\0${fieldId}`;
+}
+
+/** True when a node selector for this model and field is mounted, so it can take the focus request. */
+export function isNodeSelectorMounted(modelId: string, fieldId: string): boolean {
+	return mountedNodeSelectors.has(selectorKey(String(modelId), fieldId));
+}
 
 /** Whether `request` is for this field, still fresh, and its row is in `list`. */
 export function matchesFocusRequest(
@@ -67,6 +78,13 @@ export function useNodeSelectorFocusRequest(args: {
 }) {
 	const { modelId, fieldId, list, rootRef } = args;
 	const store = useStore();
+	useEffect(() => {
+		const key = selectorKey(String(modelId), fieldId);
+		mountedNodeSelectors.add(key);
+		return () => {
+			mountedNodeSelectors.delete(key);
+		};
+	}, [modelId, fieldId]);
 	useLayoutEffect(() => {
 		const request = store.get(nodeSelectorFocusRequestAtom);
 		if (!matchesFocusRequest(request, { modelId, fieldId, list })) return;

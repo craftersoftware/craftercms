@@ -185,6 +185,23 @@ describe('NodeSelector row button names', () => {
 		assert.deepEqual(menuLabels(), ['Edit', 'Move to field…', 'Unlink']);
 	});
 
+	it('shows an Options tooltip and points the open menu from the More button', async () => {
+		const host = await renderSelector(false);
+		const button = host.querySelector<HTMLButtonElement>('button[aria-label="Options for Article"]');
+		assert.ok(button);
+		assert.equal(button.getAttribute('aria-controls'), null);
+		await act(async () => {
+			button.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		});
+		assert.equal(document.querySelector('[role="tooltip"]')?.textContent, 'Options');
+		assert.equal(button.getAttribute('aria-label'), 'Options for Article');
+		await openOptions(host, 'Article');
+		const menu = document.body.querySelector<HTMLElement>('[role="menu"]');
+		assert.ok(menu?.id);
+		assert.equal(button.getAttribute('aria-controls'), menu.id);
+	});
+
 	it('offers only View in a read-only field', async () => {
 		const host = await renderSelector(true);
 		const labels = labelsOf(host);
