@@ -33,7 +33,7 @@ import java.util.List;
  * Each endpoint has a list of allowed folder prefixes. A path is allowed when, after normalization (leading
  * {@code /} added, repeated {@code /} collapsed), it is equal to one of the prefixes or is under it on a path
  * segment boundary: {@code /site/website} allows {@code /site/website/a/index.xml} but not {@code /site/websitex}.
- * An empty list allows no paths.
+ * Paths with a {@code .} or {@code ..} segment are never allowed. An empty list allows no paths.
  * <p>
  * The global lists come from the server configuration. A site can replace a list in its site configuration with
  * {@code navigation.allowedPaths} or {@code componentRender.allowedPaths} (comma-separated prefixes).
@@ -136,15 +136,31 @@ public class ContentPathPolicy {
 
 	/**
 	 * Returns true if the normalized path is equal to the normalized prefix or under it on a segment boundary.
+	 * A path with a {@code .} or {@code ..} segment is never under a prefix.
 	 */
 	public static boolean isUnder(String path, String prefix) {
-		if (path == null || prefix == null) {
+		if (path == null || prefix == null || hasDotSegment(path)) {
 			return false;
 		}
 		if (PATH_SEPARATOR.equals(prefix) || path.equals(prefix)) {
 			return true;
 		}
 		return path.startsWith(prefix + PATH_SEPARATOR);
+	}
+
+	/**
+	 * Returns true if any segment of the path is {@code .} or {@code ..}.
+	 */
+	public static boolean hasDotSegment(String path) {
+		if (path == null) {
+			return false;
+		}
+		for (String segment : StringUtils.split(path, PATH_SEPARATOR)) {
+			if (".".equals(segment) || "..".equals(segment)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

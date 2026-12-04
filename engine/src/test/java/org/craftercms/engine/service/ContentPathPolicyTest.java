@@ -73,6 +73,21 @@ public class ContentPathPolicyTest {
 	}
 
 	@Test
+	public void deniesDotSegments() {
+		assertForbiddenNavigation("/site/website/../../config");
+		assertForbiddenNavigation("/site/website/..");
+		assertForbiddenNavigation("/site/website/./a");
+		assertForbiddenComponent("/site/components/../website/index.xml");
+		assertForbidden(() -> new ContentPathPolicy("/", "/").checkNavigationPath("/site/../config"));
+		assertNull(policy.getNavigationRoot("/site/website/../index.xml"));
+	}
+
+	@Test
+	public void dotsInsideSegmentNamesAreAllowed() throws Exception {
+		assertEquals("/site/website/a.b/..c/index.xml", policy.checkNavigationPath("/site/website/a.b/..c/index.xml"));
+	}
+
+	@Test
 	public void parsesAndNormalizesPrefixes() throws Exception {
 		ContentPathPolicy custom = new ContentPathPolicy(" site/website/ , //site//items ,, ", "/");
 
@@ -150,6 +165,8 @@ public class ContentPathPolicyTest {
 		assertTrue(ContentPathPolicy.isUnder("/x", "/"));
 		assertFalse(ContentPathPolicy.isUnder("/site/websitex", "/site/website"));
 		assertFalse(ContentPathPolicy.isUnder(null, "/site/website"));
+		assertFalse(ContentPathPolicy.isUnder("/site/website/..", "/site/website"));
+		assertFalse(ContentPathPolicy.isUnder("/site/./x", "/"));
 	}
 
 	private void setSiteConfig(String xml, char listDelimiter) throws Exception {
