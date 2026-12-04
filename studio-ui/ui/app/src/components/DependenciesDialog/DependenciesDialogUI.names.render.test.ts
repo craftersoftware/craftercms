@@ -101,7 +101,7 @@ describe('dependencies type filter options', () => {
 	it('names the listbox and keeps each option radio presentational, with aria-selected on the option', async () => {
 		const host = await render();
 		const combobox = [...host.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
-			(node) => accessibleName(node) === 'Reference type'
+			(node) => accessibleName(node) === 'Reference Type'
 		);
 		assert.ok(combobox, 'the reference type combobox is missing');
 		await act(async () => {
