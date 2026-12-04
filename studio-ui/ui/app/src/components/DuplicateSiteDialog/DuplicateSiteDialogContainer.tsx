@@ -368,7 +368,7 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 										</Typography>
 										<Typography variant="body2" gutterBottom>
 											<span>
-												<FormattedMessage defaultMessage="Source project" />:{' '}
+												<FormattedMessage defaultMessage="Source Project" />:{' '}
 											</span>{' '}
 											{site.sourceSiteId}
 										</Typography>

@@ -69,14 +69,14 @@ describe('site search sort order names', () => {
 		const host = await render();
 		const combobox = host.querySelector<HTMLElement>('[role="combobox"]');
 		assert.ok(combobox, 'the sort order combobox is missing');
-		assert.equal(accessibleName(combobox), 'Sort order');
+		assert.equal(accessibleName(combobox), 'Sort Order');
 		assert.equal(combobox.hasAttribute('aria-labelledby'), false, 'the combobox points at a label that is not shown');
 		await act(async () => {
 			combobox.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 }));
 		});
 		const listbox = document.querySelector<HTMLElement>('[role="listbox"]');
 		assert.ok(listbox, 'the sort order listbox did not open');
-		assert.equal(accessibleName(listbox), 'Sort order');
+		assert.equal(accessibleName(listbox), 'Sort Order');
 		assert.equal(listbox.hasAttribute('aria-labelledby'), false, 'the listbox points at a label that is not shown');
 	});
 });
