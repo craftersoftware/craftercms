@@ -17,6 +17,7 @@ package org.craftercms.engine.service;
 
 import org.apache.commons.configuration2.HierarchicalConfiguration;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.craftercms.core.exception.ForbiddenPathException;
 import org.craftercms.engine.util.ConfigUtils;
 import org.slf4j.Logger;
@@ -174,7 +175,7 @@ public class ContentPathPolicy {
 					String prefix = normalize(token);
 					if (prefix != null) {
 						if (prefix.length() > 1 && prefix.endsWith(PATH_SEPARATOR)) {
-							prefix = StringUtils.removeEnd(prefix, PATH_SEPARATOR);
+							prefix = Strings.CS.removeEnd(prefix, PATH_SEPARATOR);
 						}
 						if (!paths.contains(prefix)) {
 							paths.add(prefix);
