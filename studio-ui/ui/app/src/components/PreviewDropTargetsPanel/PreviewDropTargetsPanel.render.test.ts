@@ -102,6 +102,7 @@ describe('PreviewDropTargetsPanel compatible types', () => {
 		assert.equal(lists.length, 1);
 		const list = lists[0];
 		const subheader = list.querySelector(':scope > li.MuiListSubheader-root') as HTMLElement;
+		assert.equal(subheader.textContent, 'Compatible Types');
 		assert.equal(list.getAttribute('aria-labelledby'), subheader.id);
 		const items = Array.from(list.querySelectorAll(':scope > li:not(.MuiListSubheader-root)'));
 		assert.equal(items.length, 2);
