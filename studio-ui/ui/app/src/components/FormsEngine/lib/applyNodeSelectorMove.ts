@@ -89,6 +89,7 @@ function updateModelFieldInValues(
 	if (!contentType?.fields) return null;
 
 	for (const field of Object.values(contentType.fields)) {
+		// A repeat is not entered, matching the destination list. A field inside one cannot be updated.
 		if (field.type !== 'node-selector') continue;
 		const items = nodeSelectorItems(values[field.id]);
 		const pathRootFieldId = rootFieldId ?? field.id;

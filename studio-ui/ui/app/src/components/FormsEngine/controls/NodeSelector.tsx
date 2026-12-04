@@ -855,6 +855,7 @@ function NodeSelector(props: NodeSelectorProps) {
 		},
 		[moveUndoRefs, moveSnackbarOwnerToken]
 	);
+	// Hidden on a repeat-item form and on a form opened from one. A node selector inside the repeat is not a destination.
 	const moveToFieldBlocked = repeatFormBlocksMove(formsStackData, stableForm);
 	const handleMoveToField = (target: NodeSelectorMoveTarget, targetIndex: number) => {
 		if (moveDialogIndex == null || !moveDialogItem || !contentTypes) return false;

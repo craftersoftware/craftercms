@@ -40,8 +40,10 @@ export function documentFormStack(
 }
 
 /**
- * A repeat-item form carries the parent's item but only that item's fields, and it is not an embedded component, so
- * Move to field would list the parent type's fields and apply nothing. The same is true of a form opened from it.
+ * Move to field is not offered from a repeat-item form, or from a form opened on top of one. That form carries the
+ * parent's item but only the row's fields, and it is not an embedded component, so the move would list the parent
+ * type's fields and apply nothing. A node selector inside the repeat is not a destination either: the listing and the
+ * splice never enter a repeat, because its rows share the owner's model id.
  */
 export function repeatFormBlocksMove(formsStackData: StableFormContextProps[], form: StableFormContextProps): boolean {
 	const index = formsStackData.lastIndexOf(form);
@@ -120,6 +122,7 @@ export function collectEmbeddedSelfAndDescendantIds(
 		const type = typeId ? contentTypesById[typeId] : undefined;
 		if (!type?.fields) return;
 		for (const field of Object.values(type.fields)) {
+			// A repeat is not entered, so an embed stored only inside one is not treated as a descendant.
 			if (field.type !== 'node-selector') continue;
 			const children = node.component[field.id];
 			if (!Array.isArray(children)) continue;
@@ -200,6 +203,7 @@ function evaluateTarget(args: {
  * type acceptance without createMode, no self/descendant nesting, duplicates and maxCount as disabled
  * reasons. Ancestor and sibling-embed fields are included when present in the model tree.
  * Shared includes are not walked (their fields are not part of this document).
+ * A node selector inside a repeat group is left out. Rows share the owner's model id, so a destination cannot name one.
  */
 export function enumerateNodeSelectorMoveTargets(args: EnumerateNodeSelectorMoveTargetsArgs): NodeSelectorMoveTarget[] {
 	const {
@@ -227,6 +231,7 @@ export function enumerateNodeSelectorMoveTargets(args: EnumerateNodeSelectorMove
 	) => {
 		if (!contentType?.fields) return;
 		for (const field of Object.values(contentType.fields)) {
+			// A repeat is not entered. A node selector inside one is not a destination. See repeatFormBlocksMove.
 			if (field.type !== 'node-selector') continue;
 			const items = asArray(values[field.id] as NodeSelectorItem | NodeSelectorItem[]);
 			const labelPath = [...pathLabels, field.name || field.id].join(' / ');
