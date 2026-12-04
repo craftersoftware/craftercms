@@ -1311,8 +1311,6 @@
 	"siteConfigurationManagement.confTabRoleMappingsDesc": "Definiert eine Liste der in der Projekt verfügbaren Rollen",
 	"siteConfigurationManagement.confTabSidebarConf": "Konfiguration der Seitenleiste",
 	"siteConfigurationManagement.confTabSidebarConfDesc": "Definiert Module in der Seitenleiste",
-	"siteConfigurationManagement.confTabSiteConf": "Inhaltstyp-Editor-Konfig",
-	"siteConfigurationManagement.confTabSiteConfDesc": "Definiert Steuerelemente und Datenquellen, die für die Bearbeitung von Inhaltstypen verfügbar sind",
 	"siteConfigurationManagement.confTabSiteConfiguration": "Projektkonfiguration",
 	"siteConfigurationManagement.confTabSiteConfigurationDesc": "Definiert die allgemeine Projektkonfiguration",
 	"siteConfigurationManagement.confTabSitePolicyConf": "Konfiguration der Projektrichtlinie",

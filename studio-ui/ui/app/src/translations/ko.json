@@ -1310,8 +1310,6 @@
 	"siteConfigurationManagement.confTabRoleMappingsDesc": "프로젝트에서 사용 가능한 역할 목록을 정의합니다.",
 	"siteConfigurationManagement.confTabSidebarConf": "사이드바 구성",
 	"siteConfigurationManagement.confTabSidebarConfDesc": "사이드바에서 모듈을 정의합니다.",
-	"siteConfigurationManagement.confTabSiteConf": "콘텐츠 유형 편집기 구성",
-	"siteConfigurationManagement.confTabSiteConfDesc": "콘텐츠 유형 편집에 사용할 수 있는 컨트롤 및 데이터 소스 정의",
 	"siteConfigurationManagement.confTabSiteConfiguration": "프로젝트 구성",
 	"siteConfigurationManagement.confTabSiteConfigurationDesc": "일반 프로젝트 구성을 정의합니다.",
 	"siteConfigurationManagement.confTabSitePolicyConf": "프로젝트 정책 구성",

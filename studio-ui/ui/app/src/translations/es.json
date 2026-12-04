@@ -1311,8 +1311,6 @@
 	"siteConfigurationManagement.confTabRoleMappingsDesc": "Define una lista de roles disponibles en el proyecto.",
 	"siteConfigurationManagement.confTabSidebarConf": "Configuración de la barra lateral",
 	"siteConfigurationManagement.confTabSidebarConfDesc": "Define módulos en la barra lateral",
-	"siteConfigurationManagement.confTabSiteConf": "Configuración de Editor de Tipos de Contenido",
-	"siteConfigurationManagement.confTabSiteConfDesc": "Define controles y fuentes de datos disponibles para edición de tipos de contenido",
 	"siteConfigurationManagement.confTabSiteConfiguration": "Configuración del proyecto",
 	"siteConfigurationManagement.confTabSiteConfigurationDesc": "Define la configuración general del proyecto.",
 	"siteConfigurationManagement.confTabSitePolicyConf": "Configuración de la política del proyecto",

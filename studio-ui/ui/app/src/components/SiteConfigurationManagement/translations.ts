@@ -131,11 +131,6 @@ export const translations = defineMessages({
 		id: 'siteConfigurationManagement.confTabSiteConfigurationDesc',
 		defaultMessage: 'Defines the general project configuration'
 	},
-	confTabSiteConf: { id: 'siteConfigurationManagement.confTabSiteConf', defaultMessage: 'Content Type Editor Config' },
-	confTabSiteConfDesc: {
-		id: 'siteConfigurationManagement.confTabSiteConfDesc',
-		defaultMessage: 'Defines controls and datasources available for content type editing'
-	},
 	confTabWorkflowConf: {
 		id: 'siteConfigurationManagement.confTabWorkflowConf',
 		defaultMessage: 'Workflow Configuration'
