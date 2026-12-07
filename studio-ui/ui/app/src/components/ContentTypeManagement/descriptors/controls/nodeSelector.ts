@@ -101,6 +101,10 @@ export const nodeSelectorDescriptor: DescriptorContentType = {
 			id: 'defaultValue',
 			type: 'json-custom-value',
 			name: defineMessage({ defaultMessage: 'Default Value' }),
+			description: defineMessage({
+				defaultMessage:
+					'A JSON array of items used when the field has no value. Each item needs a "key" (the item path) and a "value" (its label).'
+			}),
 			defaultValue: undefined,
 			validations: immutableEmptyObject,
 			properties: {

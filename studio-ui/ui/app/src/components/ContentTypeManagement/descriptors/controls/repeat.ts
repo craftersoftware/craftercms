@@ -60,6 +60,10 @@ export const repeatDescriptor: DescriptorContentType = {
 			id: 'defaultValue',
 			type: 'json-custom-value',
 			name: defineMessage({ defaultMessage: 'Default Value' }),
+			description: defineMessage({
+				defaultMessage:
+					'A JSON array of items used when the field has no value. Each item is an object keyed by the variable names of the fields in the group.'
+			}),
 			defaultValue: undefined,
 			validations: immutableEmptyObject,
 			properties: {
