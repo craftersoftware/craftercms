@@ -133,6 +133,8 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { showSystemNotification } from '../../../state/actions/system';
+import { fetchContentItemsComplete } from '../../../state/actions/content';
+import { fetchContentItems } from '../../../services/content';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -276,24 +278,46 @@ function NodeSelector(props: NodeSelectorProps) {
 	};
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
 		event.stopPropagation();
-		const item: ContentItem = itemsByPath[value[index].key];
+		const itemKey = value[index].key as string;
+		const item: ContentItem = itemsByPath[itemKey];
 
-		if (!item) {
-			dispatch(
-				showSystemNotification({
-					message: formatMessage(
-						{
-							defaultMessage: 'Item not found: {itemKey}'
-						},
-						{ itemKey: value[index].key }
-					),
-					options: { variant: 'error' }
-				})
-			);
-			console.error('Item not found:', value[index].key);
+		if (item) {
+			openItem(item);
 			return;
 		}
 
+		// The item isn't in the store: it may still be loading, or the load may have failed. Only report it as not found
+		// once the server confirms it's missing.
+		fetchContentItems(siteId, [itemKey]).subscribe({
+			next(items) {
+				const fetched = items.find((fetchedItem) => fetchedItem.path === itemKey);
+				if (fetched) {
+					dispatch(fetchContentItemsComplete({ items: [fetched] }));
+					openItem(fetched);
+				} else if (items.missingItems?.includes(itemKey)) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage({ defaultMessage: 'Item not found: {itemKey}' }, { itemKey }),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('Item not found:', itemKey);
+				} else {
+					console.error('Item could not be resolved:', itemKey);
+				}
+			},
+			error(error) {
+				dispatch(
+					showSystemNotification({
+						message: formatMessage({ defaultMessage: 'Unable to load item: {itemKey}' }, { itemKey }),
+						options: { variant: 'error' }
+					})
+				);
+				console.error('Unable to load item:', itemKey, error);
+			}
+		});
+	};
+	const openItem = (item: ContentItem) => {
 		if (isEditableViaFormEditor(item)) {
 			// If the item is editable via form editor (page, component or taxonomy), open the form editor in read-only mode
 			dispatch(showContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
