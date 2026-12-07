@@ -61,7 +61,7 @@ export function LogLevelGrid(props: LoggingLevelsGridUIProps) {
 	const { formatMessage } = useIntl();
 	const levelFilterLabel = formatMessage({
 		id: 'loggingLevels.levelFilterLabel',
-		defaultMessage: 'Level filter'
+		defaultMessage: 'Level Filter'
 	});
 	const [displayAll, setDisplayAll] = useState(false);
 	const onShowAllClick = () => setDisplayAll(true);
