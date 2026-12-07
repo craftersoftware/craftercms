@@ -34,7 +34,9 @@ import java.util.List;
  * Each endpoint has a list of allowed folder prefixes. A path is allowed when, after normalization (leading
  * {@code /} added, repeated {@code /} collapsed), it is equal to one of the prefixes or is under it on a path
  * segment boundary: {@code /site/website} allows {@code /site/website/a/index.xml} but not {@code /site/websitex}.
- * Paths with a {@code .} or {@code ..} segment are never allowed. An empty list allows no paths.
+ * Paths with a segment that starts with {@code .} ({@code .}, {@code ..} and hidden names such as {@code .crafter}),
+ * and paths with a {@code \} or an ISO control character (for example {@code \0} or a line break), are never
+ * allowed. The path is not trimmed or otherwise cleaned up before it is checked. An empty list allows no paths.
  * <p>
  * The global lists come from the server configuration. A site can replace a list in its site configuration with
  * {@code navigation.allowedPaths} or {@code componentRender.allowedPaths} (comma-separated prefixes).
@@ -139,13 +141,14 @@ public class ContentPathPolicy {
 	}
 
 	/**
-	 * Adds a leading {@code /} and collapses repeated {@code /}. Returns {@code null} for a blank path.
+	 * Adds a leading {@code /} and collapses repeated {@code /}. Returns {@code null} for a blank path. Other
+	 * characters, including control characters, are left as they are so that {@link #isUnder} can reject them.
 	 */
 	public static String normalize(String path) {
 		if (StringUtils.isBlank(path)) {
 			return null;
 		}
-		String normalized = path.trim().replaceAll("/{2,}", PATH_SEPARATOR);
+		String normalized = path.replaceAll("/{2,}", PATH_SEPARATOR);
 		if (!normalized.startsWith(PATH_SEPARATOR)) {
 			normalized = PATH_SEPARATOR + normalized;
 		}
@@ -154,10 +157,11 @@ public class ContentPathPolicy {
 
 	/**
 	 * Returns true if the normalized path is equal to the normalized prefix or under it on a segment boundary.
-	 * A path with a {@code .} or {@code ..} segment is never under a prefix.
+	 * A path with a hidden segment (see {@link #hasHiddenSegment}), a {@code \} or an ISO control character is never
+	 * under a prefix.
 	 */
 	public static boolean isUnder(String path, String prefix) {
-		if (path == null || prefix == null || hasDotSegment(path)) {
+		if (path == null || prefix == null || hasIllegalCharacter(path) || hasHiddenSegment(path)) {
 			return false;
 		}
 		if (PATH_SEPARATOR.equals(prefix) || path.equals(prefix)) {
@@ -167,14 +171,23 @@ public class ContentPathPolicy {
 	}
 
 	/**
-	 * Returns true if any segment of the path is {@code .} or {@code ..}.
+	 * Returns true if the path has a {@code \} or an ISO control character (such as {@code \0}, a tab or a line
+	 * break).
 	 */
-	public static boolean hasDotSegment(String path) {
+	public static boolean hasIllegalCharacter(String path) {
+		return path != null && path.chars().anyMatch(c -> c == '\\' || Character.isISOControl(c));
+	}
+
+	/**
+	 * Returns true if any segment of the path starts with {@code .}: {@code .}, {@code ..} and hidden names such as
+	 * {@code .crafter}. A {@code .} inside a name ({@code a.b}) is fine.
+	 */
+	public static boolean hasHiddenSegment(String path) {
 		if (path == null) {
 			return false;
 		}
 		for (String segment : StringUtils.split(path, PATH_SEPARATOR)) {
-			if (".".equals(segment) || "..".equals(segment)) {
+			if (segment.startsWith(".")) {
 				return true;
 			}
 		}
@@ -189,7 +202,7 @@ public class ContentPathPolicy {
 		if (values != null) {
 			for (String value : values) {
 				for (String token : StringUtils.split(StringUtils.defaultString(value), LIST_SEPARATOR)) {
-					String prefix = normalize(token);
+					String prefix = normalize(token.strip());
 					if (prefix != null) {
 						if (prefix.length() > 1 && prefix.endsWith(PATH_SEPARATOR)) {
 							prefix = Strings.CS.removeEnd(prefix, PATH_SEPARATOR);
@@ -207,11 +220,19 @@ public class ContentPathPolicy {
 	protected String checkPath(String path, List<String> allowedPaths, String endpoint) throws ForbiddenPathException {
 		String normalized = normalize(path);
 		if (findContainingPath(normalized, allowedPaths) == null) {
-			logger.warn("Rejected {} request for path '{}': not under the allowed paths {}", endpoint, path,
+			String printable = toPrintable(path);
+			logger.warn("Rejected {} request for path '{}': not under the allowed paths {}", endpoint, printable,
 				allowedPaths);
-			throw new ForbiddenPathException("Access denied to path " + path);
+			throw new ForbiddenPathException("Access denied to path " + printable);
 		}
 		return normalized;
+	}
+
+	/**
+	 * Replaces control characters so that a rejected path can be logged and reported on a single line.
+	 */
+	protected static String toPrintable(String path) {
+		return path == null ? null : path.replaceAll("\\p{Cntrl}", "?");
 	}
 
 	protected String findContainingPath(String normalizedPath, List<String> allowedPaths) {

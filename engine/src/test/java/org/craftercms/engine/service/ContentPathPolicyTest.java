@@ -83,8 +83,68 @@ public class ContentPathPolicyTest {
 	}
 
 	@Test
+	public void deniesHiddenSegments() {
+		assertForbiddenNavigation("/site/website/.crafter/x");
+		assertForbiddenNavigation("/site/website/.keep");
+		assertForbiddenNavigation("/site/website/a/.hidden/index.xml");
+		assertForbiddenNavigation("/site/website/..c/index.xml");
+		assertForbiddenNavigation("/site/website/...");
+		assertForbiddenNavigation("/.site/website/index.xml");
+		assertForbiddenComponent("/site/components/.x.xml");
+		assertForbidden(() -> new ContentPathPolicy("/", "/").checkNavigationPath("/.git/config"));
+		assertNull(policy.getNavigationRoot("/site/website/.crafter/x"));
+		assertNull(policy.getBreadcrumbRoot("/site/website/.crafter/x"));
+	}
+
+	@Test
 	public void dotsInsideSegmentNamesAreAllowed() throws Exception {
-		assertEquals("/site/website/a.b/..c/index.xml", policy.checkNavigationPath("/site/website/a.b/..c/index.xml"));
+		assertEquals("/site/website/a.b/c..d/index.xml", policy.checkNavigationPath("/site/website/a.b/c..d/index.xml"));
+		assertEquals("/site/website/page.", policy.checkNavigationPath("/site/website/page."));
+	}
+
+	@Test
+	public void deniesBackslashes() {
+		assertForbiddenNavigation("/site/website/..\\x");
+		assertForbiddenNavigation("/site/website/a\\b/index.xml");
+		assertForbiddenNavigation("\\site\\website\\index.xml");
+		assertForbiddenNavigation("/site/website\\");
+		assertForbiddenComponent("/site/components/a\\b.xml");
+	}
+
+	@Test
+	public void deniesControlCharacters() {
+		assertForbiddenNavigation("/site/website/a\0b/index.xml");
+		assertForbiddenNavigation("/site/website/index.xml\0");
+		assertForbiddenNavigation("\0/site/website/index.xml");
+		assertForbiddenNavigation("/site/website/a\tb");
+		assertForbiddenNavigation("/site/website/a\nb");
+		assertForbiddenNavigation("/site/website/a\rb");
+		assertForbiddenNavigation("/site/website/a\u007fb");
+		assertForbiddenNavigation("/site/website/a\u0085b");
+		assertForbiddenComponent("/site/components/a\0.xml");
+	}
+
+	@Test
+	public void doesNotTrimThePathBeforeChecking() throws Exception {
+		assertForbiddenNavigation("/site/website/index.xml\n");
+		assertForbiddenNavigation("\t/site/website/index.xml");
+		assertForbiddenNavigation(" /site/website/index.xml");
+		// A space is not a control character: it stays part of the name instead of being trimmed
+		assertEquals("/site/website/index.xml ", policy.checkNavigationPath("/site/website/index.xml "));
+		assertForbiddenNavigation("/site/website/..\0");
+		assertEquals("/ /site/website/index.xml", ContentPathPolicy.normalize(" /site/website/index.xml"));
+		assertEquals("/site/website/index.xml\n", ContentPathPolicy.normalize("/site/website/index.xml\n"));
+		assertEquals("/a\0b", ContentPathPolicy.normalize("a\0b"));
+	}
+
+	@Test
+	public void rejectedPathIsPrintableInTheException() {
+		try {
+			policy.checkNavigationPath("/site/website/a\0b\nc");
+			fail("Expected ForbiddenPathException");
+		} catch (ForbiddenPathException e) {
+			assertEquals("Access denied to path /site/website/a?b?c", e.getMessage());
+		}
 	}
 
 	@Test
@@ -94,6 +154,17 @@ public class ContentPathPolicyTest {
 		assertEquals(List.of("/site/website", "/site/items"), custom.getGlobalNavigationAllowedPaths());
 		assertEquals("/site/items/i.xml", custom.checkNavigationPath("/site/items/i.xml"));
 		assertEquals("/anything/at/all", custom.checkComponentRenderPath("/anything/at/all"));
+	}
+
+	@Test
+	public void whitespaceOnlyListDeniesAll() {
+		ContentPathPolicy blank = new ContentPathPolicy("   ", "\t , \n");
+
+		assertTrue(blank.getGlobalNavigationAllowedPaths().isEmpty());
+		assertTrue(blank.getGlobalComponentRenderAllowedPaths().isEmpty());
+		assertForbidden(() -> blank.checkNavigationPath("/site/website/index.xml"));
+		assertForbidden(() -> blank.checkNavigationPath("/"));
+		assertForbidden(() -> blank.checkComponentRenderPath("/site/components/c.xml"));
 	}
 
 	@Test
@@ -177,6 +248,17 @@ public class ContentPathPolicyTest {
 	}
 
 	@Test
+	public void whitespaceOnlySiteConfigListDeniesAll() throws Exception {
+		setSiteConfig("<site><navigation><allowedPaths>   </allowedPaths></navigation>"
+			+ "<componentRender><allowedPaths> , </allowedPaths></componentRender></site>", ',');
+
+		assertTrue(policy.getNavigationAllowedPaths().isEmpty());
+		assertTrue(policy.getComponentRenderAllowedPaths().isEmpty());
+		assertForbiddenNavigation("/site/website/index.xml");
+		assertForbiddenComponent("/site/components/c.xml");
+	}
+
+	@Test
 	public void isUnder() {
 		assertTrue(ContentPathPolicy.isUnder("/site/website", "/site/website"));
 		assertTrue(ContentPathPolicy.isUnder("/site/website/a", "/site/website"));
@@ -185,6 +267,23 @@ public class ContentPathPolicyTest {
 		assertFalse(ContentPathPolicy.isUnder(null, "/site/website"));
 		assertFalse(ContentPathPolicy.isUnder("/site/website/..", "/site/website"));
 		assertFalse(ContentPathPolicy.isUnder("/site/./x", "/"));
+		assertFalse(ContentPathPolicy.isUnder("/site/website/.hidden", "/site/website"));
+		assertFalse(ContentPathPolicy.isUnder("/site/website/a\\b", "/site/website"));
+		assertFalse(ContentPathPolicy.isUnder("/site/website/a\0b", "/"));
+		assertTrue(ContentPathPolicy.isUnder("/site/website/a.b", "/site/website"));
+	}
+
+	@Test
+	public void hasHiddenSegmentAndHasIllegalCharacter() {
+		assertTrue(ContentPathPolicy.hasHiddenSegment("/a/./b"));
+		assertTrue(ContentPathPolicy.hasHiddenSegment("/a/../b"));
+		assertTrue(ContentPathPolicy.hasHiddenSegment("/a/.b"));
+		assertFalse(ContentPathPolicy.hasHiddenSegment("/a/b.c/d."));
+		assertFalse(ContentPathPolicy.hasHiddenSegment(null));
+		assertTrue(ContentPathPolicy.hasIllegalCharacter("/a\\b"));
+		assertTrue(ContentPathPolicy.hasIllegalCharacter("/a\0"));
+		assertFalse(ContentPathPolicy.hasIllegalCharacter("/a/b c/é.xml"));
+		assertFalse(ContentPathPolicy.hasIllegalCharacter(null));
 	}
 
 	private void setSiteConfig(String xml, char listDelimiter) throws Exception {
