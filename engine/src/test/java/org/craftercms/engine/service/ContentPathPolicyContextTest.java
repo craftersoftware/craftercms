@@ -15,11 +15,16 @@
  */
 package org.craftercms.engine.service;
 
+import jakarta.validation.ConstraintViolationException;
+import org.craftercms.core.exception.ForbiddenPathException;
 import org.craftercms.engine.controller.ComponentRenderController;
 import org.craftercms.engine.controller.rest.SiteNavigationController;
+import org.craftercms.engine.exception.HttpStatusCodeException;
 import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ContextConfiguration;
@@ -34,6 +39,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 
 /**
  * Checks that the shipped allowed paths load and are wired into the controllers in delivery and preview.
@@ -62,6 +68,39 @@ public class ContentPathPolicyContextTest {
 			assertSame(policy, ReflectionTestUtils.getField(context.getBean(SiteNavigationController.class),
 				"contentPathPolicy"));
 			assertFalse(context.containsBean("crafter.componentRenderController"));
+		}
+
+		@Test
+		public void validatorRunsBeforeThePolicy() throws Exception {
+			SiteNavigationController controller = context.getBean(SiteNavigationController.class);
+
+			// Rejected by the parameter validation (400)
+			for (String path : List.of("/site/website/../config", "/site/website/a\\b", "/site/website/a\u0000b")) {
+				assertThrows(path, ConstraintViolationException.class, () -> controller.getNavTree(path, 1, ""));
+				assertThrows(path, ConstraintViolationException.class, () -> controller.getNavBreadcrumb(path, ""));
+				assertThrows(path, ConstraintViolationException.class,
+					() -> controller.getNavBreadcrumb("/site/website/index.xml", path));
+			}
+		}
+
+		@Test
+		public void policyRejectsWhatTheValidatorAccepts() throws Exception {
+			SiteNavigationController controller = context.getBean(SiteNavigationController.class);
+
+			// Valid paths that are not under the allowed paths (403)
+			for (String path : List.of("/config/engine/site-config.xml", "/site", "/site/websitex/index.xml", "/")) {
+				assertThrows(path, ForbiddenPathException.class, () -> controller.getNavTree(path, 1, ""));
+				assertThrows(path, ForbiddenPathException.class, () -> controller.getNavBreadcrumb(path, ""));
+				assertThrows(path, ForbiddenPathException.class,
+					() -> controller.getNavBreadcrumb("/site/website/index.xml", path));
+			}
+		}
+
+		@Test
+		public void policyRejectsHiddenSegmentsEvenWhenTheValidatorAcceptsThem() {
+			SiteNavigationController controller = context.getBean(SiteNavigationController.class);
+
+			assertThrows(ForbiddenPathException.class, () -> controller.getNavTree("/site/website/.crafter/x", 1, ""));
 		}
 
 	}
@@ -94,6 +133,38 @@ public class ContentPathPolicyContextTest {
 				"contentPathPolicy"));
 			assertSame(policy, ReflectionTestUtils.getField(context.getBean(ComponentRenderController.class),
 				"contentPathPolicy"));
+		}
+
+		@Test
+		public void validatorRunsBeforeThePolicyForComponentRender() {
+			ComponentRenderController controller = context.getBean(ComponentRenderController.class);
+
+			for (String path : List.of("/site/components/../website/index.xml", "/site/components/a\\b.xml",
+				"/site/components/a\u0000b.xml")) {
+				assertThrows(path, ConstraintViolationException.class,
+					() -> ReflectionTestUtils.invokeMethod(controller, "render", path));
+			}
+		}
+
+		@Test
+		public void policyRejectsWhatTheValidatorAcceptsForComponentRender() {
+			ComponentRenderController controller = context.getBean(ComponentRenderController.class);
+
+			for (String path : List.of("/site/website/index.xml", "/config/engine/site-config.xml",
+				"/site/componentsx/c.xml", "/site/components/.hidden/c.xml")) {
+				HttpStatusCodeException e = assertThrows(path, HttpStatusCodeException.class,
+					() -> ReflectionTestUtils.invokeMethod(controller, "render", path));
+				assertEquals(HttpStatus.FORBIDDEN, e.getStatus());
+			}
+		}
+
+		@Test
+		public void allowedComponentPathPassesTheValidatorAndThePolicy() {
+			ComponentRenderController controller = context.getBean(ComponentRenderController.class);
+
+			ModelAndView modelAndView = ReflectionTestUtils.invokeMethod(controller, "render", "site//components/c.xml");
+
+			assertEquals("/site/components/c.xml", modelAndView.getModel().get(controller.COMPONENT_PATH_MODEL_NAME));
 		}
 
 	}
