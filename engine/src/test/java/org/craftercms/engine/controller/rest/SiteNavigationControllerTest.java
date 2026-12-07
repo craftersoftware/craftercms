@@ -155,6 +155,48 @@ public class SiteNavigationControllerTest {
 	}
 
 	@Test
+	public void treeWithDuplicateUrlParametersChecksTheJoinedValue() throws Exception {
+		// Spring joins duplicate values with a comma, so the first value decides which allowed path the result is under
+		mockMvc.perform(get(TREE_URL).param("url", "/config/engine").param("url", "/site/website/a"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(get(TREE_URL).param("url", "/site/other").param("url", "/site/website/a"))
+			.andExpect(status().isForbidden());
+		verify(navTreeBuilder, never()).getNavTree(anyString(), anyInt(), anyString());
+
+		mockMvc.perform(get(TREE_URL).param("url", "/site/website/a").param("url", "/config/engine"))
+			.andExpect(status().isOk());
+		verify(navTreeBuilder).getNavTree("/site/website/a,/config/engine", 1, "");
+	}
+
+	@Test
+	public void breadcrumbWithDuplicateUrlOrRootParametersChecksTheJoinedValue() throws Exception {
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/config/engine").param("url", "/site/website/a"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/website/a/index.xml")
+				.param("root", "/site").param("root", "/site/website"))
+			.andExpect(status().isForbidden());
+		// The joined root is "/site/website,/config": a different segment, so it is not under /site/website
+		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/website/a/index.xml")
+				.param("root", "/site/website").param("root", "/config"))
+			.andExpect(status().isForbidden());
+		verify(navBreadcrumbBuilder, never()).getBreadcrumb(anyString(), any());
+	}
+
+	@Test
+	public void pathsWithBackslashesControlCharactersOrHiddenSegmentsAreForbidden() throws Exception {
+		for (String path : List.of("/site/website/..\\x", "/site/website/a\u0000b", "/site/website/a\nb",
+			"/site/website/.crafter/x", "/site/website/../../config", "/site/website/./a")) {
+			mockMvc.perform(get(TREE_URL).param("url", path)).andExpect(status().isForbidden());
+			mockMvc.perform(get(BREADCRUMB_URL).param("url", path)).andExpect(status().isForbidden());
+			mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/website/index.xml").param("root", path))
+				.andExpect(status().isForbidden());
+		}
+
+		verify(navTreeBuilder, never()).getNavTree(anyString(), anyInt(), anyString());
+		verify(navBreadcrumbBuilder, never()).getBreadcrumb(anyString(), any());
+	}
+
+	@Test
 	public void breadcrumbWithRootOutsideAllowedPathsIsForbidden() throws Exception {
 		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/website/a/index.xml").param("root", "/site"))
 			.andExpect(status().isForbidden());

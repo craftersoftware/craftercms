@@ -16,16 +16,29 @@
 package org.craftercms.engine.controller;
 
 import org.craftercms.engine.exception.HttpStatusCodeException;
+import org.craftercms.engine.http.impl.DefaultExceptionHandler;
+import org.craftercms.engine.http.impl.HttpStatusCodeAwareExceptionHandler;
+import org.craftercms.engine.servlet.filter.ExceptionHandlingFilter;
 import org.craftercms.engine.service.ContentPathPolicy;
 import org.junit.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.View;
+
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class ComponentRenderControllerTest {
 
+	private static final String URL = ComponentRenderController.URL_ROOT;
 	private static final String VIEW_NAME = "/templates/web/render-component.ftl";
 
 	@Test
@@ -46,6 +59,55 @@ public class ComponentRenderControllerTest {
 		assertForbidden(controller, "/site/website/index.xml");
 		assertForbidden(controller, "/site/componentsx/header.xml");
 		assertForbidden(controller, "/config/engine/site-config.xml");
+	}
+
+	@Test
+	public void allowedPathIsRenderedOverHttp() throws Exception {
+		MockMvc mockMvc = createMockMvc();
+
+		mockMvc.perform(get(URL).param("path", "site//components/header.xml"))
+			.andExpect(status().isOk())
+			.andExpect(content().string("/site/components/header.xml"));
+		mockMvc.perform(post(URL).param("path", "/site/components/header.xml"))
+			.andExpect(status().isOk())
+			.andExpect(content().string("/site/components/header.xml"));
+	}
+
+	@Test
+	public void pathOutsideAllowedPathsReturnsHttp403() throws Exception {
+		MockMvc mockMvc = createMockMvc();
+
+		for (String path : List.of("/site/website/index.xml", "/site/componentsx/header.xml",
+			"/config/engine/site-config.xml", "/", "/site/components/../website/index.xml",
+			"/site/components/.hidden/c.xml", "/site/components/a\\b.xml", "/site/components/a\u0000b.xml")) {
+			mockMvc.perform(get(URL).param("path", path)).andExpect(status().isForbidden());
+			mockMvc.perform(post(URL).param("path", path)).andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
+	public void duplicatePathParametersAreJoinedAndCheckedAsOnePath() throws Exception {
+		MockMvc mockMvc = createMockMvc();
+
+		// Spring joins the values with a comma, so the first value decides which allowed path the result is under
+		mockMvc.perform(get(URL).param("path", "/config/engine/site-config.xml").param("path", "/site/components/a.xml"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(get(URL).param("path", "/site/website/index.xml").param("path", "/site/components/a.xml"))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(get(URL).param("path", "/site/components/a.xml").param("path", "/config/engine/site-config.xml"))
+			.andExpect(status().isOk())
+			.andExpect(content().string("/site/components/a.xml,/config/engine/site-config.xml"));
+	}
+
+	private MockMvc createMockMvc() {
+		ComponentRenderController controller = createController();
+		View view = (model, request, response) ->
+			response.getWriter().write((String) model.get(controller.COMPONENT_PATH_MODEL_NAME));
+		return MockMvcBuilders.standaloneSetup(controller)
+			.setViewResolvers((viewName, locale) -> view)
+			.addFilters(new ExceptionHandlingFilter(List.of(new HttpStatusCodeAwareExceptionHandler(),
+				new DefaultExceptionHandler())))
+			.build();
 	}
 
 	private ComponentRenderController createController() {
