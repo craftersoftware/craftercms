@@ -78,6 +78,15 @@ for (const type of ['node-selector', 'repeat'] as const) {
 			}
 		});
 
+		it('gives an empty list and logs an error when "item" is not an array', () => {
+			const error = mock.method(console, 'error', () => undefined);
+			for (const defaultValue of ['{"item":{}}', '{"item":{"name_s":"x"}}', '{"item":"x"}', '{"item":1}']) {
+				assert.deepEqual(retrieveFieldValue(withDefault(defaultValue), undefined), []);
+			}
+			assert.equal(error.mock.callCount(), 4);
+			assert.match(String(error.mock.calls[0].arguments[1]), /"item" array/);
+		});
+
 		it('drops entries that are not objects, such as null', () => {
 			assert.deepEqual(
 				retrieveFieldValue(withDefault(JSON.stringify([null, items[0], 'a', 1, items[1]])), undefined),
