@@ -39,6 +39,20 @@ export function JsonCustomValue(props: JsonCustomValueProps) {
 	const readonly = isFieldReadOnly(field, formReadonly);
 	const rows = getPropertyValue(field.properties, 'rows', 10) as number;
 	const editorRef = useRef<AceAjax.Editor>(null);
+	const invalid = Boolean(a11y['aria-invalid']);
+	// aria-invalid is not supported on the group wrapper, so it goes on Ace's text input (the element that takes the
+	// author's typing). Ace creates that input after mount, so the editor is kept in state and the effect waits for it.
+	const [editor, setEditor] = useState<AceAjax.Editor | null>(null);
+	useEffect(() => {
+		// The Ace typings do not declare `textInput`.
+		const input = (editor as unknown as { textInput?: { getElement(): HTMLTextAreaElement } })?.textInput?.getElement();
+		if (!input) return;
+		if (invalid) {
+			input.setAttribute('aria-invalid', 'true');
+		} else {
+			input.removeAttribute('aria-invalid');
+		}
+	}, [editor, invalid]);
 
 	// AceEditor replaces the editor content (and resets the cursor and undo history) whenever its `value` prop changes.
 	// To keep typing smooth, the editor is fed only values that did not originate from the editor itself
@@ -66,12 +80,11 @@ export function JsonCustomValue(props: JsonCustomValueProps) {
 				role="group"
 				aria-labelledby={labelId}
 				aria-describedby={a11y['aria-describedby']}
-				aria-invalid={a11y['aria-invalid'] ? 'true' : undefined}
 				sx={{
 					position: 'relative',
 					height: rows * LINE_HEIGHT,
 					border: 1,
-					borderColor: a11y['aria-invalid'] ? 'error.main' : 'divider',
+					borderColor: invalid ? 'error.main' : 'divider',
 					borderRadius: 1,
 					overflow: 'hidden'
 				}}
@@ -89,6 +102,7 @@ export function JsonCustomValue(props: JsonCustomValueProps) {
 					showGutter={false}
 					value={editorValue}
 					onChange={handleChange}
+					onInit={setEditor}
 				/>
 			</Box>
 		</FormsEngineField>
