@@ -28,8 +28,9 @@ export type JsonCustomValueProps = TypeBuilderControl<string>;
 const LINE_HEIGHT = 21;
 
 /**
- * Edits a JSON string in an Ace editor (JSON mode, so syntax errors are flagged in the gutter).
- * The value is kept as the raw string the author types. The `json-custom-value` validator reports invalid JSON.
+ * Edits a JSON string in an Ace editor (JSON mode). The gutter is hidden, so Ace's syntax-error markers are not shown.
+ * The value is kept as the raw string the author types. The `json-custom-value` validator reports invalid JSON
+ * with a message and a red border.
  */
 export function JsonCustomValue(props: JsonCustomValueProps) {
 	const { field, value, setValue, readonly: formReadonly, autoFocus, inputId, labelId } = props;
