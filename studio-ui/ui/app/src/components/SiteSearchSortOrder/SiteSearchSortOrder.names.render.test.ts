@@ -15,7 +15,7 @@
  */
 
 /**
- * Sort order has no visible label. The combobox and the open listbox are both named "Sort order"
+ * Sort order has no visible label. The combobox and the open listbox are both named "Sort Order"
  * through SelectDisplayProps and the list slot, with no dangling aria-labelledby.
  */
 
@@ -65,7 +65,7 @@ async function render() {
 }
 
 describe('site search sort order names', () => {
-	it('names the combobox and the open listbox Sort order, with no dangling aria-labelledby', async () => {
+	it('names the combobox and the open listbox Sort Order, with no dangling aria-labelledby', async () => {
 		const host = await render();
 		const combobox = host.querySelector<HTMLElement>('[role="combobox"]');
 		assert.ok(combobox, 'the sort order combobox is missing');
