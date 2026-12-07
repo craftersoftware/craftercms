@@ -14,6 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { immutableEmptyObject } from '../../../../utils/object';
 import { createValidation, createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 
@@ -53,6 +54,16 @@ export const repeatDescriptor: DescriptorContentType = {
 			defaultValue: '*',
 			validations: {
 				itemCount: createValidation('itemCount', { role: 'max', partner: 'minOccurs' })
+			}
+		},
+		defaultValue: {
+			id: 'defaultValue',
+			type: 'json-custom-value',
+			name: defineMessage({ defaultMessage: 'Default Value' }),
+			defaultValue: undefined,
+			validations: immutableEmptyObject,
+			properties: {
+				rows: { name: 'rows', type: 'int', value: 15 }
 			}
 		}
 	},

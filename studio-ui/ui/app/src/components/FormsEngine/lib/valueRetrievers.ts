@@ -50,8 +50,8 @@ export const valueRetrieverLookup: Record<BuiltInControlType | DescriptorControl
 	'internal-name': textFieldExtractor,
 	label: textFieldExtractor,
 	'locale-selector': textFieldExtractor,
-	repeat: arrayFieldExtractor,
-	'node-selector': arrayFieldExtractor,
+	repeat: itemListWithJsonDefaultExtractor,
+	'node-selector': itemListWithJsonDefaultExtractor,
 	'numeric-input': numberFieldExtractor,
 	int: numberFieldExtractor,
 	'page-nav-order': booleanFieldExtractor,
@@ -91,7 +91,8 @@ export const valueRetrieverLookup: Record<BuiltInControlType | DescriptorControl
 	'input-phone': textFieldExtractor,
 	'delete-dependencies': null,
 	'copy-dependencies': null,
-	'sort-dropdown': textFieldExtractor
+	'sort-dropdown': textFieldExtractor,
+	'json-custom-value': textFieldExtractor
 };
 
 /**
@@ -271,6 +272,23 @@ export function stringArrayExtractor(value: string): string[] {
 export function arrayFieldExtractor(value: unknown): unknown[] {
 	// Controls needn't worry about packaging as `items: { item: [] }`, but when it first gets deserialised, it will have that format.
 	return Array.isArray(value) ? value : ((value as Record<'item', unknown[]>)?.item ?? []);
+}
+
+/**
+ * Item-list retriever for controls whose default value can be a JSON string. A string is the field's default
+ * value (see retrieveFieldValue). Stored XML deserializes to an object, or to ''.
+ */
+export function itemListWithJsonDefaultExtractor(value: unknown, ctx?: ValueRetrieverContext): unknown[] {
+	if (typeof value === 'string') {
+		if (value.trim() === '') return [];
+		try {
+			return arrayFieldExtractor(JSON.parse(value));
+		} catch (e) {
+			console.error(`Invalid JSON default value for ${ctx?.field?.type} field "${ctx?.field?.id}"`, e);
+			return [];
+		}
+	}
+	return arrayFieldExtractor(value);
 }
 
 export function textFieldExtractor(value: unknown, ctx?: ValueRetrieverContext): string {

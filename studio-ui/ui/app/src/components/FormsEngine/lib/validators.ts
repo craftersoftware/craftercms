@@ -202,7 +202,8 @@ const validatorsMap: Partial<Record<BuiltInControlType | DescriptorControlType, 
 	'input-link': inputLinkValidator,
 	'input-phone': inputPhoneValidator,
 	'path-with-macro-creator': pathWithMacroValidator,
-	variable: variableValidator
+	variable: variableValidator,
+	'json-custom-value': jsonCustomValueValidator
 };
 
 /**
@@ -1000,6 +1001,24 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		}
 	}
 	return { valid: messages.length === 0, messages };
+}
+
+/** Validates that a non-empty value is well-formed JSON. An empty value is valid (no override). */
+export function jsonCustomValueValidator(currentValue: string): ValidatorResult {
+	if (currentValue == null || (typeof currentValue === 'string' && currentValue.trim() === '')) {
+		return { valid: true };
+	}
+	try {
+		JSON.parse(currentValue);
+		return { valid: true };
+	} catch (e) {
+		return {
+			valid: false,
+			messages: [
+				[defineMessage({ defaultMessage: 'The value is not valid JSON: {error}' }), { error: (e as Error).message }]
+			]
+		};
+	}
 }
 
 export default validateFieldValue;

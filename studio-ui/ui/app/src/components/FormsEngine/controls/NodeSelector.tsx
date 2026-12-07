@@ -132,6 +132,7 @@ import type { DataSourceActionChoice, DataSourceSelection, ResolvedDataSourceAct
 import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
+import { showSystemNotification } from '../../../state/actions/system';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -278,6 +279,17 @@ function NodeSelector(props: NodeSelectorProps) {
 		const item: ContentItem = itemsByPath[value[index].key];
 
 		if (!item) {
+			dispatch(
+				showSystemNotification({
+					message: formatMessage(
+						{
+							defaultMessage: 'Item not found: {itemKey}'
+						},
+						{ itemKey: value[index].key }
+					),
+					options: { variant: 'error' }
+				})
+			);
 			console.error('Item not found:', value[index].key);
 			return;
 		}
