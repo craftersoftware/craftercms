@@ -89,10 +89,11 @@ for (const type of ['node-selector', 'repeat'] as const) {
 
 		it('drops entries that are not objects, such as null', () => {
 			assert.deepEqual(
-				retrieveFieldValue(withDefault(JSON.stringify([null, items[0], 'a', 1, items[1]])), undefined),
+				retrieveFieldValue(withDefault(JSON.stringify([null, items[0], 'a', 1, [], [items[0]], items[1]])), undefined),
 				items
 			);
 			assert.deepEqual(retrieveFieldValue(withDefault('[null]'), undefined), []);
+			assert.deepEqual(retrieveFieldValue(withDefault('[[]]'), undefined), []);
 		});
 
 		it('keeps the stored { item: [...] } over the default', () => {
