@@ -282,7 +282,8 @@ export function itemListWithJsonDefaultExtractor(value: unknown, ctx?: ValueRetr
 	if (typeof value === 'string') {
 		if (value.trim() === '') return [];
 		try {
-			return arrayFieldExtractor(JSON.parse(value));
+			// Entries that are not objects (e.g. null) would break the form when it is built, so they are dropped.
+			return arrayFieldExtractor(JSON.parse(value)).filter((entry) => entry !== null && typeof entry === 'object');
 		} catch (e) {
 			console.error(`Invalid JSON default value for ${ctx?.field?.type} field "${ctx?.field?.id}"`, e);
 			return [];
