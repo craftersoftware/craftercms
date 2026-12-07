@@ -16,6 +16,7 @@
 package org.craftercms.core.util.cache.impl;
 
 import org.craftercms.core.service.CacheService;
+import org.craftercms.core.service.CachingOptions;
 import org.craftercms.core.service.Context;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -25,6 +26,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -58,5 +60,26 @@ public class NonLockingCacheTemplateTest {
         verify(cacheTemplate.lockByKey, never()).lock(any());
         verify(cacheTemplate.lockByKey, never()).unlock(any());
     }
+
+	@Test
+	public void testCachingOffIgnoresCachedValueAndDoesNotStore() {
+		lenient().when(cacheService.get(eq(context), any())).thenReturn("stale");
+
+		String value = cacheTemplate.getObject(context, CachingOptions.CACHE_OFF_CACHING_OPTIONS,
+			() -> CACHE_VALUE, CACHE_KEY);
+
+		assertEquals(CACHE_VALUE, value);
+		verify(cacheService, never()).get(any(), any());
+		verify(cacheService, never()).put(any(), any(), any(), any(), any());
+	}
+
+	@Test
+	public void testNullOptionsUseDefaultCaching() {
+		String value = cacheTemplate.getObject(context, null, () -> CACHE_VALUE, CACHE_KEY);
+
+		assertEquals(CACHE_VALUE, value);
+		verify(cacheService).put(eq(context), eq(List.of(CACHE_KEY).toString()), eq(CACHE_VALUE),
+			eq(CachingOptions.DEFAULT_CACHING_OPTIONS), any());
+	}
 
 }
