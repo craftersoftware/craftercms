@@ -81,8 +81,8 @@ public class SiteNavigationController extends RestControllerBase {
 		String navUrl = contentPathPolicy.checkNavigationPath(url);
 		String navRoot;
 		if (root.isEmpty()) {
-			// Start the breadcrumb at the allowed path that contains the URL
-			navRoot = contentPathPolicy.getNavigationRoot(navUrl);
+			// Start the breadcrumb at the allowed path that contains the URL, keeping that folder in the breadcrumb
+			navRoot = contentPathPolicy.getBreadcrumbRoot(navUrl);
 		} else {
 			navRoot = contentPathPolicy.checkNavigationPath(root);
 		}

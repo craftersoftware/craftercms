@@ -122,6 +122,23 @@ public class ContentPathPolicy {
 	}
 
 	/**
+	 * Returns the root to hand to the breadcrumb builder when a request has no root: the parent folder of the
+	 * shortest navigation allowed path that contains the given path, or {@code null} if there is none. The builder
+	 * starts at the first folder below the root, so the allowed path itself (for example the home page under
+	 * {@code /site/website}) is included. When the allowed path is {@code /}, the root is {@code /}.
+	 *
+	 * @param path the path, normalized or not
+	 */
+	public String getBreadcrumbRoot(String path) {
+		String containing = getNavigationRoot(path);
+		if (containing == null) {
+			return null;
+		}
+		String parent = StringUtils.substringBeforeLast(containing, PATH_SEPARATOR);
+		return parent.isEmpty() ? PATH_SEPARATOR : parent;
+	}
+
+	/**
 	 * Adds a leading {@code /} and collapses repeated {@code /}. Returns {@code null} for a blank path.
 	 */
 	public static String normalize(String path) {

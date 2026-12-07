@@ -122,6 +122,24 @@ public class ContentPathPolicyTest {
 	}
 
 	@Test
+	public void breadcrumbRootIsTheParentOfTheOutermostAllowedPathContainingTheUrl() {
+		ContentPathPolicy custom = new ContentPathPolicy("/site/website/blog,/site/website,/site/items,/docs", "");
+
+		assertEquals("/site", custom.getBreadcrumbRoot("/site/website/blog/post/index.xml"));
+		assertEquals("/site", custom.getBreadcrumbRoot("/site/website"));
+		assertEquals("/site", custom.getBreadcrumbRoot("//site/items/i.xml"));
+		assertEquals("/", custom.getBreadcrumbRoot("/docs/index.xml"));
+		assertNull(custom.getBreadcrumbRoot("/site/other/index.xml"));
+	}
+
+	@Test
+	public void breadcrumbRootIsTheRootFolderWhenEverythingIsAllowed() {
+		ContentPathPolicy everything = new ContentPathPolicy("/", "");
+
+		assertEquals("/", everything.getBreadcrumbRoot("/site/website/index.xml"));
+	}
+
+	@Test
 	public void siteConfigReplacesGlobalList() throws Exception {
 		setSiteConfig("<site><navigation><allowedPaths>/site/items, /site/taxonomy</allowedPaths></navigation>"
 			+ "<componentRender><allowedPaths>/site/system/page-components</allowedPaths></componentRender></site>", ',');

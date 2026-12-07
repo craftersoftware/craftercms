@@ -15,11 +15,20 @@
  */
 package org.craftercms.engine.controller.rest;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.craftercms.commons.converters.Converter;
 import org.craftercms.core.controller.rest.ExceptionHandlers;
 import org.craftercms.engine.navigation.NavBreadcrumbBuilder;
 import org.craftercms.engine.navigation.NavItem;
 import org.craftercms.engine.navigation.NavTreeBuilder;
 import org.craftercms.engine.service.ContentPathPolicy;
+import org.craftercms.core.service.Item;
+import org.craftercms.engine.model.SiteItem;
+import org.craftercms.engine.navigation.impl.NavBreadcrumbBuilderImpl;
+import org.craftercms.engine.service.SiteItemService;
+import org.craftercms.engine.service.context.SiteContext;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,11 +36,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -63,6 +74,11 @@ public class SiteNavigationControllerTest {
 			.addPlaceholderValue("crafter.core.rest.base.uri", REST_BASE_URI)
 			.setControllerAdvice(new ExceptionHandlers())
 			.build();
+	}
+
+	@After
+	public void tearDown() {
+		SiteContext.clear();
 	}
 
 	@Test
@@ -100,10 +116,34 @@ public class SiteNavigationControllerTest {
 	}
 
 	@Test
-	public void breadcrumbWithEmptyRootStartsAtTheAllowedPathContainingTheUrl() throws Exception {
+	public void breadcrumbWithEmptyRootStartsAtTheParentOfTheAllowedPathContainingTheUrl() throws Exception {
 		mockMvc.perform(get(BREADCRUMB_URL).param("url", "/site/items/a/i.xml")).andExpect(status().isOk());
 
-		verify(navBreadcrumbBuilder).getBreadcrumb("/site/items/a/i.xml", "/site/items");
+		verify(navBreadcrumbBuilder).getBreadcrumb("/site/items/a/i.xml", "/site");
+	}
+
+	@Test
+	public void breadcrumbWithEmptyRootIncludesTheHomePage() throws Exception {
+		MockMvc realBuilderMockMvc = createMockMvcWithRealBreadcrumbBuilder();
+
+		for (String url : List.of("/site/website/index.xml", "/site/website", "/site/website/")) {
+			JsonNode breadcrumb = getBreadcrumb(realBuilderMockMvc, url);
+
+			assertEquals(url, 1, breadcrumb.size());
+			assertEquals(url, "Home", breadcrumb.get(0).get("label").asText());
+			assertEquals(url, "/site/website", breadcrumb.get(0).get("url").asText());
+		}
+	}
+
+	@Test
+	public void breadcrumbWithEmptyRootIncludesTheHomePageAndTheAncestorsOfDeeperPages() throws Exception {
+		JsonNode breadcrumb = getBreadcrumb(createMockMvcWithRealBreadcrumbBuilder(),
+			"/site/website/about/team/index.xml");
+
+		assertEquals(3, breadcrumb.size());
+		assertEquals("Home", breadcrumb.get(0).get("label").asText());
+		assertEquals("About", breadcrumb.get(1).get("label").asText());
+		assertEquals("Team", breadcrumb.get(2).get("label").asText());
 	}
 
 	@Test
@@ -120,6 +160,56 @@ public class SiteNavigationControllerTest {
 			.andExpect(status().isForbidden());
 
 		verify(navBreadcrumbBuilder, never()).getBreadcrumb(anyString(), any());
+	}
+
+	/**
+	 * Builds the controller with the real {@link NavBreadcrumbBuilderImpl} on top of a stubbed {@link SiteItemService}
+	 * that has the home page, an about page and a team page.
+	 */
+	private MockMvc createMockMvcWithRealBreadcrumbBuilder() {
+		SiteContext siteContext = spy(new SiteContext());
+		when(siteContext.getSiteName()).thenReturn("test");
+		SiteContext.setCurrent(siteContext);
+
+		SiteItem home = siteItem("/site/website", "Home");
+		SiteItem about = siteItem("/site/website/about", "About");
+		SiteItem team = siteItem("/site/website/about/team", "Team");
+		SiteItemService siteItemService = mock(SiteItemService.class);
+		when(siteItemService.getSiteItem("/site/website", null)).thenReturn(home);
+		when(siteItemService.getSiteItem("/site/website/about", null)).thenReturn(about);
+		when(siteItemService.getSiteItem("/site/website/about/team", null)).thenReturn(team);
+
+		NavBreadcrumbBuilderImpl builder = new NavBreadcrumbBuilderImpl(siteItemService);
+		Converter<SiteItem, NavItem> converter = mock(Converter.class);
+		when(converter.convert(any(SiteItem.class))).thenAnswer(invocation -> {
+			SiteItem item = invocation.getArgument(0);
+			NavItem navItem = new NavItem();
+			navItem.setUrl(item.getStoreUrl());
+			navItem.setLabel((String) item.get("navLabel"));
+			return navItem;
+		});
+		builder.setDefaultItemConverter(converter);
+
+		ContentPathPolicy policy = new ContentPathPolicy("/site/website,/site/items", "/site/components");
+		return MockMvcBuilders.standaloneSetup(new SiteNavigationController(navTreeBuilder, builder, policy))
+			.addPlaceholderValue("crafter.core.rest.base.uri", REST_BASE_URI)
+			.setControllerAdvice(new ExceptionHandlers())
+			.build();
+	}
+
+	private static JsonNode getBreadcrumb(MockMvc mockMvc, String url) throws Exception {
+		String json = mockMvc.perform(get(BREADCRUMB_URL).param("url", url))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+		return new ObjectMapper().readTree(json);
+	}
+
+	private static SiteItem siteItem(String storeUrl, String label) {
+		SiteItem siteItem = mock(SiteItem.class);
+		when(siteItem.getStoreUrl()).thenReturn(storeUrl);
+		when(siteItem.get("navLabel")).thenReturn(label);
+		when(siteItem.getItem()).thenReturn(mock(Item.class));
+		return siteItem;
 	}
 
 }
