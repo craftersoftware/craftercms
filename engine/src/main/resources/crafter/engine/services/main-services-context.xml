@@ -916,6 +916,11 @@
 		<property name="processors" ref="crafter.navTreeProcessors"/>
 	</bean>
 
+	<bean id="crafter.contentPathPolicy" class="org.craftercms.engine.service.ContentPathPolicy">
+		<constructor-arg name="navigationAllowedPaths" value="${crafter.engine.navigation.allowedPaths}"/>
+		<constructor-arg name="componentRenderAllowedPaths" value="${crafter.engine.componentRender.allowedPaths}"/>
+	</bean>
+
 
 	<!-- ////////////////////////////////// -->
 	<!--								 	-->
