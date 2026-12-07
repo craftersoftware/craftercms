@@ -286,6 +286,14 @@ function NodeSelector(props: NodeSelectorProps) {
 			return;
 		}
 
+		const notifyUnableToLoad = () =>
+			dispatch(
+				showSystemNotification({
+					message: formatMessage({ defaultMessage: 'Unable to load item: {itemKey}' }, { itemKey }),
+					options: { variant: 'error' }
+				})
+			);
+
 		// The item isn't in the store: it may still be loading, or the load may have failed. Only report it as not found
 		// once the server confirms it's missing.
 		fetchContentItems(siteId, [itemKey]).subscribe({
@@ -303,16 +311,12 @@ function NodeSelector(props: NodeSelectorProps) {
 					);
 					console.error('Item not found:', itemKey);
 				} else {
+					notifyUnableToLoad();
 					console.error('Item could not be resolved:', itemKey);
 				}
 			},
 			error(error) {
-				dispatch(
-					showSystemNotification({
-						message: formatMessage({ defaultMessage: 'Unable to load item: {itemKey}' }, { itemKey }),
-						options: { variant: 'error' }
-					})
-				);
+				notifyUnableToLoad();
 				console.error('Unable to load item:', itemKey, error);
 			}
 		});
