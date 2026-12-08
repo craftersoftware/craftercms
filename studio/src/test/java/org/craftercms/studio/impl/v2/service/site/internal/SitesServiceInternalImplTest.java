@@ -985,6 +985,28 @@ public class SitesServiceInternalImplTest {
 	}
 
 	@Test
+	public void duplicateEnableStagingRebuildsAStaleStagingBranchFromLive() throws Exception {
+		when(servicesConfig.getLiveEnvironment(NEW_SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(NEW_SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(NEW_SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(NEW_SITE_ID, "live")).thenReturn(true);
+		// The source has staging off, but its repository still has a staging branch
+		when(contentRepository.isTargetPublished(NEW_SITE_ID, "staging")).thenReturn(true);
+		when(contentRepository.deletePublishedBranch(NEW_SITE_ID, "staging")).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive(NEW_SITE_ID, "live", "staging")).thenReturn(true);
+		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
+
+		sitesServiceInternal.duplicate(SOURCE_SITE_ID, NEW_SITE_ID, "site_name", "The new site", DUPLICATE_SANDBOX_BRANCH, false, true);
+
+		InOrder inOrder = inOrder(contentRepository, itemTargetDao);
+		inOrder.verify(contentRepository).deletePublishedBranch(NEW_SITE_ID, "staging");
+		inOrder.verify(contentRepository).createStagingBranchFromLive(NEW_SITE_ID, "live", "staging");
+		inOrder.verify(itemTargetDao).initStaging(0L, "staging", "live");
+		verify(siteDAO).setStagingEnabled(NEW_SITE_ID);
+		verify(deployer).createStagingTarget(NEW_SITE_ID);
+	}
+
+	@Test
 	public void duplicateEnableStagingFailsWhenTheStagingBranchIsNotCreated() throws Exception {
 		when(servicesConfig.getLiveEnvironment(NEW_SITE_ID)).thenReturn("live");
 		when(servicesConfig.getStagingEnvironment(NEW_SITE_ID)).thenReturn("staging");
