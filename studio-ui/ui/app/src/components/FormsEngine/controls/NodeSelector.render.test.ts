@@ -734,6 +734,64 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		assert.equal(document.activeElement, rowLabelled(host, 'Hero One'));
 	});
 
+	it('focuses a row in the source field when the destination section is collapsed', async () => {
+		const type = {
+			...pageType,
+			fields: { ...pageType.fields, other_o: nsField('other_o', 'Other') },
+			sections: [
+				{ id: 'main', title: 'Main', fields: ['nodes_o'], description: '', expandByDefault: true },
+				{ id: 'more', title: 'More', fields: ['other_o'], description: '', expandByDefault: false }
+			]
+		};
+		const page = formEntry('page-1', type, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);
+		page.atoms.valueByFieldId.other_o = atom([]) as never;
+		page.atoms.validationByFieldId.other_o = atom({ isValid: true }) as never;
+		page.atoms.expandedStateBySectionId = { more: atom(false) } as never;
+		const store = createStoreWithTypes();
+		const jotaiStore = createJotaiStore();
+
+		function Selector(props: { fieldId: string }) {
+			const valueAtom = page.atoms.valueByFieldId[props.fieldId];
+			const [value, setValue] = useAtom(valueAtom as never) as [never[], (next: never) => void];
+			return React.createElement(NodeSelector as never, {
+				field: fieldFor(props.fieldId, 'node-selector'),
+				value,
+				setValue,
+				readonly: false,
+				autoFocus: false,
+				contentType: { id: '/component/thing', fields: {} }
+			});
+		}
+
+		const host = await mountTree(
+			store as never,
+			React.createElement(
+				JotaiProvider,
+				{ store: jotaiStore },
+				React.createElement(
+					FormHost,
+					{ entry: page },
+					React.createElement(
+						WithFormsStack,
+						{ stack: [page] },
+						React.createElement(
+							React.Fragment,
+							null,
+							React.createElement(Selector, { fieldId: 'nodes_o' }),
+							React.createElement(Selector, { fieldId: 'other_o' })
+						)
+					)
+				)
+			)
+		);
+
+		await moveViaDialog(host, 'Hero Two', 'Other');
+
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'other_o'), ['hero-2']);
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero One'));
+	});
+
 	it('focuses a row in the source field when the destination field is not mounted', async () => {
 		const type = { ...pageType, fields: { ...pageType.fields, other_o: nsField('other_o', 'Other') } };
 		const page = formEntry('page-1', type, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);

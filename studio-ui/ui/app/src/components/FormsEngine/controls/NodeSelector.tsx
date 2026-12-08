@@ -164,9 +164,24 @@ const MOVE_TO_FIELD_SNACKBAR_KEY = 'formsEngine.moveToField';
 const moveSnackbarOwner: { current: object | null } = { current: null };
 
 /**
+ * A collapsed section keeps its fields mounted (the accordion only hides them), so a row there cannot take focus.
+ * No section, or no expanded-state atom, counts as on screen.
+ */
+function isDestinationSectionCollapsed(
+	store: JotaiStore,
+	form: StableFormContextProps | undefined,
+	fieldId: string
+): boolean {
+	const section = form?.itemMeta?.contentType?.sections?.find((entry) => entry.fields.includes(fieldId));
+	const expanded = section ? form?.atoms?.expandedStateBySectionId?.[section.id] : undefined;
+	return expanded != null && store.get(expanded) === false;
+}
+
+/**
  * Asks the destination row to take focus after a move. Only a selector mounted on the top form can take it: the forms
- * below it are covered, an embedded item's fields show only in that item's form, and a field left off this form is not
- * mounted. Returns whether it asked, so the caller can keep focus in the source field when it did not.
+ * below it are covered, an embedded item's fields show only in that item's form, a field left off this form is not
+ * mounted, and a field in a collapsed section is hidden. Returns whether it asked, so the caller can keep focus in
+ * the source field when it did not.
  */
 function requestMovedRowFocus(
 	store: JotaiStore,
@@ -179,7 +194,8 @@ function requestMovedRowFocus(
 	if (
 		topModelId == null ||
 		String(topModelId) !== destination.modelId ||
-		!isNodeSelectorMounted(destination.modelId, destination.fieldId)
+		!isNodeSelectorMounted(destination.modelId, destination.fieldId) ||
+		isDestinationSectionCollapsed(store, top, destination.fieldId)
 	) {
 		return false;
 	}
