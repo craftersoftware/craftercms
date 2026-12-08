@@ -221,8 +221,8 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * the completed Git publish in place.
 	 * <p>
 	 * The flag is read from the database once per package, and once more under the published-repo lock only if
-	 * it was off. Because staging is never disabled, that value is reused when the package is completed as failed
-	 * and when the staging deployer target is checked.
+	 * it was off. Because staging is never disabled, that value is reused when the staging deployer target is
+	 * checked, and a true value is reused when the package is completed as failed.
 	 */
 	protected void doPublish(final PublishPackage publishPackage) throws ServiceLayerException {
 		long packageId = publishPackage.getId();
@@ -288,7 +288,8 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * database, so every target of the package is marked failed (replacing any outcome and published commit id that
 	 * the failed transaction left on the in-memory package) and the package is saved as completed in a new transaction. This method does
 	 * not throw. If the package cannot be saved, the error is logged and added as suppressed to {@code cause}.
-	 * {@code stagingEnabled} is the flag the package used, or null when it was not read before the failure.
+	 * {@code stagingEnabled} is the flag the package used, or null when it was not read before the failure. A null
+	 * or false value falls back to reading the setting, since staging may have been enabled after it was read.
 	 */
 	private void completeFailedPackage(final PublishPackage publishPackage, final Boolean stagingEnabled,
 					   final Exception cause) {
@@ -298,7 +299,7 @@ public class Publisher implements ApplicationEventPublisherAware {
 			String liveTarget = servicesConfig.getLiveEnvironment(siteId);
 			boolean livePackage = CS.equals(liveTarget, publishPackage.getTarget());
 			List<PublishPackageTO> failedTargets = new ArrayList<>();
-			if (!livePackage || (stagingEnabled != null ? stagingEnabled : servicesConfig.isStagingEnvironmentEnabled(siteId))) {
+			if (!livePackage || Boolean.TRUE.equals(stagingEnabled) || servicesConfig.isStagingEnvironmentEnabled(siteId)) {
 				failedTargets.add(getPublishPackageTO(publishPackage, false));
 			}
 			if (livePackage) {

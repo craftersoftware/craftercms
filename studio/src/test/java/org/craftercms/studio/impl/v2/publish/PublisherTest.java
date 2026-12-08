@@ -296,6 +296,30 @@ public class PublisherTest {
 		verify(servicesConfig, times(2)).isStagingEnvironmentEnabled(SITE_ID);
 	}
 
+	@Test
+	public void livePublishThatFailsBeforeTheRecheckAfterStagingWasEnabledFailsBothTargets() throws ServiceLayerException {
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
+		// Staging is enabled while the package waits for the enable-staging lock
+		doAnswer(invocation -> {
+			when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(true);
+			return null;
+		}).when(generalLockService).lock(getEnableStagingLockKey(SITE_ID));
+		// The package fails while loading its items, before the flag is read again under the published-repo lock
+		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenThrow(new RuntimeException("items failed"));
+		long[] packageState = trackPackageState();
+		List<Long> savedStates = new java.util.ArrayList<>();
+		doAnswer(invocation -> {
+			savedStates.add(packageState[0]);
+			return null;
+		}).when(publishDAO).updatePackage(publishPackage);
+
+		assertThrows(RuntimeException.class, () -> publisher.doPublish(publishPackage));
+
+		verify(generalLockService, never()).lock(getPublishedRepoLockKey(SITE_ID));
+		assertEquals(COMPLETED.value | STAGING_FAILED.value | LIVE_FAILED.value, (long) savedStates.get(savedStates.size() - 1));
+	}
+
 	/**
 	 * A live package renames {@code /old} to {@code /new} while staging is off, and waits while staging is enabled.
 	 * Enabling staging copies live into staging and records {@code /old} as the staging previous path of the item.
