@@ -23,7 +23,7 @@
 import '../../../../test/stringListDomSetup.mjs';
 import '../../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 // MUI's dialog focus trap checks `instanceof ShadowRoot`, which the shared DOM setup does not expose.
 Object.defineProperty(globalThis, 'ShadowRoot', { value: window.ShadowRoot, configurable: true, writable: true });
@@ -368,5 +368,143 @@ describe('NodeSelector saved component label', () => {
 		assert.equal(next?.[0].value, '');
 		await opened.onSave({ values: { objectId: 'hero', 'file-name': 'hero.xml', 'internal-name': 'Hero title' } });
 		assert.equal(next?.[0].value, 'Hero title');
+	});
+});
+
+describe('NodeSelector view item lookup', () => {
+	const OriginalXHR = window.XMLHttpRequest;
+
+	function installItemsXhr() {
+		const pending: FakeXHR[] = [];
+		class FakeXHR {
+			status = 0;
+			readyState = 0;
+			response: unknown = null;
+			responseType = '';
+			aborted = false;
+			private listeners: Record<string, Array<(e: { type: string }) => void>> = {};
+			open() {}
+			setRequestHeader() {}
+			getAllResponseHeaders() {
+				return null;
+			}
+			abort() {
+				this.aborted = true;
+				this.readyState = 4;
+			}
+			addEventListener(type: string, fn: (e: { type: string }) => void) {
+				(this.listeners[type] ??= []).push(fn);
+			}
+			removeEventListener() {}
+			send() {
+				pending.push(this);
+			}
+			resolve(body: unknown) {
+				if (this.aborted) return;
+				this.status = 200;
+				this.readyState = 4;
+				this.response = this.responseType === 'json' ? body : JSON.stringify(body);
+				this.listeners.load?.forEach((fn) => fn({ type: 'load' }));
+			}
+			fail(status = 500) {
+				if (this.aborted) return;
+				this.status = status;
+				this.readyState = 4;
+				this.listeners.error?.forEach((fn) => fn({ type: 'error' }));
+			}
+		}
+		globalThis.XMLHttpRequest = FakeXHR as unknown as typeof XMLHttpRequest;
+		window.XMLHttpRequest = globalThis.XMLHttpRequest;
+		return pending;
+	}
+
+	afterEach(() => {
+		globalThis.XMLHttpRequest = OriginalXHR;
+		window.XMLHttpRequest = OriginalXHR;
+		mock.restoreAll();
+	});
+
+	async function mountUnstored() {
+		const store = createItemsStore({ ...baseItems() });
+		const dispatched: Array<{ type?: string; payload?: Record<string, unknown> }> = [];
+		const dispatch = store.dispatch;
+		store.dispatch = ((action: never) => {
+			dispatched.push(action);
+			return dispatch(action);
+		}) as never;
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry: createEntry(['nodes_o']) },
+				React.createElement(NodeSelector as never, {
+					field: fieldFor('nodes_o', 'node-selector'),
+					value: [node(alpha, 'Alpha')],
+					setValue: () => undefined,
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} }
+				})
+			)
+		);
+		return {
+			host,
+			formDialogs: () => dispatched.filter((a) => String(a?.payload?.component ?? '').includes('FormsEngineDialog')),
+			notifications: () => dispatched.filter((a) => a?.type === 'SHOW_SYSTEM_NOTIFICATION'),
+			storedItems: () => dispatched.filter((a) => a?.type === 'FETCH_CONTENT_ITEMS_COMPLETE')
+		};
+	}
+
+	it('stores and opens the item once when the server returns it, even after two clicks', async () => {
+		const pending = installItemsXhr();
+		const { host, formDialogs, notifications, storedItems } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		assert.equal(pending.length, 2);
+		assert.equal(pending[0].aborted, true, 'second click cancels the first pending lookup');
+		await act(async () => {
+			pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] });
+			pending[1].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] });
+		});
+		assert.equal(storedItems().length, 1);
+		assert.equal((storedItems()[0].payload?.items as Array<{ path?: string }>)?.[0]?.path, alpha);
+		assert.equal(formDialogs().length, 1);
+		assert.equal(notifications().length, 0);
+	});
+
+	it('shows an "Item not found" notification and no dialog when the item is in missingItems', async () => {
+		mock.method(console, 'error', () => undefined);
+		const pending = installItemsXhr();
+		const { host, formDialogs, notifications } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => pending[0].resolve({ items: [], missingItems: [alpha] }));
+		assert.equal(formDialogs().length, 0);
+		assert.equal(notifications().length, 1);
+		assert.match(String(notifications()[0].payload?.message ?? ''), new RegExp(`Item not found: ${alpha}`));
+		assert.equal((notifications()[0].payload?.options as { variant?: string })?.variant, 'error');
+	});
+
+	it('shows an "Unable to load item" notification when the response has neither the item nor missingItems', async () => {
+		mock.method(console, 'error', () => undefined);
+		const pending = installItemsXhr();
+		const { host, formDialogs, notifications } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => pending[0].resolve({ items: [], missingItems: [] }));
+		assert.equal(formDialogs().length, 0);
+		assert.equal(notifications().length, 1);
+		assert.match(String(notifications()[0].payload?.message ?? ''), new RegExp(`Unable to load item: ${alpha}`));
+		assert.equal((notifications()[0].payload?.options as { variant?: string })?.variant, 'error');
+	});
+
+	it('shows an "Unable to load item" notification when the request errors', async () => {
+		mock.method(console, 'error', () => undefined);
+		const pending = installItemsXhr();
+		const { host, formDialogs, notifications } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => pending[0].fail(500));
+		assert.equal(formDialogs().length, 0);
+		assert.equal(notifications().length, 1);
+		assert.match(String(notifications()[0].payload?.message ?? ''), new RegExp(`Unable to load item: ${alpha}`));
+		assert.equal((notifications()[0].payload?.options as { variant?: string })?.variant, 'error');
 	});
 });
