@@ -121,8 +121,7 @@ ext {
 }
 
 // Same catalog entry the bundles use (downloads.gradle, environments.gradle).
-// tomcat-embed makes libs.versions.tomcat a nested accessor, so the version is asProvider().
-ext.tomcatVersion = libs.versions.tomcat.asProvider().get()
+ext.tomcatVersion = libs.versions.tomcat.get()
 
 ext.pushTagDockerImage = { dockerImage ->
 	def injected = project.objects.newInstance(InjectedExecOps)
