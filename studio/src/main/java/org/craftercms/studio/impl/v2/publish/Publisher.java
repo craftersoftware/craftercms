@@ -213,7 +213,8 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * When staging is off, the package is for live: it takes the enable-staging lock before it loads its items, so
 	 * it waits for enable-staging to finish and then reads the staging previous paths that enable-staging created.
 	 * It holds that lock until the publish completes, and reads the flag again under the published-repo lock, so a
-	 * package that blocked while enable ran still publishes to staging. The enable-staging lock is always taken
+	 * package that blocked while enable ran still publishes to staging. While staging is off, enabling staging
+	 * therefore waits behind a running live publish. The enable-staging lock is always taken
 	 * before the published-repo lock. The transaction that publishes the package is committed before the locks are
 	 * released. After the locks are released, the serverless staging target is created when the staging branch
 	 * exists. That call is skipped once deployer has accepted the target for the site. A deployer outage leaves
