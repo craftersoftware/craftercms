@@ -42,6 +42,7 @@ import React, {
 	SyntheticEvent,
 	useEffect,
 	useMemo,
+	useRef,
 	useState
 } from 'react';
 import Menu from '@mui/material/Menu';
@@ -61,7 +62,7 @@ import Grid from '@mui/material/Grid';
 import ContentType from '../../../models/ContentType';
 import { fetchAllowedTypes } from '../../../services/contentTypes';
 import useActiveSiteId from '../../../hooks/useActiveSiteId';
-import { forkJoin } from 'rxjs';
+import { forkJoin, type Subscription } from 'rxjs';
 import Dialog from '@mui/material/Dialog';
 import { DialogHeader } from '../../DialogHeader';
 import { DialogFooter } from '../../DialogFooter';
@@ -135,6 +136,7 @@ import { MenuList } from '@mui/material';
 import { showSystemNotification } from '../../../state/actions/system';
 import { fetchContentItemsComplete } from '../../../state/actions/content';
 import { fetchContentItems } from '../../../services/content';
+import useUnmount from '../../../hooks/useUnmount';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -255,6 +257,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const siteId = useActiveSiteId();
 	const authoringBase = useSelection((state) => state.env.authoringBase);
 	const dataSourceSummary = useMemo(() => consolidateItemActions(dataSources?.actions ?? []), [dataSources?.actions]);
+	const viewItemSubscriptionRef = useRef<Subscription | null>(null);
 	const customActions = useMemo(
 		() => buildActionGroups(dataSources?.actions ?? []).customActions,
 		[dataSources?.actions]
@@ -276,6 +279,9 @@ function NodeSelector(props: NodeSelectorProps) {
 		}
 		setValue(nextValue);
 	};
+
+	useUnmount(() => viewItemSubscriptionRef.current?.unsubscribe());
+
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
 		event.stopPropagation();
 		const itemKey = value[index].key as string;
@@ -294,9 +300,9 @@ function NodeSelector(props: NodeSelectorProps) {
 				})
 			);
 
-		// The item isn't in the store: it may still be loading, or the load may have failed. Only report it as not found
-		// once the server confirms it's missing.
-		fetchContentItems(siteId, [itemKey]).subscribe({
+		// One lookup at a time: a second click while the first is pending must not open the item twice.
+		viewItemSubscriptionRef.current?.unsubscribe();
+		viewItemSubscriptionRef.current = fetchContentItems(siteId, [itemKey]).subscribe({
 			next(items) {
 				const fetched = items.find((fetchedItem) => fetchedItem.path === itemKey);
 				if (fetched) {
