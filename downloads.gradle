@@ -26,7 +26,7 @@ buildscript {
 apply from: 'commons.gradle'
 apply plugin: 'de.undercouch.download'
 
-def tomcatVersion = libs.versions.tomcat.asProvider().get()
+def tomcatVersion = libs.versions.tomcat.get()
 def tomcatMajorVersion = tomcatVersion.tokenize('.')[0]
 def groovyVersion = libs.versions.groovy.get()
 def openSearchVersion = libs.versions.opensearch.asProvider().get()
