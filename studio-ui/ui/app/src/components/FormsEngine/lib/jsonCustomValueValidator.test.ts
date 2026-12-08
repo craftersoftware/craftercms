@@ -44,11 +44,24 @@ function messageText(message: FieldValidityMessage): string | undefined {
 const emptyValues = [undefined, null, '', ' ', '  \n\t  '];
 const validValues = [
 	'[]',
-	'{}',
 	'{"item":[]}',
 	'[{"key":"/site/components/a.xml","value":"A","include":"/site/components/a.xml"}]',
 	'{"item":[{"title_s":"A","children_o":[{"name_s":"x"}]}]}',
-	' [1, 2] '
+	' [{}] '
+];
+const wrongShapeValues = [
+	'{}',
+	'{"title_s":"a"}',
+	'{"item":{}}',
+	'{"item":{"name_s":"x"}}',
+	'[null]',
+	'[[]]',
+	'["a"]',
+	' [1, 2] ',
+	'5',
+	'null',
+	'true',
+	'"text"'
 ];
 const invalidValues = ['[{oops', '{"item":', 'not json', "{'key': 'single quotes'}", '[1, 2,]'];
 
@@ -59,9 +72,21 @@ describe('jsonCustomValueValidator', () => {
 		}
 	});
 
-	it('is valid for well-formed JSON', () => {
+	it('is valid for an array of item objects or an { item: [...] } envelope', () => {
 		for (const value of validValues) {
 			assert.deepEqual(jsonCustomValueValidator(value), { valid: true }, value);
+		}
+	});
+
+	it('is invalid for well-formed JSON that is not an item list', () => {
+		for (const value of wrongShapeValues) {
+			const result = jsonCustomValueValidator(value);
+			assert.equal(result.valid, false, value);
+			assert.deepEqual(
+				result.messages?.map(messageText),
+				['The value must be a JSON array of objects, one per item.'],
+				value
+			);
 		}
 	});
 
@@ -85,6 +110,15 @@ describe('validateFieldValue for json-custom-value', () => {
 		}
 		for (const value of validValues) {
 			assert.equal((await validateFieldValue(jsonField, value, meta)).isValid, true, value);
+		}
+		for (const value of wrongShapeValues) {
+			const result = await validateFieldValue(jsonField, value, meta);
+			assert.equal(result.isValid, false, value);
+			assert.deepEqual(
+				result.messages.map(messageText),
+				['The value must be a JSON array of objects, one per item.'],
+				value
+			);
 		}
 		for (const value of invalidValues) {
 			const result = await validateFieldValue(jsonField, value, meta);

@@ -288,13 +288,18 @@ export function itemListWithJsonDefaultExtractor(value: unknown, ctx?: ValueRetr
 				throw new Error('The default value must be an array of items, or an object with an "item" array.');
 			}
 			// Entries that are not plain objects (e.g. null or a nested array) would break the form when it is built, so they are dropped.
-			return list.filter((entry) => entry !== null && typeof entry === 'object' && !Array.isArray(entry));
+			return list.filter(isJsonItemEntry);
 		} catch (e) {
 			console.error(`Invalid JSON default value for ${ctx?.field?.type} field "${ctx?.field?.id}"`, e);
 			return [];
 		}
 	}
 	return arrayFieldExtractor(value);
+}
+
+/** True for a non-null, non-array object: the only item shape the repeat and node selector consumers accept. */
+export function isJsonItemEntry(entry: unknown): entry is Record<string, unknown> {
+	return entry !== null && typeof entry === 'object' && !Array.isArray(entry);
 }
 
 export function textFieldExtractor(value: unknown, ctx?: ValueRetrieverContext): string {

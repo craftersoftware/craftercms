@@ -38,6 +38,7 @@ import { isPagePath, withIndex } from '../../../utils/path';
 import { applyContentNameRules } from '../../../utils/content';
 import { FormsEngineItemMetaContextProps } from './formsEngineContext';
 import { validateDatePopulateExpression } from './dateExpressions';
+import { isJsonItemEntry } from './valueRetrievers';
 import type { DescriptorControlType } from '../../ContentTypeManagement/controlMap';
 import type { AnyValue } from '../types';
 import type { RepeatItem } from '../controls/Repeat';
@@ -1003,14 +1004,14 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 	return { valid: messages.length === 0, messages };
 }
 
-/** Validates that a non-empty value is well-formed JSON. An empty value is valid (no override). */
+/** Validates that a non-empty value is a JSON array of item objects (or an `{ item: [...] }` envelope). An empty value is valid (no override). */
 export function jsonCustomValueValidator(currentValue: string): ValidatorResult {
 	if (currentValue == null || (typeof currentValue === 'string' && currentValue.trim() === '')) {
 		return { valid: true };
 	}
+	let parsed: unknown;
 	try {
-		JSON.parse(currentValue);
-		return { valid: true };
+		parsed = JSON.parse(currentValue);
 	} catch (e) {
 		return {
 			valid: false,
@@ -1019,6 +1020,18 @@ export function jsonCustomValueValidator(currentValue: string): ValidatorResult 
 			]
 		};
 	}
+	const list = Array.isArray(parsed)
+		? parsed
+		: isJsonItemEntry(parsed) && Array.isArray(parsed.item)
+			? parsed.item
+			: null;
+	if (!list || !list.every(isJsonItemEntry)) {
+		return {
+			valid: false,
+			messages: [defineMessage({ defaultMessage: 'The value must be a JSON array of objects, one per item.' })]
+		};
+	}
+	return { valid: true };
 }
 
 export default validateFieldValue;
