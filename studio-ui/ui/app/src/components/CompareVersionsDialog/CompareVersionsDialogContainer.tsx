@@ -330,16 +330,16 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 							>
 								<Button onClick={() => onToggleShowOnlyChanges()}>
 									{showOnlyChanges ? (
-										<FormattedMessage defaultMessage="Entire version" />
+										<FormattedMessage defaultMessage="Entire Version" />
 									) : (
-										<FormattedMessage defaultMessage="Changed fields" />
+										<FormattedMessage defaultMessage="Changed Fields" />
 									)}
 								</Button>
 								<Button onClick={() => onSetAccordionView(!accordionView)}>
 									{accordionView ? (
-										<FormattedMessage defaultMessage="Single field" />
+										<FormattedMessage defaultMessage="Single Field" />
 									) : (
-										<FormattedMessage defaultMessage="All fields" />
+										<FormattedMessage defaultMessage="All Fields" />
 									)}
 								</Button>
 							</Box>
