@@ -268,6 +268,32 @@ public class PublisherTest {
 		inOrder.verify(publisher).runTargetPublisher(eq(publishPackage), eq(emptyList()), any(), eq(true), eq(LIVE));
 		inOrder.verify(generalLockService).unlock(getPublishedRepoLockKey(SITE_ID));
 		inOrder.verify(generalLockService).unlock(getEnableStagingLockKey(SITE_ID));
+		// Read once, then once more under the published-repo lock because it was off
+		verify(servicesConfig, times(2)).isStagingEnvironmentEnabled(SITE_ID);
+	}
+
+	@Test
+	public void livePublishThatFailsAfterStagingWasEnabledFailsBothTargetsWithoutReadingTheFlagAgain() throws ServiceLayerException {
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn(STAGING);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
+		doAnswer(invocation -> {
+			when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(true);
+			return null;
+		}).when(generalLockService).lock(getPublishedRepoLockKey(SITE_ID));
+		long[] packageState = trackPackageState();
+		List<Long> savedStates = new java.util.ArrayList<>();
+		doAnswer(invocation -> {
+			savedStates.add(packageState[0]);
+			return null;
+		}).when(publishDAO).updatePackage(publishPackage);
+		doThrow(new SiteNotFoundException(SITE_ID)).when(publisher)
+			.runTargetPublisher(any(), any(), any(), anyBoolean(), anyString());
+
+		assertThrows(SiteNotFoundException.class, () -> publisher.doPublish(publishPackage));
+
+		assertEquals(COMPLETED.value | STAGING_FAILED.value | LIVE_FAILED.value, (long) savedStates.get(savedStates.size() - 1));
+		verify(servicesConfig, times(2)).isStagingEnvironmentEnabled(SITE_ID);
 	}
 
 	/**
@@ -426,6 +452,7 @@ public class PublisherTest {
 		inOrder.verify(publisher).runTargetPublisher(eq(publishPackage), eq(emptyList()), any(), eq(true), eq(LIVE));
 		inOrder.verify(generalLockService).unlock(getPublishedRepoLockKey(SITE_ID));
 		inOrder.verify(generalLockService).unlock(getEnableStagingLockKey(SITE_ID));
+		verify(servicesConfig, times(2)).isStagingEnvironmentEnabled(SITE_ID);
 		verify(itemTargetDAO).insertForInitialPublish(eq(SITE_NUMERIC_ID), anyLong(), anyLong(), eq(STAGING), any(), any());
 		verify(itemTargetDAO).insertForInitialPublish(eq(SITE_NUMERIC_ID), anyLong(), anyLong(), eq(LIVE), any(), any());
 	}
@@ -463,6 +490,8 @@ public class PublisherTest {
 		inOrder.verify(generalLockService).unlock(getPublishedRepoLockKey(SITE_ID));
 		verify(generalLockService, never()).lock(getEnableStagingLockKey(SITE_ID));
 		verify(deployer, never()).createStagingTarget(SITE_ID);
+		// Staging is never disabled, so the flag is read only once
+		verify(servicesConfig, times(1)).isStagingEnvironmentEnabled(SITE_ID);
 	}
 
 	@Test

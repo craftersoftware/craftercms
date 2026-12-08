@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.ListUtils;
@@ -217,6 +218,10 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * released. After the locks are released, the serverless staging target is created when the staging branch
 	 * exists. That call is skipped once deployer has accepted the target for the site. A deployer outage leaves
 	 * the completed Git publish in place.
+	 * <p>
+	 * The flag is read from the database once per package, and once more under the published-repo lock only if
+	 * it was off. Because staging is never disabled, that value is reused when the package is completed as failed
+	 * and when the staging deployer target is checked.
 	 */
 	protected void doPublish(final PublishPackage publishPackage) throws ServiceLayerException {
 		long packageId = publishPackage.getId();
@@ -225,8 +230,11 @@ public class Publisher implements ApplicationEventPublisherAware {
 		publishDao.updatePackage(publishPackage);
 		TaskProgress<PublishTaskId, Long> taskProgress = taskManager.registerTask(new PublishTask(siteId, packageId));
 		taskProgress.start();
+		// Null until the flag is read. A true value never changes back to false
+		AtomicBoolean publishToStaging = null;
 		try {
 			boolean stagingEnabled = servicesConfig.isStagingEnvironmentEnabled(siteId);
+			publishToStaging = new AtomicBoolean(stagingEnabled);
 			String enableLockKey = getEnableStagingLockKey(siteId);
 			if (!stagingEnabled) {
 				generalLockService.lock(enableLockKey);
@@ -239,15 +247,15 @@ public class Publisher implements ApplicationEventPublisherAware {
 				itemLoadStage.complete();
 
 				String activityOperation = auditOperation(publishPackage.getPackageType(), packageId, siteId);
-				publishUnderPublishedRepoLock(publishPackage, publishItems, siteId, stagingEnabled, activityOperation, taskProgress);
+				publishUnderPublishedRepoLock(publishPackage, publishItems, siteId, publishToStaging, activityOperation, taskProgress);
 			} finally {
 				if (!stagingEnabled) {
 					generalLockService.unlock(enableLockKey);
 				}
 			}
-			ensureStagingDeployerTarget(siteId);
+			ensureStagingDeployerTarget(siteId, publishToStaging.get());
 		} catch (Exception e) {
-			completeFailedPackage(publishPackage, e);
+			completeFailedPackage(publishPackage, publishToStaging == null ? null : publishToStaging.get(), e);
 			throw e;
 		} finally {
 			taskProgress.complete(publishPackage.getPackageState());
@@ -279,15 +287,17 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * database, so every target of the package is marked failed (replacing any outcome and published commit id that
 	 * the failed transaction left on the in-memory package) and the package is saved as completed in a new transaction. This method does
 	 * not throw. If the package cannot be saved, the error is logged and added as suppressed to {@code cause}.
+	 * {@code stagingEnabled} is the flag the package used, or null when it was not read before the failure.
 	 */
-	private void completeFailedPackage(final PublishPackage publishPackage, final Exception cause) {
+	private void completeFailedPackage(final PublishPackage publishPackage, final Boolean stagingEnabled,
+					   final Exception cause) {
 		long packageId = publishPackage.getId();
 		String siteId = publishPackage.getSite().getSiteId();
 		try {
 			String liveTarget = servicesConfig.getLiveEnvironment(siteId);
 			boolean livePackage = CS.equals(liveTarget, publishPackage.getTarget());
 			List<PublishPackageTO> failedTargets = new ArrayList<>();
-			if (!livePackage || servicesConfig.isStagingEnvironmentEnabled(siteId)) {
+			if (!livePackage || (stagingEnabled != null ? stagingEnabled : servicesConfig.isStagingEnvironmentEnabled(siteId))) {
 				failedTargets.add(getPublishPackageTO(publishPackage, false));
 			}
 			if (livePackage) {
@@ -355,15 +365,13 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 * the site is remembered and later staging publishes skip the call. A timeout or outage is not remembered, so
 	 * the next staging publish tries again, and it does not fail the Git publish that already completed.
 	 * Site deletion forgets the site, so a recreated site creates the target again.
+	 * {@code stagingEnabled} is the flag the package published with.
 	 */
-	private void ensureStagingDeployerTarget(String siteId) {
-		if (ensuredStagingDeployerTargets.contains(siteId)) {
+	private void ensureStagingDeployerTarget(String siteId, boolean stagingEnabled) {
+		if (!stagingEnabled || ensuredStagingDeployerTargets.contains(siteId)) {
 			return;
 		}
 		try {
-			if (!servicesConfig.isStagingEnvironmentEnabled(siteId)) {
-				return;
-			}
 			String stagingBranch = servicesConfig.getStagingEnvironment(siteId);
 			if (!contentRepository.publishedRepositoryExists(siteId)
 					|| !contentRepository.isTargetPublished(siteId, stagingBranch)) {
@@ -389,8 +397,9 @@ public class Publisher implements ApplicationEventPublisherAware {
 	}
 
 	/**
-	 * Publish a package while holding the published-repo lock. When {@code stagingEnabled} is false, the flag is read
-	 * again while holding the lock.
+	 * Publish a package while holding the published-repo lock. When {@code publishToStaging} is false, the flag is
+	 * read again while holding the lock, and {@code publishToStaging} is updated with it. That catches an
+	 * enable-staging that finished after the first read and before this package took the enable-staging lock.
 	 * <p>
 	 * The package is published and completed in a single transaction, which is committed before the lock is
 	 * released so that no one that takes the lock next sees uncommitted changes. If the transaction fails it is
@@ -399,21 +408,21 @@ public class Publisher implements ApplicationEventPublisherAware {
 	 */
 	private void publishUnderPublishedRepoLock(final PublishPackage publishPackage,
 						   final Collection<PublishItem> publishItems, final String siteId,
-						   boolean stagingEnabled, final String activityOperation,
+						   final AtomicBoolean publishToStaging, final String activityOperation,
 						   final TaskProgress<PublishTaskId, Long> taskProgress) throws ServiceLayerException {
 		String publishedRepoLockKey = getPublishedRepoLockKey(siteId);
 		generalLockService.lock(publishedRepoLockKey);
 		try {
 			// Staging can only be enabled, never disabled, so recheck the flag only if it was false originally
-			if (!stagingEnabled) {
-				stagingEnabled = servicesConfig.isStagingEnvironmentEnabled(siteId);
+			if (!publishToStaging.get()) {
+				publishToStaging.set(servicesConfig.isStagingEnvironmentEnabled(siteId));
 			}
-			final boolean publishToStaging = stagingEnabled;
+			final boolean stagingEnabled = publishToStaging.get();
 			try {
 				DBUtils.runInTransaction(transactionManager,
 					format(PUBLISH_PACKAGE_TRANSACTION_NAME_FORMAT, siteId, publishPackage.getId()),
 					() -> {
-						publishByType(publishPackage, publishItems, publishToStaging);
+						publishByType(publishPackage, publishItems, stagingEnabled);
 						completePackage(publishPackage, activityOperation, taskProgress);
 					});
 			} catch (ServiceLayerException | RuntimeException e) {
