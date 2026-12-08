@@ -1271,7 +1271,13 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 		if (!publishedToLive(siteId, liveBranch)) {
 			return;
 		}
-		blobAwareRepository.createStagingBranchFromLive(siteId, liveBranch, stagingBranch);
+		// The source has staging off, so a staging branch copied with its repository is stale
+		if (blobAwareRepository.isTargetPublished(siteId, stagingBranch)) {
+			rebuildStagingBranchFromLive(siteId, liveBranch, stagingBranch);
+		} else if (!blobAwareRepository.createStagingBranchFromLive(siteId, liveBranch, stagingBranch)) {
+			throw new ServiceLayerException(format(
+				"Failed to create staging branch '%s' for site '%s' from '%s'", stagingBranch, siteId, liveBranch));
+		}
 		if (!itemTargetDao.targetExists(newSite.getId(), stagingBranch)) {
 			retryingDatabaseOperationFacade.retry(() -> itemTargetDao.initStaging(newSite.getId(), stagingBranch, liveBranch));
 		}
@@ -1283,16 +1289,16 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 
 	/**
 	 * A failed enable can leave the staging branch at an older live commit after item-target cleanup succeeded and
-	 * branch cleanup did not. Drop that branch and create it again from live before item targets and blobs are
-	 * initialized. Each step reads live on its own. The result is consistent only because the enable lock stops
-	 * live from moving during the call.
+	 * branch cleanup did not, and a duplicated site can copy a stale staging branch from a source with staging off.
+	 * Drop that branch and create it again from live before item targets and blobs are initialized. Each step
+	 * reads live on its own. The result is consistent only because the enable lock stops live from moving during
+	 * the call.
 	 *
 	 * @return true when this call created the replacement branch
 	 */
 	private boolean rebuildStagingBranchFromLive(String siteId, String liveBranch, String stagingBranch)
 			throws ServiceLayerException, IOException {
-		logger.info("Rebuilding staging branch '{}' for site '{}' from '{}' after an incomplete enable",
-			stagingBranch, siteId, liveBranch);
+		logger.info("Rebuilding staging branch '{}' for site '{}' from '{}'", stagingBranch, siteId, liveBranch);
 		if (!blobAwareRepository.deletePublishedBranch(siteId, stagingBranch)) {
 			throw new ServiceLayerException(format(
 				"Failed to delete staging branch '%s' for site '%s' before rebuilding it from '%s'",

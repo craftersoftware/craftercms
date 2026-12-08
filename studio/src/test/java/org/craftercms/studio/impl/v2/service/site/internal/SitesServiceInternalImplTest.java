@@ -985,6 +985,21 @@ public class SitesServiceInternalImplTest {
 	}
 
 	@Test
+	public void duplicateEnableStagingFailsWhenTheStagingBranchIsNotCreated() throws Exception {
+		when(servicesConfig.getLiveEnvironment(NEW_SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(NEW_SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(NEW_SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(NEW_SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive(NEW_SITE_ID, "live", "staging")).thenReturn(false);
+
+		assertThrows(ServiceLayerException.class, () -> sitesServiceInternal.duplicate(SOURCE_SITE_ID, NEW_SITE_ID,
+			"site_name", "The new site", DUPLICATE_SANDBOX_BRANCH, false, true));
+
+		verify(itemTargetDao, never()).initStaging(anyLong(), anyString(), anyString());
+		verify(deployer, never()).createStagingTarget(anyString());
+	}
+
+	@Test
 	public void duplicateDisableStagingFromSourceTest() throws Exception {
 		Site sourceSite = new Site();
 		sourceSite.setPublishingEnabled(true);
