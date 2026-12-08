@@ -1278,9 +1278,9 @@ public class SitesServiceInternalImpl implements SitesService, ApplicationContex
 			throw new ServiceLayerException(format(
 				"Failed to create staging branch '%s' for site '%s' from '%s'", stagingBranch, siteId, liveBranch));
 		}
-		if (!itemTargetDao.targetExists(newSite.getId(), stagingBranch)) {
-			retryingDatabaseOperationFacade.retry(() -> itemTargetDao.initStaging(newSite.getId(), stagingBranch, liveBranch));
-		}
+		// Staging item targets copied from the source are stale too, so they are replaced with the live ones
+		retryingDatabaseOperationFacade.retry(() -> itemTargetDao.deleteForTarget(newSite.getId(), stagingBranch));
+		retryingDatabaseOperationFacade.retry(() -> itemTargetDao.initStaging(newSite.getId(), stagingBranch, liveBranch));
 	}
 
 	protected boolean publishedToLive(String siteId, String liveBranch) throws ServiceLayerException, IOException {

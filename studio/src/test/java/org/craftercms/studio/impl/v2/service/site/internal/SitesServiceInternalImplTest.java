@@ -971,7 +971,6 @@ public class SitesServiceInternalImplTest {
 		when(contentRepository.publishedRepositoryExists(NEW_SITE_ID)).thenReturn(true);
 		when(contentRepository.isTargetPublished(NEW_SITE_ID, "live")).thenReturn(true);
 		when(contentRepository.createStagingBranchFromLive(NEW_SITE_ID, "live", "staging")).thenReturn(true);
-		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
 
 		sitesServiceInternal.duplicate(SOURCE_SITE_ID, NEW_SITE_ID, "site_name", "The new site", DUPLICATE_SANDBOX_BRANCH, false, true);
 
@@ -994,7 +993,6 @@ public class SitesServiceInternalImplTest {
 		when(contentRepository.isTargetPublished(NEW_SITE_ID, "staging")).thenReturn(true);
 		when(contentRepository.deletePublishedBranch(NEW_SITE_ID, "staging")).thenReturn(true);
 		when(contentRepository.createStagingBranchFromLive(NEW_SITE_ID, "live", "staging")).thenReturn(true);
-		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
 
 		sitesServiceInternal.duplicate(SOURCE_SITE_ID, NEW_SITE_ID, "site_name", "The new site", DUPLICATE_SANDBOX_BRANCH, false, true);
 
@@ -1004,6 +1002,25 @@ public class SitesServiceInternalImplTest {
 		inOrder.verify(itemTargetDao).initStaging(0L, "staging", "live");
 		verify(siteDAO).setStagingEnabled(NEW_SITE_ID);
 		verify(deployer).createStagingTarget(NEW_SITE_ID);
+	}
+
+	@Test
+	public void duplicateEnableStagingReplacesStaleStagingItemTargets() throws Exception {
+		when(servicesConfig.getLiveEnvironment(NEW_SITE_ID)).thenReturn("live");
+		when(servicesConfig.getStagingEnvironment(NEW_SITE_ID)).thenReturn("staging");
+		when(contentRepository.publishedRepositoryExists(NEW_SITE_ID)).thenReturn(true);
+		when(contentRepository.isTargetPublished(NEW_SITE_ID, "live")).thenReturn(true);
+		when(contentRepository.createStagingBranchFromLive(NEW_SITE_ID, "live", "staging")).thenReturn(true);
+		// Staging item targets copied from the source, which has staging off. They are replaced without checking
+		lenient().when(itemTargetDao.targetExists(0L, "staging")).thenReturn(true);
+
+		sitesServiceInternal.duplicate(SOURCE_SITE_ID, NEW_SITE_ID, "site_name", "The new site", DUPLICATE_SANDBOX_BRANCH, false, true);
+
+		InOrder inOrder = inOrder(contentRepository, itemTargetDao);
+		inOrder.verify(contentRepository).createStagingBranchFromLive(NEW_SITE_ID, "live", "staging");
+		inOrder.verify(itemTargetDao).deleteForTarget(0L, "staging");
+		inOrder.verify(itemTargetDao).initStaging(0L, "staging", "live");
+		verify(siteDAO).setStagingEnabled(NEW_SITE_ID);
 	}
 
 	@Test
