@@ -73,7 +73,7 @@ studio.preview.repoUrl: ${env:CRAFTER_DATA_DIR}/repos/sites/{siteName}/sandbox
 studio.db.schema: ${env:MARIADB_SCHEMA}
 # Crafter DB connection string
 # sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
-# itself (e.g. verify-full, verify-ca, or trust, plus serverSslCert or trustStore).
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
 studio.db.url: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}&sslMode=disable
 # Crafter DB connection string for the script runner
 studio.db.scriptRunnerUrl: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}&allowMultiQueries=true&sslMode=disable

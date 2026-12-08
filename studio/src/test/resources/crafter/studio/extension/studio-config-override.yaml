@@ -21,7 +21,7 @@ studio.db.password: crafter
 # jdbc:DATABASE_PLATFORM;databaseName=DATABASE_NAME;create=true;user=DATABASE_USERNAME;password=DATABASE_USER_PASSWORD
 # Note that a relative path is not suitable for a production deployment
 # sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
-# itself (e.g. verify-full, verify-ca, or trust, plus serverSslCert or trustStore).
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
 studio.db.url: jdbc:mariadb://127.0.0.1:33307/crafter?user=crafter&password=crafter&sslMode=disable
 # Must use the same embedded port as studio.db.url and studio.db.port. The default
 # scriptRunnerUrl is 33306, so schema scripts would miss the embedded database.
@@ -44,7 +44,7 @@ studio.db.pool.maxWaitTime: 10000
 studio.db.initializer.enabled: true
 # Connection string used to initialize database
 # sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
-# itself (e.g. verify-full, verify-ca, or trust, plus serverSslCert or trustStore).
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
 studio.db.initializer.url: jdbc:mariadb://127.0.0.1:33307?user=root&password=root&sslMode=disable
 # Create schema SQL script location
 studio.db.initializer.createSchemaScriptLocation: crafter/studio/database/createSchema.sql
