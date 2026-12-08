@@ -284,6 +284,8 @@ function NodeSelector(props: NodeSelectorProps) {
 
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
 		event.stopPropagation();
+		// One lookup at a time: a second click while the first is pending must not open the item twice.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		const itemKey = value[index].key as string;
 		const item: ContentItem = itemsByPath[itemKey];
 
@@ -300,8 +302,6 @@ function NodeSelector(props: NodeSelectorProps) {
 				})
 			);
 
-		// One lookup at a time: a second click while the first is pending must not open the item twice.
-		viewItemSubscriptionRef.current?.unsubscribe();
 		viewItemSubscriptionRef.current = fetchContentItems(siteId, [itemKey]).subscribe({
 			next(items) {
 				const fetched = items.find((fetchedItem) => fetchedItem.path === itemKey);
