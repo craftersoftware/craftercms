@@ -963,8 +963,13 @@ describe('NodeSelector view item lookup', () => {
 		mock.restoreAll();
 	});
 
-	async function mountUnstored() {
-		const store = createItemsStore({ ...baseItems() });
+	/**
+	 * Mounts a selector with `alpha` included but not stored, so clicking it triggers a server lookup (control it with
+	 * `installItemsXhr()`). Returns `host` and accessors for the recorded dispatches: `formDialogs`, `notifications`,
+	 * and `storedItems`.
+	 */
+	async function mountUnstored(stored: Record<string, ReturnType<typeof selectorItem>> = {}) {
+		const store = createItemsStore({ ...baseItems(), ...stored });
 		const dispatched: Array<{ type?: string; payload?: Record<string, unknown> }> = [];
 		const dispatch = store.dispatch;
 		store.dispatch = ((action: never) => {
@@ -978,7 +983,7 @@ describe('NodeSelector view item lookup', () => {
 				{ entry: createEntry(['nodes_o']) },
 				React.createElement(NodeSelector as never, {
 					field: fieldFor('nodes_o', 'node-selector'),
-					value: [node(alpha, 'Alpha')],
+					value: [node(alpha, 'Alpha'), ...Object.values(stored).map((item) => node(item.path, item.label))],
 					setValue: () => undefined,
 					readonly: false,
 					autoFocus: false,
