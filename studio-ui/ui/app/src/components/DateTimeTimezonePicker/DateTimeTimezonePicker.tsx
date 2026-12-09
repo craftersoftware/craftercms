@@ -98,10 +98,8 @@ export function DateTimeTimezonePicker(props: DateTimeTimezonePickerProps) {
 	});
 	// Keep local timezone state aligned when the bound form value loads/changes after mount.
 	useEffect(() => {
-		if (timezoneValue != null) {
-			setSelectedTimezone(timezoneValue);
-		}
-	}, [timezoneValue]);
+		setSelectedTimezone(timezoneValue || (resolvedLocaleData.timeZone ?? null));
+	}, [timezoneValue, resolvedLocaleData.timeZone]);
 	const handleChange = ((newValue) => {
 		if (!newValue) return;
 		// Only set the value change if the date is valid and different from current.
