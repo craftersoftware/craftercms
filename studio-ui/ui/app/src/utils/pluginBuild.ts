@@ -14,8 +14,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * Studio-internal (authors import only `definePlugin`): reads a plugin's build info (D2, W2) against the running
+ * Studio's version, for the console notice in `registerPlugin` and the warning in Plugin Management.
+ * D13 (npm 5.0.x is product 4.5.x, v5 is npm 6.x) is applied by the build, which records the release lines in
+ * `productVersions`, so there is no version mapping here.
+ */
 import type { PluginBuildInfo } from '../models/PluginDescriptor';
 
+/** `unknown` is what a plugin without build info (or a Studio without a known version) is: never "compatible". */
 export type PluginBuildStatus = 'unknown' | 'compatible' | 'mismatch';
 
 /**

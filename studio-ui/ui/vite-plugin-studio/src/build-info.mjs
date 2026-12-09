@@ -14,6 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * The build stamp (D2, W2): what a plugin was built for. It is written beside every emitted file as
+ * `<file>.stamp.json` and attached to the descriptor (src/descriptor.mjs). It never fails a build: a missing or
+ * unreadable input is a warning and an empty field, because the stamp is information for Studio and for people, and
+ * a plugin without it still has to be buildable and loadable ("unknown", never "incompatible").
+ */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
@@ -30,6 +36,7 @@ function productVersionsOf({ craftercms, version }) {
 	return [`${major >= 6 ? major - 1 : major}.${minor}`];
 }
 
+// Walks up from `start` to the first directory that has `relativePath` (a YAML in a monorepo sits above the build root).
 function findUp(start, relativePath) {
 	for (let dir = resolve(start); ; dir = dirname(dir)) {
 		const file = join(dir, relativePath);
@@ -71,7 +78,9 @@ export function createBuildInfo(root, warn) {
 		build.studioUi = studioUiPackage.version;
 		build.productVersions = productVersionsOf(studioUiPackage);
 	} else warn('@craftercms/studio-ui is not installed; the version the plugin was built against is unknown.');
-	// `crafterCmsVersions` lists exact releases (as everywhere in CrafterCMS): one has to be on a line studio-ui is for.
+	// `crafterCmsVersions` lists exact releases (as everywhere in CrafterCMS: Version.java equals() compares all three
+	// numbers, and blueprints list 4.0.0, 4.0.1, ...), so only the line (`major.minor`) is compared here: the patch
+	// releases a studio-ui package covers are not known to it. Studio compares the exact release (utils/pluginBuild.ts).
 	const lines = build.productVersions;
 	if (
 		lines.length &&

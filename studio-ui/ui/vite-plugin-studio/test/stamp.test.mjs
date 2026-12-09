@@ -16,7 +16,7 @@
 
 // Covers the build stamp (D2): `craftercms-plugin.yaml` and the installed studio-ui are read, a mismatch or a
 // missing file only warns, a `<file>.stamp.json` manifest with the shared imports is written beside each emitted
-// file, and `definePlugin` receives the same info as a compile-time constant. Runs on Rollup 4, Vite 7 and Vite 8.
+// file, and the plugin's default export carries the same info (test/entry.test.mjs covers how). Runs on Rollup 4, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
@@ -107,7 +107,7 @@ for (const [name, build] of Object.entries(tools)) {
 			);
 		});
 
-		it('hands the same build info to definePlugin', async () => {
+		it('carries the same build info on the default export', async () => {
 			const output = await build(matching.root, 'src/index.js', [studioPlugin({ root: matching.root })]);
 			const { externals, ...expected } = stampOf(output);
 			const definePlugin = (descriptor, info) => ({ ...descriptor, build: info });

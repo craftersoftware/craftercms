@@ -51,6 +51,12 @@ describe('applyBuildInfo', () => {
 		assert.equal(result.widgets['org.example.plugin.B'], Widget);
 	});
 
+	it('passes through what is not a plain object', () => {
+		const plugin = () => {};
+		assert.equal(applyBuildInfo(plugin, build), plugin);
+		assert.equal(applyBuildInfo(undefined, build), undefined);
+	});
+
 	it('only attaches the build info when there is no plugin id', () => {
 		const descriptor = { id: 'x', widgets: { B: () => null } };
 		const result = applyBuildInfo(descriptor, { ...build, pluginId: null });

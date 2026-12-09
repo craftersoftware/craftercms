@@ -66,14 +66,17 @@ all other transforms.
   - `productVersions` are the CrafterCMS release lines (`major.minor`) the installed studio-ui belongs to. The
     package declares them in its package.json, as `"craftercms": { "productVersions": ["5.0"] }`. For older packages
     without the field the npm version is mapped (D13): npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x.
-  - `definePlugin(descriptor)` from `@craftercms/studio-ui/utils/definePlugin` (any studio-ui path that exports it)
-    is wrapped by the build: the descriptor it returns carries the stamp as `descriptor.build`. Authors write one
-    argument and never the build info.
+  - The build info is attached to the default export of the entry file as `build`, whether or not you call
+    `definePlugin` (from `@craftercms/studio-ui/utils/definePlugin`, a typing helper that does nothing at runtime).
+    Only a plain object is touched, and a copy is exported: your own object is never mutated. A default export that is
+    not a plain object, or an entry without one (a library), is left as it is. Do not write `build` yourself.
   - `crafterCmsVersions` lists exact releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...). The build warns
     when none of them is on a release line of the installed studio-ui.
   - `<file>.stamp.json` is written beside every emitted file: the stamp and `externals`, the shared imports the file
-    reads at runtime. Studio fetches it before importing the file. Without it Studio treats the plugin as built
-    without the preset, and loads it anyway.
+    reads at runtime. Its one runtime job is to tell Studio, before it imports the file, that the plugin is not an old
+    one that needs the legacy `craftercms.libs` global. Studio fetches it in parallel with the bundle (once per entry
+    file and session, and not at all once the legacy global is loaded). A missing manifest means unknown: the plugin
+    loads as old plugins do today. Plugin Management also reads it for plugins whose code has not loaded.
   - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, or a missing
     `@craftercms/studio-ui` is a warning. It never fails the build.
 - **Ids follow the plugin id (W15).** The descriptor `id` becomes the `id` of `craftercms-plugin.yaml`, and every key of

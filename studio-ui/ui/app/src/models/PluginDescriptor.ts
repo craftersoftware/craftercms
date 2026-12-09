@@ -92,9 +92,9 @@ export interface ControlPluginContribution<V = unknown> {
 }
 
 /**
- * What a plugin was built for. Written by `@craftercms/vite-plugin-studio` at build time (from `craftercms-plugin.yaml` and
- * the installed `@craftercms/studio-ui`) and attached by `definePlugin`. Authors never write it.
- * Fields the build could not find are `null` or empty.
+ * What a plugin was built for (D2, W2). `@craftercms/vite-plugin-studio` attaches it to the default export of the
+ * plugin's entry file at build time, from `craftercms-plugin.yaml` and the installed `@craftercms/studio-ui`; the same
+ * object is written to `<file>.stamp.json`. Authors never write it. Fields the build could not find are `null` or empty.
  */
 export interface PluginBuildInfo {
 	pluginId: string | null;

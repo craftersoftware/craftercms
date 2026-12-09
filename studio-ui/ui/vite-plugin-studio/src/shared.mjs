@@ -15,10 +15,16 @@
  */
 
 /**
+ * Which imports a plugin reads from Studio instead of bundling (D3), and how to recognise a module of one of them
+ * inside `node_modules` (used to catch a shared library that got bundled anyway).
+ */
+
+/**
  * Import specifiers that Studio provides at runtime through `craftercms.modules` (the D3 shared list plus the
  * `@craftercms/studio-ui` contract and legacy entry points). A plugin never bundles these.
  * `@mui/icons-material` is deliberately absent: Studio holds no icons synchronously, so icons stay bundled.
  */
+/** `@craftercms/studio-ui` paths: the contract and the legacy ones (W4) are read from Studio, the rest is bundled. */
 export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
 
 export const defaultShared = [

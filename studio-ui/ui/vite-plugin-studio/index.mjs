@@ -14,13 +14,32 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * `@craftercms/vite-plugin-studio` (W6): the production version of the W1 spike's preset. Design notes, in the order the
+ * code runs:
+ *
+ * - It only uses Rollup hooks (`resolveId`, `load`, `transform`, `generateBundle`), so Rollup 4, Vite 7 (Rollup) and
+ *   Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`, `configResolved`) are ignored by Rollup.
+ * - Shared imports become virtual modules (`\0studio-module:<specifier>#<names>`) that read Studio's copy from
+ *   `craftercms.modules` (D3, D5; the registry itself is W8's). The names are in the module id because Rolldown has no
+ *   `syntheticNamedExports` and `@craftercms/studio-ui/...` cannot be introspected in Node, so the names come from the
+ *   importing modules (src/importers.mjs). One id per name set also means a later importer can never need a name an
+ *   earlier `load` did not see, which a single module per specifier would have.
+ * - The entry file is replaced by a wrapper that adds the build info to its default export (D2, W15; see
+ *   src/descriptor.mjs), and `generateBundle` writes `<file>.stamp.json` beside every file (see src/build-info.mjs).
+ * - A banner comment in the bundle is not used: Vite 7 drops a leading comment that `renderChunk` or `output.banner`
+ *   add (spike W1, step 6), so nothing depends on one.
+ */
 import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
-import { applyBuildInfo } from './src/descriptor.mjs';
+import { applyBuildInfo, prefixWidgetIds } from './src/descriptor.mjs';
 import { createBuildInfo } from './src/build-info.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
+// Ids of the modules the plugin generates. The \0 prefix keeps every other plugin (Vite's, node-resolve) away from them.
 const PREFIX = '\0studio-module:';
+const ENTRY_PREFIX = '\0studio-entry:';
+// Separates the specifier from the names in a shared module's id; `#` is not part of any specifier.
 const SEPARATOR = '#';
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
@@ -74,10 +93,27 @@ export default function studioPlugin(options = {}) {
 		return names;
 	}
 
+	// The module that stands in for the plugin's entry file: everything the entry exports, with `build` (D2) added to
+	// its default export (the plugin descriptor). An entry without a default export (a library) is left as it is.
+	async function loadEntry(context, entryId) {
+		const { exports } = await context.load({ id: entryId });
+		const source = JSON.stringify(entryId);
+		if (!exports.includes('default')) return `export * from ${source};`;
+		return [
+			String(prefixWidgetIds),
+			String(applyBuildInfo),
+			`import * as __entry from ${source};`,
+			`export * from ${source};`,
+			`export default applyBuildInfo(__entry.default, ${JSON.stringify(build)});`
+		].join('\n');
+	}
+
 	return {
 		name: 'craftercms-studio',
-		// Vite only (Rollup ignores it). Without it Vite's own resolver runs first and silently bundles React and MUI.
-		// In plain Rollup, list this plugin before any other plugin that resolves bare imports.
+		// Vite only (Rollup ignores it). Without it Vite's own resolver runs first and silently bundles React and MUI (found
+		// in spike W1, step 6); generateBundle fails the build if that happens anyway.
+		// Rollup runs resolvers in list order, so there list this plugin before any other that resolves bare imports
+		// (@rollup/plugin-node-resolve 16 runs after everything on its own, `order: 'post'`).
 		enforce: 'pre',
 		// Vite only: the directory the build is for, where the search for craftercms-plugin.yaml starts.
 		configResolved(config) {
@@ -89,15 +125,22 @@ export default function studioPlugin(options = {}) {
 			transformed.clear();
 		},
 		transform: {
-			// Rolldown exposes neither the importer's `code` nor its `ast` while resolving, so it is recorded here.
+			// The importers approach needs each importer's final JavaScript while its imports are resolved. Rolldown gives
+			// neither `ModuleInfo.code` (undefined) nor `.ast` (throws) at that point, and a `pre` transform would see
+			// TypeScript and JSX, so the code is recorded after every other transform ran.
 			order: 'post',
 			handler(code, id) {
 				transformed.set(id, code);
 				return null;
 			}
 		},
-		resolveId(source, importer) {
-			if (source.startsWith(PREFIX)) return source;
+		async resolveId(source, importer, resolveOptions) {
+			if (source.startsWith(PREFIX) || source.startsWith(ENTRY_PREFIX)) return source;
+			if (resolveOptions.isEntry) {
+				// The entry is replaced by a module that re-exports it with the build info on its default export.
+				const entry = await this.resolve(source, importer, { ...resolveOptions, skipSelf: true });
+				return entry && !entry.external ? ENTRY_PREFIX + entry.id : null;
+			}
 			if (!isShared(source)) {
 				if (studioUiSpecifier.test(source)) {
 					warnOnce(
@@ -111,27 +154,23 @@ export default function studioPlugin(options = {}) {
 			const names = [...importedNames(this, importer, source)].filter((name) => name !== 'default').sort();
 			return PREFIX + source + SEPARATOR + names.join(',');
 		},
-		load(id) {
+		async load(id) {
+			if (id.startsWith(ENTRY_PREFIX)) return loadEntry(this, id.slice(ENTRY_PREFIX.length));
 			if (!id.startsWith(PREFIX)) return null;
 			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
-			const exportedNames = names.split(',').filter((name) => identifier.test(name));
-			// The compile-time constant: the build wraps `definePlugin` of any studio-ui path that has it, so the
-			// descriptor carries the build info (see applyBuildInfo) and Studio's public signature stays one argument.
-			const wrapsDefinePlugin = studioUiSpecifier.test(specifier) && exportedNames.includes('definePlugin');
 			// Runs when the plugin file evaluates. Studio creates the registry before it can import any plugin.
 			return [
-				...(wrapsDefinePlugin ? [`const __applyBuildInfo = ${applyBuildInfo};`] : []),
 				`const __registry = globalThis.craftercms && globalThis.craftercms.modules;`,
 				`if (!__registry) throw new Error('This plugin was built with @craftercms/vite-plugin-studio and needs a Studio that provides craftercms.modules (CrafterCMS 5+).');`,
 				`const __module = __registry.get(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
-				...exportedNames.map((name) =>
-					name === 'definePlugin' && wrapsDefinePlugin
-						? `export const definePlugin = (descriptor) => __applyBuildInfo(__module.definePlugin(descriptor), ${JSON.stringify(build)});`
-						: `export const ${name} = __module[${JSON.stringify(name)}];`
-				)
+				...names
+					.split(',')
+					.filter((name) => identifier.test(name))
+					.map((name) => `export const ${name} = __module[${JSON.stringify(name)}];`)
 			].join('\n');
 		},
+		// Checks first, so a plugin that would run wrong never gets written; then one manifest per emitted JavaScript file.
 		generateBundle(_, bundle) {
 			const problems = [];
 			for (const chunk of Object.values(bundle)) {
@@ -143,7 +182,7 @@ export default function studioPlugin(options = {}) {
 				for (const id of Object.keys(chunk.modules)) {
 					if (id.startsWith(PREFIX)) externals.push(id.slice(PREFIX.length).split(SEPARATOR)[0]);
 					const specifier = specifierOfInstalledModule(id);
-					// What of studio-ui may be bundled is for the contract to say, so it is not checked here.
+					// What of studio-ui may be bundled is for the contract to say (W4), so it is not checked here.
 					if (
 						specifier &&
 						!studioUiSpecifier.test(specifier) &&
