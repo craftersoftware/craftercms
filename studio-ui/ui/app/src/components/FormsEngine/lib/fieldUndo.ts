@@ -17,7 +17,7 @@
 /**
  * A text control or the rich text editor undoes with Ctrl+Z. Every other field keeps its last
  * change in the field itself. A move between node selectors is remembered here, on each field it
- * changed, so the field menu and the snackbar run the same reversal.
+ * changed, so the field menu can run the reversal.
  */
 
 const NATIVE_UNDO_TYPES = new Set([

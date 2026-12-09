@@ -833,7 +833,7 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		return props.children;
 	}
 
-	it('keeps Undo when another field unmounts and closes it when the source field unmounts', async () => {
+	it('keeps the moved message when another field unmounts and closes it when the source field unmounts', async () => {
 		const page = formEntry('page-1', pageType, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);
 		page.atoms.valueByFieldId.other_o = atom([]) as never;
 		page.atoms.validationByFieldId.other_o = atom({ isValid: true }) as never;

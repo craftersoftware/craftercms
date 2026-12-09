@@ -25,7 +25,6 @@ import { useStore as useJotaiStore } from 'jotai';
 import { useFormItem } from '../lib/formItem';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
-import Button from '@mui/material/Button';
 import AddRounded from '@mui/icons-material/AddRounded';
 import HelpOutline from '@mui/icons-material/HelpOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
@@ -155,8 +154,6 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
-import { CloseRounded } from '@mui/icons-material';
-
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
 
@@ -862,7 +859,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	]);
 	const closeMoveDialog = () => setMoveDialogIndex(null);
 	const moveUndoRefs = useUpdateRefs({ formsStackData, contentTypes, store, closeSnackbar });
-	// Undo runs against the form the move came from. Drop the snackbar only when the field that showed it unmounts.
+	// Drop the moved message only when the field that showed it unmounts.
 	const [moveSnackbarOwnerToken] = useState(() => ({}));
 	useEffect(
 		() => () => {
@@ -938,7 +935,7 @@ function NodeSelector(props: NodeSelectorProps) {
 		for (const fieldId of applied.changedRootFieldIds) addUndoField(rootForm, fieldId);
 		addUndoField(formForModel(source.modelId), source.fieldId);
 		addUndoField(formForModel(target.modelId), target.fieldId);
-		// The snackbar and each changed field's Options menu run this. Only the latest move is kept.
+		// Each changed field's Options menu runs this, and the moved message is closed with it.
 		const undoThisMove = () => {
 			for (const field of undoFields) clearFieldUndo(field.form, field.fieldId);
 			const {
@@ -972,34 +969,15 @@ function NodeSelector(props: NodeSelectorProps) {
 		};
 		registerMoveUndo(undoFields, undoThisMove);
 		moveSnackbarOwner.current = moveSnackbarOwnerToken;
-		// Only the latest move can be undone: drop the previous Undo before showing a new one.
+		// Only the latest move is reported: drop the previous message before showing a new one.
 		dismissMoveSnackbar();
-		// The Undo button is a function. enqueueSnackbar keeps it out of a Redux action, which cannot hold one.
 		enqueueSnackbar(
 			formatMessage(
 				{ defaultMessage: 'Moved {item} to {target}' },
 				{ item: getItemLabel(moveDialogItem), target: target.labelPath }
 			),
 			{
-				key: MOVE_TO_FIELD_SNACKBAR_KEY,
-				action: (snackbarKey) => (
-					<>
-						<Button size="small" color="inherit" onClick={undoThisMove}>
-							<FormattedMessage defaultMessage="Undo" />
-						</Button>
-						<IconButton
-							size="small"
-							color="inherit"
-							aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
-							onClick={() => {
-								const { closeSnackbar } = moveUndoRefs.current;
-								closeSnackbar(snackbarKey);
-							}}
-						>
-							<CloseRounded />
-						</IconButton>
-					</>
-				)
+				key: MOVE_TO_FIELD_SNACKBAR_KEY
 			}
 		);
 	};
