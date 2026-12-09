@@ -84,9 +84,10 @@ def verifyPinnedVersions = tasks.register('verifyPinnedVersions') {
 			def module = component.moduleVersion
 			if (component.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && module) {
 				def key = "${module.group}:${module.name}".toString()
-				def pinned = pins[key] ?: boms.find { group, version ->
+				// The most specific group wins: the exact group, or else the longest dotted prefix of the module group
+				def pinned = pins[key] ?: boms.findAll { group, version ->
 					module.group == group || module.group.startsWith("${group}.")
-				}?.value
+				}.max { it.key.length() }?.value
 				def byRule = component.selectionReason.descriptions.any {
 					it.cause == org.gradle.api.artifacts.result.ComponentSelectionCause.SELECTED_BY_RULE
 				}
