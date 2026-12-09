@@ -665,6 +665,7 @@
 	"jQK2J+": "Suelte los archivos aquí, {browseFiles} o {browseFolders}",
 	"jTi84G": "Opciones del paquete",
 	"JXdbo8": "Hecho",
+	"k/c5eo": "Mostrando {from} a {to} de {count} {count, plural, one {resultado} other {resultados}}{keywordLength, plural, =0 {} other { para {keyword}}}",
 	"K3r6DQ": "Borrar",
 	"K5pCwK": "Herramienta seleccionada en la barra lateral derecha",
 	"K5T4eC": "Lo antes posible",

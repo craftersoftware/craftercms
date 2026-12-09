@@ -270,8 +270,8 @@ describe('search results status', () => {
 	it('spells the range and the keyword, and leaves the compact caption alone', async () => {
 		const { host } = await mount({
 			keyword: 'content',
-			searchParameters: { limit: 21, offset: 0 },
-			searchResults: page(0, 21, 733)
+			searchParameters: { limit: 21, offset: 0, keywords: 'content' },
+			searchResults: { ...page(0, 21, 733), keywords: 'content' }
 		});
 		assert.equal(status(host), 'Showing 1 to 21 of 733 results for content');
 		const caption = host.querySelector('.MuiTablePagination-root')?.textContent ?? '';
@@ -279,6 +279,30 @@ describe('search results status', () => {
 		assert.match(caption, /“content”/);
 		assert.doesNotMatch(caption, /Showing/);
 		assert.doesNotMatch(caption, /1 to 21/);
+	});
+
+	it('keeps the loaded keyword while the field is typed ahead', async () => {
+		const loaded = { ...page(0, 21, 733), keywords: 'a' };
+		const { host, update } = await mount({
+			keyword: 'a',
+			searchParameters: { limit: 21, offset: 0, keywords: 'a' },
+			searchResults: loaded
+		});
+		assert.equal(status(host), 'Showing 1 to 21 of 733 results for a');
+		await update({ keyword: 'ab' });
+		await update({ keyword: 'abc' });
+		assert.equal(status(host), 'Showing 1 to 21 of 733 results for a');
+	});
+
+	it('uses one result for a single hit and drops a blank keyword', async () => {
+		const one = await mount({ searchParameters: { limit: 9, offset: 0 }, searchResults: page(0, 1, 1) });
+		assert.equal(status(one.host), 'Showing 1 to 1 of 1 result');
+		const blank = await mount({
+			keyword: '   ',
+			searchParameters: { limit: 21, offset: 0, keywords: '   ' },
+			searchResults: { ...page(0, 21, 733), keywords: '   ' }
+		});
+		assert.equal(status(blank.host), 'Showing 1 to 21 of 733 results');
 	});
 });
 

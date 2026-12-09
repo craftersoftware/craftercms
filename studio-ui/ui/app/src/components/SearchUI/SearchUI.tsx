@@ -145,17 +145,19 @@ export function SearchUI(props: SearchUIProps) {
 			// The visible caption stays "1-21". VoiceOver drops that hyphen and reads it as one number,
 			// so this region spells the range out. The keyword is spoken without the caption's quotes.
 			const offset = searchResults.offset ?? searchParameters.offset ?? 0;
+			// `keyword` changes on every keystroke, 400 ms before the request starts. Use what the response was requested with.
+			const keywords = (searchResults.keywords ?? searchParameters.keywords ?? '').trim();
 			resultsStatus = formatMessage(
 				{
 					defaultMessage:
-						'Showing {from} to {to} of {count} results{keywordLength, plural, =0 {} other { for {keyword}}}'
+						'Showing {from} to {to} of {count} {count, plural, one {result} other {results}}{keywordLength, plural, =0 {} other { for {keyword}}}'
 				},
 				{
 					from: offset + 1,
 					to: Math.min(offset + searchResults.items.length, searchResults.total),
 					count: searchResults.total,
-					keyword,
-					keywordLength: keyword.length
+					keyword: keywords,
+					keywordLength: keywords.length
 				}
 			);
 		}

@@ -665,6 +665,7 @@
 	"jQK2J+": "Dateien hier ablegen, {browseFiles} oder {browseFolders}",
 	"jTi84G": "Paketoptionen",
 	"JXdbo8": "Erledigt",
+	"k/c5eo": "Zeige {from} bis {to} von {count} {count, plural, one {Ergebnis} other {Ergebnissen}}{keywordLength, plural, =0 {} other { für {keyword}}}",
 	"K3r6DQ": "Löschen",
 	"K5pCwK": "Ausgewähltes Werkzeug in der rechten Seitenleiste",
 	"K5T4eC": "Schnellstmöglich",
