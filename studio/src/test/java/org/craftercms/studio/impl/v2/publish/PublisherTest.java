@@ -836,8 +836,20 @@ public class PublisherTest {
 		verify(transactionStatus).setRollbackOnly();
 		verify(itemTargetDAO, never()).insertForInitialPublish(anyLong(), anyLong(), anyLong(), anyString(), any(), any());
 		assertEquals(COMPLETED.value | LIVE_FAILED.value, packageState[0]);
-		// Without a transaction synchronization, the error event of the failed item is published too
-		verify(eventPublisher, atLeastOnce()).publishEvent((Object) isA(PublishErrorEvent.class));
+		// Without a transaction synchronization, events are published immediately. The failed item publishes a
+		// package-level error event with no exception first. Completing the package as failed publishes a second
+		// one that carries the batch failure, and only that one proves the failure path reports the error.
+		ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+		verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+		List<PublishErrorEvent> errorEvents = events.getAllValues().stream()
+			.filter(PublishErrorEvent.class::isInstance)
+			.map(PublishErrorEvent.class::cast)
+			.toList();
+		assertEquals(2, errorEvents.size());
+		assertTrue(errorEvents.stream().allMatch(event -> event.getPackageId() == PACKAGE_ID && SITE_ID.equals(event.getSiteId())));
+		assertEquals(1, errorEvents.stream().filter(event -> event.getException() == null).count());
+		assertEquals(1, errorEvents.stream()
+			.filter(event -> event.getException() instanceof DataIntegrityViolationException).count());
 	}
 
 	private PublishDAO prepareInitialPublishWithFailedItem() throws Exception {
