@@ -88,6 +88,8 @@ directory-watcher = "0.19.1"
 log4j = "2.26.1"
 ivy = "2.6.0"
 jaxb-api = "2.3.1"
+# When changing this version, also replace both lines in gradle/tomcat.sha512 with the contents of
+# https://archive.apache.org/dist/tomcat/tomcat-<major>/v<version>/bin/apache-tomcat-<version>.{zip,tar.gz}.sha512
 tomcat = "11.0.30"
 testng = "7.12.0"
 # Vintage is already 6.1.3. Spring Boot 4.2 (deployer) manages JUnit 6.1.3 as well.
