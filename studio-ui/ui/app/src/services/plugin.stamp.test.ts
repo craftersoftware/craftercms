@@ -162,7 +162,9 @@ describe('ensureLegacyGlobalFor', () => {
 	});
 });
 
-const source = entry();
+// With a plugin id, so registering a descriptor again is "another file of the same plugin", the case these tests mean,
+// and not the id-less repeat that warns in development (see plugin.registration.test.ts).
+const source = { ...entry(), id: 'org.example.notice' };
 let counter = 0;
 const descriptor = (build?: PluginDescriptor['build']): PluginDescriptor => ({
 	id: `org.example.notice-${counter++}`,

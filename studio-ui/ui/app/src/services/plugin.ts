@@ -321,9 +321,12 @@ export function importPlugin(
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
-			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
-			// registerPlugin still installs any new FE controls/dataSources contributions.
-			registerPlugin(plugin, source);
+			// Always register: when the id is already known (e.g. widget host loaded first), the registration still
+			// installs any new FE controls/dataSources contributions. A plugin skipped because another plugin's folder
+			// already uses its id rejects here, so the loader that asked shows its own error state instead of carrying on
+			// as if this file's widgets, controls or data sources existed (the id is the other plugin's).
+			const registration = register(plugin, source);
+			if (registration.outcome === 'skipped') throw new Error(registration.message);
 			// The build check never holds up the registration: it runs whenever the version is known, if ever.
 			pluginLoaderEnv.getStudioVersion().then(
 				(studioVersion) => notifyBuildMismatch(plugin, studioVersion),
@@ -338,14 +341,100 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
 }
 
 /**
- * Registers widgets / locales and **always** installs FE `dataSources` / `controls`, even when
- * `plugin.id` was already registered (e.g. widget host loaded first without FE contributions).
+ * Where a plugin's files live, as the identity that tells "another file of the same plugin" from "another plugin with
+ * the same id". Studio serves plugin files from `/config/studio/static-assets/plugins/${id}/${type}/${name}/<file>`
+ * (`studio.configuration.plugin.base.pattern`), so one folder is site + plugin id + type + name; the file name is not
+ * part of it. A source without a plugin id is served from the site's legacy `plugin-folder-pattern` and has no folder
+ * identity here.
+ */
+interface PluginFolder {
+	key: string;
+	description: string;
+}
+
+/**
+ * The three loaders fill the id from different places: `Widget` passes the ui.xml `<plugin>` record (its `id`
+ * attribute; `site` set by the uiConfig reducer), the FE2 control and data-source loaders pass the form definition's
+ * `plugin.pluginId`. Both name the same folder, so they are normalised the way Studio resolves them: trimmed, and with
+ * `/` read as `.`, because Studio turns every `.` of the id into a folder (`pluginId.replace('.', '/')` in
+ * `ConfigurationServiceInternalImpl.getPluginFile`), which makes `org/example/x` and `org.example.x` one folder.
+ */
+function normalizePluginId(id: unknown): string {
+	return id == null ? '' : String(id).trim().replace(/\//g, '.');
+}
+
+function pluginFolderOf(source: PluginFileBuilder | undefined): PluginFolder | null {
+	const id = normalizePluginId(source?.id);
+	if (!source || !id) return null;
+	const [site, type, name] = [source.site, source.type, source.name].map((part) => String(part ?? '').trim());
+	return {
+		key: [site, id, type, name].join('\n'),
+		description: `site "${site}", plugins/${id.replace(/\./g, '/')}/${type}/${name}`
+	};
+}
+
+// Ids already warned about being registered again without a folder to compare, so each is told once.
+const unidentifiedRepeats = new Set<string>();
+
+// Assets already added to the page. A file imported again (widgets, then the forms engine) registers again, and two
+// files of a plugin may list the same stylesheet; either way the page gets each one once.
+const appendedAssets = new Set<string>();
+
+/**
+ * Adds a plugin file's `stylesheets` and `scripts` to the page, resolving relative names against that file's own
+ * folder. Absolute (http/https) URLs and attribute objects are used as written.
+ */
+function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder | undefined): void {
+	if (!plugin.stylesheets?.length && !plugin.scripts?.length) return;
+	if (!source) {
+		// A descriptor registered without a source (the UMD path, or programmatic registerPlugin) has no folder to
+		// resolve relative names against.
+		console.error(`Plugin "${plugin.id}": scripts and stylesheets are not allowed for UMD bundles.`);
+		return;
+	}
+	const resolve = <T>(asset: string | T): string | T =>
+		typeof asset === 'string' && !hasProtocol(asset) ? buildFileUrl({ ...source, file: asset }) : asset;
+	const once = (asset: unknown): boolean => {
+		const key = typeof asset === 'string' ? asset : JSON.stringify(asset);
+		if (appendedAssets.has(key)) return false;
+		appendedAssets.add(key);
+		return true;
+	};
+	plugin.stylesheets
+		?.map(resolve)
+		.filter(once)
+		.forEach((href) => appendStylesheet(href));
+	plugin.scripts
+		?.map(resolve)
+		.filter(once)
+		.forEach((src) => appendScript(src));
+}
+
+type Registration = { outcome: 'registered' } | { outcome: 'merged' } | { outcome: 'skipped'; message: string };
+
+/**
+ * Registers a plugin descriptor. One id may arrive several times:
  *
- * FE contributions are fully preflighted before any registry write so a mid-flight failure leaves
- * no partial DS/control state. A control or data-source `apiVersion` other than the current
- * contract (a missing value counts as that version) throws here, same as any other invalid contribution.
- * Returns `false` if the id already existed; merges contributions onto
- * the stored descriptor. Prefer this over calling FE registries directly from plugin code.
+ * - **First time:** stores the descriptor with its `source`, registers its widgets, locales, FE `dataSources` and
+ *   `controls`, adds its stylesheets and scripts, and runs the version check. Returns `true`.
+ * - **Same id from the same folder** (another file of the same plugin, or the same file imported again by another
+ *   loader; see {@link pluginFolderOf}): merges widgets, locales, utils, dataSources and controls onto the stored
+ *   descriptor, adds this file's stylesheets and scripts resolved against its own source, and runs the version check.
+ *   Returns `false`. The stored `source` stays the first file's: every file of a folder shares site, id, type and name,
+ *   which is what `source` is used for (resolving asset names, the folder identity), so the first one is as good as any
+ *   and keeping it means a record never changes folder.
+ * - **Same id from a different folder** (two plugins share an id): logs an error naming the id and both folders, and
+ *   skips this registration entirely: no FE contributions, widgets, locales or assets. Returns `false`. The folder is
+ *   compared before the FE preflight, so nothing was written. In 4.x the two merged silently, and the second plugin's
+ *   contributions mixed into the first's record.
+ * - **No folder to compare** (no source, or a source without a plugin id: the UMD path, programmatic calls): merges
+ *   as above but adds no assets, and in development warns once per id that it can't tell whether this is the same
+ *   plugin.
+ *
+ * FE contributions are fully preflighted before any registry write so a mid-flight failure leaves no partial DS/control
+ * state. A control or data-source `apiVersion` other than the current contract (a missing value counts as that version)
+ * throws here, same as any other invalid contribution. Prefer this over calling FE registries directly from plugin code.
+ *
  * When `runningStudioVersion` is given, a plugin whose build info says it was built for other versions gets one
  * console notice. A mismatch never blocks the registration. `importPlugin` doesn't pass it: it runs the same check
  * once the version is known, so registration never waits for it.
@@ -355,10 +444,36 @@ export function registerPlugin(
 	source?: PluginFileBuilder,
 	runningStudioVersion?: string
 ): boolean {
+	const registration = register(plugin, source, runningStudioVersion);
+	if (registration.outcome === 'skipped') console.error(registration.message);
+	return registration.outcome === 'registered';
+}
+
+function register(plugin: PluginDescriptor, source?: PluginFileBuilder, runningStudioVersion?: string): Registration {
+	const existing = plugins.get(plugin.id);
 	const alreadyRegistered = plugins.has(plugin.id);
+
+	// --- Identity (before the preflight, so a skipped registration writes nothing) ---
+	const folder = pluginFolderOf(source);
+	const existingFolder = alreadyRegistered ? pluginFolderOf(existing?.source) : null;
+	if (alreadyRegistered && folder && existingFolder && folder.key !== existingFolder.key) {
+		return {
+			outcome: 'skipped',
+			message:
+				`Plugin id "${plugin.id}" is already used by the plugin in ${existingFolder.description}. ` +
+				`The plugin in ${folder.description} was not loaded. Give one of the two plugins its own id.`
+		};
+	}
+	if (alreadyRegistered && (!folder || !existingFolder) && import.meta.env.DEV && !unidentifiedRepeats.has(plugin.id)) {
+		unidentifiedRepeats.add(plugin.id);
+		console.warn(
+			`Plugin "${plugin.id}" was registered again without a plugin folder to compare (no source, or no plugin id in ` +
+				`it), so Studio can't tell whether it is the same plugin. Its contributions were merged.`
+		);
+	}
+
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
-
 	// --- Preflight (no registry writes) ---
 	const dsToCommit: DataSourceModule[] = [];
 	if (dataSources) {
@@ -480,8 +595,7 @@ export function registerPlugin(
 	);
 
 	if (alreadyRegistered) {
-		const existing = plugins.get(plugin.id);
-		// Merge newly contributed FE fields onto the stored descriptor so later lookups see them.
+		// Merge newly contributed fields onto the stored descriptor so later lookups see them.
 		plugins.set(plugin.id, {
 			...existing,
 			...plugin,
@@ -494,28 +608,18 @@ export function registerPlugin(
 		} as PluginDescriptorWithSource);
 		registerComponents(plugin.widgets);
 		augmentTranslations(plugin.locales);
-		return false;
+		// Only a file known to be of the same plugin adds its assets; without a folder there is nothing to resolve against.
+		if (folder && existingFolder) appendPluginAssets(plugin, source);
+		if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
+		return { outcome: 'merged' };
 	}
 
-	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
-	plugins.set(plugin.id, extendedDescriptor);
+	plugins.set(plugin.id, { ...plugin, source } as PluginDescriptorWithSource);
 	if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
 	registerComponents(plugin.widgets);
 	augmentTranslations(plugin.locales);
-	// TODO: Allow externals?
-	if (source) {
-		plugin.stylesheets?.forEach((href) =>
-			appendStylesheet(
-				typeof href === 'string' ? (hasProtocol(href) ? href : buildFileUrl({ ...source, file: href })) : href
-			)
-		);
-		plugin.scripts?.forEach((src) =>
-			appendScript(typeof src === 'string' ? (hasProtocol(src) ? src : buildFileUrl({ ...source, file: src })) : src)
-		);
-	} else {
-		console.error('Scripts & stylesheets not allowed for umd bundles');
-	}
-	return true;
+	appendPluginAssets(plugin, source);
+	return { outcome: 'registered' };
 }
 
 export function registerComponents(widgets?: LookupTable<WidgetRecord>): void {
