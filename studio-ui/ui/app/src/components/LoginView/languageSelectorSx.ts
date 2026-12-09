@@ -29,14 +29,16 @@ export function languageSelectorSx(theme: Theme): CSSObject {
 	const white = theme.palette.common.white;
 	return {
 		position: 'absolute',
-		bottom: -50,
+		// One spacing unit lower than the old -50px. Without it the ring's top edge sits about
+		// 1.5px under the panel and reads as part of that edge.
+		bottom: `calc(-50px - ${theme.spacing(1)})`,
 		width: '100%',
 		color: white,
 		// Button paints the label from this variable (`color: var(--variant-textColor)`).
 		'--variant-textColor': white,
 		// Two classes on the theme rule (`.MuiButtonBase-root.Mui-focusVisible`) tie a single
-		// `&.Mui-focusVisible`. Doubling the generated class, and setting the same longhands the
-		// theme sets, is what beats that rule.
+		// `&.Mui-focusVisible`, which then wins only on insertion order. Doubling the generated class
+		// makes it win regardless of order. The longhands match the ones the theme sets.
 		'&&.Mui-focusVisible': {
 			outlineStyle: 'solid',
 			outlineColor: white,
