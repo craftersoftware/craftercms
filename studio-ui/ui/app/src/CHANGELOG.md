@@ -109,6 +109,7 @@
 * FE2 TODO: image=>image-picker, text=>input, etc services/contentType typeMap removed
 * Removed WidgetDialogContextType, WidgetDialogContext, useWidgetDialogContext. Use `useEnhancedDialogContext` instead.
 * [services]
+  * [services/plugin] `buildFileUrl` returns the path form of the plugin file URL, `/studio/1/plugin/{site}/file/{pluginId|_}/{type}/{name}/{file path}` (`_` when the plugin has no id), instead of `/studio/1/plugin/{site}/file?type=..&name=..&filename=..&pluginId=..`. The signature is unchanged. Don't build plugin file URLs by hand or parse them as query strings. Relative references inside a plugin file (ES module imports, CSS assets) now resolve against the file's own folder (craftersoftware/craftercms#9656).
   * Moved Uppy-backed upload helpers out of `content` into `contentUpload` so consumers can import content APIs without pulling Uppy into their module graph.
     * No longer exported from `@craftercms/studio-ui/services/content`: `createFileUpload`, `uploadBlob`, `uploadDataUrl`, `uploadToS3`, `uploadToWebDAV`.
     * Import these from `@craftercms/studio-ui/services/contentUpload` instead. Do not re-export them from `services/content` (that would restore the Uppy dependency path).
