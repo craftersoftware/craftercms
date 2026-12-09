@@ -81,7 +81,7 @@ describe('FormsEngineField Undo', () => {
 		await openMenu(host, id);
 		assert.ok(menuItems().includes('Undo last change'));
 		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-			(item) => item.textContent === 'Undo'
+			(item) => item.textContent === 'Undo last change'
 		);
 		await act(async () => {
 			undo!.click();
@@ -126,7 +126,7 @@ describe('FormsEngineField Undo', () => {
 		});
 		await openMenu(host, id);
 		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-			(item) => item.textContent === 'Undo'
+			(item) => item.textContent === 'Undo last change'
 		);
 		assert.ok(undo);
 		await act(async () => {
@@ -151,7 +151,7 @@ describe('FormsEngineField Undo', () => {
 		});
 		await openMenu(host, id);
 		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-			(item) => item.textContent === 'Undo'
+			(item) => item.textContent === 'Undo last change'
 		);
 		assert.ok(undo);
 		await act(async () => {
@@ -213,5 +213,58 @@ describe('FormsEngineField Undo', () => {
 		});
 		await openMenu(host, sourceId);
 		assert.equal(menuItems().includes('Undo'), false);
+	});
+	// Date-time keeps its timezone in {id}_tz. Undo restores both, and a timezone-only change is a change.
+	async function renderDateTime() {
+		const { atom } = await import('jotai');
+		const id = 'date_dt';
+		const tzId = `${id}_tz`;
+		const field = fieldFor(id, 'date-time');
+		const entry = createEntry([id]);
+		entry.originalValues = { [id]: '2026-01-01T00:00:00.000Z', [tzId]: 'UTC' };
+		entry.fieldUpdates$ = new Subject();
+		const [valueAtom] = createFieldAtoms(field, '2026-01-01T00:00:00.000Z', { current: entry } as never);
+		const tzAtom = atom('UTC');
+		entry.atoms.valueByFieldId[id] = valueAtom;
+		entry.atoms.valueByFieldId[tzId] = tzAtom as never;
+		const store = createStore();
+		const host = await mountTree(
+			createItemsStore(baseItems()),
+			React.createElement(
+				JotaiProvider,
+				{ store },
+				React.createElement(
+					FormHost,
+					{ entry },
+					React.createElement(FormsEngineField, { field, htmlFor: `${id}-input`, isValid: true })
+				)
+			)
+		);
+		await settle();
+		return { host, id, store, valueAtom, tzAtom };
+	}
+	it('restores a date-time value and its timezone together', async () => {
+		const { host, id, store, valueAtom, tzAtom } = await renderDateTime();
+		await act(async () => {
+			store.set(valueAtom, '2026-02-02T00:00:00.000Z');
+			store.set(tzAtom, 'America/Costa_Rica');
+		});
+		await openMenu(host, id);
+		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+			(item) => item.textContent === 'Undo last change'
+		);
+		await act(async () => {
+			undo!.click();
+		});
+		assert.equal(store.get(valueAtom), '2026-01-01T00:00:00.000Z');
+		assert.equal(store.get(tzAtom), 'UTC');
+	});
+	it('offers Undo when only the timezone changed', async () => {
+		const { host, id, store, tzAtom } = await renderDateTime();
+		await act(async () => {
+			store.set(tzAtom, 'America/Costa_Rica');
+		});
+		await openMenu(host, id);
+		assert.ok(menuItems().includes('Undo last change'));
 	});
 });
