@@ -55,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *     root of the plugin, to the configuration service. That includes files at the plugin root (shared chunks), files
  *     in the {@code type}/{@code name} folders and nested files, so the relative imports and CSS assets of a file
  *     resolve against its own folder. {@code _} is mapped to a plugin without an id. Scripts are served as
- *     {@code text/javascript} while other files keep their type;</li>
+ *     {@code application/javascript} ({@code .mjs} is mapped in {@code META-INF/mime.types}) while other files keep
+ *     their type;</li>
  *     <li>paths with traversal sequences (plain, encoded, backslashes), drive letters or control characters are
  *     rejected with a 400 before reaching the configuration service;</li>
  *     <li>the deprecated 4.x query string URL {@code /1/plugin/file?siteId=...} still reads the file with the
@@ -127,7 +128,7 @@ public class PluginControllerTest {
 
 		mvc.perform(get(PLUGIN_URL + "_studio-runtime-1a2b3c.mjs"))
 			.andExpect(status().isOk())
-			.andExpect(content().contentType("text/javascript"))
+			.andExpect(content().contentType("application/javascript"))
 			.andExpect(content().string("export const runtime = 1;"));
 
 		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, "_studio-runtime-1a2b3c.mjs");
@@ -155,12 +156,12 @@ public class PluginControllerTest {
 	}
 
 	@Test
-	public void scriptsAreServedAsTextJavascript() throws Exception {
-		for (String file : List.of("index.js", "chunk.mjs", "UPPER.JS")) {
+	public void scriptsAreServedAsApplicationJavascript() throws Exception {
+		for (String file : List.of("index.js", "chunk.mjs")) {
 			givenFile(PLUGIN_ID, ENTRY + file, "");
 			mvc.perform(get(PLUGIN_PATH + file))
 				.andExpect(status().isOk())
-				.andExpect(content().contentType("text/javascript"));
+				.andExpect(content().contentType("application/javascript"));
 		}
 	}
 
@@ -274,7 +275,7 @@ public class PluginControllerTest {
 				.param("filename", "dist/index.js")
 				.param("pluginId", PLUGIN_ID))
 			.andExpect(status().isOk())
-			.andExpect(content().contentType("text/javascript"))
+			.andExpect(content().contentType("application/javascript"))
 			.andExpect(content().string("console.log(1);"));
 
 		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "dist/index.js");

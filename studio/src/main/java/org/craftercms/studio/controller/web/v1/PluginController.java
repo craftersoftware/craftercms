@@ -18,7 +18,6 @@ package org.craftercms.studio.controller.web.v1;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.apache.commons.io.FilenameUtils;
 import org.craftercms.commons.validation.ValidationException;
 import org.craftercms.commons.validation.annotations.param.ValidExistingContentPath;
 import org.craftercms.commons.validation.annotations.param.ValidSiteId;
@@ -54,7 +53,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.Strings.CI;
 import static org.craftercms.commons.validation.annotations.param.EsapiValidationType.CONTENT_PATH_READ;
 import static org.craftercms.studio.controller.rest.ValidationUtils.validateValue;
 
@@ -101,13 +99,6 @@ public class PluginController {
 	 * routes ({@code /api/2/plugin/{siteId}/script/**}).
 	 */
 	private static final String FILE_PATH_MAPPING = "/{siteId}/file/{pluginId}/**";
-
-	/**
-	 * Scripts are always served as {@code text/javascript}. Browsers refuse to load ES modules served with any other
-	 * JavaScript MIME type or with {@code application/octet-stream}, which is what the generic MIME type lookup returns
-	 * for {@code .mjs}.
-	 */
-	private static final String JAVASCRIPT_MIME_TYPE = "text/javascript";
 
 	/**
 	 * Matches a path segment that starts with a drive letter ({@code C:}). {@link SecurePathValidator} only rejects
@@ -205,15 +196,8 @@ public class PluginController {
 	private ResponseEntity<Resource> createResponse(Resource resource, String filename) {
 		return ResponseEntity
 			.ok()
-			.header(HttpHeaders.CONTENT_TYPE, getContentType(filename))
+			.header(HttpHeaders.CONTENT_TYPE, StudioUtils.getMimeType(filename))
 			.body(resource);
-	}
-
-	private String getContentType(String filename) {
-		if (CI.equalsAny(FilenameUtils.getExtension(filename), "js", "mjs")) {
-			return JAVASCRIPT_MIME_TYPE;
-		}
-		return StudioUtils.getMimeType(filename);
 	}
 
 	/**
