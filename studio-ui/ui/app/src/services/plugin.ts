@@ -42,6 +42,9 @@ import type { Validator } from '../components/FormsEngine/lib/validators';
 
 const DEFAULT_FILE_NAME = 'index.js';
 
+/** Value of the plugin id URL segment for plugins that don't have an id (the segment can't be left out). */
+const NO_PLUGIN_ID = '_';
+
 type ControlContributionCommit = {
 	typeKey: string;
 	Component: ComponentType<ControlProps<AnyValue>>;
@@ -57,6 +60,15 @@ function isPluginFileBuilder(target: any): target is PluginFileBuilder {
 	return typeof target === 'object';
 }
 
+/**
+ * Builds the URL of a plugin file: `/studio/1/plugin/{site}/file/{id|_}/{type}/{name}/{file path}`.
+ *
+ * The file path is part of the URL path (instead of a query string argument) so that the references a file makes to
+ * its siblings (ES module imports like `import './chunk.mjs'`, CSS `url()` assets) resolve, relative to the folder of
+ * the file's own URL, to other files of the same plugin. Every segment is URL encoded; the `/` separating the folders
+ * of the file path are preserved. Plugins without an id use `_` as the id segment.
+ * See https://github.com/craftersoftware/craftercms/issues/9656
+ */
 export function buildFileUrl(fileBuilder: PluginFileBuilder): string;
 export function buildFileUrl(site: string, type: string, name: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string): string;
@@ -77,13 +89,20 @@ export function buildFileUrl(
 		file = builder.file;
 		id = builder.id;
 	}
-	let url = `/studio/1/plugin/${site}/file?type=${type}&name=${name}&filename=${file ?? DEFAULT_FILE_NAME}`;
-
-	if (id) {
-		url += `&pluginId=${id}`;
-	}
-
-	return url;
+	const filePath = (file ?? DEFAULT_FILE_NAME)
+		.split('/')
+		.filter((segment) => segment !== '')
+		.map(encodeURIComponent)
+		.join('/');
+	return [
+		'/studio/1/plugin',
+		encodeURIComponent(site as string),
+		'file',
+		id ? encodeURIComponent(id) : NO_PLUGIN_ID,
+		encodeURIComponent(type as string),
+		encodeURIComponent(name as string),
+		filePath
+	].join('/');
 }
 
 export function createFileBuilder(site: string, type: string, name: string): PluginFileBuilder;

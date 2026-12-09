@@ -132,7 +132,7 @@ Legacy FE plugins (FE1, removed in [#9197](https://github.com/craftersoftware/cr
 </plugin>
 ```
 
-That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file`.
+That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id).
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
 
