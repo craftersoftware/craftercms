@@ -427,11 +427,17 @@ export function AccountManagement(props: AccountManagementProps) {
 								format={{ maximumFractionDigits: 0 }}
 							>
 								<NumberField.Group render={<Box sx={{ display: 'flex' }} />}>
-									<NumberField.Decrement render={<Button variant="outlined" sx={decrementButtonSx} />}>
+									<NumberField.Decrement
+										aria-label={formatMessage({ defaultMessage: 'Decrease' })}
+										render={<Button variant="outlined" sx={decrementButtonSx} />}
+									>
 										<MinusRounded />
 									</NumberField.Decrement>
 									<NumberField.Input render={<OutlinedInputWithRef />} />
-									<NumberField.Increment render={<Button variant="outlined" sx={incrementButtonSx} />}>
+									<NumberField.Increment
+										aria-label={formatMessage({ defaultMessage: 'Increase' })}
+										render={<Button variant="outlined" sx={incrementButtonSx} />}
+									>
 										<AddRounded />
 									</NumberField.Increment>
 								</NumberField.Group>
