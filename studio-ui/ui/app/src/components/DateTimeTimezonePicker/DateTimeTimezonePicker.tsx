@@ -98,6 +98,7 @@ export function DateTimeTimezonePicker(props: DateTimeTimezonePickerProps) {
 	});
 	// Keep local timezone state aligned when the bound form value loads/changes after mount.
 	useEffect(() => {
+		// An empty value falls back to the browser timezone. Setting '' blanked the picker on rollback.
 		setSelectedTimezone(timezoneValue || (resolvedLocaleData.timeZone ?? null));
 	}, [timezoneValue, resolvedLocaleData.timeZone]);
 	const handleChange = ((newValue) => {
