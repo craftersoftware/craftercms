@@ -340,6 +340,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const [itemMenu, setItemMenu] = useState<{ anchor: HTMLElement; index: number } | null>(null);
 	const itemMenuId = useId();
 	const [moveDialogIndex, setMoveDialogIndex] = useState<number | null>(null);
+	const [moveDialogTargets, setMoveDialogTargets] = useState<NodeSelectorMoveTarget[]>([]);
 	const contentTypes = useContentTypes();
 	const siteId = useActiveSiteId();
 	const authoringBase = useSelection((state) => state.env.authoringBase);
@@ -830,40 +831,29 @@ function NodeSelector(props: NodeSelectorProps) {
 	const itemMenuLabel = itemMenuEntry ? getItemLabel(itemMenuEntry) : '';
 	const moveDialogItem = moveDialogIndex != null ? value[moveDialogIndex] : null;
 	/** List of possible destinations for the move dialog. Calculated when moveDialogItem and index are present. */
-	const moveDialogRefs = useUpdateRefs({ stableForm });
-	const moveDialogTargets = useMemo(() => {
-		if (moveDialogItem == null || moveDialogIndex == null) return [];
-		const documentStack = documentFormStack(formsStackData, moveDialogRefs.current.stableForm);
+	/** Destinations for moving the item at `index`. Only called when the move dialog opens, so it never runs during render. */
+	const buildMoveDialogTargets = (index: number): NodeSelectorMoveTarget[] => {
+		const item = value[index];
+		if (item == null) return [];
+		const documentStack = documentFormStack(formsStackData, stableForm);
 		const rootForm = documentStack[0];
 		const rootAtoms = rootForm?.atoms?.valueByFieldId;
 		const rootContentType = rootForm?.itemMeta?.contentType;
 		const rootModelId = rootForm?.itemMeta?.id;
 		if (!rootAtoms || !rootContentType || !rootModelId || !contentTypes) return [];
-		const itemContentTypeId =
-			embeddedItemContentTypeId(moveDialogItem) ?? itemsByPath[moveDialogItem.include]?.contentTypeId;
+		const itemContentTypeId = embeddedItemContentTypeId(item) ?? itemsByPath[item.include]?.contentTypeId;
 		if (!itemContentTypeId) return [];
 		return enumerateNodeSelectorMoveTargets({
-			item: moveDialogItem,
+			item,
 			itemContentTypeId,
-			source: { modelId: id, fieldId: field.id, index: moveDialogIndex },
+			source: { modelId: id, fieldId: field.id, index },
 			rootModelId,
 			rootValues: readValuesWithOpenForms(store, documentStack, rootContentType, contentTypes),
 			rootContentType,
 			contentTypesById: contentTypes,
 			formReadonly: readonly
 		});
-	}, [
-		moveDialogItem,
-		moveDialogIndex,
-		formsStackData,
-		moveDialogRefs,
-		itemsByPath,
-		id,
-		field.id,
-		store,
-		contentTypes,
-		readonly
-	]);
+	};
 	const closeMoveDialog = () => setMoveDialogIndex(null);
 	const moveUndoRefs = useUpdateRefs({ formsStackData, contentTypes, store, closeSnackbar });
 	// Drop the moved message only when the field that showed it unmounts.
@@ -1046,6 +1036,7 @@ function NodeSelector(props: NodeSelectorProps) {
 						onClick={() => {
 							const index = itemMenu!.index;
 							closeItemMenu();
+							setMoveDialogTargets(buildMoveDialogTargets(index));
 							setMoveDialogIndex(index);
 						}}
 					>
