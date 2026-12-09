@@ -20,6 +20,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
+import { specifierOfInstalledModule } from '../src/shared.mjs';
 import { codeOf, createProject, markers, tools } from './helpers.mjs';
 
 const project = createProject({
@@ -33,6 +34,25 @@ const project = createProject({
 	`
 });
 after(() => project.dispose());
+
+describe('specifierOfInstalledModule', () => {
+	it('reads the package after the last node_modules of the path', () => {
+		for (const [id, specifier] of [
+			['/p/node_modules/react/index.js', 'react/index.js'],
+			['/p/node_modules/widget/node_modules/react/index.js', 'react/index.js'],
+			['/p/node_modules/.pnpm/react@19.0.0/node_modules/react/index.js', 'react/index.js'],
+			[
+				'/p/node_modules/.pnpm/@mui+material@9.5.0/node_modules/@mui/material/Box/index.js',
+				'@mui/material/Box/index.js'
+			],
+			['C:\\p\\node_modules\\widget\\node_modules\\@mui\\material\\index.js', '@mui/material/index.js'],
+			['/p/node_modules/react', 'react'],
+			['/p/src/index.js', null]
+		]) {
+			assert.equal(specifierOfInstalledModule(id), specifier, id);
+		}
+	});
+});
 
 for (const [name, build] of Object.entries(tools)) {
 	describe(`shared imports on ${name}`, () => {

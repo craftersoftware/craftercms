@@ -27,7 +27,16 @@ const project = createProject({
 		import { useState } from 'react';
 		import { Button } from '@mui/material';
 		export default { id: 'test', ui: [useState, Button] };
-	`
+	`,
+	'src/nested.js': `
+		import widget from 'widget';
+		export default { id: 'test', ui: [widget] };
+	`,
+	// A dependency with its own React, as npm installs one when versions differ: the path has two node_modules.
+	'node_modules/widget/package.json': { name: 'widget', main: 'index.js' },
+	'node_modules/widget/index.js': `import { useState } from 'react'; export default useState;`,
+	'node_modules/widget/node_modules/react/package.json': { name: 'react', main: 'index.js' },
+	'node_modules/widget/node_modules/react/index.js': `export const useState = 'nested React';`
 });
 after(() => project.dispose());
 
@@ -51,6 +60,15 @@ for (const [name, build] of Object.entries(tools)) {
 			await assert.rejects(
 				build(project.root, 'src/index.js', [plugin], options),
 				/must not end up in the plugin[\s\S]*node_modules[\\/]react/
+			);
+		});
+
+		it('fails when the bundled copy is nested under another package', async () => {
+			const options = name === 'rollup' ? { resolveFirst: true } : {};
+			const plugin = name === 'rollup' ? studioPlugin() : { ...studioPlugin(), enforce: undefined };
+			await assert.rejects(
+				build(project.root, 'src/nested.js', [plugin], options),
+				/must not end up in the plugin[\s\S]*widget[\\/]node_modules[\\/]react/
 			);
 		});
 	});

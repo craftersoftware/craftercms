@@ -39,7 +39,11 @@ export const defaultShared = [
 	studioUiSpecifier
 ];
 
-const nodeModulesPackage = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)([\\/].*)?$/;
+// The package is the one after the last `node_modules` of the path (the greedy `.*`): in
+// `node_modules/widget/node_modules/react/index.js` (a nested install) and in
+// `node_modules/.pnpm/react@19.0.0/node_modules/react/index.js` (pnpm) the module is React's, not `widget`'s or `.pnpm`'s.
+// Reading the first one would let a bundled React through the "bundled anyway" check of index.mjs.
+const nodeModulesPackage = /^.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)([\\/].*)?$/;
 
 /** Maps a module id inside `node_modules` back to the import specifier that would have resolved to it. */
 export function specifierOfInstalledModule(id) {
