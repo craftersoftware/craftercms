@@ -65,27 +65,49 @@ async function render(element: React.ReactElement): Promise<HTMLElement> {
 	return host;
 }
 
+const tooltips = () => Array.from(document.querySelectorAll('[role="tooltip"]'));
+
+/** Hovers the warning, as a user would, and waits out the tooltip's enter delay (jsdom reports no focus-visible). */
+async function hoverWarning(host: HTMLElement) {
+	const warning = host.querySelector('svg[tabindex]');
+	assert.ok(warning, 'there is no warning to hover');
+	await act(async () => {
+		warning.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+	});
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 200));
+	});
+}
+
 describe('PluginBuild', () => {
 	it('shows the versions a stamped plugin was built for, with no warning when they fit', async () => {
 		const host = await render(React.createElement(PluginBuild, { build, studioVersion: '5.0.0' }));
 		assert.equal(host.textContent, 'CrafterCMS 5.0.0 / @craftercms/studio-ui 6.0.0');
-		assert.equal(host.querySelector('[data-testid="WarningAmberRoundedIcon"]'), null);
+		assert.equal(host.querySelector('svg[tabindex]'), null, 'nothing to hover for an explanation');
+		assert.equal(tooltips().length, 0);
 	});
 
 	it('warns when the versions do not fit the running Studio', async () => {
 		const host = await render(React.createElement(PluginBuild, { build, studioVersion: '4.5.0' }));
 		assert.match(host.textContent, /CrafterCMS 5\.0\.0/);
-		assert.ok(host.querySelector('[data-testid="WarningAmberRoundedIcon"]'));
+		await hoverWarning(host);
+		const [tooltip] = tooltips();
+		assert.ok(tooltip, 'hovering the warning shows its explanation');
+		assert.equal(
+			tooltip.textContent,
+			"This plugin doesn't list CrafterCMS 4.5 among the versions it supports, and this Studio runs 4.5.0. It is loaded anyway, but it may not work."
+		);
 	});
 
 	it('shows a plugin without build info as unknown', async () => {
 		const host = await render(React.createElement(PluginBuild, { studioVersion: '5.0.0' }));
 		assert.equal(host.textContent, 'Unknown');
-		assert.equal(host.querySelector('[data-testid="WarningAmberRoundedIcon"]'), null);
+		assert.equal(host.querySelector('svg[tabindex]'), null, 'nothing to hover for an explanation');
 	});
 
 	it('does not warn while the Studio version is not known yet', async () => {
 		const host = await render(React.createElement(PluginBuild, { build, studioVersion: null }));
-		assert.equal(host.querySelector('[data-testid="WarningAmberRoundedIcon"]'), null);
+		assert.equal(host.textContent, 'CrafterCMS 5.0.0 / @craftercms/studio-ui 6.0.0');
+		assert.equal(host.querySelector('svg[tabindex]'), null, 'nothing to hover for an explanation');
 	});
 });

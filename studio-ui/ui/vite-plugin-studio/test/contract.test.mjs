@@ -30,6 +30,11 @@ const project = createProject({
 		import { fetchAll } from '@craftercms/studio-ui/services/content';
 		import useActiveSiteId from '@craftercms/studio-ui/hooks/useActiveSiteId';
 		export default { id: 'test', ui: [leftPad, Add, fetchAll, useActiveSiteId] };
+	`,
+	// The namespace is used as a value, so the importers give no names: only the contract map can.
+	'src/namespace.js': `
+		import * as content from '@craftercms/studio-ui/services/content';
+		export default { names: Object.keys(content) };
 	`
 });
 after(() => project.dispose());
@@ -67,6 +72,17 @@ for (const [name, build] of Object.entries(tools)) {
 			assert.match(reported[0], /@craftercms\/studio-ui\/hooks\/useActiveSiteId/);
 			assert.ok(codeOf(output).includes(markers.studioUi), 'the import outside the contract is bundled');
 			assert.ok(codeOf(output).includes('.get("@craftercms/studio-ui/services/content")'), 'the contract one is not');
+		});
+
+		it('declares the names the map lists even when no importer names them', async () => {
+			const output = await build(project.root, 'src/namespace.js', [
+				studioPlugin({ root: project.root, contractExports })
+			]);
+			const { default: descriptor } = await evaluate(project, output, {
+				'@craftercms/studio-ui/services/content': { fetchAll: 'fetchAll', other: 'other' }
+			});
+			assert.ok(descriptor.names.includes('fetchAll'));
+			assert.ok(descriptor.names.includes('other'));
 		});
 
 		it('exports the names the map lists', async () => {
