@@ -79,7 +79,7 @@ describe('FormsEngineField Undo', () => {
 			store.set(valueAtom, 'c');
 		});
 		await openMenu(host, id);
-		assert.ok(menuItems().includes('Undo'));
+		assert.ok(menuItems().includes('Undo last change'));
 		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
 			(item) => item.textContent === 'Undo'
 		);
