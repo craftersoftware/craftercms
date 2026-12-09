@@ -82,6 +82,7 @@ import {
 import { runFormControllerBeforeSave } from '../formControllers/runtime';
 import { rememberCommittedRelevance } from '../formControllers/relevance';
 import { applySavedRenameToLock } from './unlockOnClose';
+import { isMoveAndUpdateForbidden, tagMoveAndUpdateForbidden } from './moveAndUpdateForbidden';
 export interface UseSaveFormProps {
 	createPath?: string;
 	isRepeatMode: boolean;
@@ -97,19 +98,6 @@ export interface UseSaveFormProps {
 
 const wrapOnSaveProp: (onSaveProp: FormsEngineProps['onSave']) => FormsEngineProps['onSave'] = (onSaveProp) => (args) =>
 	onSaveProp?.(args) ?? Promise.resolve({ close: false });
-
-/**
- * move_and_update answers HTTP 403 with ApiResponse.UNAUTHORIZED (code 2001, message "Unauthorized").
- * The denied action stays on the server exception and is not in the body, so content_move and content_write
- * look the same to the form.
- */
-function isMoveAndUpdateForbidden(error: unknown): boolean {
-	if (typeof error !== 'object' || error === null) {
-		return false;
-	}
-	const ajaxError = error as { name?: string; status?: number };
-	return ajaxError.name === 'AjaxError' && ajaxError.status === 403;
-}
 
 /** What `save` tells the Save card. A plugin or policy block returns void instead. */
 export type SaveFormResult = 'revealed' | 'invalid' | 'saved';
@@ -585,7 +573,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 						// path the user tried to save to. The body does not include it.
 						if (isRename && isMoveAndUpdateForbidden(error)) {
 							showSaveError(
-								error,
+								error.originalError as AjaxError,
 								formatMessage(
 									{ defaultMessage: 'You don\'t have permission to rename or move this item to "{path}".' },
 									{ path }
@@ -623,7 +611,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 				// TODO: write-content url on FE1 sends phase, path, fileName, contentType QSAs. Important?
 				const saveContent = (cancelPackagesComment: string = '') => {
 					const saveOrMoveService$ = isRename
-						? moveAndUpdateContent(siteId, itemPath, path, xml)
+						? moveAndUpdateContent(siteId, itemPath, path, xml).pipe(tagMoveAndUpdateForbidden())
 						: writeContent(siteId, path, xml, { comment: versionComment });
 					const saveOrCancel$ = affectedPackages?.length
 						? fetchAffectedPackages(siteId, itemPath).pipe(
