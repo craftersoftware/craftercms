@@ -91,6 +91,20 @@ describe('FormsEngineField Undo', () => {
 		assert.equal(menuItems().includes('Undo'), false);
 	});
 
+	it('drops Undo when a rollback writes the previous value', async () => {
+		const { host, id, store, valueAtom, entry } = await renderField('dropdown', 'a');
+		await act(async () => {
+			store.set(valueAtom, 'b');
+		});
+		await act(async () => {
+			entry.valueWriteOrigin = 'rollback';
+			store.set(valueAtom, 'a');
+			entry.valueWriteOrigin = undefined;
+		});
+		await openMenu(host, id);
+		assert.equal(menuItems().includes('Undo'), false);
+	});
+
 	it('does not offer Undo on a text input', async () => {
 		const { host, id, store, valueAtom } = await renderField('input', 'a');
 		await act(async () => {
