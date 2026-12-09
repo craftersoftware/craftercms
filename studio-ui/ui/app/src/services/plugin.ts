@@ -135,27 +135,64 @@ function toRequestUrl(url: string): string {
 }
 
 /**
- * What `@craftercms/vite-plugin-studio` writes beside each plugin file as `<file>.stamp.json`: the build info plus
+ * What `@craftercms/vite-plugin-studio` writes beside each plugin file as `<file>.stamp.json` (D2): the build info plus
  * the shared libraries the file reads from Studio.
+ *
+ * The manifest has one runtime purpose: telling, before the file is imported, whether the plugin is old and needs the
+ * legacy `craftercms.libs` global (see {@link ensureLegacyGlobalFor}). It sits beside the bundle, rather than being
+ * read out of the bundle's text, because reading the text and then `import()`-ing the same URL would download the
+ * bundle twice (plugin files are served with `Cache-Control: no-store`). The build info that registered plugins show
+ * comes from the plugin's own code (`descriptor.build`), not from here; Plugin Management only falls back to the
+ * manifest for plugins whose code was not loaded (spike W1, step 4; W2).
  */
 export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
 }
 
+// One manifest per entry file, kept for the session (also when it is missing): a plugin does not change under a
+// running Studio, and a plugin without a manifest would otherwise cost a failed request per import.
+const stamps = new Map<string, Promise<PluginStamp | undefined>>();
+
 /**
- * Reads the stamp of a plugin file before the file is imported. Any failure (404 or 500 for a file that was not
- * built with the preset, a network error, a body that is not JSON) means the plugin is unstamped: `undefined`.
+ * Reads the stamp of a plugin file. Any failure (404 or 500, which is what Studio answers for a file that does not
+ * exist; a network error; a body that is not JSON) means unstamped, which the callers treat as unknown, never as an
+ * error.
  */
-export async function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
-	try {
-		const url = buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` });
-		const response = await fetch(toRequestUrl(url));
-		if (!response.ok) return undefined;
-		const stamp = await response.json();
-		return stamp && typeof stamp === 'object' ? stamp : undefined;
-	} catch {
-		return undefined;
+export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
+	const url = toRequestUrl(
+		buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` })
+	);
+	if (!stamps.has(url)) {
+		stamps.set(
+			url,
+			fetch(url).then(
+				async (response) => {
+					if (!response.ok) return undefined;
+					const stamp = await response.json().catch(() => undefined);
+					return stamp && typeof stamp === 'object' ? stamp : undefined;
+				},
+				() => undefined
+			)
+		);
 	}
+	return stamps.get(url);
+}
+
+// The legacy global is `craftercms.libs`, `craftercms.components` and the rest of what plugins built before the
+// preset read from `window.craftercms`. Studio publishes it at startup today, so it is always loaded. W8 makes it lazy:
+// `loadLegacyGlobal` then imports the module that publishes it, and the check below starts to matter.
+const isLegacyGlobalLoaded = () => Boolean((globalThis as { craftercms?: { libs?: unknown } }).craftercms?.libs);
+async function loadLegacyGlobal(): Promise<void> {}
+
+/**
+ * Makes sure a plugin that needs the legacy global finds it. A plugin built with the preset has a stamp and reads
+ * what it needs through `craftercms.modules`; one without a stamp (old, or the manifest is missing: unknown) is
+ * assumed to need the global and gets it before it evaluates, which is how every plugin has worked so far.
+ * Once the global is loaded nobody needs to ask, so the manifest is not fetched at all.
+ */
+export async function ensureLegacyGlobalFor(fileBuilder: PluginFileBuilder): Promise<void> {
+	if (isLegacyGlobalLoaded()) return;
+	if (!(await fetchPluginStamp(fileBuilder))) await loadLegacyGlobal();
 }
 
 // The running Studio's product version; only asked for once, and never allowed to get in the way of loading a plugin.
@@ -165,6 +202,14 @@ const fetchStudioVersion = () =>
 		({ packageVersion }) => packageVersion.replace('-SNAPSHOT', ''),
 		() => undefined
 	));
+
+// Lets the browser download the bundle while the manifest is being fetched, so the check never delays the import.
+function preloadModule(url: string) {
+	const link = document.createElement('link');
+	link.rel = 'modulepreload';
+	link.href = url;
+	document.head.appendChild(link);
+}
 
 /**
  * Dynamic-imports a plugin file, requires a {@link PluginDescriptor} with a string `id`, then
@@ -193,30 +238,27 @@ export function importPlugin(
 	// @ts-expect-error — methods share same signature, this is fine.
 	const url = buildFileUrl(...arguments);
 	const source = isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args);
-	// The stamp is read first, so it is known before the plugin evaluates. A failure to get it never blocks the load.
-	return Promise.all([fetchPluginStamp(source), fetchStudioVersion()]).then(([stamp, studioVersion]) =>
-		importFile(...args).then((module) => {
+	const requestUrl = toRequestUrl(url);
+	// Only a plugin that may need the legacy global has to wait for its manifest; the bundle downloads meanwhile.
+	const legacyGlobalReady = ensureLegacyGlobalFor(source);
+	if (!isLegacyGlobalLoaded()) preloadModule(requestUrl);
+	const version = fetchStudioVersion();
+	return legacyGlobalReady
+		.then(() => importFile(...args))
+		.then(async (module) => {
 			const plugin: PluginDescriptor = module.plugin ?? module.default;
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
 			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 			// registerPlugin still installs any new FE controls/dataSources contributions.
-			registerPlugin(plugin, source, { studioVersion, build: stamp });
+			registerPlugin(plugin, source, await version);
 			return plugin;
-		})
-	);
+		});
 }
 
 export function isPluginRegistered(plugin: PluginDescriptor): boolean {
 	return plugins.has(plugin?.id);
-}
-
-export interface RegisterPluginOptions {
-	/** The running Studio's product version. Without it the build info is not compared. */
-	studioVersion?: string;
-	/** Build info known from elsewhere than the descriptor (the stamp file beside the plugin file). */
-	build?: PluginBuildInfo;
 }
 
 /**
@@ -228,17 +270,10 @@ export interface RegisterPluginOptions {
  * contract (a missing value counts as that version) throws here, same as any other invalid contribution.
  * Returns `false` if the id already existed; merges contributions onto
  * the stored descriptor. Prefer this over calling FE registries directly from plugin code.
- * When `options.studioVersion` is given, a plugin whose build info says it was built for other versions gets one
+ * When `studioVersion` is given, a plugin whose build info says it was built for other versions gets one
  * console notice. A mismatch never blocks the registration.
  */
-export function registerPlugin(
-	plugin: PluginDescriptor,
-	source?: PluginFileBuilder,
-	options: RegisterPluginOptions = {}
-): boolean {
-	const { studioVersion } = options;
-	// The build info of the descriptor (written by `definePlugin` in the build) wins over the stamp file's.
-	const build = plugin.build ?? options.build;
+export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuilder, studioVersion?: string): boolean {
 	const alreadyRegistered = plugins.has(plugin.id);
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -374,19 +409,18 @@ export function registerPlugin(
 			utils: { ...existing?.utils, ...plugin.utils },
 			dataSources: { ...existing?.dataSources, ...plugin.dataSources },
 			controls: { ...existing?.controls, ...plugin.controls },
-			source: existing?.source ?? source,
-			build: existing?.build ?? build
+			source: existing?.source ?? source
 		} as PluginDescriptorWithSource);
 		registerComponents(plugin.widgets);
 		augmentTranslations(plugin.locales);
 		return false;
 	}
 
-	const extendedDescriptor = { ...plugin, source, build } as PluginDescriptorWithSource;
+	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
 	plugins.set(plugin.id, extendedDescriptor);
-	if (getPluginBuildStatus(build, studioVersion) === 'mismatch') {
+	if (getPluginBuildStatus(plugin.build, studioVersion) === 'mismatch') {
 		console.warn(
-			`Plugin "${plugin.id}" was built for ${describePluginBuild(build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
+			`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
 		);
 	}
 	registerComponents(plugin.widgets);

@@ -68,6 +68,9 @@ import { styled } from '@mui/material/styles';
 import { pushErrorDialog } from '../../utils/system';
 import { plugins as loadedPlugins } from '../../utils/constants';
 import { PluginBuild } from './PluginBuild';
+import { getPluginStampBuilder } from './utils';
+import { fetchPluginStamp } from '../../services/plugin';
+import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { useSystemVersion } from '../../hooks/useSystemVersion';
 
 const messages = defineMessages({
@@ -145,6 +148,20 @@ export const PluginManagement = (props: PluginManagementProps) => {
 			refresh();
 		}
 	}, [dispatch, listPluginsPermission, refresh, siteId]);
+
+	// The build info of a plugin whose code is loaded is in the registry. For the others the manifest the build wrote
+	// beside the plugin file tells it, without loading any plugin code.
+	const [manifestBuilds, setManifestBuilds] = useState<LookupTable<PluginBuildInfo>>({});
+	useEffect(() => {
+		plugins?.forEach((plugin) => {
+			const builder = !loadedPlugins.get(plugin.id)?.build && getPluginStampBuilder(siteId, plugin);
+			if (builder) {
+				fetchPluginStamp(builder).then((stamp) => {
+					if (stamp) setManifestBuilds((builds) => ({ ...builds, [plugin.id]: stamp }));
+				});
+			}
+		});
+	}, [plugins, siteId]);
 
 	const onSearchPlugin = () => {
 		setOpenMarketPlaceDialog({ installPermission: installPluginsPermission });
@@ -292,7 +309,10 @@ export const PluginManagement = (props: PluginManagementProps) => {
 											{plugin.version.major}.{plugin.version.minor}.{plugin.version.patch}
 										</StyledTableCell>
 										<StyledTableCell align="left">
-											<PluginBuild build={loadedPlugins.get(plugin.id)?.build} studioVersion={studioVersion} />
+											<PluginBuild
+												build={loadedPlugins.get(plugin.id)?.build ?? manifestBuilds[plugin.id]}
+												studioVersion={studioVersion}
+											/>
 										</StyledTableCell>
 										<StyledTableCell align="left">
 											<Link href={plugin.pluginUrl} target="_blank">
