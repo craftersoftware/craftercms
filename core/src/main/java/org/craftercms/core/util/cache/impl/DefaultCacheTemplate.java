@@ -112,7 +112,9 @@ public class DefaultCacheTemplate implements CacheTemplate {
 
 	/**
 	 * Retrieves an object from the cache, or loads and caches it using the given callback and caching options if not present.
-	 * Ensures only one thread loads the object per key at a time.
+	 * Ensures only one thread loads the object per key at a time. When the caching options disable caching
+	 * ({@link CachingOptions#doCaching()} is false), the cache is neither read nor written and the callback result
+	 * is returned directly.
 	 *
 	 * @param context        the cache context
 	 * @param cachingOptions the caching options to use
@@ -124,6 +126,10 @@ public class DefaultCacheTemplate implements CacheTemplate {
 	@Override
 	public <T> T getObject(Context context, CachingOptions cachingOptions, Callback<T> callback,
 						   Object... keyElements) {
+		if (cachingOptions != null && !cachingOptions.doCaching()) {
+			return callback.execute();
+		}
+
 		Object key = getKey(keyElements);
 
 		T obj = doGet(context, callback, key);

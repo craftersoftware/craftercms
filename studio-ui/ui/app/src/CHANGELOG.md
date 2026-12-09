@@ -55,7 +55,9 @@
   * [EnhancedDialog] Removed unused `id` prop.
   * [CompareVersionsDialog] Added `subtitle`, `selectionContent`, and `fields` properties.
   * [ViewVersionDialog] Added `onClose` property.
-  * [ViewVersionDialogContainer] Added `contentTypesBranch`, `showXml` and `data` properties.
+  * [ViewVersionDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [CompareVersionsDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [ViewVersionDialogContainer] Added `showXml` and `data` properties.
   * [DeleteDialog] Removed `childItems` and `dependentItems` props. Dependencies are not in redux state anymore.
   * [RenameAssetDialog] Removed `dependantItems` and `fetchingDependantItems` props. Dependencies are not in redux state anymore.
   * [PublishingStatusTile] Removed `enabled` and `status` properties. Replaced with `publishingStatus` (type `PublishingStatus`).

@@ -118,6 +118,7 @@
 	      class="org.craftercms.engine.controller.rest.SiteNavigationController">
 		<constructor-arg name="navTreeBuilder" ref="crafter.navTreeBuilder"/>
 		<constructor-arg name="navBreadcrumbBuilder" ref="crafter.navBreadcrumbBuilder"/>
+		<constructor-arg name="contentPathPolicy" ref="crafter.contentPathPolicy"/>
 	</bean>
 
 	<bean id="crafter.siteScheduledJobsController"

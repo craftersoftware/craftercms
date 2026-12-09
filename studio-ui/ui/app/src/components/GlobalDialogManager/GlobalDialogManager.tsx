@@ -54,7 +54,6 @@ const UIBlocker = lazy(() => import('../UIBlocker'));
 function GlobalDialogManager() {
 	const state = useSelection((state) => state.dialogs);
 	const stack = useSelection((state) => state.dialogStack);
-	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const versionsBranch = useSelection((state) => state.versions);
 	const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 	const dispatch = useDispatch();
@@ -235,7 +234,6 @@ function GlobalDialogManager() {
 							...action,
 							onClick: createCallback(action.onClick, dispatch)
 						}))}
-						contentTypesBranch={contentTypesBranch}
 						onClose={createCallback(state.viewVersion.onClose, dispatch)}
 						onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
 					/>
@@ -258,7 +256,6 @@ function GlobalDialogManager() {
 							...action,
 							onClick: createCallback(action.onClick, dispatch)
 						}))}
-						contentTypesBranch={contentTypesBranch}
 						selectedA={versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null}
 						selectedB={versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null}
 						versionsBranch={versionsBranch}

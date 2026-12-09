@@ -103,7 +103,7 @@ export function DevContentOpsDashlet(props: DevContentOpsDashletProps) {
 	});
 	const [days, setDays] = useState(30);
 	const { formatMessage } = useIntl();
-	const dateRangeLabel = formatMessage({ id: 'devContentOpsDashlet.dateRange', defaultMessage: 'Date range' });
+	const dateRangeLabel = formatMessage({ id: 'devContentOpsDashlet.dateRange', defaultMessage: 'Date Range' });
 	const onRefresh = useMemo(
 		() => (backgroundRefresh?: boolean) => {
 			if (!backgroundRefresh) {
