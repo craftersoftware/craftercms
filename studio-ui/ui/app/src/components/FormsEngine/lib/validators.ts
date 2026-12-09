@@ -1004,7 +1004,11 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 	return { valid: messages.length === 0, messages };
 }
 
-/** Validates that a non-empty value is a JSON array of item objects (or an `{ item: [...] }` envelope). An empty value is valid (no override). */
+/**
+ * The `json-custom-value` control holds the JSON default of a node selector or a repeat group.
+ * An empty value means there is no default, so it is valid. Anything else must parse as a JSON
+ * array of objects (or an `{ item: [...] }` envelope of objects).
+ */
 export function jsonCustomValueValidator(currentValue: string): ValidatorResult {
 	if (currentValue == null || (typeof currentValue === 'string' && currentValue.trim() === '')) {
 		return { valid: true };
