@@ -47,24 +47,32 @@ export function getPluginStampBuilder(site: string, plugin: PluginRecord): Plugi
 }
 
 /**
- * Reads the manifests of the listed plugins whose code hasn't registered build info, and reports each build found.
- * No request is made for a plugin whose installed files have no manifest (built without the preset): it shows as
- * Unknown. `fetchStamp` is `fetchPluginStamp`, which keeps every manifest for the session. Returns a function that
- * stops reporting, for an effect's cleanup (the list changed, or the view unmounted).
+ * Reads the manifests of the listed plugins whose code hasn't registered build info. No request is made for a plugin
+ * whose installed files have no manifest (built without the preset): it shows as Unknown. `fetchStamp` is
+ * `fetchPluginStamp`, which keeps every manifest for the session.
+ *
+ * `onBuilds` always gets the whole table for this list, starting with an empty one: the builds of an earlier list are
+ * dropped, so a plugin that was uninstalled and reinstalled without a manifest shows as Unknown again instead of
+ * keeping its previous installation's build. Returns a function that stops reporting, for an effect's cleanup (the
+ * list changed, or the view unmounted), so a request of an earlier list never lands in a later one.
  */
 export function loadManifestBuilds(
 	site: string,
 	plugins: PluginRecord[],
 	loadedBuildOf: (id: string) => PluginBuildInfo | undefined,
 	fetchStamp: (builder: PluginFileBuilder) => Promise<PluginBuildInfo | undefined>,
-	onBuild: (id: string, build: PluginBuildInfo) => void
+	onBuilds: (builds: Record<string, PluginBuildInfo>) => void
 ): () => void {
 	let cancelled = false;
+	let builds: Record<string, PluginBuildInfo> = {};
+	onBuilds(builds);
 	plugins.forEach((plugin) => {
 		const builder = !loadedBuildOf(plugin.id) && getPluginStampBuilder(site, plugin);
 		if (!builder) return;
 		fetchStamp(builder).then((stamp) => {
-			if (stamp && !cancelled) onBuild(plugin.id, stamp);
+			if (!stamp || cancelled) return;
+			builds = { ...builds, [plugin.id]: stamp };
+			onBuilds(builds);
 		});
 	});
 	return () => {

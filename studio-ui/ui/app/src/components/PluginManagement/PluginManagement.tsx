@@ -155,13 +155,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 	useEffect(
 		() =>
 			plugins
-				? loadManifestBuilds(
-						siteId,
-						plugins,
-						(id) => loadedPlugins.get(id)?.build,
-						fetchPluginStamp,
-						(id, build) => setManifestBuilds((builds) => ({ ...builds, [id]: build }))
-					)
+				? loadManifestBuilds(siteId, plugins, (id) => loadedPlugins.get(id)?.build, fetchPluginStamp, setManifestBuilds)
 				: undefined,
 		[plugins, siteId]
 	);

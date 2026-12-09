@@ -113,7 +113,7 @@ describe('loadManifestBuilds', () => {
 				asked.push(builder.id);
 				return build;
 			},
-			(id, info) => (found[id] = info)
+			(builds) => Object.assign(found, builds)
 		);
 		await flush();
 		assert.deepEqual(asked, ['loaded.without.build', 'not.loaded']);
@@ -121,29 +121,76 @@ describe('loadManifestBuilds', () => {
 	});
 
 	it('reports nothing after it is cancelled', async () => {
-		const found: string[] = [];
+		const found: string[][] = [];
 		const cancel = loadManifestBuilds(
 			'editorial',
 			[pluginWithId('not.loaded', manifest('not.loaded'))],
 			() => undefined,
 			async () => build,
-			(id) => found.push(id)
+			(builds) => found.push(Object.keys(builds))
 		);
 		cancel();
 		await flush();
-		assert.deepEqual(found, []);
+		assert.deepEqual(found, [[]], 'only the initial empty table');
 	});
 
-	it('reports nothing for a plugin whose manifest is missing', async () => {
-		const found: string[] = [];
+	it('drops the builds of an earlier list, so a plugin reinstalled without a manifest is unknown again', async () => {
+		let shown: Record<string, unknown> = {};
+		const show = (builds: Record<string, unknown>) => (shown = builds);
+		const cancel = loadManifestBuilds(
+			'editorial',
+			[pluginWithId('reinstalled', manifest('reinstalled'))],
+			() => undefined,
+			async () => build,
+			show
+		);
+		await flush();
+		assert.deepEqual(Object.keys(shown), ['reinstalled']);
+		cancel();
+		loadManifestBuilds(
+			'editorial',
+			[pluginWithId('reinstalled', '/x/reinstalled/control/c/index.js')],
+			() => undefined,
+			async () => build,
+			show
+		);
+		await flush();
+		assert.deepEqual(shown, {});
+	});
+
+	it('keeps a request of an earlier list out of a later one', async () => {
+		let shown: Record<string, unknown> = {};
+		let answer: (value: typeof build) => void = () => undefined;
+		const cancel = loadManifestBuilds(
+			'editorial',
+			[pluginWithId('removed', manifest('removed'))],
+			() => undefined,
+			() => new Promise((resolve) => (answer = resolve)),
+			(builds) => (shown = builds)
+		);
+		cancel();
+		loadManifestBuilds(
+			'editorial',
+			[],
+			() => undefined,
+			async () => build,
+			(builds) => (shown = builds)
+		);
+		answer(build);
+		await flush();
+		assert.deepEqual(shown, {});
+	});
+
+	it('reports no build for a plugin whose manifest is missing', async () => {
+		const found: Array<Record<string, unknown>> = [];
 		loadManifestBuilds(
 			'editorial',
 			[pluginWithId('not.loaded', manifest('not.loaded'))],
 			() => undefined,
 			async () => undefined,
-			(id) => found.push(id)
+			(builds) => found.push(builds)
 		);
 		await flush();
-		assert.deepEqual(found, []);
+		assert.deepEqual(found, [{}], 'only the initial empty table');
 	});
 });
