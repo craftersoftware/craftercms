@@ -91,6 +91,20 @@ export interface ControlPluginContribution<V = unknown> {
 	validator?: Validator<V>;
 }
 
+/**
+ * What a plugin was built for. Written by `@craftercms/vite-plugin-studio` at build time (from `craftercms-plugin.yaml` and
+ * the installed `@craftercms/studio-ui`) and attached by `definePlugin`. Authors never write it.
+ * Fields the build could not find are `null` or empty.
+ */
+export interface PluginBuildInfo {
+	pluginId: string | null;
+	pluginVersion: string | null;
+	/** The CrafterCMS versions the plugin declares in `craftercms-plugin.yaml`. A missing minor or patch counts as 0. */
+	crafterCmsVersions: Array<{ major: number; minor?: number; patch?: number }>;
+	/** Version of the `@craftercms/studio-ui` npm package the plugin was built against. */
+	studioUi: string | null;
+}
+
 export interface PluginDescriptor {
 	/** Stable plugin identity; used for registry keys and duplicate detection — must be a non-empty string. */
 	id: string;
@@ -121,6 +135,8 @@ export interface PluginDescriptor {
 	 * and hooks. Check an entry with `satisfies ControlPluginContribution<V>`.
 	 */
 	controls?: Record<string, ControlPluginContribution<AnyValue>>;
+	/** Build-owned; see {@link PluginBuildInfo}. Absent on plugins built without the preset (unknown, never "compatible"). */
+	build?: PluginBuildInfo;
 	// themes: Array<{ id: string; name: string; themeOptions: ThemeOptions[] }>;
 }
 

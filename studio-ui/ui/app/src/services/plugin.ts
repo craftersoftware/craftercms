@@ -15,12 +15,14 @@
  */
 
 import { isValidElementType } from 'react-is';
+import { firstValueFrom } from 'rxjs';
 import type { ComponentType } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 import LookupTable from '../models/LookupTable';
 import { augmentTranslations } from '../utils/i18n';
 import { components, plugins } from '../utils/constants';
 import type PluginDescriptor from '../models/PluginDescriptor';
+import type { PluginBuildInfo } from '../models/PluginDescriptor';
 import PluginFileBuilder from '../models/PluginFileBuilder';
 import { WidgetRecord } from '../models/WidgetRecord';
 import type PluginDescriptorWithSource from '../models/PluginDescriptorWithSource';
@@ -34,6 +36,8 @@ import {
 	getRegisteredControlContribution,
 	registerControlContribution
 } from '../components/FormsEngine/controls/registry';
+import { describePluginBuild, getPluginBuildStatus } from '../utils/plugin';
+import { fetchVersion } from './monitoring';
 import { controlMap } from '../components/FormsEngine/lib/controlMap';
 import { controlMap as descriptorControlMap } from '../components/ContentTypeManagement/controlMap';
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
@@ -123,12 +127,44 @@ export function importFile(
 	id?: string
 ): Promise<any> {
 	// @ts-expect-error — methods share same signature, this is fine.
-	let url = buildFileUrl(...arguments);
-	if (import.meta.env.DEV && !hasProtocol(url)) {
-		url = `${origin}${url}`;
-	}
-	return import(/* @vite-ignore */ url);
+	return import(/* @vite-ignore */ toRequestUrl(buildFileUrl(...arguments)));
 }
+
+function toRequestUrl(url: string): string {
+	return import.meta.env.DEV && !hasProtocol(url) ? `${origin}${url}` : url;
+}
+
+/**
+ * What `@craftercms/vite-plugin-studio` writes beside each plugin file as `<file>.stamp.json`: the build info plus
+ * the shared libraries the file reads from Studio.
+ */
+export interface PluginStamp extends PluginBuildInfo {
+	externals: string[];
+}
+
+/**
+ * Reads the stamp of a plugin file before the file is imported. Any failure (404 or 500 for a file that was not
+ * built with the preset, a network error, a body that is not JSON) means the plugin is unstamped: `undefined`.
+ */
+export async function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
+	try {
+		const url = buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` });
+		const response = await fetch(toRequestUrl(url));
+		if (!response.ok) return undefined;
+		const stamp = await response.json();
+		return stamp && typeof stamp === 'object' ? stamp : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+// The running Studio's product version; only asked for once, and never allowed to get in the way of loading a plugin.
+let studioVersion: Promise<string | undefined>;
+const fetchStudioVersion = () =>
+	(studioVersion ??= firstValueFrom(fetchVersion()).then(
+		({ packageVersion }) => packageVersion.replace('-SNAPSHOT', ''),
+		() => undefined
+	));
 
 /**
  * Dynamic-imports a plugin file, requires a {@link PluginDescriptor} with a string `id`, then
@@ -156,16 +192,24 @@ export function importPlugin(
 	const args: [string, string, string, string, string] = arguments;
 	// @ts-expect-error — methods share same signature, this is fine.
 	const url = buildFileUrl(...arguments);
-	return importFile(...args).then((module) => {
-		const plugin: PluginDescriptor = module.plugin ?? module.default;
-		if (!plugin?.id || typeof plugin.id !== 'string') {
-			throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
-		}
-		// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
-		// registerPlugin still installs any new FE controls/dataSources contributions.
-		registerPlugin(plugin, isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args));
-		return plugin;
-	});
+	const source = isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args);
+	// The stamp is read first, so it is known before the plugin evaluates. A failure to get it never blocks the load.
+	return Promise.all([fetchPluginStamp(source), fetchStudioVersion()]).then(([stamp, studioVersion]) =>
+		importFile(...args).then((module) => {
+			const plugin: PluginDescriptor = module.plugin ?? module.default;
+			if (!plugin?.id || typeof plugin.id !== 'string') {
+				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
+			}
+			if (stamp && !plugin.build) {
+				const { externals, ...build } = stamp;
+				plugin.build = build;
+			}
+			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
+			// registerPlugin still installs any new FE controls/dataSources contributions.
+			registerPlugin(plugin, source, studioVersion);
+			return plugin;
+		})
+	);
 }
 
 export function isPluginRegistered(plugin: PluginDescriptor): boolean {
@@ -181,8 +225,10 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
  * contract (a missing value counts as that version) throws here, same as any other invalid contribution.
  * Returns `false` if the id already existed; merges contributions onto
  * the stored descriptor. Prefer this over calling FE registries directly from plugin code.
+ * When `studioVersion` (the running Studio's product version) is given, a plugin whose build info says it was built
+ * for other versions gets one console notice. A mismatch never blocks the registration.
  */
-export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuilder): boolean {
+export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuilder, studioVersion?: string): boolean {
 	const alreadyRegistered = plugins.has(plugin.id);
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -327,6 +373,11 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 
 	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
 	plugins.set(plugin.id, extendedDescriptor);
+	if (getPluginBuildStatus(plugin.build, studioVersion) === 'mismatch') {
+		console.warn(
+			`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
+		);
+	}
 	registerComponents(plugin.widgets);
 	augmentTranslations(plugin.locales);
 	// TODO: Allow externals?
