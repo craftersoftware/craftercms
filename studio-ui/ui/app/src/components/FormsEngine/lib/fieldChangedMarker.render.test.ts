@@ -151,7 +151,7 @@ async function mount(fieldIds: string[] = ['title_s'], options: { changedFieldId
 			);
 		},
 		hasRollback: () =>
-			Array.from(document.body.querySelectorAll('li')).some((li) => li.textContent === 'Rollback changes'),
+			Array.from(document.body.querySelectorAll('li')).some((li) => li.textContent === 'Reset changes'),
 		async unmount() {
 			if (!host.isConnected) return;
 			await act(async () => root.unmount());
