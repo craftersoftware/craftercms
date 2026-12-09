@@ -176,7 +176,7 @@ describe('ComponentRegistry', () => {
 	it('renders the "not found" tooltip text for an unknown icon id', async () => {
 		const { createElement } = await import('react');
 		const { renderToStaticMarkup } = await import('react-dom/server');
-		const { createMissingIcon: createRealMissingIcon } = await import('../components/SystemIcon/MissingIcon.tsx');
+		const { createMissingIcon: createRealMissingIcon } = await import('../components/SystemIcon/createMissingIcon.ts');
 		const registry = new ComponentRegistry({
 			createMissingIcon: createRealMissingIcon,
 			loadIconLoaders: async () => ({ default: loaders })

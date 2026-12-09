@@ -31,10 +31,4 @@ export function MissingIcon({ id, ...props }: SvgIconProps & { id: string }) {
 	);
 }
 
-export function createMissingIcon(id: string) {
-	return function MissingIconFor(props: SvgIconProps) {
-		return <MissingIcon id={id} {...props} />;
-	};
-}
-
 export default MissingIcon;

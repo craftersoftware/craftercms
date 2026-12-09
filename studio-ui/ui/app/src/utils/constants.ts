@@ -19,7 +19,7 @@
 //                                                         321|987654321|987654321|987654321|987654321|987654321|9876543210
 import { BuiltInControlType } from '../components/FormsEngine/lib/controlMap';
 import PluginDescriptorWithSource from '../models/PluginDescriptorWithSource';
-import { createMissingIcon } from '../components/SystemIcon/MissingIcon';
+import { createMissingIcon } from '../components/SystemIcon/createMissingIcon';
 import { ComponentRegistry } from './componentRegistry';
 
 export const STATE_NEW_MASK /*                      */ = 0b0000000000000000000000000000000000000000000000000000000000000001;
