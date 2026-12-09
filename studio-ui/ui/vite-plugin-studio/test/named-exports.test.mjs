@@ -33,6 +33,13 @@ const project = createProject({
 			values: [fetchAll, renamed, content.third, content['fourth'], useActiveSiteId]
 		};
 	`,
+	'src/shadowed.js': `
+		import * as content from '@craftercms/studio-ui/services/content';
+		export function remove(content) {
+			return content.delete();
+		}
+		export const fetch = content.fetchAll;
+	`,
 	'src/dynamic.js': `
 		import * as content from '@craftercms/studio-ui/services/content';
 		export default Object.keys(content);
@@ -53,6 +60,20 @@ for (const [name, build] of Object.entries(tools)) {
 			const { library, Button } = await evaluate(project, output, registry);
 			assert.deepEqual(library.values, ['fetchAll', 'other', 'third', 'fourth', 'useActiveSiteId']);
 			assert.equal(Button, 'Button');
+		});
+
+		it('does not read the members of a local binding that shadows a namespace', async () => {
+			const warnings = [];
+			const output = await build(project.root, 'src/shadowed.js', [studioPlugin()], {
+				onwarn: (message) => warnings.push(message)
+			});
+			const { remove, fetch } = await evaluate(project, output, registry);
+			assert.equal(fetch, 'fetchAll');
+			assert.equal(remove({ delete: () => 'deleted' }), 'deleted');
+			assert.deepEqual(
+				warnings.filter((message) => message.includes('Cannot tell which named exports')),
+				[]
+			);
 		});
 
 		it('warns when a namespace is used in a way that hides the names', async () => {

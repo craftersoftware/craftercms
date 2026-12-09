@@ -32,6 +32,108 @@ function walk(node, visit) {
 	}
 }
 
+/**
+ * Walks like {@link walk}, and also passes the names declared by the scopes around each node. A local binding with
+ * the namespace's name (a parameter, a `let`, a catch parameter...) shadows the import inside its scope, so
+ * `function remove(content) { content.delete() }` reads the parameter, not the imported `content`: its members are
+ * not names the plugin imports. Without this, `delete` would become an `export const delete` of the generated module,
+ * which is a syntax error.
+ */
+function walkScoped(node, visit, shadowed = new Set()) {
+	if (!isNode(node)) return;
+	const declared = declaredIn(node);
+	const inner = declared.length ? new Set([...shadowed, ...declared]) : shadowed;
+	visit(node, inner);
+	for (const key of Object.keys(node)) {
+		const child = node[key];
+		if (Array.isArray(child)) child.forEach((item) => walkScoped(item, visit, inner));
+		else walkScoped(child, visit, inner);
+	}
+}
+
+/** The names a pattern (`a`, `{ a, b: [c] }`, `a = 1`, `...a`) binds. */
+function patternNames(pattern, names = []) {
+	if (!isNode(pattern)) return names;
+	switch (pattern.type) {
+		case 'Identifier':
+			names.push(pattern.name);
+			break;
+		case 'ObjectPattern':
+			pattern.properties.forEach((property) =>
+				patternNames(property.type === 'RestElement' ? property.argument : property.value, names)
+			);
+			break;
+		case 'ArrayPattern':
+			pattern.elements.forEach((element) => patternNames(element, names));
+			break;
+		case 'AssignmentPattern':
+			patternNames(pattern.left, names);
+			break;
+		case 'RestElement':
+			patternNames(pattern.argument, names);
+			break;
+	}
+	return names;
+}
+
+/** The `var` names of a function body, which belong to the whole function; nested functions keep their own. */
+function varNames(node, names = []) {
+	if (!isNode(node) || /Function/.test(node.type)) return names;
+	if (node.type === 'VariableDeclaration' && node.kind === 'var') {
+		node.declarations.forEach((declaration) => patternNames(declaration.id, names));
+	}
+	for (const key of Object.keys(node)) {
+		const child = node[key];
+		if (Array.isArray(child)) child.forEach((item) => varNames(item, names));
+		else varNames(child, names);
+	}
+	return names;
+}
+
+/** The block-scoped names (`let`, `const`, `class`, `function`) of a list of statements. */
+function lexicalNames(statements, names = []) {
+	for (const statement of statements) {
+		if (statement.type === 'VariableDeclaration' && statement.kind !== 'var') {
+			statement.declarations.forEach((declaration) => patternNames(declaration.id, names));
+		} else if ((statement.type === 'ClassDeclaration' || statement.type === 'FunctionDeclaration') && statement.id) {
+			names.push(statement.id.name);
+		}
+	}
+	return names;
+}
+
+/**
+ * The names a node declares for the code inside it. The module's top level is not a scope here: an import and a
+ * top-level declaration can't share a name.
+ */
+function declaredIn(node) {
+	switch (node.type) {
+		case 'FunctionDeclaration':
+		case 'FunctionExpression':
+		case 'ArrowFunctionExpression': {
+			const names = node.params.flatMap((param) => patternNames(param));
+			if (node.type === 'FunctionExpression' && node.id) names.push(node.id.name);
+			return node.body.type === 'BlockStatement' ? varNames(node.body, names) : names;
+		}
+		case 'ClassExpression':
+			return node.id ? [node.id.name] : [];
+		case 'BlockStatement':
+		case 'StaticBlock':
+			return lexicalNames(node.body);
+		case 'SwitchStatement':
+			return lexicalNames(node.cases.flatMap((item) => item.consequent));
+		case 'CatchClause':
+			return patternNames(node.param);
+		case 'ForStatement':
+			return node.init?.type === 'VariableDeclaration' && node.init.kind !== 'var' ? lexicalNames([node.init]) : [];
+		case 'ForInStatement':
+		case 'ForOfStatement':
+			return node.left.type === 'VariableDeclaration' && node.left.kind !== 'var' ? lexicalNames([node.left]) : [];
+		default:
+			return [];
+	}
+}
+
 const nameOf = (node) => (node.type === 'Identifier' ? node.name : node.value);
 
 /**
@@ -72,9 +174,10 @@ export function collectImportedNames(ast, specifier) {
 	});
 	if (namespaces.size) {
 		const memberObjects = new Set();
-		walk(ast, (node) => {
-			if (node.type !== 'MemberExpression' || node.object.type !== 'Identifier' || !namespaces.has(node.object.name))
-				return;
+		const isNamespace = (node, shadowed) =>
+			node.type === 'Identifier' && namespaces.has(node.name) && !shadowed.has(node.name);
+		walkScoped(ast, (node, shadowed) => {
+			if (node.type !== 'MemberExpression' || !isNamespace(node.object, shadowed)) return;
 			memberObjects.add(node.object);
 			if (!node.computed) names.add(node.property.name);
 			else if (node.property.type === 'Literal' && typeof node.property.value === 'string')
@@ -82,14 +185,8 @@ export function collectImportedNames(ast, specifier) {
 			else complete = false;
 		});
 		// Any other reference to the namespace (passed as an argument, spread, destructured...) hides the names it reads.
-		walk(ast, (node) => {
-			if (
-				node.type === 'Identifier' &&
-				namespaces.has(node.name) &&
-				!memberObjects.has(node) &&
-				!declarations.has(node)
-			)
-				complete = false;
+		walkScoped(ast, (node, shadowed) => {
+			if (isNamespace(node, shadowed) && !memberObjects.has(node) && !declarations.has(node)) complete = false;
 		});
 	}
 	return { names, complete };
