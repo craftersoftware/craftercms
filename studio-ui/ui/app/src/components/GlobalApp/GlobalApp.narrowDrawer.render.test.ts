@@ -60,18 +60,52 @@ const store = configureStore({
 
 function installMatchMedia(narrow: boolean) {
 	const expected = GLOBAL_APP_REFLOW_QUERY.replace(/^@media\s*/i, '').replace(/\s+/g, '');
-	window.matchMedia = ((query: string) => ({
-		matches: narrow && query.replace(/\s+/g, '') === expected,
-		media: query,
+	const listeners = new Set<() => void>();
+	// One list for the reflow query. useMediaQuery subscribes to the object it first receives,
+	// so flipping `matches` has to happen on that object and then notify its listeners.
+	const queryList = {
+		matches: narrow,
+		media: expected,
 		onchange: null,
-		addListener() {},
-		removeListener() {},
-		addEventListener() {},
-		removeEventListener() {},
+		addListener(listener: () => void) {
+			listeners.add(listener);
+		},
+		removeListener(listener: () => void) {
+			listeners.delete(listener);
+		},
+		addEventListener(_type: string, listener: () => void) {
+			listeners.add(listener);
+		},
+		removeEventListener(_type: string, listener: () => void) {
+			listeners.delete(listener);
+		},
 		dispatchEvent() {
 			return false;
 		}
-	})) as typeof window.matchMedia;
+	};
+	window.matchMedia = ((query: string) => {
+		if (query.replace(/\s+/g, '') !== expected) {
+			return {
+				matches: false,
+				media: query,
+				onchange: null,
+				addListener() {},
+				removeListener() {},
+				addEventListener() {},
+				removeEventListener() {},
+				dispatchEvent() {
+					return false;
+				}
+			};
+		}
+		return queryList;
+	}) as typeof window.matchMedia;
+	return (next: boolean) => {
+		queryList.matches = next;
+		for (const listener of [...listeners]) {
+			listener();
+		}
+	};
 }
 
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
@@ -99,7 +133,7 @@ function AuditPage() {
 }
 
 async function renderShell(narrow: boolean) {
-	installMatchMedia(narrow);
+	const setNarrow = installMatchMedia(narrow);
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const root = createRoot(host);
@@ -144,7 +178,7 @@ async function renderShell(narrow: boolean) {
 		);
 	});
 	mounted.push({ unmount: () => root.unmount(), host });
-	return host;
+	return { host, setNarrow };
 }
 
 function toggleButton() {
@@ -160,7 +194,7 @@ function sidebar() {
 describe('GlobalApp temporary drawer below sm', () => {
 	it('stays closed when the desktop preference is open, and does not overwrite it', async () => {
 		window.localStorage.setItem(STORAGE_KEY, 'true');
-		const host = await renderShell(true);
+		const { host } = await renderShell(true);
 		const toggle = toggleButton();
 		const main = host.querySelector('main');
 		assert.ok(main);
@@ -175,7 +209,7 @@ describe('GlobalApp temporary drawer below sm', () => {
 
 	it('sets aria-expanded, traps focus, and Escape returns focus to the toggle', async () => {
 		window.localStorage.setItem(STORAGE_KEY, 'true');
-		const host = await renderShell(true);
+		const { host } = await renderShell(true);
 		const toggle = toggleButton();
 		await act(async () => {
 			toggle.focus();
@@ -238,12 +272,47 @@ describe('GlobalApp temporary drawer below sm', () => {
 		assert.equal(toggleButton().getAttribute('aria-expanded'), 'false');
 		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
 	});
+
+	it('returns to the persistent drawer across sm, then starts closed again', async () => {
+		window.localStorage.setItem(STORAGE_KEY, 'true');
+		const { host, setNarrow } = await renderShell(true);
+		const toggle = toggleButton();
+		const main = host.querySelector('main');
+		assert.ok(main);
+		await act(async () => {
+			toggle.click();
+		});
+		assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+		assert.equal(sidebar()?.getAttribute('role'), 'dialog');
+		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+
+		await act(async () => {
+			setNarrow(false);
+		});
+		assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+		assert.equal(toggle.getAttribute('aria-controls'), GLOBAL_APP_SIDEBAR_ID);
+		assert.equal(sidebar()?.getAttribute('role'), null);
+		assert.ok(host.querySelector('.MuiDrawer-docked'));
+		assert.equal(document.querySelector('.MuiDrawer-modal'), null);
+		assert.equal(getComputedStyle(main).marginLeft, '240px');
+		assert.equal(host.getAttribute('aria-hidden'), null);
+		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+
+		await act(async () => {
+			setNarrow(true);
+		});
+		assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+		assert.equal(toggle.hasAttribute('aria-controls'), false);
+		assert.equal(document.querySelector('.MuiDrawer-modal'), null);
+		assert.equal(getComputedStyle(main).marginLeft, '0px');
+		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+	});
 });
 
 describe('GlobalApp sidebar from sm up', () => {
 	it('stays a persistent drawer and still stores the desktop preference', async () => {
 		window.localStorage.setItem(STORAGE_KEY, 'true');
-		const host = await renderShell(false);
+		const { host } = await renderShell(false);
 		const toggle = toggleButton();
 		const main = host.querySelector('main');
 		assert.ok(main);

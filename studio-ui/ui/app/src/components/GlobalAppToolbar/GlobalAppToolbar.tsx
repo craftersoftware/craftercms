@@ -177,7 +177,7 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 						maxWidth: '100%',
 						whiteSpace: 'normal',
 						// An empty section still carried a 25px margin, which wrapped toolbars that fit on
-						// one line (Audit, Logging, Log Console, Encryption, Users).
+						// one line (Audit, Encryption).
 						'&:empty': { marginLeft: 0 },
 						'& .MuiButton-root': {
 							maxWidth: '100%',

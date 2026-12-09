@@ -177,6 +177,7 @@ export function SiteCard(props: SiteCardProps) {
 					sx={{
 						height: '77px',
 						width: '100%',
+						boxSizing: 'border-box',
 						'& .cardTitle': {
 							...cardTitleStyles
 						},
