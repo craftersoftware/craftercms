@@ -22,6 +22,7 @@ import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.craftercms.studio.api.v1.exception.ContentNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.service.config.ConfigurationService;
 import org.craftercms.studio.controller.rest.v2.ExceptionHandlers;
 import org.junit.After;
@@ -50,17 +51,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Covers the plugin file URLs served by {@link PluginController} (craftersoftware/craftercms#9656):
  * <ul>
- *     <li>the path form {@code /1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}} resolves nested files
- *     (so the relative imports and CSS assets of a file resolve against its own folder), maps {@code _} to a plugin
- *     without an id and serves scripts as {@code text/javascript} while keeping the type of other files;</li>
- *     <li>file paths with traversal sequences (plain, encoded, backslashes) are rejected with a 400 before reaching
- *     the configuration service;</li>
- *     <li>the deprecated 4.x query string URL {@code /1/plugin/file?siteId=...} still resolves the same file and logs
- *     a deprecation warning only once per plugin.</li>
+ *     <li>the path form {@code /1/plugin/{siteId}/file/{pluginId|_}/{path}} passes the decoded path, relative to the
+ *     root of the plugin, to the configuration service. That includes files at the plugin root (shared chunks), files
+ *     in the {@code type}/{@code name} folders and nested files, so the relative imports and CSS assets of a file
+ *     resolve against its own folder. {@code _} is mapped to a plugin without an id. Scripts are served as
+ *     {@code text/javascript} while other files keep their type;</li>
+ *     <li>paths with traversal sequences (plain, encoded, backslashes), drive letters or control characters are
+ *     rejected with a 400 before reaching the configuration service;</li>
+ *     <li>the deprecated 4.x query string URL {@code /1/plugin/file?siteId=...} still reads the file with the
+ *     {@code type}, {@code name} and {@code filename} arguments, and logs a deprecation warning only once per
+ *     plugin.</li>
  * </ul>
- * The requests go through a standalone MVC setup, so the mapping and the extraction of the file path are the real
- * ones. The annotation based validation of the other parameters is applied by the MVC layer of the running application
- * and is not covered here.
+ * The service is mocked here: the resolution of the plugin root and the 400 for paths that leave it are covered by
+ * {@code ConfigurationServiceInternalImplPluginFileTest} and {@code PluginFileRoutesTest}. The requests go through a
+ * standalone MVC setup, so the mapping and the extraction of the file path are the real ones. The annotation based
+ * validation of the other parameters is applied by the MVC layer of the running application and is not covered here.
  */
 public class PluginControllerTest {
 
@@ -68,7 +73,9 @@ public class PluginControllerTest {
 	private static final String PLUGIN_ID = "org.acme.plugin";
 	private static final String TYPE = "control";
 	private static final String NAME = "my-control";
-	private static final String PLUGIN_PATH = "/1/plugin/editorial/file/org.acme.plugin/control/my-control/";
+	private static final String PLUGIN_URL = "/1/plugin/editorial/file/org.acme.plugin/";
+	private static final String PLUGIN_PATH = PLUGIN_URL + "control/my-control/";
+	private static final String ENTRY = "control/my-control/";
 
 	private ConfigurationService configurationService;
 	private MockMvc mvc;
@@ -93,50 +100,64 @@ public class PluginControllerTest {
 		warnings.stop();
 	}
 
-	private void givenFile(String pluginId, String filename, String content) throws Exception {
+	private void givenFile(String pluginId, String path, String content) throws Exception {
+		when(configurationService.getPluginFile(SITE_ID, pluginId, path))
+			.thenReturn(new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)));
+	}
+
+	private void givenLegacyFile(String pluginId, String filename, String content) throws Exception {
 		when(configurationService.getPluginFile(SITE_ID, pluginId, TYPE, NAME, filename))
 			.thenReturn(new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)));
 	}
 
 	@Test
 	public void nestedFileIsResolvedFromThePath() throws Exception {
-		givenFile(PLUGIN_ID, "dist/assets/chunk.mjs", "export default 1;");
+		givenFile(PLUGIN_ID, ENTRY + "dist/assets/chunk.mjs", "export default 1;");
 
 		mvc.perform(get(PLUGIN_PATH + "dist/assets/chunk.mjs"))
 			.andExpect(status().isOk())
 			.andExpect(content().string("export default 1;"));
 
-		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "dist/assets/chunk.mjs");
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, ENTRY + "dist/assets/chunk.mjs");
 	}
 
 	@Test
 	public void fileAtThePluginRootIsResolved() throws Exception {
-		givenFile(PLUGIN_ID, "index.js", "console.log(1);");
+		givenFile(PLUGIN_ID, "_studio-runtime-1a2b3c.mjs", "export const runtime = 1;");
 
-		mvc.perform(get(PLUGIN_PATH + "index.js"))
+		mvc.perform(get(PLUGIN_URL + "_studio-runtime-1a2b3c.mjs"))
+			.andExpect(status().isOk())
+			.andExpect(content().contentType("text/javascript"))
+			.andExpect(content().string("export const runtime = 1;"));
+
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, "_studio-runtime-1a2b3c.mjs");
+	}
+
+	@Test
+	public void fileInAFolderOutsideTheEntriesIsResolved() throws Exception {
+		givenFile(PLUGIN_ID, "shared/chunks/util.mjs", "");
+
+		mvc.perform(get(PLUGIN_URL + "shared/chunks/util.mjs"))
 			.andExpect(status().isOk());
 
-		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "index.js");
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, "shared/chunks/util.mjs");
 	}
 
 	@Test
 	public void underscoreStandsForAPluginWithoutId() throws Exception {
-		givenFile(null, "dist/index.js", "console.log(1);");
+		givenFile(null, ENTRY + "dist/index.js", "console.log(1);");
 
 		mvc.perform(get("/1/plugin/editorial/file/_/control/my-control/dist/index.js"))
 			.andExpect(status().isOk())
 			.andExpect(content().string("console.log(1);"));
 
-		verify(configurationService).getPluginFile(SITE_ID, null, TYPE, NAME, "dist/index.js");
+		verify(configurationService).getPluginFile(SITE_ID, null, ENTRY + "dist/index.js");
 	}
 
 	@Test
 	public void scriptsAreServedAsTextJavascript() throws Exception {
-		givenFile(PLUGIN_ID, "index.js", "");
-		givenFile(PLUGIN_ID, "chunk.mjs", "");
-		givenFile(PLUGIN_ID, "UPPER.JS", "");
-
 		for (String file : List.of("index.js", "chunk.mjs", "UPPER.JS")) {
+			givenFile(PLUGIN_ID, ENTRY + file, "");
 			mvc.perform(get(PLUGIN_PATH + file))
 				.andExpect(status().isOk())
 				.andExpect(content().contentType("text/javascript"));
@@ -145,9 +166,9 @@ public class PluginControllerTest {
 
 	@Test
 	public void otherFilesKeepTheirContentType() throws Exception {
-		givenFile(PLUGIN_ID, "style/main.css", "");
-		givenFile(PLUGIN_ID, "craftercms-plugin.json", "{}");
-		givenFile(PLUGIN_ID, "img/logo.svg", "");
+		givenFile(PLUGIN_ID, ENTRY + "style/main.css", "");
+		givenFile(PLUGIN_ID, ENTRY + "craftercms-plugin.json", "{}");
+		givenFile(PLUGIN_ID, ENTRY + "img/logo.svg", "");
 
 		mvc.perform(get(PLUGIN_PATH + "style/main.css"))
 			.andExpect(content().contentType("text/css"));
@@ -159,7 +180,7 @@ public class PluginControllerTest {
 
 	@Test
 	public void missingFileReturnsNotFound() throws Exception {
-		when(configurationService.getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "missing.js"))
+		when(configurationService.getPluginFile(SITE_ID, PLUGIN_ID, ENTRY + "missing.js"))
 			.thenThrow(new ContentNotFoundException("missing.js", SITE_ID, "not found"));
 
 		mvc.perform(get(PLUGIN_PATH + "missing.js"))
@@ -167,13 +188,24 @@ public class PluginControllerTest {
 	}
 
 	@Test
+	public void pathRejectedByTheServiceReturnsBadRequest() throws Exception {
+		when(configurationService.getPluginFile(SITE_ID, null, "index.js"))
+			.thenThrow(new InvalidParametersException("not inside the plugin"));
+
+		mvc.perform(get("/1/plugin/editorial/file/_/index.js"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	public void traversalIsRejected() throws Exception {
 		List<String> paths = List.of(
 			"dist/../../../secret.js",
 			"../secret.js",
+			"../../secret.js",
 			"dist/..",
 			"%2e%2e/secret.js",
 			"dist/%2e%2e/%2e%2e/secret.js",
+			"%2e%2e/%2e%2e/secret.js",
 			"..%5csecret.js",
 			"dist%5c..%5c..%5csecret.js",
 			"dist%5Csecret.js",
@@ -181,9 +213,11 @@ public class PluginControllerTest {
 			"dist/%00.js"
 		);
 
-		for (String path : paths) {
-			mvc.perform(get(URI.create(PLUGIN_PATH + path)))
-				.andExpect(status().isBadRequest());
+		for (String path : List.of("", ENTRY)) {
+			for (String traversal : paths) {
+				mvc.perform(get(URI.create(PLUGIN_URL + path + traversal)))
+					.andExpect(status().isBadRequest());
+			}
 		}
 
 		verifyNoInteractions(configurationService);
@@ -193,10 +227,10 @@ public class PluginControllerTest {
 	public void absolutePathIsReadInsideThePluginFolder() throws Exception {
 		givenFile(PLUGIN_ID, "etc/passwd", "");
 
-		mvc.perform(get(URI.create(PLUGIN_PATH + "/etc/passwd")))
+		mvc.perform(get(URI.create(PLUGIN_URL + "/etc/passwd")))
 			.andExpect(status().isOk());
 
-		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "etc/passwd");
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, "etc/passwd");
 	}
 
 	@Test
@@ -211,7 +245,9 @@ public class PluginControllerTest {
 
 	@Test
 	public void emptyFilePathIsRejected() throws Exception {
-		mvc.perform(get(PLUGIN_PATH))
+		mvc.perform(get(PLUGIN_URL))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get("/1/plugin/editorial/file/org.acme.plugin"))
 			.andExpect(status().isBadRequest());
 
 		verifyNoInteractions(configurationService);
@@ -219,17 +255,17 @@ public class PluginControllerTest {
 
 	@Test
 	public void encodedCharactersAreDecodedBeforeReadingTheFile() throws Exception {
-		givenFile(PLUGIN_ID, "dist/my file.js", "");
+		givenFile(PLUGIN_ID, ENTRY + "dist/my file.js", "");
 
 		mvc.perform(get(URI.create(PLUGIN_PATH + "dist/my%20file.js")))
 			.andExpect(status().isOk());
 
-		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "dist/my file.js");
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, ENTRY + "dist/my file.js");
 	}
 
 	@Test
 	public void legacyUrlStillResolvesTheFile() throws Exception {
-		givenFile(PLUGIN_ID, "dist/index.js", "console.log(1);");
+		givenLegacyFile(PLUGIN_ID, "dist/index.js", "console.log(1);");
 
 		mvc.perform(get("/1/plugin/file")
 				.param("siteId", SITE_ID)
@@ -246,7 +282,7 @@ public class PluginControllerTest {
 
 	@Test
 	public void legacyUrlWithoutPluginIdResolvesTheFile() throws Exception {
-		givenFile(null, "index.js", "console.log(1);");
+		givenLegacyFile(null, "index.js", "console.log(1);");
 
 		mvc.perform(get("/1/plugin/file")
 				.param("siteId", SITE_ID)
@@ -260,9 +296,9 @@ public class PluginControllerTest {
 
 	@Test
 	public void legacyUrlWarnsOncePerPlugin() throws Exception {
-		givenFile(PLUGIN_ID, "index.js", "");
-		givenFile(PLUGIN_ID, "other.js", "");
-		givenFile(null, "index.js", "");
+		givenLegacyFile(PLUGIN_ID, "index.js", "");
+		givenLegacyFile(PLUGIN_ID, "other.js", "");
+		givenLegacyFile(null, "index.js", "");
 
 		for (String file : List.of("index.js", "other.js", "index.js")) {
 			mvc.perform(get("/1/plugin/file")
@@ -304,7 +340,7 @@ public class PluginControllerTest {
 
 	@Test
 	public void pathFormDoesNotWarn() throws Exception {
-		givenFile(PLUGIN_ID, "index.js", "");
+		givenFile(PLUGIN_ID, ENTRY + "index.js", "");
 
 		mvc.perform(get(PLUGIN_PATH + "index.js")).andExpect(status().isOk());
 

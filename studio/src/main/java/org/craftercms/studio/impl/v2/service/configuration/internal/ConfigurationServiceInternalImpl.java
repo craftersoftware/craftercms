@@ -39,6 +39,7 @@ import org.craftercms.studio.api.v2.dal.security.NormalizedGroup;
 import org.craftercms.studio.api.v2.dal.security.NormalizedRole;
 import org.craftercms.studio.api.v2.event.content.ConfigurationEvent;
 import org.craftercms.studio.api.v2.event.content.ContentEvent;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.configuration.ConfigurationException;
 import org.craftercms.studio.api.v2.exception.configuration.InvalidConfigurationException;
 import org.craftercms.studio.api.v2.repository.GitContentRepository;
@@ -86,6 +87,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Stream;
 
 import static java.lang.String.format;
 import static java.lang.String.join;
@@ -93,6 +95,7 @@ import static java.util.Collections.emptyMap;
 import static java.util.Collections.unmodifiableCollection;
 import static org.apache.commons.io.FilenameUtils.getExtension;
 import static org.apache.commons.io.FilenameUtils.normalize;
+import static org.apache.commons.io.FilenameUtils.normalizeNoEndSeparator;
 import static org.apache.commons.lang3.StringUtils.*;
 import static org.apache.commons.lang3.Strings.CI;
 import static org.apache.commons.lang3.Strings.CS;
@@ -498,33 +501,90 @@ public class ConfigurationServiceInternalImpl implements ConfigurationService, A
 								  String type,
 								  String name,
 								  String filename)
-			throws ContentNotFoundException, SiteNotFoundException {
-		String basePath;
-		if (isEmpty(pluginId)) {
-			basePath = servicesConfig.getPluginFolderPattern(siteId);
-		} else {
-			basePath = studioConfiguration.getProperty(PLUGIN_BASE_PATTERN);
-		}
+			throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
+		return getPluginFile(siteId, pluginId, UrlUtils.concat(type, name, filename));
+	}
 
-		if (isEmpty(basePath)) {
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>The file is read from {@code <plugin root>/<path>}. The plugin root is the plugin folder pattern (see
+	 * {@link #getPluginRootPattern}) without the trailing {@code type} and {@code name}:</p>
+	 * <ul>
+	 *     <li>Plugins with an id (installed from the marketplace) have their own root: the id as folders inside the
+	 *     plugins folder, for example {@code <plugins>/org/acme/plugin} for {@code org.acme.plugin}.</li>
+	 *     <li>Plugins without an id don't have a root of their own. Their {@code type}/{@code name} folders are
+	 *     directly inside the plugins folder configured for the site (not the folder of the plugins with an id), so
+	 *     the root is the plugins folder itself and the path must be at least {@code type}/{@code name}/{@code file}.
+	 *     Anything shorter is a file in the plugins folder that doesn't belong to any plugin and must not be
+	 *     served.</li>
+	 * </ul>
+	 *
+	 * <p>The resolved file must stay inside the root after normalizing the path, which prevents reaching other
+	 * folders with {@code ..}.</p>
+	 *
+	 * <p>The plugin id is not checked against the plugins installed in the site, the URL is a view of the plugin
+	 * folders. For that reason the same file can be reached with more than one plugin id, for example
+	 * {@code org.acme/sub/file.js} and {@code org.acme.sub/file.js}, or with plugin id {@code _} if the plugin folder
+	 * pattern of a site points into the folder of the plugins with an id. This can't be prevented without ignoring
+	 * valid layouts and is harmless: it is the same site, the same permission check and files that the same user can
+	 * already read with their own URL.</p>
+	 */
+	@Override
+	public Resource getPluginFile(String siteId, String pluginId, String path)
+			throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
+		boolean hasId = isNotEmpty(pluginId);
+		String basePattern = hasId ?
+				studioConfiguration.getProperty(PLUGIN_BASE_PATTERN) : servicesConfig.getPluginFolderPattern(siteId);
+		if (isEmpty(basePattern)) {
 			throw new IllegalStateException(
 					format("Site '%s' does not have an plugin folder pattern configured", siteId));
 		}
-		if (!CS.contains(basePath, PLACEHOLDER_TYPE) ||
-				!CS.contains(basePath, PLACEHOLDER_NAME)) {
-			throw new IllegalStateException(format(
-					"Plugin folder pattern for site '%s' does not contain all required placeholders", basePath));
+
+		if (hasId && !isValidPluginId(pluginId)) {
+			throw new InvalidParametersException(format("The plugin id '%s' is not valid", pluginId));
 		}
 
-		Map<String, String> values = new HashMap<>();
-		values.put(PLACEHOLDER_TYPE, type);
-		values.put(PLACEHOLDER_NAME, name);
-		values.put(PLACEHOLDER_ID, isEmpty(pluginId) ? pluginId : pluginId.replace('.', '/'));
-		basePath = StringSubstitutor.replace(basePath, values);
+		String root = StringSubstitutor.replace(getPluginRootPattern(basePattern, siteId),
+				Map.of(PLACEHOLDER_ID, hasId ? pluginId.replace('.', '/') : EMPTY));
 
-		String filePath = UrlUtils.concat(basePath, filename);
+		// Normalizing is what makes the containment check reliable: '..' and backslashes are resolved before comparing
+		String normalizedRoot = normalizeNoEndSeparator(root, true);
+		String filePath = normalize(UrlUtils.concat(normalizedRoot, path), true);
+		String rootPrefix = CS.appendIfMissing(normalizedRoot, "/");
+		if (filePath == null || !filePath.startsWith(rootPrefix)) {
+			throw new InvalidParametersException(
+					format("The path '%s' is not inside the folder of the plugin '%s'", path, pluginId));
+		}
+		if (!hasId && split(filePath.substring(rootPrefix.length()), '/').length < 3) {
+			throw new InvalidParametersException(format(
+					"The path '%s' of a plugin without id must include the type, the name and the file", path));
+		}
 
 		return contentService.getContentAsResource(siteId, filePath);
+	}
+
+	/**
+	 * A plugin id is a sequence of names separated by dots (like {@code org.acme.plugin}) because each name is a folder
+	 * of the plugin root. Anything else (empty names, which are folders that are not part of the id, or separators)
+	 * could make the root be a different folder than the one of the plugin.
+	 */
+	private boolean isValidPluginId(String pluginId) {
+		return !containsAny(pluginId, '/', '\\') && Stream.of(pluginId.split("\\.", -1)).noneMatch(String::isEmpty);
+	}
+
+	/**
+	 * Gets the root folder of the plugins that use a plugin folder pattern: the pattern without the trailing
+	 * {@code /${type}/${name}}. It may still include the {@code ${id}} placeholder.
+	 */
+	private String getPluginRootPattern(String basePattern, String siteId) {
+		String typeAndName = format("/${%s}/${%s}", PLACEHOLDER_TYPE, PLACEHOLDER_NAME);
+		String pattern = CS.removeEnd(basePattern, "/");
+		if (!CS.endsWith(pattern, typeAndName)) {
+			throw new IllegalStateException(format(
+					"Plugin folder pattern '%s' for site '%s' must end with '%s'", basePattern, siteId, typeAndName));
+		}
+		return CS.removeEnd(pattern, typeAndName);
 	}
 
 	private void writeDefaultConfiguration(String siteId, String module, String path, InputStream content)
