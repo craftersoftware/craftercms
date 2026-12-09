@@ -19,9 +19,11 @@ package org.craftercms.engine.controller.rest;
 import org.craftercms.commons.validation.annotations.param.ValidExistingContentPath;
 import org.craftercms.core.controller.rest.CrafterRestController;
 import org.craftercms.core.controller.rest.RestControllerBase;
+import org.craftercms.core.exception.ForbiddenPathException;
 import org.craftercms.engine.navigation.NavBreadcrumbBuilder;
 import org.craftercms.engine.navigation.NavItem;
 import org.craftercms.engine.navigation.NavTreeBuilder;
+import org.craftercms.engine.service.ContentPathPolicy;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +35,10 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 /**
  * REST controller to access site navigation services.
+ * <p>
+ * The {@code url} and {@code root} parameters must be under the navigation allowed paths of the
+ * {@link ContentPathPolicy}; other paths get a 403. {@code currentPageUrl} is only compared with the item URLs, so it
+ * is not checked.
  *
  * @author joseross
  */
@@ -47,26 +53,40 @@ public class SiteNavigationController extends RestControllerBase {
 
 	protected final NavTreeBuilder navTreeBuilder;
 	protected final NavBreadcrumbBuilder navBreadcrumbBuilder;
+	protected final ContentPathPolicy contentPathPolicy;
 
-	@ConstructorProperties({"navTreeBuilder", "navBreadcrumbBuilder"})
-	public SiteNavigationController(final NavTreeBuilder navTreeBuilder, final NavBreadcrumbBuilder navBreadcrumbBuilder) {
+	@ConstructorProperties({"navTreeBuilder", "navBreadcrumbBuilder", "contentPathPolicy"})
+	public SiteNavigationController(final NavTreeBuilder navTreeBuilder, final NavBreadcrumbBuilder navBreadcrumbBuilder,
+					final ContentPathPolicy contentPathPolicy) {
 		this.navTreeBuilder = navTreeBuilder;
 		this.navBreadcrumbBuilder = navBreadcrumbBuilder;
+		this.contentPathPolicy = contentPathPolicy;
 	}
 
 	@GetMapping(value = URL_TREE, produces = APPLICATION_JSON_VALUE)
 	public NavItem getNavTree(@ValidExistingContentPath @RequestParam String url,
 				  @RequestParam(required = false, defaultValue = "1") int depth,
-				  @ValidExistingContentPath @RequestParam(required = false, defaultValue = "") String currentPageUrl) {
-		return navTreeBuilder.getNavTree(url, depth, currentPageUrl);
+				  @ValidExistingContentPath @RequestParam(required = false, defaultValue = "") String currentPageUrl)
+		throws ForbiddenPathException {
+		String navUrl = contentPathPolicy.checkNavigationPath(url);
+		return navTreeBuilder.getNavTree(navUrl, depth, currentPageUrl);
 	}
 
 	@GetMapping(value = URL_BREADCRUMB, produces = APPLICATION_JSON_VALUE)
 	public List<NavItem> getNavBreadcrumb(@ValidExistingContentPath
 					      @RequestParam String url,
 					      @ValidExistingContentPath
-					      @RequestParam(required = false, defaultValue = "") String root) {
-		return navBreadcrumbBuilder.getBreadcrumb(url, root);
+					      @RequestParam(required = false, defaultValue = "") String root)
+		throws ForbiddenPathException {
+		String navUrl = contentPathPolicy.checkNavigationPath(url);
+		String navRoot;
+		if (root.isEmpty()) {
+			// Start the breadcrumb at the allowed path that contains the URL, keeping that folder in the breadcrumb
+			navRoot = contentPathPolicy.getBreadcrumbRoot(navUrl);
+		} else {
+			navRoot = contentPathPolicy.checkNavigationPath(root);
+		}
+		return navBreadcrumbBuilder.getBreadcrumb(navUrl, navRoot);
 	}
 
 }

@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessage, useIntl, type MessageValue } from 'react-intl';
 import { ListItemButtonProps } from '@mui/material/ListItemButton';
 
 export type KeyDownEvent = Parameters<ListItemButtonProps['onKeyDown']>[0];
@@ -113,9 +113,11 @@ export function sortableListActionProcessor<T = unknown>(
 	onChange(newList);
 }
 
-const reorderMessages = defineMessages({
-	moved: { defaultMessage: 'Moved {name} to position {position} of {total}' }
-});
+const movedMessage = defineMessage<{
+	readonly name: MessageValue;
+	readonly position: MessageValue;
+	readonly total: MessageValue;
+}>({ defaultMessage: 'Moved {name} to position {position} of {total}' });
 
 /** Time the live region stays empty before a repeated message is set again, as in FormValidationLiveRegion. */
 const REPEAT_ANNOUNCEMENT_DELAY = 40;
@@ -171,7 +173,7 @@ export function useReorderFocus<T>(list: T[]) {
 	const remember = (index: number, control: string, name?: string) => {
 		pendingRef.current = { index, control };
 		if (name !== undefined) {
-			announce(formatMessage(reorderMessages.moved, { name, position: index + 1, total: list.length }));
+			announce(formatMessage(movedMessage, { name, position: index + 1, total: list.length }));
 		}
 	};
 	return { rootRef, remember, announcement };
@@ -210,11 +212,7 @@ export function useRestoreFocusWhenEmpty<T>(list: T[]) {
 	const addButtonRef = useRef<HTMLButtonElement | null>(null);
 	const fallbackRef = useRef<HTMLDivElement | null>(null);
 	const pendingRef = useRef(false);
-	useLayoutEffect(() => {
-		if (!pendingRef.current) {
-			return;
-		}
-		pendingRef.current = false;
+	const focusEmptyField = () => {
 		const addButton = addButtonRef.current;
 		if (addButton && !addButton.disabled) {
 			addButton.focus({ preventScroll: true });
@@ -223,11 +221,18 @@ export function useRestoreFocusWhenEmpty<T>(list: T[]) {
 		// Nothing left can take focus. Park it on the field body (not a tab stop) so the next Tab
 		// starts at this field instead of the document.
 		fallbackRef.current?.focus({ preventScroll: true });
+	};
+	useLayoutEffect(() => {
+		if (!pendingRef.current) {
+			return;
+		}
+		pendingRef.current = false;
+		focusEmptyField();
 	}, [list]);
 	const rememberEmpty = () => {
 		pendingRef.current = true;
 	};
-	return { addButtonRef, fallbackRef, rememberEmpty };
+	return { addButtonRef, fallbackRef, rememberEmpty, focusEmptyField };
 }
 
 export function isTouchDevice() {
