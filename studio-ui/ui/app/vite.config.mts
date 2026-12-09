@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv } from 'vite';
 import { formatjsPluginOptions } from './formatjs.config.mjs';
 // import reactSwc from '@vitejs/plugin-react-swc';
 import react from '@vitejs/plugin-react';
@@ -14,8 +15,22 @@ const proxyConfig = {
   secure: true
 };
 
+// What `studio-main` resolves to. `src/main.tsx` imports it statically so the built index.html can modulepreload
+// main.prod's startup files. The dynamic `import()` it replaces only discovered them after main.js had been fetched and
+// run, one round trip later (craftersoftware/craftercms#9658). VITE_MAIN replaces main.prod in the dev server only. It
+// may be a path or a full URL, which Vite leaves as an external import. Production builds always use main.prod.
+function studioMain(mode: string) {
+  const { VITE_MAIN } = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_');
+  return mode === 'development' && VITE_MAIN
+    ? VITE_MAIN
+    : fileURLToPath(new URL('./src/main.prod.tsx', import.meta.url));
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  resolve: {
+    alias: { 'studio-main': studioMain(mode) }
+  },
   base: mode === 'development' ? '/studio' : '/studio/static-assets/app',
   plugins: [
     // TODO: SWC is faster, but can't use the formatjs transformer with it.
