@@ -15,7 +15,7 @@
  */
 
 /**
- * The seam for the W4 contract map (what `@craftercms/studio-ui` exports to plugins: the contract and the legacy
+ * The seam for the contract map (craftersoftware/craftercms#9655, spec W4: what `@craftercms/studio-ui` exports to plugins: the contract and the legacy
  * paths). Given a `@craftercms/studio-ui` specifier it returns:
  * - `string[]`: the specifier is in the contract or legacy; these are all the names it exports. They are added to the
  *   names found in the importing modules, so a plugin may use a name no importer mentions.

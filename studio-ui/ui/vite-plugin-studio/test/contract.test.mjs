@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Covers the warning for `@craftercms/studio-ui` imports outside the contract (W6). Until the W4 contract map exists
+// Covers the warning for `@craftercms/studio-ui` imports outside the contract (craftersoftware/craftercms#9655). Until the contract map exists
 // the seam (`contractExports`) knows nothing, so the preset is silent: every studio-ui import is read from Studio, and
 // bundled third-party dependencies and `@mui/icons-material` are never reported. With a map, an import outside it stays
 // bundled and is reported once, and the names the map lists are exported even when no importer mentions them.

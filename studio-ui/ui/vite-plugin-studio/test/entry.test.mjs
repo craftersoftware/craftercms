@@ -130,7 +130,11 @@ for (const [name, run] of Object.entries(tools)) {
 		it('puts self-contained stamping code in the bundle', async () => {
 			const code = codeOf(await build('src/without-define.js'));
 			assert.match(code, /function applyBuildInfo\(/);
-			assert.doesNotMatch(code, /from\s*["'][^"']*(studio-runtime|runtime\.mjs)/, 'the runtime is bundled, not imported');
+			assert.doesNotMatch(
+				code,
+				/from\s*["'][^"']*(studio-runtime|runtime\.mjs)/,
+				'the runtime is bundled, not imported'
+			);
 			assert.doesNotMatch(code, /\bnode:|require\(/);
 			assert.doesNotMatch(code, /Copyright|Pending decision/, 'the comments of src/runtime.mjs stay out of the bundle');
 		});

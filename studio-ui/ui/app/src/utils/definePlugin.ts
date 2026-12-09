@@ -20,7 +20,7 @@ import type PluginDescriptor from '../models/PluginDescriptor';
  * Types a plugin descriptor: `export default definePlugin({ id, widgets, ... })`. It returns the descriptor as is.
  * It has no other argument and does nothing at runtime. What a plugin was built for (`descriptor.build`) is attached to
  * the entry's default export by `@craftercms/vite-plugin-studio` at build time, whether or not this helper is used
- * (D2, W2); an earlier design that wrapped this function in the build was dropped for that reason.
+ * (craftersoftware/craftercms#9655), so a plugin that doesn't use it loses only the type checking.
  */
 export function definePlugin<T extends PluginDescriptor>(descriptor: T): T {
 	return descriptor;

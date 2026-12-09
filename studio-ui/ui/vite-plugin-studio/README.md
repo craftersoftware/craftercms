@@ -53,7 +53,7 @@ all other transforms.
   plugin file evaluates.
 - **`@mui/icons-material` stays bundled.** Studio holds no icons synchronously.
 - **Other dependencies stay bundled**, silently. A `@craftercms/studio-ui` import that is outside the contract Studio
-  provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (W4), so today
+  provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (it comes with the contract in craftersoftware/craftercms#9655), so today
   nothing is outside it: every studio-ui import is read from Studio, and the preset is silent about it. See "Contract
   map seam".
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
@@ -65,7 +65,8 @@ all other transforms.
   `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.
   - `productVersions` are the CrafterCMS release lines (`major.minor`) the installed studio-ui belongs to. The
     package declares them in its package.json, as `"craftercms": { "productVersions": ["5.0"] }`. For older packages
-    without the field the npm version is mapped (D13): npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x.
+    without the field the npm version is mapped: npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x (the npm
+    package was numbered ahead of the product).
   - The build info is attached to the default export of the entry file as `build`, whether or not you call
     `definePlugin` (from `@craftercms/studio-ui/utils/definePlugin`, a typing helper that does nothing at runtime).
     The properties are set on your own object, so it stays the same object, with its getters, and later changes to it
