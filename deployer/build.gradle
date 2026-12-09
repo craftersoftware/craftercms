@@ -41,7 +41,12 @@ ext['jackson-2-bom.version'] = libs.versions.jackson.asProvider().get()
 
 // Fail the build when Spring Boot's dependency management replaces a version pinned in a version catalog
 ext.pinnedVersionGroups = ['org.apache.tomcat': libs.versions.tomcat.get()]
-ext.allowedVersionDifferences = [:]
+ext.allowedVersionDifferences = [
+	'jaxen:jaxen': 'Jaxen version managed by Spring Boot, kept on purpose',
+	'org.apache.groovy:groovy': 'Groovy version managed by Spring Boot, kept on purpose',
+	'org.apache.groovy:groovy-sql': 'Groovy version managed by Spring Boot, kept on purpose',
+	'org.mongodb:bson': 'MongoDB version managed by Spring Boot, kept on purpose'
+]
 apply from: "${rootDir}/gradle/verify-pinned-versions.gradle"
 
 dependencies {
