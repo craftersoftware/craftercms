@@ -1,0 +1,80 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Covers the warning for `@craftercms/studio-ui` imports outside the contract (W6). Until the W4 contract map exists
+// the seam (`contractExports`) knows nothing, so the preset is silent: every studio-ui import is read from Studio, and
+// bundled third-party dependencies and `@mui/icons-material` are never reported. With a map, an import outside it stays
+// bundled and is reported once, and the names the map lists are exported even when no importer mentions them.
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import studioPlugin from '../index.mjs';
+import { codeOf, createProject, evaluate, markers, tools } from './helpers.mjs';
+
+const project = createProject({
+	'src/index.js': `
+		import leftPad from 'left-pad';
+		import Add from '@mui/icons-material/Add';
+		import { fetchAll } from '@craftercms/studio-ui/services/content';
+		import useActiveSiteId from '@craftercms/studio-ui/hooks/useActiveSiteId';
+		export default { id: 'test', ui: [leftPad, Add, fetchAll, useActiveSiteId] };
+	`
+});
+after(() => project.dispose());
+
+const contractMap = {
+	'@craftercms/studio-ui/services/content': ['fetchAll', 'other'],
+	'@craftercms/studio-ui/hooks/useActiveSiteId': null
+};
+const contractExports = (specifier) => contractMap[specifier];
+const warningsAbout = (warnings) => warnings.filter((message) => message.includes('not part of the contract'));
+
+for (const [name, build] of Object.entries(tools)) {
+	describe(`contract on ${name}`, () => {
+		it('is silent without a contract map', async () => {
+			const warnings = [];
+			const output = await build(project.root, 'src/index.js', [studioPlugin({ root: project.root })], {
+				onwarn: (message) => warnings.push(message)
+			});
+			assert.deepEqual(warningsAbout(warnings), []);
+			assert.ok(!codeOf(output).includes(markers.studioUi), 'studio-ui is read from Studio');
+		});
+
+		it('bundles and reports a studio-ui import outside the contract, once', async () => {
+			const warnings = [];
+			const output = await build(
+				project.root,
+				'src/index.js',
+				[studioPlugin({ root: project.root, contractExports })],
+				{
+					onwarn: (message) => warnings.push(message)
+				}
+			);
+			const reported = warningsAbout(warnings);
+			assert.equal(reported.length, 1);
+			assert.match(reported[0], /@craftercms\/studio-ui\/hooks\/useActiveSiteId/);
+			assert.ok(codeOf(output).includes(markers.studioUi), 'the import outside the contract is bundled');
+			assert.ok(codeOf(output).includes('.get("@craftercms/studio-ui/services/content")'), 'the contract one is not');
+		});
+
+		it('exports the names the map lists', async () => {
+			const output = await build(project.root, 'src/index.js', [studioPlugin({ root: project.root, contractExports })]);
+			const { default: descriptor } = await evaluate(project, output, {
+				'@craftercms/studio-ui/services/content': { fetchAll: 'fetchAll', other: 'other' }
+			});
+			assert.equal(descriptor.ui[2], 'fetchAll');
+		});
+	});
+}

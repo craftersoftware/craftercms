@@ -14,9 +14,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { builtinModules } from 'node:module';
 import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
+import { applyBuildInfo } from './src/descriptor.mjs';
 import { createBuildInfo } from './src/build-info.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
@@ -24,8 +24,6 @@ const PREFIX = '\0studio-module:';
 const SEPARATOR = '#';
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
-const isBare = (source) =>
-	!/^([./\\\0]|[a-zA-Z]:|[a-z][a-z0-9+.-]*:)/i.test(source) && !builtinModules.includes(source.split('/')[0]);
 const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1).join('/');
 
 /**
@@ -39,10 +37,13 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
  * @returns {import('rollup').Plugin & { enforce: 'pre' }}
  */
 export default function studioPlugin(options = {}) {
-	const isShared = (specifier) => defaultShared.some((matcher) => matcher.test(specifier));
+	const contractExports = options.contractExports ?? getContractExports;
+	// Outside the contract, a studio-ui import is bundled like any other dependency.
+	const isShared = (specifier) =>
+		defaultShared.some((matcher) => matcher.test(specifier)) &&
+		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null);
 	const warned = new Set();
 	let root = options.root;
-	let bundledPackages;
 	let build;
 	// Each module's code after every other transform: plain JavaScript, whatever the author wrote (TypeScript, JSX).
 	const transformed = new Map();
@@ -62,7 +63,7 @@ export default function studioPlugin(options = {}) {
 			// Not plain JavaScript (no TypeScript or JSX plugin ran before this one): treated as incomplete below.
 		}
 		const { names, complete } = result;
-		const contractNames = getContractExports(specifier);
+		const contractNames = contractExports(specifier);
 		contractNames?.forEach((name) => names.add(name));
 		if (!complete && !contractNames) {
 			warnOnce(
@@ -85,7 +86,6 @@ export default function studioPlugin(options = {}) {
 		buildStart() {
 			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(`[studio] ${message}`));
 			warned.clear();
-			bundledPackages = new Set();
 			transformed.clear();
 		},
 		transform: {
@@ -99,8 +99,12 @@ export default function studioPlugin(options = {}) {
 		resolveId(source, importer) {
 			if (source.startsWith(PREFIX)) return source;
 			if (!isShared(source)) {
-				if (importer && isBare(source) && !specifierOfInstalledModule(importer))
-					bundledPackages.add(packageName(source));
+				if (studioUiSpecifier.test(source)) {
+					warnOnce(
+						this,
+						`"${source}" is not part of the contract Studio provides to plugins; it is bundled into the plugin.`
+					);
+				}
 				return null;
 			}
 			if (!importer) return null;
@@ -110,30 +114,25 @@ export default function studioPlugin(options = {}) {
 		load(id) {
 			if (!id.startsWith(PREFIX)) return null;
 			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
-			const exports = names
-				.split(',')
-				.filter((name) => identifier.test(name))
-				.map((name) =>
-					// The compile-time constant: Studio's definePlugin receives the build info as its second argument.
-					name === 'definePlugin' && studioUiSpecifier.test(specifier)
-						? `export const definePlugin = (descriptor) => __module.definePlugin(descriptor, ${JSON.stringify(build)});`
-						: `export const ${name} = __module[${JSON.stringify(name)}];`
-				);
+			const exportedNames = names.split(',').filter((name) => identifier.test(name));
+			// The compile-time constant: the build wraps `definePlugin` of any studio-ui path that has it, so the
+			// descriptor carries the build info (see applyBuildInfo) and Studio's public signature stays one argument.
+			const wrapsDefinePlugin = studioUiSpecifier.test(specifier) && exportedNames.includes('definePlugin');
 			// Runs when the plugin file evaluates. Studio creates the registry before it can import any plugin.
 			return [
+				...(wrapsDefinePlugin ? [`const __applyBuildInfo = ${applyBuildInfo};`] : []),
 				`const __registry = globalThis.craftercms && globalThis.craftercms.modules;`,
 				`if (!__registry) throw new Error('This plugin was built with @craftercms/vite-plugin-studio and needs a Studio that provides craftercms.modules (CrafterCMS 5+).');`,
 				`const __module = __registry.get(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
-				...exports
+				...exportedNames.map((name) =>
+					name === 'definePlugin' && wrapsDefinePlugin
+						? `export const definePlugin = (descriptor) => __applyBuildInfo(__module.definePlugin(descriptor), ${JSON.stringify(build)});`
+						: `export const ${name} = __module[${JSON.stringify(name)}];`
+				)
 			].join('\n');
 		},
 		generateBundle(_, bundle) {
-			if (bundledPackages.size) {
-				this.warn(
-					`[studio] These packages are neither provided by Studio nor part of its contract; they are bundled into the plugin: ${[...bundledPackages].sort().join(', ')}.`
-				);
-			}
 			const problems = [];
 			for (const chunk of Object.values(bundle)) {
 				if (chunk.type !== 'chunk') continue;
@@ -144,7 +143,12 @@ export default function studioPlugin(options = {}) {
 				for (const id of Object.keys(chunk.modules)) {
 					if (id.startsWith(PREFIX)) externals.push(id.slice(PREFIX.length).split(SEPARATOR)[0]);
 					const specifier = specifierOfInstalledModule(id);
-					if (specifier && (isShared(specifier) || isShared(packageName(specifier)))) {
+					// What of studio-ui may be bundled is for the contract to say, so it is not checked here.
+					if (
+						specifier &&
+						!studioUiSpecifier.test(specifier) &&
+						(isShared(specifier) || isShared(packageName(specifier)))
+					) {
 						problems.push(`${chunk.fileName} bundles ${id}.`);
 					}
 				}

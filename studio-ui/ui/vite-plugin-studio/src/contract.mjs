@@ -15,11 +15,14 @@
  */
 
 /**
- * The seam for the W4 contract map. Given a `@craftercms/studio-ui` specifier, return every name the contract
- * exports from it, or `undefined` while no contract map exists. Names returned here are added to the names read from
- * the importing modules, so the plugin may use a name no importer mentions (a namespace passed around, `export *`).
+ * The seam for the W4 contract map (what `@craftercms/studio-ui` exports to plugins: the contract and the legacy
+ * paths). Given a `@craftercms/studio-ui` specifier it returns:
+ * - `string[]`: the specifier is in the contract or legacy; these are all the names it exports. They are added to the
+ *   names found in the importing modules, so a plugin may use a name no importer mentions.
+ * - `null`: the specifier is outside the contract. It is not read from Studio: it stays bundled, with a warning.
+ * - `undefined`: there is no contract map (today). Every studio-ui import is read from Studio and nothing is warned.
  * @param {string} specifier
- * @returns {string[] | undefined}
+ * @returns {string[] | null | undefined}
  */
 // eslint-disable-next-line no-unused-vars
 export function getContractExports(specifier) {

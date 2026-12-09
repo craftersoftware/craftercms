@@ -20,12 +20,12 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
-import { productVersionOf, supportsProductVersion } from '../src/build-info.mjs';
+import { createBuildInfo } from '../src/build-info.mjs';
 import { createProject, evaluate, tools } from './helpers.mjs';
 
 const entry = `
 	import { useState } from 'react';
-	import { definePlugin } from '@craftercms/studio-ui/utils/plugin';
+	import { definePlugin } from '@craftercms/studio-ui/utils/definePlugin';
 	export default definePlugin({ id: 'org.example.plugin', ui: [useState] });
 `;
 const yaml = (versions) => `
@@ -38,13 +38,17 @@ plugin:
         minor: 2
         patch: 3
     crafterCmsVersions:
-${versions.map((version) => `        - major: ${version.major}\n          minor: ${version.minor}\n          patch: 0`).join('\n')}
+${versions.map((version) => `        - major: ${version.major}\n          minor: ${version.minor}\n          patch: ${version.patch ?? 0}`).join('\n')}
 `;
 
 const matching = createProject({ 'src/index.js': entry, 'craftercms-plugin.yaml': yaml([{ major: 5, minor: 0 }]) });
 const mismatching = createProject({ 'src/index.js': entry, 'craftercms-plugin.yaml': yaml([{ major: 4, minor: 4 }]) });
+const patched = createProject({
+	'src/index.js': entry,
+	'craftercms-plugin.yaml': yaml([{ major: 5, minor: 0, patch: 3 }])
+});
 const withoutYaml = createProject({ 'src/index.js': entry });
-after(() => [matching, mismatching, withoutYaml].forEach((project) => project.dispose()));
+after(() => [matching, mismatching, patched, withoutYaml].forEach((project) => project.dispose()));
 
 const stampOf = (output) => {
 	const chunk = output.find((item) => item.type === 'chunk' && item.isEntry);
@@ -52,19 +56,31 @@ const stampOf = (output) => {
 	return manifest && JSON.parse(manifest.source);
 };
 
-describe('version mapping (D13)', () => {
-	it('maps npm studio-ui versions to product versions', () => {
-		assert.deepEqual(productVersionOf('5.0.3'), { major: 4, minor: 5 });
-		assert.deepEqual(productVersionOf('6.0.0-alpha.0'), { major: 5, minor: 0 });
-		assert.deepEqual(productVersionOf('6.1.2'), { major: 5, minor: 1 });
-		assert.deepEqual(productVersionOf('4.1.1'), { major: 4, minor: 1 });
+const studioUiPackage = (version, extra = {}) => ({
+	'node_modules/@craftercms/studio-ui/package.json': { name: '@craftercms/studio-ui', version, ...extra }
+});
+
+describe('release lines of the installed studio-ui', () => {
+	const linesOf = (files) => {
+		const project = createProject({ 'craftercms-plugin.yaml': yaml([{ major: 5, minor: 0 }]), ...files });
+		try {
+			return createBuildInfo(project.root, () => {}).productVersions;
+		} finally {
+			project.dispose();
+		}
+	};
+
+	it('reads the ones the package declares', () => {
+		assert.deepEqual(linesOf(studioUiPackage('6.0.0', { craftercms: { productVersions: ['5.0', '5.1'] } })), [
+			'5.0',
+			'5.1'
+		]);
 	});
 
-	it('supports the same major from the declared minor on', () => {
-		assert.ok(supportsProductVersion([{ major: 4 }], { major: 4, minor: 5 }));
-		assert.ok(supportsProductVersion([{ major: 4, minor: 4 }], { major: 4, minor: 5 }));
-		assert.ok(!supportsProductVersion([{ major: 4, minor: 6 }], { major: 4, minor: 5 }));
-		assert.ok(!supportsProductVersion([{ major: 4, minor: 4 }], { major: 5, minor: 0 }));
+	it('maps the npm version of a package that declares none (D13)', () => {
+		assert.deepEqual(linesOf(studioUiPackage('5.0.3')), ['4.5']);
+		assert.deepEqual(linesOf(studioUiPackage('6.1.2')), ['5.1']);
+		assert.deepEqual(linesOf(studioUiPackage('4.1.1')), ['4.1']);
 	});
 });
 
@@ -80,7 +96,8 @@ for (const [name, build] of Object.entries(tools)) {
 				pluginVersion: '1.2.3',
 				crafterCmsVersions: [{ major: 5, minor: 0, patch: 0 }],
 				studioUi: '6.0.0',
-				externals: ['@craftercms/studio-ui/utils/plugin', 'react']
+				productVersions: ['5.0'],
+				externals: ['@craftercms/studio-ui/utils/definePlugin', 'react']
 			});
 			assert.deepEqual(
 				warnings.filter(
@@ -96,10 +113,21 @@ for (const [name, build] of Object.entries(tools)) {
 			const definePlugin = (descriptor, info) => ({ ...descriptor, build: info });
 			const { default: descriptor } = await evaluate(matching, output, {
 				react: { useState: () => {} },
-				'@craftercms/studio-ui/utils/plugin': { definePlugin }
+				'@craftercms/studio-ui/utils/definePlugin': { definePlugin }
 			});
 			assert.deepEqual(descriptor.build, expected);
 			assert.equal(descriptor.id, 'org.example.plugin');
+		});
+
+		it('does not warn when a listed release is on a line the installed studio-ui is for', async () => {
+			const warnings = [];
+			await build(patched.root, 'src/index.js', [studioPlugin({ root: patched.root })], {
+				onwarn: (message) => warnings.push(message)
+			});
+			assert.deepEqual(
+				warnings.filter((message) => message.includes('is for CrafterCMS')),
+				[]
+			);
 		});
 
 		it('warns, and still builds, when the YAML does not support the installed studio-ui', async () => {
@@ -124,7 +152,8 @@ for (const [name, build] of Object.entries(tools)) {
 				pluginVersion: null,
 				crafterCmsVersions: [],
 				studioUi: '6.0.0',
-				externals: ['@craftercms/studio-ui/utils/plugin', 'react']
+				productVersions: ['5.0'],
+				externals: ['@craftercms/studio-ui/utils/definePlugin', 'react']
 			});
 		});
 	});

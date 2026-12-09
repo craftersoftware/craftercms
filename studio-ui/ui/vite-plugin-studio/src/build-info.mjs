@@ -19,19 +19,16 @@ import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 
 /**
- * The product version (major, minor) a `@craftercms/studio-ui` npm version belongs to (D13): npm 5.0.x is product
- * 4.5.x, from npm 6 on the product major is one behind, and older npm versions are numbered like the product.
- * @param {string} npmVersion
+ * The CrafterCMS release lines (`major.minor`) a `@craftercms/studio-ui` package belongs to. Packages declare them in
+ * their package.json (`craftercms.productVersions`); for older ones that do not, the npm version maps to a line (D13):
+ * npm 5.0.x is 4.5, from npm 6 on the product major is one behind, and older npm versions are numbered like the product.
  */
-export function productVersionOf(npmVersion) {
-	const [major, minor] = npmVersion.split('.').map(Number);
-	if (major === 5) return { major: 4, minor: 5 };
-	return { major: major >= 6 ? major - 1 : major, minor };
+function productVersionsOf({ craftercms, version }) {
+	if (craftercms?.productVersions) return craftercms.productVersions;
+	const [major, minor] = version.split('.').map(Number);
+	if (major === 5) return ['4.5'];
+	return [`${major >= 6 ? major - 1 : major}.${minor}`];
 }
-
-/** A plugin built for a product version runs on the same major, from that minor on (a missing minor counts as 0). */
-export const supportsProductVersion = (entries, { major, minor }) =>
-	entries.some((entry) => entry.major === major && (entry.minor ?? 0) <= minor);
 
 function findUp(start, relativePath) {
 	for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -51,7 +48,7 @@ const formatVersion = (version) => [version.major, version.minor ?? 0, version.p
  * @param {(message: string) => void} warn
  */
 export function createBuildInfo(root, warn) {
-	const build = { pluginId: null, pluginVersion: null, crafterCmsVersions: [], studioUi: null };
+	const build = { pluginId: null, pluginVersion: null, crafterCmsVersions: [], studioUi: null, productVersions: [] };
 	const yamlFile = findUp(root, 'craftercms-plugin.yaml');
 	if (!yamlFile) {
 		warn(
@@ -69,16 +66,20 @@ export function createBuildInfo(root, warn) {
 	}
 	// The package's `exports` need not expose package.json, so read the file from node_modules directly.
 	const studioUiFile = findUp(root, 'node_modules/@craftercms/studio-ui/package.json');
-	if (studioUiFile) build.studioUi = JSON.parse(readFileSync(studioUiFile, 'utf8')).version;
-	else warn('@craftercms/studio-ui is not installed; the version the plugin was built against is unknown.');
+	if (studioUiFile) {
+		const studioUiPackage = JSON.parse(readFileSync(studioUiFile, 'utf8'));
+		build.studioUi = studioUiPackage.version;
+		build.productVersions = productVersionsOf(studioUiPackage);
+	} else warn('@craftercms/studio-ui is not installed; the version the plugin was built against is unknown.');
+	// `crafterCmsVersions` lists exact releases (as everywhere in CrafterCMS): one has to be on a line studio-ui is for.
+	const lines = build.productVersions;
 	if (
-		build.studioUi &&
+		lines.length &&
 		build.crafterCmsVersions.length &&
-		!supportsProductVersion(build.crafterCmsVersions, productVersionOf(build.studioUi))
+		!build.crafterCmsVersions.some(({ major, minor }) => lines.includes(`${major}.${minor ?? 0}`))
 	) {
-		const { major, minor } = productVersionOf(build.studioUi);
 		warn(
-			`craftercms-plugin.yaml lists CrafterCMS ${build.crafterCmsVersions.map(formatVersion).join(', ')}, but the installed @craftercms/studio-ui ${build.studioUi} is for CrafterCMS ${major}.${minor}.`
+			`craftercms-plugin.yaml lists CrafterCMS ${build.crafterCmsVersions.map(formatVersion).join(', ')}, but the installed @craftercms/studio-ui ${build.studioUi} is for CrafterCMS ${lines.join(', ')}.`
 		);
 	}
 	return build;

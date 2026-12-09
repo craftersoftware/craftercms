@@ -52,23 +52,33 @@ all other transforms.
   `@craftercms/studio-ui` path are replaced by a small module that reads `globalThis.craftercms.modules` when the
   plugin file evaluates.
 - **`@mui/icons-material` stays bundled.** Studio holds no icons synchronously.
-- **Other bare imports stay bundled** and are listed in one warning, so you can see what the plugin carries that
-  Studio neither provides nor puts in its contract.
+- **Other dependencies stay bundled**, silently. A `@craftercms/studio-ui` import that is outside the contract Studio
+  provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (W4), so today
+  nothing is outside it: every studio-ui import is read from Studio, and the preset is silent about it. See "Contract
+  map seam".
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide
   the names: you get a warning and only the default export.
 - **A build stamp is written (D2).** The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
   `studio({ root })` for Rollup builds outside the plugin folder) and the installed `@craftercms/studio-ui` give
-  `{ pluginId, pluginVersion, crafterCmsVersions, studioUi }`.
-  - `definePlugin(descriptor)` from `@craftercms/studio-ui/utils/plugin` carries it as `descriptor.build`. Never write
-    it yourself.
+  `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.
+  - `productVersions` are the CrafterCMS release lines (`major.minor`) the installed studio-ui belongs to. The
+    package declares them in its package.json, as `"craftercms": { "productVersions": ["5.0"] }`. For older packages
+    without the field the npm version is mapped (D13): npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x.
+  - `definePlugin(descriptor)` from `@craftercms/studio-ui/utils/definePlugin` (any studio-ui path that exports it)
+    is wrapped by the build: the descriptor it returns carries the stamp as `descriptor.build`. Authors write one
+    argument and never the build info.
+  - `crafterCmsVersions` lists exact releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...). The build warns
+    when none of them is on a release line of the installed studio-ui.
   - `<file>.stamp.json` is written beside every emitted file: the stamp and `externals`, the shared imports the file
     reads at runtime. Studio fetches it before importing the file. Without it Studio treats the plugin as built
     without the preset, and loads it anyway.
-  - A missing `craftercms-plugin.yaml`, or a YAML that does not list the CrafterCMS version of the installed
-    `@craftercms/studio-ui` (npm 5.0.x is CrafterCMS 4.5.x; npm 6.x is CrafterCMS 5), is a warning. It never fails the
-    build.
+  - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, or a missing
+    `@craftercms/studio-ui` is a warning. It never fails the build.
+- **Ids follow the plugin id (W15).** The descriptor `id` becomes the `id` of `craftercms-plugin.yaml`, and every key of
+  `widgets` that does not start with it gets it as a prefix (`Panel` becomes `org.example.plugin.Panel`). Reference
+  widgets by the prefixed id in `ui.xml`. Without a YAML nothing is renamed.
 
 ## What fails the build
 
@@ -92,8 +102,14 @@ contract.
 
 ## Contract map seam
 
-`src/contract.mjs` exports `getContractExports(specifier)`. It returns `undefined` until Studio publishes the list
-of names its contract exports; once it does, those names are added to the ones found in the importing modules.
+`src/contract.mjs` exports `getContractExports(specifier)` (the `contractExports` option replaces it, which the tests
+use). For a `@craftercms/studio-ui` specifier it returns:
+
+- the names it exports, when it is in the contract or legacy. They are added to the names found in the importing
+  modules.
+- `null`, when it is outside the contract: it stays bundled and is reported.
+- `undefined`, when there is no map. This is what it returns today: nothing is reported, every studio-ui import is read
+  from Studio.
 
 ## Tests
 
