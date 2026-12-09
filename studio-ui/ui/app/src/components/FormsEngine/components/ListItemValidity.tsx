@@ -71,10 +71,13 @@ export function ListItemValidity({
 	const validationAtom = useStableFormContext().atoms.validationByFieldId[fieldId];
 	const fields = useAtomValue(listItemValidityAtom(validationAtom, itemKey));
 	const invalid = fields.length > 0;
-	const details = formatInvalidListItemDetails(fields, formatMessage);
-	const invalidLabel = details
-		? formatMessage({ defaultMessage: 'Invalid item{br}{details}' }, { br: '\n', details })
-		: formatMessage({ defaultMessage: 'Invalid item' });
+	let invalidLabel: string | undefined;
+	if (invalid) {
+		const details = formatInvalidListItemDetails(fields, formatMessage);
+		invalidLabel = details
+			? formatMessage({ defaultMessage: 'Invalid item{br}{details}' }, { br: '\n', details })
+			: formatMessage({ defaultMessage: 'Invalid item' });
+	}
 	return (
 		<Tooltip
 			describeChild
