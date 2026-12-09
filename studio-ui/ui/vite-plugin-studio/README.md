@@ -66,17 +66,12 @@ const studio = require('@craftercms/vite-plugin-studio').default;
 
 ## One build per entry
 
-Studio loads each plugin file by itself, from the URL of its file service
-(`/studio/1/plugin/<site>/file?type=...&name=...&filename=index.js`), so an entry file can't import another file of the
-build: `import './chunk-abc.js'` resolves to a URL that doesn't exist and fails with a 404 when the plugin loads. A
-build with several entries makes exactly that (a shared chunk with the preset's own code, plus any module the entries
-share), and so does code splitting inside one entry (`import()`). The preset fails the build when an entry imports
-another file of the build, and names the entries and the files.
-
-This is a limit of today's query-string file URL, not of the preset. Spec item W10
-([craftersoftware/craftercms#9656](https://github.com/craftersoftware/craftercms/issues/9656)) moves plugin files to
-path-style URLs (`/studio/1/plugin/<site>/file/<pluginId>/<type>/<name>/...`), where relative imports resolve. Once
-that ships, the check goes away and shared chunks are allowed.
+With several entries in one build, Rollup writes the code they share (a helper, the preset's runtime) once to a shared
+chunk, and each entry imports it by relative path (`../../_studio-runtime-<hash>.mjs`). A lazy `import()` becomes a
+chunk of its own, imported the same way. Those relative imports resolve only when Studio serves the files from the
+plugin's folder, so the preset fails a build whose entries import other files of the build ("Build each entry
+separately"), naming the entries and files. Each entry is built alone until path-style plugin file URLs
+([craftersoftware/craftercms#9656](https://github.com/craftersoftware/craftercms/issues/9656)).
 
 A plugin with several entry files (a widget library, a form control, a data source) is built once per entry, and each
 output file is self-contained:

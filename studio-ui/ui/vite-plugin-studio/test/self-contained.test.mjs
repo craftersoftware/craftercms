@@ -14,13 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Covers that every plugin entry file is self-contained (craftersoftware/craftercms#9655). Studio imports a plugin
-// file by the URL of its file service (/studio/1/plugin/<site>/file?type=..&name=..&filename=..), so a relative import
-// of another file of the build (a shared chunk, or an import() that was split out) is a 404 at load time. The build
-// used to succeed and the plugin broke in the browser: found building craftercms/authoring-ui-plugin-examples#7 with
-// three entries in one build. Now the build fails, naming the entries and the files they import, and pointing at the
-// one-build-per-entry pattern of the README. An entry that doesn't import anything of the build, `inlineDynamicImports`
-// and an `index.html` app build are fine. Runs on Rollup 4, Vite 7 and Vite 8.
+// Covers that every plugin entry file is self-contained (craftersoftware/craftercms#9655). Rollup writes code shared by
+// several entries to a shared chunk, and a lazy import() to a chunk of its own, each imported by relative path, which
+// needs the files served from the plugin's folder. The build fails, naming the entries and the files they import, and
+// pointing at the one-build-per-entry pattern of the README. An entry that doesn't import anything of the build,
+// `inlineDynamicImports` and an `index.html` app build are fine. Runs on Rollup 4, Vite 7 and Vite 8. Each entry is
+// built alone until path-style plugin file URLs (#9656).
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -58,7 +57,7 @@ for (const [name, run] of Object.entries(tools)) {
 				const text = message(error);
 				assert.match(text, /a\.js imports /);
 				assert.match(text, /b\.js imports /);
-				assert.match(text, /404/);
+				assert.match(text, /#9656/);
 				assert.match(text, /Build each entry separately/);
 				assert.match(text, /One build per entry/);
 				return true;

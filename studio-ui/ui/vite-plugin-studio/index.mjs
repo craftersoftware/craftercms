@@ -32,9 +32,9 @@
  * - Each shared module calls `readShared` of src/registry.mjs, bundled once per plugin file: one registry check, one
  *   error text and one lookup per specifier, however many shared imports the plugin has. The shared libraries are the
  *   one table `sharedLibraries` in src/shared.mjs.
- * - Every wrapped entry has to be self-contained: Studio loads a plugin file from the URL of its file service, so a
- *   relative import of another file of the build is a 404. `generateBundle` fails the build when an entry has one
- *   (`checkEntriesAreSelfContained`), which is why a plugin with several entries is built once per entry (README).
+ * - Every wrapped entry has to be self-contained: shared and lazy chunks are imported by relative path, which needs the
+ *   files served from the plugin's folder. `generateBundle` fails the build when an entry imports one
+ *   (`checkEntriesAreSelfContained`), so each entry is built alone (README) until path-style plugin file URLs (#9656).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
@@ -192,29 +192,18 @@ export default function studioPlugin(options = {}) {
 	const isWrappedEntry = (chunk) =>
 		chunk.type === 'chunk' && chunk.isEntry && Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX));
 
-	// Studio imports a plugin file by the URL of its file service (`/studio/1/plugin/<site>/file?type=..&name=..&filename=..`),
-	// so a relative import inside it (`./chunk-abc.js`, or the `../_studio-runtime-abc.mjs` of a build with several entries)
-	// resolves to a path that doesn't exist there and fails with a 404 when the plugin loads. Nothing of the build says so:
-	// it succeeds and the plugin breaks in the browser. Every entry file has to be self-contained, which means one build per
-	// entry file (each build inlines what it needs), and no code splitting inside an entry. Fail the build, naming the
-	// entries and what they import, instead of shipping that (craftersoftware/craftercms#9655, found building
-	// craftercms/authoring-ui-plugin-examples#7 with three entries in one build). Only entries the preset wrapped are
-	// checked: an `index.html` app build is not loaded by Studio's plugin loader.
-	//
-	// Temporary: this check exists only because the current query-string file URL can't resolve a relative import. Spec
-	// item W10 (craftersoftware/craftercms#9656) moves plugin files to path-style URLs,
-	// `/studio/1/plugin/{site}/file/{pluginId}/{type}/{name}/**`, where `./chunk.js` resolves to a real file. Once that
-	// lands, remove this check (and the "One build per entry" README section) and allow shared chunks. Mind the folder:
-	// the route as specified serves `{type}/{name}/**`, so chunks inside an entry's own folder (code splitting, lazy
-	// widgets, W20) work as is, while a chunk shared by entries in different folders (`../../_studio-runtime.mjs`, at the
-	// plugin root) also needs the plugin root to be served, or the chunks placed under each entry's folder.
+	// With several entries, Rollup writes the code they share (a helper, this preset's runtime) once to a shared chunk that
+	// each entry imports by relative path (`../../_studio-runtime-<hash>.mjs`); a lazy `import()` becomes a chunk of its
+	// own, imported the same way. Those imports resolve only when Studio serves the files from the plugin's folder, so
+	// each entry is built alone until path-style plugin file URLs (#9656). Only entries the preset wrapped are checked:
+	// an `index.html` app build isn't loaded by Studio's plugin loader.
 	function checkEntriesAreSelfContained(context, bundle) {
 		const lines = [];
 		let lazy = false;
 		for (const chunk of Object.values(bundle)) {
 			if (!isWrappedEntry(chunk)) continue;
-			// Another file of the build (an entry too: one entry importing another is the same 404). Rolldown lists the
-			// entry itself among its dynamic imports when they are inlined.
+			// Another file of the build (an entry too: importing another entry is the same relative import). Rolldown
+			// lists the entry itself among its dynamic imports when they are inlined.
 			const isChunk = (fileName) => fileName !== chunk.fileName && bundle[fileName]?.type === 'chunk';
 			const imported = chunk.imports.filter(isChunk);
 			const dynamic = chunk.dynamicImports.filter(isChunk);
@@ -224,7 +213,7 @@ export default function studioPlugin(options = {}) {
 		}
 		if (!lines.length) return;
 		context.error(
-			`Studio loads each plugin file on its own, from a URL of its file service, so an entry file can't import another file of the build: the relative import fails with a 404 when the plugin loads. These entries import other files of this build:\n${lines.join('\n')}\n` +
+			`These entries import other files of this build by relative path (a chunk shared between entries, or a lazy import() chunk). Studio loads each plugin file on its own, so each entry is built alone until path-style plugin file URLs (craftersoftware/craftercms#9656):\n${lines.join('\n')}\n` +
 				`Build each entry separately, one build per entry file, so that every output file is self-contained (see "One build per entry" in the README of @craftercms/vite-plugin-studio).` +
 				(lazy
 					? ` For imports on demand inside one entry, bundle them into it instead of splitting them out (\`output.inlineDynamicImports: true\`, in Vite under \`build.rollupOptions.output\`).`

@@ -62,6 +62,11 @@ function isPluginFileBuilder(target: any): target is PluginFileBuilder {
 	return typeof target === 'object';
 }
 
+/**
+ * The URL Studio serves a plugin file from. A plugin build can split code into chunks (code shared by several entries,
+ * or a lazy `import()`) that the entry file imports by relative path; those resolve only when the files are served from
+ * the plugin's folder. Until path-style plugin file URLs (#9656), each plugin file is built alone, with no chunks.
+ */
 export function buildFileUrl(fileBuilder: PluginFileBuilder): string;
 export function buildFileUrl(site: string, type: string, name: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string): string;
