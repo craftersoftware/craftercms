@@ -179,9 +179,6 @@
     * Updated `updateSingleFileUploadDialog` action payload to be `Partial<CreateFileStateProps>`
     * Created `updateLauncher` action.
     * Removed `showCopyDialog`, `closeCopyDialog`, `copyDialogClosed` and `updateCopyDialog` actions.
-    * Removed `showPublishingStatusDialog` and `closePublishingStatusDialog`. Open the dialog with `pushDialog` from `actions/dialogStack` (`component` `craftercms.components.PublishingStatusDialog`, from `createComponentId('PublishingStatusDialog')`). Close it with `popDialog` from `actions/dialogStack`.
-  * `actions/publishingStatus`:
-    * Removed `updatePublishingStatus`. Update an open dialog with `updateDialogState` from `actions/dialogStack`. The publisher status itself is still loaded with `fetchPublishingStatus`, `fetchPublishingStatusComplete` and `fetchPublishingStatusFailed`.
   * `actions/system`:
     * `showEditItemSuccessNotification` no longer takes a payload. Draft saves don't dispatch it.
     * Removed `workflowEvent`. Replaced by `workflowEventSubmit`, `workflowEventDirectPublish`, `workflowEventApprove`, `workflowEventReject`, `workflowEventCancel`.
