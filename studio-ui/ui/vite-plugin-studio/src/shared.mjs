@@ -19,18 +19,16 @@
  * `@craftercms/studio-ui` contract and legacy entry points). A plugin never bundles these.
  * `@mui/icons-material` is deliberately absent: Studio holds no icons synchronously, so icons stay bundled.
  */
+export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
+
 export const defaultShared = [
 	/^react$/,
 	/^react\/jsx-(dev-)?runtime$/,
 	/^react-dom(\/client)?$/,
 	/^@mui\/(material|system|utils)(\/.*)?$/,
 	/^@emotion\/(react|styled|css|cache)(\/.*)?$/,
-	/^@craftercms\/studio-ui(\/.*)?$/
+	studioUiSpecifier
 ];
-
-export function toMatcher(entry) {
-	return typeof entry === 'string' ? new RegExp(`^${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : entry;
-}
 
 const nodeModulesPackage = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)([\\/].*)?$/;
 

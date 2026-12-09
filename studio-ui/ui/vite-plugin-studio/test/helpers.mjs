@@ -49,6 +49,7 @@ const fakePackages = {
 	},
 	'@craftercms/studio-ui/services/content.js': `export const fetchAll = '${markers.studioUi}'; export const other = 1;`,
 	'@craftercms/studio-ui/hooks/useActiveSiteId.js': `export default '${markers.studioUi}';`,
+	'@craftercms/studio-ui/utils/plugin.js': `export const definePlugin = (descriptor) => descriptor;`,
 	'left-pad/package.json': { name: 'left-pad', main: 'index.js' },
 	'left-pad/index.js': `export default (s) => s;`
 };
