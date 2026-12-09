@@ -130,7 +130,12 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 		let stateBitmap = getStateBitmap(filtersLookup as ItemStateMap);
 
 		setFetching(true);
-		fetchItemStates(siteId, debouncePathRegex, stateBitmap ? stateBitmap : null, { limit, offset }).subscribe({
+		fetchItemStates(
+			siteId,
+			debouncePathRegex.trim() ? debouncePathRegex : undefined,
+			stateBitmap ? stateBitmap : null,
+			{ limit, offset }
+		).subscribe({
 			next(states) {
 				setItems(states);
 				setFetching(false);
@@ -202,6 +207,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 	};
 
 	const onClearFilters = () => {
+		clearSelectedItems();
 		setOffset(0);
 		setFiltersLookup(createPresenceTable(states, false));
 		setDebouncePathRegex('');
@@ -242,7 +248,6 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 			setOpenSetStateDialog(true);
 		} else if (option === 'clearSelected') {
 			clearSelectedItems();
-			setIsSelectedItemsOnAllPages(false);
 		} else if (option === 'selectAll') {
 			clearSelectedItems();
 			setIsSelectedItemsOnAllPages(true);
@@ -251,6 +256,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 
 	const clearSelectedItems = () => {
 		setSelectedItems({});
+		setIsSelectedItemsOnAllPages(false);
 	};
 
 	const onToggleSelectAllItems = () => {
@@ -291,7 +297,12 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 			});
 		} else if (isSelectedItemsOnAllPages) {
 			let stateBitmap = getStateBitmap(filtersLookup as ItemStateMap);
-			setItemStatesByQuery(siteId, stateBitmap ? stateBitmap : null, update, debouncePathRegex).subscribe({
+			setItemStatesByQuery(
+				siteId,
+				stateBitmap ? stateBitmap : null,
+				update,
+				debouncePathRegex.trim() ? debouncePathRegex : undefined
+			).subscribe({
 				next: () => {
 					fetchStates();
 					showStatesUpdatedNotification();

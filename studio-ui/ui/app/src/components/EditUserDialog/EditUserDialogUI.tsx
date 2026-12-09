@@ -55,7 +55,7 @@ const translations = defineMessages({
 	},
 	siteName: {
 		id: 'userInfoDialog.siteName',
-		defaultMessage: 'Project name'
+		defaultMessage: 'Project Name'
 	},
 	roles: {
 		id: 'words.roles',
@@ -324,7 +324,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 				<Divider />
 				<Box component="section" sx={{ padding: '30px 40px' }}>
 					<Typography variant="subtitle1" sx={{ textTransform: 'uppercase', marginBottom: '10px' }}>
-						<FormattedMessage id="userInfoDialog.siteRoles" defaultMessage="Roles per project" />
+						<FormattedMessage id="userInfoDialog.siteRoles" defaultMessage="Roles per Project" />
 					</Typography>
 					<Grid container spacing={2}>
 						<Grid size={4}>
