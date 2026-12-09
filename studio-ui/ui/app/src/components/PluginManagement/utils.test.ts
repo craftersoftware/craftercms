@@ -16,14 +16,16 @@
 
 /**
  * Plugin Management finds a plugin's build manifest among the files the plugin installed, so it can show what the
- * plugin was built for without loading the plugin's code.
+ * plugin was built for without loading the plugin's code (craftersoftware/craftercms#9655): which manifest is used,
+ * and which plugins are asked for one at all.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getPluginStampBuilder } from './utils.ts';
+import { getPluginStampBuilder, loadManifestBuilds } from './utils.ts';
 
-const plugin = (...paths: string[]) => ({
-	id: 'org.example.apod',
+const plugin = (...paths: string[]) => pluginWithId('org.example.apod', ...paths);
+const pluginWithId = (id: string, ...paths: string[]) => ({
+	id,
 	version: { major: 1, minor: 0, patch: 0 },
 	pluginUrl: '',
 	installationDate: '',
@@ -58,5 +60,90 @@ describe('getPluginStampBuilder', () => {
 
 	it('is undefined for a plugin without a manifest', () => {
 		assert.equal(getPluginStampBuilder('editorial', plugin('/x/org/example/apod/control/apod/index.js')), undefined);
+	});
+
+	it('prefers the manifest of the default entry file', () => {
+		const builder = getPluginStampBuilder(
+			'editorial',
+			plugin(
+				'/x/org/example/apod/control/apod/other.js.stamp.json',
+				'/x/org/example/apod/control/apod/index.js.stamp.json'
+			)
+		);
+		assert.equal(builder?.file, 'index.js');
+	});
+
+	it('reads a plugin id with regular expression characters literally', () => {
+		const builder = getPluginStampBuilder(
+			'editorial',
+			pluginWithId('org.ex+ample', '/x/org/ex+ample/control/a/index.js.stamp.json')
+		);
+		assert.equal(builder?.name, 'a');
+		assert.equal(
+			getPluginStampBuilder('editorial', pluginWithId('org.ex+ample', '/x/org/exxample/control/a/index.js.stamp.json')),
+			undefined
+		);
+	});
+});
+
+describe('loadManifestBuilds', () => {
+	const build = {
+		pluginId: 'p',
+		pluginVersion: '1.0.0',
+		crafterCmsVersions: [],
+		studioUi: '6.0.0',
+		productVersions: []
+	};
+	const manifest = (id: string) => `/x/${id.replace(/\./g, '/')}/control/c/index.js.stamp.json`;
+	const flush = () => new Promise((settle) => setTimeout(settle, 0));
+
+	it('asks only for plugins whose code has no build info and that installed a manifest', async () => {
+		const asked: string[] = [];
+		const found: Record<string, unknown> = {};
+		loadManifestBuilds(
+			'editorial',
+			[
+				pluginWithId('loaded.with.build', manifest('loaded.with.build')),
+				pluginWithId('loaded.without.build', manifest('loaded.without.build')),
+				pluginWithId('not.loaded', manifest('not.loaded')),
+				pluginWithId('no.manifest', '/x/no/manifest/control/c/index.js')
+			],
+			(id) => (id === 'loaded.with.build' ? build : undefined),
+			async (builder) => {
+				asked.push(builder.id);
+				return build;
+			},
+			(id, info) => (found[id] = info)
+		);
+		await flush();
+		assert.deepEqual(asked, ['loaded.without.build', 'not.loaded']);
+		assert.deepEqual(Object.keys(found), ['loaded.without.build', 'not.loaded']);
+	});
+
+	it('reports nothing after it is cancelled', async () => {
+		const found: string[] = [];
+		const cancel = loadManifestBuilds(
+			'editorial',
+			[pluginWithId('not.loaded', manifest('not.loaded'))],
+			() => undefined,
+			async () => build,
+			(id) => found.push(id)
+		);
+		cancel();
+		await flush();
+		assert.deepEqual(found, []);
+	});
+
+	it('reports nothing for a plugin whose manifest is missing', async () => {
+		const found: string[] = [];
+		loadManifestBuilds(
+			'editorial',
+			[pluginWithId('not.loaded', manifest('not.loaded'))],
+			() => undefined,
+			async () => undefined,
+			(id) => found.push(id)
+		);
+		await flush();
+		assert.deepEqual(found, []);
 	});
 });

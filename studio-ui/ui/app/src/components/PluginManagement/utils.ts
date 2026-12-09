@@ -14,21 +14,60 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * How Plugin Management knows what an installed plugin was built for (craftersoftware/craftercms#9655, spec W2):
+ * from the plugin's own code when it is loaded (the registry record), and otherwise from the build manifest the
+ * preset wrote beside the entry file, without loading any plugin code.
+ */
 import type { PluginRecord } from '../../models/Plugin';
 import type PluginFileBuilder from '../../models/PluginFileBuilder';
+import type { PluginBuildInfo } from '../../models/PluginDescriptor';
+
+// Studio's default plugin entry file name (`DEFAULT_FILE_NAME` in services/plugin.ts).
+const DEFAULT_ENTRY_FILE = 'index.js';
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Finds the build manifest (`<file>.stamp.json`, written by `@craftercms/vite-plugin-studio` beside each plugin file)
+ * Finds the build manifest (`<file>.stamp.json`, written by `@craftercms/vite-plugin-studio` beside each entry file)
  * among the files an installed plugin copied, as the builder `fetchPluginStamp` needs. The installed path is
- * `<plugin folder>/<plugin id as a path>/<type>/<name>/<file>` (studio-config.yaml `plugin.base.pattern`), which is
- * how the type and name are known without loading anything. `undefined` for a plugin built without the preset.
+ * `<plugin folder>/<plugin id as a path>/<type>/<name>/<file>` (`studio.configuration.plugin.base.pattern` in
+ * studio-config.yaml), which is how the type and name are known without loading anything. All entries of a build
+ * carry the same build info; the manifest of Studio's default entry file (`index.js`) is preferred when there are
+ * several. `undefined` for a plugin built without the preset.
  */
 export function getPluginStampBuilder(site: string, plugin: PluginRecord): PluginFileBuilder | undefined {
-	const idPath = plugin.id.replace(/\./g, '/');
+	const idPath = escapeRegExp(plugin.id.replace(/\./g, '/'));
 	const pattern = new RegExp(`/${idPath}/([^/]+)/([^/]+)/(.+)\\.stamp\\.json$`);
-	for (const { path } of plugin.files ?? []) {
+	const builders = (plugin.files ?? []).flatMap(({ path }) => {
 		const match = pattern.exec(path);
-		if (match) return { site, type: match[1], name: match[2], file: match[3], id: plugin.id };
-	}
-	return undefined;
+		return match ? [{ site, type: match[1], name: match[2], file: match[3], id: plugin.id }] : [];
+	});
+	return builders.find((builder) => builder.file === DEFAULT_ENTRY_FILE) ?? builders[0];
+}
+
+/**
+ * Reads the manifests of the listed plugins whose code hasn't registered build info, and reports each build found.
+ * No request is made for a plugin whose installed files have no manifest (built without the preset): it shows as
+ * Unknown. `fetchStamp` is `fetchPluginStamp`, which keeps every manifest for the session. Returns a function that
+ * stops reporting, for an effect's cleanup (the list changed, or the view unmounted).
+ */
+export function loadManifestBuilds(
+	site: string,
+	plugins: PluginRecord[],
+	loadedBuildOf: (id: string) => PluginBuildInfo | undefined,
+	fetchStamp: (builder: PluginFileBuilder) => Promise<PluginBuildInfo | undefined>,
+	onBuild: (id: string, build: PluginBuildInfo) => void
+): () => void {
+	let cancelled = false;
+	plugins.forEach((plugin) => {
+		const builder = !loadedBuildOf(plugin.id) && getPluginStampBuilder(site, plugin);
+		if (!builder) return;
+		fetchStamp(builder).then((stamp) => {
+			if (stamp && !cancelled) onBuild(plugin.id, stamp);
+		});
+	});
+	return () => {
+		cancelled = true;
+	};
 }

@@ -68,7 +68,7 @@ import { styled } from '@mui/material/styles';
 import { pushErrorDialog } from '../../utils/system';
 import { plugins as loadedPlugins } from '../../utils/constants';
 import { PluginBuild } from './PluginBuild';
-import { getPluginStampBuilder } from './utils';
+import { loadManifestBuilds } from './utils';
 import { fetchPluginStamp } from '../../services/plugin';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { useSystemVersion } from '../../hooks/useSystemVersion';
@@ -149,19 +149,22 @@ export const PluginManagement = (props: PluginManagementProps) => {
 		}
 	}, [dispatch, listPluginsPermission, refresh, siteId]);
 
-	// The build info of a plugin whose code is loaded is in the registry. For the others the manifest the build wrote
-	// beside the plugin file tells it, without loading any plugin code.
+	// The build info of a plugin whose code is loaded is in the registry; for the others it comes from the manifest
+	// beside the entry file, without loading plugin code (see loadManifestBuilds).
 	const [manifestBuilds, setManifestBuilds] = useState<LookupTable<PluginBuildInfo>>({});
-	useEffect(() => {
-		plugins?.forEach((plugin) => {
-			const builder = !loadedPlugins.get(plugin.id)?.build && getPluginStampBuilder(siteId, plugin);
-			if (builder) {
-				fetchPluginStamp(builder).then((stamp) => {
-					if (stamp) setManifestBuilds((builds) => ({ ...builds, [plugin.id]: stamp }));
-				});
-			}
-		});
-	}, [plugins, siteId]);
+	useEffect(
+		() =>
+			plugins
+				? loadManifestBuilds(
+						siteId,
+						plugins,
+						(id) => loadedPlugins.get(id)?.build,
+						fetchPluginStamp,
+						(id, build) => setManifestBuilds((builds) => ({ ...builds, [id]: build }))
+					)
+				: undefined,
+		[plugins, siteId]
+	);
 
 	const onSearchPlugin = () => {
 		setOpenMarketPlaceDialog({ installPermission: installPluginsPermission });
