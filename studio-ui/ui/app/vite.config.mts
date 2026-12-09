@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { formatjsPluginOptions } from './formatjs.config.mjs';
 // import reactSwc from '@vitejs/plugin-react-swc';
 import react from '@vitejs/plugin-react';
@@ -26,6 +26,28 @@ function studioMain(mode: string) {
     : fileURLToPath(new URL('./src/main.prod.tsx', import.meta.url));
 }
 
+// Files that index.html loads at startup: its entry chunk plus the static imports it modulepreloads. Collected before
+// Vite rewrites dynamic imports, so `modulePreload.resolveDependencies` below can tell startup chunks from the rest.
+const startupChunks = new Set<string>();
+const collectStartupChunks: Plugin = {
+  name: 'studio:collect-startup-chunks',
+  generateBundle: {
+    order: 'pre',
+    handler(_options, bundle) {
+      startupChunks.clear();
+      const visit = (fileName: string) => {
+        const chunk = bundle[fileName];
+        if (startupChunks.has(fileName) || chunk?.type !== 'chunk') return;
+        startupChunks.add(fileName);
+        chunk.imports.forEach(visit);
+      };
+      Object.values(bundle).forEach((chunk) => {
+        if (chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId?.endsWith('/index.html')) visit(chunk.fileName);
+      });
+    }
+  }
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   resolve: {
@@ -36,6 +58,7 @@ export default defineConfig(({ mode }) => ({
     // TODO: SWC is faster, but can't use the formatjs transformer with it.
     // mode === 'development' ? react({ ... }) : reactSwc()
     react(),
+    collectStartupChunks,
     babel({
       plugins: [['formatjs', formatjsPluginOptions]]
     }),
@@ -68,6 +91,20 @@ export default defineConfig(({ mode }) => ({
     outDir: '../../static-assets/app',
     emptyOutDir: true,
     sourcemap: true,
+    modulePreload: {
+      // The lazy icon table (src/env/iconLoaders.ts) has ~4,300 dynamic imports. Vite wraps each one in its preload
+      // helper with the icon chunk's dependency list (rolldown-runtime, react, mui...), which cost ~130 KB gzip in the
+      // table chunk. Those dependencies are already loaded at startup, so preloading them again does nothing. Only the
+      // ones in index.html's startup set are dropped. Any other dependency is kept, and the browser still fetches
+      // whatever an icon statically imports; this only trims the preload hints (craftersoftware/craftercms#9658).
+      // When nothing else is left the list is empty: preloading the icon chunk itself is redundant, since the
+      // dynamic import fetches it right away.
+      resolveDependencies(filename, deps, { hostId, hostType }) {
+        if (hostType !== 'js' || !/(^|\/)iconLoaders-[^/]+\.js$/.test(hostId)) return deps;
+        const remaining = deps.filter((dep) => !startupChunks.has(dep));
+        return remaining.length === 1 && remaining[0] === filename ? [] : remaining;
+      }
+    },
     rolldownOptions: {
       output: {
         // Without manual groups, Rolldown emits one tiny chunk per MUI component, per rxjs operator, etc. Studio is often
