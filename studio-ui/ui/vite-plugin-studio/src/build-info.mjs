@@ -15,8 +15,8 @@
  */
 
 /**
- * The build stamp (D2, W2): what a plugin was built for. It is written beside every emitted file as
- * `<file>.stamp.json` and attached to the descriptor (src/descriptor.mjs). It never fails a build: a missing or
+ * The build stamp (craftersoftware/craftercms#9655, spec W2): what a plugin was built for. It is written beside each
+ * entry file as `<file>.stamp.json` and attached to the descriptor (src/runtime.mjs). It never fails a build: a missing or
  * unreadable input is a warning and an empty field, because the stamp is information for Studio and for people, and
  * a plugin without it still has to be buildable and loadable ("unknown", never "incompatible").
  */
@@ -26,7 +26,7 @@ import { load } from 'js-yaml';
 
 /**
  * The CrafterCMS release lines (`major.minor`) a `@craftercms/studio-ui` package belongs to. Packages declare them in
- * their package.json (`craftercms.productVersions`); for older ones that do not, the npm version maps to a line (D13):
+ * their package.json (`craftercms.productVersions`); for older ones that don't, the npm version maps to a line (the npm package was numbered ahead of the product):
  * npm 5.0.x is 4.5, from npm 6 on the product major is one behind, and older npm versions are numbered like the product.
  */
 function productVersionsOf({ craftercms, version }) {
@@ -35,6 +35,9 @@ function productVersionsOf({ craftercms, version }) {
 	if (major === 5) return ['4.5'];
 	return [`${major >= 6 ? major - 1 : major}.${minor}`];
 }
+
+/** The release line (`major.minor`) of a `crafterCmsVersions` entry; a missing minor counts as 0. */
+export const releaseLineOf = ({ major, minor }) => `${major}.${minor ?? 0}`;
 
 // Walks up from `start` to the first directory that has `relativePath` (a YAML in a monorepo sits above the build root).
 function findUp(start, relativePath) {
@@ -48,7 +51,7 @@ function findUp(start, relativePath) {
 const formatVersion = (version) => [version.major, version.minor ?? 0, version.patch ?? 0].join('.');
 
 /**
- * Build-owned info about what a plugin was built for (D2): `pluginId`, `pluginVersion` and `crafterCmsVersions` come
+ * Build-owned info about what a plugin was built for: `pluginId`, `pluginVersion` and `crafterCmsVersions` come
  * from the `craftercms-plugin.yaml` found above `root`, `studioUi` from the installed `@craftercms/studio-ui`.
  * Never throws: anything missing is reported through `warn` and left empty, and the build goes on.
  * @param {string} root
@@ -78,14 +81,15 @@ export function createBuildInfo(root, warn) {
 		build.studioUi = studioUiPackage.version;
 		build.productVersions = productVersionsOf(studioUiPackage);
 	} else warn('@craftercms/studio-ui is not installed; the version the plugin was built against is unknown.');
-	// `crafterCmsVersions` lists exact releases (as everywhere in CrafterCMS: Version.java equals() compares all three
-	// numbers, and blueprints list 4.0.0, 4.0.1, ...), so only the line (`major.minor`) is compared here: the patch
-	// releases a studio-ui package covers are not known to it. Studio compares the exact release (utils/pluginBuild.ts).
+	// The same rule Studio applies (utils/pluginBuild.ts in @craftercms/studio-ui): a plugin supports a release line
+	// (`major.minor`) when one of its `crafterCmsVersions` is on it, whatever the patch. `crafterCmsVersions` stays the
+	// single source; the studio-ui lines are only checked against it here, so a YAML that doesn't cover the Studio the
+	// plugin is built against is caught at build time.
 	const lines = build.productVersions;
 	if (
 		lines.length &&
 		build.crafterCmsVersions.length &&
-		!build.crafterCmsVersions.some(({ major, minor }) => lines.includes(`${major}.${minor ?? 0}`))
+		!build.crafterCmsVersions.some((version) => lines.includes(releaseLineOf(version)))
 	) {
 		warn(
 			`craftercms-plugin.yaml lists CrafterCMS ${build.crafterCmsVersions.map(formatVersion).join(', ')}, but the installed @craftercms/studio-ui ${build.studioUi} is for CrafterCMS ${lines.join(', ')}.`

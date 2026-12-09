@@ -49,8 +49,8 @@ export function PluginBuild({ build, studioVersion }: PluginBuildProps) {
 				<Tooltip
 					title={
 						<FormattedMessage
-							defaultMessage="This plugin was built for other versions than the {studioVersion} this Studio runs. It is loaded anyway, but it may not work."
-							values={{ studioVersion }}
+							defaultMessage="This plugin doesn't list CrafterCMS {studioLine} among the versions it supports, and this Studio runs {studioVersion}. It is loaded anyway, but it may not work."
+							values={{ studioVersion, studioLine: studioVersion?.split('.').slice(0, 2).join('.') }}
 						/>
 					}
 				>

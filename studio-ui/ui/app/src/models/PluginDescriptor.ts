@@ -99,11 +99,18 @@ export interface ControlPluginContribution<V = unknown> {
 export interface PluginBuildInfo {
 	pluginId: string | null;
 	pluginVersion: string | null;
-	/** The exact CrafterCMS releases the plugin declares in `craftercms-plugin.yaml`. A missing minor or patch counts as 0. */
+	/**
+	 * The CrafterCMS releases the plugin declares in `craftercms-plugin.yaml`, the single source for compatibility: Studio
+	 * compares their release lines (`major.minor`) with its own (utils/pluginBuild.ts). A missing minor or patch counts as 0.
+	 */
 	crafterCmsVersions: Array<{ major: number; minor?: number; patch?: number }>;
 	/** Version of the `@craftercms/studio-ui` npm package the plugin was built against. */
 	studioUi: string | null;
-	/** The CrafterCMS release lines (`major.minor`) that `studioUi` belongs to, as its package.json declares them. */
+	/**
+	 * The CrafterCMS release lines (`major.minor`) that `studioUi` belongs to, as its package.json declares them.
+	 * Informational: shown in Plugin Management and checked against `crafterCmsVersions` at build time, never compared
+	 * with the running Studio.
+	 */
 	productVersions: string[];
 }
 

@@ -74,8 +74,12 @@ all other transforms.
     exported. A default export that isn't a plain object (a function, a class), or an entry without one (a library), is
     left as it is. Don't write `build` yourself. Only script entries are wrapped: an `index.html` entry of a Vite app
     build is left to Vite.
-  - `crafterCmsVersions` lists exact releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...). The build warns
-    when none of them is on a release line of the installed studio-ui.
+  - `crafterCmsVersions` in `craftercms-plugin.yaml` is the single source for what the plugin supports. It lists
+    releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...), but compatibility is decided by release line
+    (`major.minor`): a plugin that lists `5.0.0` supports every `5.0.x`, so patch releases never cause a mismatch, and
+    you don't have to list each patch release. Studio applies the same rule at runtime. The build warns when none of
+    the listed versions is on a release line of the installed studio-ui; `productVersions` is never compared with the
+    running Studio.
   - `<entry>.stamp.json` is written beside each entry file (not beside the chunks an entry loads): the stamp and
     `externals`, the shared imports the entry and the chunks it imports statically read at runtime. Its one runtime job is to tell Studio, before it imports the file, that the plugin is not an old
     one that needs the legacy `craftercms.libs` global. Studio fetches it in parallel with the bundle (once per entry
