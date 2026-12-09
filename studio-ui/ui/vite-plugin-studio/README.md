@@ -73,6 +73,11 @@ build with several entries makes exactly that (a shared chunk with the preset's 
 share), and so does code splitting inside one entry (`import()`). The preset fails the build when an entry imports
 another file of the build, and names the entries and the files.
 
+This is a limit of today's query-string file URL, not of the preset. Spec item W10
+([craftersoftware/craftercms#9656](https://github.com/craftersoftware/craftercms/issues/9656)) moves plugin files to
+path-style URLs (`/studio/1/plugin/<site>/file/<pluginId>/<type>/<name>/...`), where relative imports resolve. Once
+that ships, the check goes away and shared chunks are allowed.
+
 A plugin with several entry files (a widget library, a form control, a data source) is built once per entry, and each
 output file is self-contained:
 

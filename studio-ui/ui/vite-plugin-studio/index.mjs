@@ -200,6 +200,14 @@ export default function studioPlugin(options = {}) {
 	// entries and what they import, instead of shipping that (craftersoftware/craftercms#9655, found building
 	// craftercms/authoring-ui-plugin-examples#7 with three entries in one build). Only entries the preset wrapped are
 	// checked: an `index.html` app build is not loaded by Studio's plugin loader.
+	//
+	// Temporary: this check exists only because the current query-string file URL can't resolve a relative import. Spec
+	// item W10 (craftersoftware/craftercms#9656) moves plugin files to path-style URLs,
+	// `/studio/1/plugin/{site}/file/{pluginId}/{type}/{name}/**`, where `./chunk.js` resolves to a real file. Once that
+	// lands, remove this check (and the "One build per entry" README section) and allow shared chunks. Mind the folder:
+	// the route as specified serves `{type}/{name}/**`, so chunks inside an entry's own folder (code splitting, lazy
+	// widgets, W20) work as is, while a chunk shared by entries in different folders (`../../_studio-runtime.mjs`, at the
+	// plugin root) also needs the plugin root to be served, or the chunks placed under each entry's folder.
 	function checkEntriesAreSelfContained(context, bundle) {
 		const lines = [];
 		let lazy = false;
