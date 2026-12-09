@@ -45,7 +45,7 @@ import LoadingState from '../LoadingState/LoadingState';
 import LauncherOpenerButton from '../LauncherOpenerButton';
 import { useGlobalNavigation } from '../../hooks/useGlobalNavigation';
 import { useEnv } from '../../hooks/useEnv';
-import GlobalAppToolbar from '../GlobalAppToolbar';
+import GlobalAppToolbar, { GLOBAL_APP_REFLOW_QUERY, GLOBAL_TOOLBAR_HEIGHT_PROPERTY } from '../GlobalAppToolbar';
 import Skeleton from '@mui/material/Skeleton';
 import { globalMenuMessages } from '../../env/i18n-legacy';
 import { GlobalRoutes } from '../../env/routes';
@@ -249,7 +249,13 @@ export function GlobalAppInternal(props: GlobalAppProps) {
 				landmarkLabel={formatMessage(launcherMessages.global)}
 				sxs={{
 					drawerPaper: {
-						top: '0'
+						top: '0',
+						// Overlay the page instead of sitting beside a full-height column. The toolbar stays
+						// full width above the drawer, so its toggle is still reachable.
+						[GLOBAL_APP_REFLOW_QUERY]: {
+							top: `var(${GLOBAL_TOOLBAR_HEIGHT_PROPERTY}, 64px)`,
+							height: 'auto'
+						}
 					},
 					drawerBody: {
 						height: '100%',
@@ -291,7 +297,14 @@ export function GlobalAppInternal(props: GlobalAppProps) {
 						transition: theme.transitions.create('margin-left', {
 							easing: theme.transitions.easing.easeOut,
 							duration: theme.transitions.duration.enteringScreen
-						})
+						}),
+						// A 240px push margin leaves the projects page wider than a viewport below sm, including
+						// the 320px reflow width. The drawer is position:fixed, so dropping the margin lets it overlay.
+						[GLOBAL_APP_REFLOW_QUERY]: {
+							marginLeft: 0,
+							minWidth: 0,
+							maxWidth: '100%'
+						}
 					})
 				]}
 			>

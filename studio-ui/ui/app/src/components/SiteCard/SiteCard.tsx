@@ -135,8 +135,23 @@ export function SiteCard(props: SiteCardProps) {
 	}, [fetch]);
 
 	return (
-		<Card sx={{ width: '340px', position: 'relative', display: compact ? 'flex' : 'block' }}>
-			<CardActionArea onClick={() => onSiteClick(site)} component="div" disabled={disabled || !isSiteReady}>
+		<Card
+			sx={{
+				// Fill the grid cell, and stay 340px where the row is wider than that. A fixed 340px card
+				// plus the sidebar is wider than the 320px reflow viewport.
+				width: '100%',
+				maxWidth: 340,
+				minWidth: 0,
+				position: 'relative',
+				display: compact ? 'flex' : 'block'
+			}}
+		>
+			<CardActionArea
+				onClick={() => onSiteClick(site)}
+				component="div"
+				disabled={disabled || !isSiteReady}
+				sx={{ minWidth: 0 }}
+			>
 				<CardHeader
 					title={
 						<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -222,7 +237,10 @@ export function SiteCard(props: SiteCardProps) {
 					/>
 				)}
 			</CardActionArea>
-			<CardActions sx={[{ placeContent: 'center space-between' }, !compact && { minHeight: '64px' }]} disableSpacing>
+			<CardActions
+				sx={[{ placeContent: 'center space-between' }, compact ? { flexShrink: 0 } : { minHeight: '64px' }]}
+				disableSpacing
+			>
 				{isSiteReady && (
 					<PublishingStatusButtonUI
 						isFetching={isFetching}
