@@ -58,9 +58,7 @@ const chunked = createProject({
 	'src/b.js': `import { shared } from './shared.js'; export default { id: 'b', shared };`,
 	'src/shared.js': `import { useState } from 'react'; export const shared = useState;`
 });
-after(() =>
-	[matching, mismatching, patched, withoutYaml, chunked].forEach((project) => project.dispose())
-);
+after(() => [matching, mismatching, patched, withoutYaml, chunked].forEach((project) => project.dispose()));
 
 const stampOf = (output) => {
 	const chunk = output.find((item) => item.type === 'chunk' && item.isEntry);
@@ -89,7 +87,7 @@ describe('release lines of the installed studio-ui', () => {
 		]);
 	});
 
-	it('maps the npm version of a package that declares none (D13)', () => {
+	it('maps the npm version of a package that declares none', () => {
 		assert.deepEqual(linesOf(studioUiPackage('5.0.3')), ['4.5']);
 		assert.deepEqual(linesOf(studioUiPackage('6.1.2')), ['5.1']);
 		assert.deepEqual(linesOf(studioUiPackage('4.1.1')), ['4.1']);
@@ -132,7 +130,9 @@ for (const [name, build] of Object.entries(tools)) {
 
 		it('carries the same build info on the default export', async () => {
 			const output = await build(matching.root, 'src/index.js', [studioPlugin({ root: matching.root })]);
-			const { externals, ...expected } = stampOf(output);
+			// The descriptor carries the stamp without `externals`, which only the manifest needs.
+			const expected = stampOf(output);
+			delete expected.externals;
 			const { default: descriptor } = await evaluate(matching, output, {
 				react: { useState: () => {} },
 				'@craftercms/studio-ui/utils/definePlugin': { definePlugin: (descriptor) => descriptor }
@@ -182,7 +182,7 @@ for (const [name, build] of Object.entries(tools)) {
 }
 
 describe('manifests of entries that share a chunk (Rollup)', () => {
-	it("name the shared imports of the chunks each entry imports statically", async () => {
+	it('name the shared imports of the chunks each entry imports statically', async () => {
 		const { rollup } = await import('rollup');
 		const { nodeResolve } = await import('@rollup/plugin-node-resolve');
 		const bundle = await rollup({
@@ -193,7 +193,10 @@ describe('manifests of entries that share a chunk (Rollup)', () => {
 		const { output } = await bundle.generate({ format: 'es', entryFileNames: '[name].js' });
 		await bundle.close();
 		const manifest = (name) => JSON.parse(output.find((item) => item.fileName === `${name}.js.stamp.json`).source);
-		assert.ok(output.some((item) => item.type === 'chunk' && !item.isEntry), 'the shared module is its own chunk');
+		assert.ok(
+			output.some((item) => item.type === 'chunk' && !item.isEntry),
+			'the shared module is its own chunk'
+		);
 		assert.deepEqual(manifest('a').externals, ['react']);
 		assert.deepEqual(manifest('b').externals, ['react']);
 		assert.equal(output.filter((item) => item.fileName.endsWith('.stamp.json')).length, 2);
