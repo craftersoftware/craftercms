@@ -32,12 +32,34 @@ def groovyVersion = libs.versions.groovy.get()
 def openSearchVersion = libs.versions.opensearch.asProvider().get()
 def mariadb4jVersion = libs.versions.mariadb4j.get()
 
+// Returns the pinned SHA-512 of a Tomcat download (e.g. "apache-tomcat-11.0.30.zip") from gradle/tomcat.sha512.
+// The file holds Apache's own checksum lines, so it is replaced together with `tomcat` in libs.versions.toml.
+// Callers invoke it lazily (inside task actions) so that a missing entry only fails the Tomcat download and the
+// image builds, not every Gradle invocation.
+ext.tomcatSha512 = { String fileName ->
+	def hashFile = rootProject.file('gradle/tomcat.sha512')
+	if (!hashFile.exists()) {
+		throw new GradleException("The Tomcat checksum file \"${hashFile}\" does not exist.")
+	}
+
+	for (String line : hashFile.readLines('UTF-8')) {
+		def matcher = line.trim() =~ /^([0-9a-fA-F]{128})\s+\*?(\S+)$/
+		if (matcher.matches() && matcher.group(2) == fileName) {
+			return matcher.group(1).toLowerCase()
+		}
+	}
+
+	throw new GradleException("No SHA-512 checksum for \"${fileName}\" in ${hashFile}. Replace the lines in that file " +
+			"with the contents of https://archive.apache.org/dist/tomcat/tomcat-${tomcatMajorVersion}/v${tomcatVersion}/bin/${fileName}.sha512")
+}
+
 ext.downloads = [
 	[
 		name             : "tomcat",
 		url              : "https://archive.apache.org/dist/tomcat/tomcat-${tomcatMajorVersion}/v${tomcatVersion}/bin/apache-tomcat-${tomcatVersion}.zip",
 		destinationFile  : "${downloadDir}/apache-tomcat-${tomcatVersion}.zip",
 		checksumAlgorithm: "sha512",
+		expectedChecksum : { tomcatSha512("apache-tomcat-${tomcatVersion}.zip") },
 		expand           : "true",
 		expandFolder     : "${downloadDir}"
 	],
@@ -92,8 +114,22 @@ ext.extractArtifact = { artifact, extractFolder ->
 }
 
 ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwriteArtifact, verifyArtifact,
-			 expandArtifact, expandFolder ->
+			 expandArtifact, expandFolder, expectedChecksum = null ->
 	def downloaded = false
+
+	// A pinned checksum is resolved before downloading, so a missing entry fails before anything is fetched
+	def pinnedChecksum = (expectedChecksum instanceof Closure) ? expectedChecksum.call() : expectedChecksum
+
+	def algorithm = ""
+	if (checksumAlgorithm == "sha512")
+		algorithm = "SHA-512"
+	else if (checksumAlgorithm == "md5")
+		algorithm = "MD5"
+	else if (checksumAlgorithm == "sha256")
+		algorithm = "SHA-256"
+	else if (verifyArtifact) {
+		throw new GradleException("Unknown digest algorithm: \"" + checksumAlgorithm + "\"")
+	}
 
 	if (!file(destinationFile).exists() || overwriteArtifact) {
 		download.run {
@@ -106,7 +142,15 @@ ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwrit
 		downloaded = true
 	}
 
-	if (verifyArtifact && downloaded) {
+	if (verifyArtifact && pinnedChecksum) {
+		// Verified on every use (fresh or cached download) against the pinned checksum
+		def calculatedHash = checksumFile(destinationFile, algorithm)
+		if (calculatedHash != pinnedChecksum.toLowerCase()) {
+			file(destinationFile).delete()
+			throw new GradleException("The checksum of \"${destinationFile}\" does not match the pinned value. " +
+					"Expected ${pinnedChecksum} but was ${calculatedHash}. The file has been deleted.")
+		}
+	} else if (verifyArtifact && downloaded) {
 		download.run {
 			src url + "." + checksumAlgorithm
 			dest destinationFile + "." + checksumAlgorithm
@@ -114,25 +158,14 @@ ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwrit
 			tempAndMove true
 		}
 
-		def algorithm = ""
-		if (checksumAlgorithm == "sha512")
-			algorithm = "SHA-512"
-		else if (checksumAlgorithm == "md5")
-			algorithm = "MD5"
-		else if (checksumAlgorithm == "sha256")
-			algorithm = "SHA-256"
-		else {
-			// The file can't be validated, delete it
-			file(destinationFile).delete()
-			file(destinationFile + "." + checksumAlgorithm).delete()
-			throw GradleException("Unknown digest algorithm: \"" + checksumAlgorithm + "\"")
-		}
-
 		// TODO: Use verifyFile from Gradle Download Task
 		def calculatedHash = checksumFile(destinationFile, algorithm)
 		def downloadedHash = new File(destinationFile + "." + checksumAlgorithm).getText('UTF-8').split(" ")[0]
 
-		assert calculatedHash == downloadedHash
+		if (calculatedHash != downloadedHash) {
+			throw new GradleException("The checksum of \"${destinationFile}\" does not match the published value. " +
+					"Expected ${downloadedHash} but was ${calculatedHash}.")
+		}
 	}
 
 	if (expandArtifact && downloaded) {
