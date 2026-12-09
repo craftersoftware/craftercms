@@ -14,10 +14,31 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import moment, { Moment } from 'moment-timezone';
+import type { Moment } from 'moment-timezone';
 import { defineMessages } from 'react-intl';
 import { getCurrentIntl } from './i18n';
-import GlobalState from '../models/GlobalState';
+import type GlobalState from '../models/GlobalState';
+
+/*
+ * This module is part of the startup bundle: `uiConfig` reads the user's locale from it, and `env/studioUI.ts` exposes
+ * the whole module to plugins as `craftercms.utils.datetime`. It must not import `moment` or `moment-timezone`, which
+ * would add about 800 KB (58 KB gzip, mostly timezone data) to every page that loads Studio. The timezone functions
+ * here use `Intl` instead, so they stay synchronous with unchanged signatures. The `Moment` type is imported as a
+ * type only, and `Moment` arguments are used through their public `format()` and `valueOf()`.
+ *
+ * Rejected alternatives, which either leave moment in the startup bundle or break the public API:
+ * - Loading moment-timezone lazily: the exports are synchronous and plugins call them directly, so they would need to
+ *   become async or return wrong values until the load finishes.
+ * - Moving the timezone functions to a second module: they are exports of this module and of the plugin global, so
+ *   either they are re-exported (and moment is bundled again) or the public API breaks.
+ * - A ready promise loaded at idle: the signatures stay the same but the behavior does not, since a call made too
+ *   early would fail.
+ *
+ * Moment is still used by the lazily loaded date pickers and audit screens, which load it as a separate chunk.
+ * `scripts/checkStartupGraph.mjs` fails if moment becomes reachable from an entry's static imports.
+ *
+ * See craftercms/craftercms#9658 (W12).
+ */
 
 const translations = defineMessages({
 	ordinals: {
@@ -34,15 +55,54 @@ export interface TimezoneDescriptor {
 let sortedTimezones: TimezoneDescriptor[];
 
 /**
+ * Creates a lookup that builds one `Intl.DateTimeFormat` per timezone name, on first use. Constructing a formatter is
+ * much more expensive than calling it, and the same few zones are formatted repeatedly. An unknown name throws a
+ * `RangeError` when the formatter is built, which is cached as `null` so callers can fall back.
+ **/
+function createTimezoneFormatterLookup(create: (timeZone: string) => Intl.DateTimeFormat) {
+	const formatters = new Map<string, Intl.DateTimeFormat | null>();
+	return (timeZone: string): Intl.DateTimeFormat | null => {
+		if (!formatters.has(timeZone)) {
+			try {
+				formatters.set(timeZone, create(timeZone));
+			} catch {
+				formatters.set(timeZone, null);
+			}
+		}
+		return formatters.get(timeZone);
+	};
+}
+
+const getOffsetFormatter = createTimezoneFormatterLookup(
+	(timeZone) => new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+);
+
+const getClockFormatter = createTimezoneFormatterLookup(
+	(timeZone) =>
+		new Intl.DateTimeFormat('en-GB', {
+			timeZone,
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			hourCycle: 'h23'
+		})
+);
+
+/**
  * Returns the list of all timezones with their current offset, sorted by offset. The list is built on first call
  * (not at module evaluation) since building it formats every timezone name, which is costly for something that is
  * not needed to render the first page.
+ *
+ * The names are the standard IANA names the browser supports (`Intl.supportedValuesOf('timeZone')`) plus `UTC`. Legacy
+ * aliases such as `US/Eastern` are not listed, although they are still accepted wherever a timezone name is an input.
  **/
 export const getTimezones = (): TimezoneDescriptor[] => {
 	if (!sortedTimezones) {
-		const timeZones: TimezoneDescriptor[] = moment.tz.names().map((name) => ({
+		const now = new Date();
+		const names = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
+		const timeZones: TimezoneDescriptor[] = Array.from(names, (name) => ({
 			name,
-			offset: `${moment.tz(name).format('Z')}`
+			offset: getZDateOffset(now, name)
 		}));
 		sortedTimezones = timeZones.sort((a, b) => (parseInt(a.offset) > parseInt(b.offset) ? 1 : -1));
 	}
@@ -106,13 +166,26 @@ export const create8601String = (date: string, time: string, offset: string) => 
  * Returns an array as ['yyyy-mm-dd', 'hh:mm:ss', '+/-nn:nn'] out of a ISO 8601 date string
  **/
 export const get8601Pieces = (date: string | Date | number | Moment) => {
-	const format = moment(date).format();
+	// A Moment keeps the offset it carries (e.g. one set with `tz()`). Anything else is expressed in local time.
+	const format = isMoment(date) ? date.format() : toLocal8601(new Date(date));
 	// Trying to match either:
 	//  - 2024-10-31T10:30:00+01:00
 	//  - 2024-10-31T09:30:00Z
 	const pieces = format.match(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(.{6}|.)/);
 	return [pieces[1], pieces[2], pieces[3]];
 };
+
+function isMoment(value: unknown): value is Moment {
+	return typeof (value as Moment)?.format === 'function';
+}
+
+/**
+ * Formats a date as ISO 8601 in the local timezone with its offset (e.g. 2024-10-31T10:30:00+01:00).
+ **/
+function toLocal8601(date: Date): string {
+	const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+	return `${local.toISOString().slice(0, 19)}${getFormattedGmtOffsetFromTimezoneOffset(date.getTimezoneOffset())}`;
+}
 
 export function isSameDay(date1: Date, date2: Date) {
 	return (
@@ -142,10 +215,18 @@ export function isValidDate(date: Date): boolean {
 }
 
 /**
- * Returns the Z offset (e.g. +01:00) of a timezone name, considering daylight savings of the date.
+ * Returns the Z offset (e.g. +01:00) of a timezone name, considering daylight savings of the date. An invalid date
+ * returns 'Invalid date'. An unknown timezone name returns the offset of the local timezone.
  **/
 export function getZDateOffset(date: Date | Moment, timezone: string): string {
-	return timezone ? moment(date).clone().tz(timezone).format('Z') : '';
+	if (!timezone) return '';
+	const instant = new Date(date.valueOf());
+	if (!isValidDate(instant)) return 'Invalid date';
+	const formatter = getOffsetFormatter(timezone);
+	if (!formatter) return getFormattedGmtOffsetFromTimezoneOffset(instant.getTimezoneOffset());
+	// The offset part is 'GMT' for UTC, otherwise 'GMT+05:30'. Some locales use U+2212 as the minus sign.
+	const name = formatter.formatToParts(instant).find((part) => part.type === 'timeZoneName').value;
+	return name === 'GMT' ? '+00:00' : name.slice(3).replace('\u2212', '-');
 }
 
 /**
@@ -174,18 +255,16 @@ export function createAtLeastHalfHourInFutureDate(): Date {
 }
 
 /**
- * Convert a time string from UTC to a custom timezone.
+ * Convert a time string from UTC to a custom timezone. The time is placed on today's date, so the timezone's current
+ * daylight savings rule applies. An unknown timezone name leaves the time as it is (UTC).
  * @param utcTime {string} The time string in HH:MM:SS format.
  * @param targetTimezone {string} The target timezone.
- * @returns {string} The time string in the target timezone.
+ * @returns {string} The time string in the target timezone, or 'Invalid date' if `utcTime` is not a valid time.
  */
 export function convertUtcTimeToTimezone(utcTime: string, targetTimezone: string = getUserTimeZone()): string {
-	// Parse the time string in UTC
-	const timeInUTC = moment.utc(utcTime, 'HH:mm:ss');
-
-	// Convert the time to the desired timezone
-	const timeInTargetZone = timeInUTC.tz(targetTimezone);
-
-	// Format the time in the desired timezone
-	return timeInTargetZone.format('HH:mm:ss');
+	const [, hours, minutes, seconds = '0'] = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/.exec(utcTime ?? '') ?? [];
+	if (hours == null || Number(hours) > 23 || Number(minutes) > 59 || Number(seconds) > 59) return 'Invalid date';
+	const date = new Date();
+	date.setUTCHours(Number(hours), Number(minutes), Number(seconds), 0);
+	return (getClockFormatter(targetTimezone) ?? getClockFormatter('UTC')).format(date);
 }
