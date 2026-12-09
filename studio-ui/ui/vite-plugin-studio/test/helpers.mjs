@@ -59,7 +59,8 @@ export const tools = {
 		// Plain Rollup has no TypeScript support: strip it the way Vite does, before the preset's own transform runs.
 		const typescript = {
 			name: 'test-typescript',
-			transform: async (code, id) => (id.endsWith('.ts') ? transform(code, { loader: 'ts' }) : null)
+			transform: async (code, id) =>
+				id.endsWith('.ts') ? { code: (await transform(code, { loader: 'ts' })).code } : null
 		};
 		// node-resolve 16 declares `resolveId` with `order: 'post'`, so it always runs after the preset. Dropping the
 		// order gives the resolver that does not: any plugin listed before the preset.
