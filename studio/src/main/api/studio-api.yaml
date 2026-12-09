@@ -4162,7 +4162,7 @@ paths:
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
-    /api/2/plugin/{siteId}/file:
+    /plugin/{siteId}/file/{pluginId}/{type}/{name}/{filePath}:
         # Override the server to change the prefix
         servers:
             -   url: http://localhost:8080/studio/1
@@ -4172,11 +4172,92 @@ paths:
             tags:
                 - plugin
             summary: Get a file for a given plugin
-            description: "Module: Studio"
+            description: |-
+                Module: Studio
+
+                The file path is part of the URL path, so the relative references inside a file (like ES module
+                imports or CSS assets) are resolved against the folder of the file.
             operationId: getPluginFile
             parameters:
                 -   name: siteId
                     in: path
+                    description: The site ID
+                    required: true
+                    schema:
+                        type: string
+                -   name: pluginId
+                    in: path
+                    description: |-
+                        The id of the plugin (e.g. org.craftercms.plugin). Use `_` for plugins that were installed
+                        without an id
+                    required: true
+                    schema:
+                        type: string
+                -   name: type
+                    in: path
+                    description: The plugin type (e.g. control, data-source)
+                    required: true
+                    schema:
+                        type: string
+                -   name: name
+                    in: path
+                    description: The plugin name (e.g. custom-input)
+                    required: true
+                    schema:
+                        type: string
+                -   name: filePath
+                    in: path
+                    description: The path of the file inside the plugin, it can include subfolders (e.g. input.js, style/main.css)
+                    required: true
+                    schema:
+                        type: string
+            responses:
+                '200':
+                    description: 'OK'
+                    content:
+                        '*/*':
+                            schema:
+                                type: string
+                                format: binary
+                                description: The content of the file
+                    headers:
+                        Content-Type:
+                            description: The MIME type of the file
+                            schema:
+                                type: string
+                        Content-Length:
+                            description: The size in bytes of the file
+                            schema:
+                                type: integer
+                                format: int64
+                '400':
+                    $ref: '#/components/responses/BadRequest'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '500':
+                    $ref: '#/components/responses/InternalServerError'
+
+    /plugin/file:
+        # Override the server to change the prefix
+        servers:
+            -   url: http://localhost:8080/studio/1
+        get:
+            # Override the security because this requires login instead of JWT or Http Basic
+            security: [ ]
+            deprecated: true
+            tags:
+                - plugin
+            summary: Get a file for a given plugin (deprecated)
+            description: |-
+                Module: Studio
+
+                Deprecated, it will be removed in 6.0. Use the URL with the file path instead.
+            operationId: getPluginFileLegacy
+            parameters:
+                -   name: siteId
+                    in: query
                     description: The site ID
                     required: true
                     schema:
