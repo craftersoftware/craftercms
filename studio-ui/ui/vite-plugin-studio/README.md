@@ -244,12 +244,13 @@ in the plugin. The code that does it (`src/registry.mjs`) is in the file once, h
 ```js
 const registry = globalThis.craftercms && globalThis.craftercms.modules;
 if (!registry) throw new Error('... needs a Studio that provides craftercms.modules (CrafterCMS 5+).');
-const module = registry.get(specifier); // 'react', '@mui/material/Button', '@craftercms/studio-ui/services/content', ...
+const module = registry.get(specifier); // 'react', '@mui/material/Button', '@craftercms/studio-ui/hooks/useActiveSiteId', ...
 if (!module) throw new Error('This Studio does not provide "<specifier>" to plugins (craftercms.modules).');
 ```
 
 A Studio has to provide `craftercms.modules` (a `Map`-like with `get(specifier)` returning the module namespace)
-before it imports any plugin, for every specifier above. Each specifier is looked up once per plugin file. A banner
+before it imports any plugin, for every specifier above (Studio's is `ui/app/src/env/modules.ts`, which a deep MUI import
+such as `@mui/material/Button` is answered from the `@mui/material` barrel). Each specifier is looked up once per plugin file. A banner
 comment in the bundle is not part of the contract.
 
 ## Contract map seam

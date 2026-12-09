@@ -28,6 +28,7 @@ import { CrafterCMSStore, getStore, getStoreSync } from '../state/store';
 import { registerPlugin } from '../services/plugin';
 import { PluginDescriptor } from '../models/PluginDescriptor';
 import { components, icons, services, utils } from './studioUI';
+import { modules, PluginModuleRegistry } from './modules';
 import { Observable } from 'rxjs';
 import { formsEngineControlsHost, formsEngineDataSourcesHost } from '../components/FormsEngine/dataSources/host';
 import { formsEngineFormControllersHost } from '../components/FormsEngine/formControllers/host';
@@ -72,6 +73,11 @@ export interface CrafterCMSGlobal {
 		'@emotion/css/create-instance': typeof createEmotion;
 		'@reduxjs/toolkit': { createAction: typeof createAction };
 	};
+	/**
+	 * What `@craftercms/vite-plugin-studio` reads Studio's shared libraries and contract modules from (spec W4, #9655; see
+	 * env/modules.ts). Unlike `libs` and the namespaces below, it is the supported way to reach them.
+	 */
+	modules: PluginModuleRegistry;
 	components: typeof components;
 	icons: typeof icons;
 	utils: typeof utils;
@@ -154,6 +160,7 @@ define.amd = true;
 
 export const craftercms: CrafterCMSGlobal = {
 	libs,
+	modules,
 	define,
 	getStore: getStoreSync,
 	components,

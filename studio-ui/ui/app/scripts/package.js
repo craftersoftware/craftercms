@@ -28,6 +28,7 @@ const srcPath = path.join(packagePath, './src');
 const optional = [];
 const ignoreDeps = ['react-scripts', 'web-vitals', 'typescript'];
 const peerDeps = [
+	'@emotion/cache',
 	'@emotion/css',
 	'@emotion/react',
 	'@emotion/styled',
@@ -35,6 +36,7 @@ const peerDeps = [
 	'@mui/lab',
 	'@mui/material',
 	'@mui/styles',
+	'@mui/system',
 	'query-string',
 	'react',
 	'react-dom',

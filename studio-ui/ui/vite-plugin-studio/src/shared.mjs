@@ -45,9 +45,8 @@ export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
  * Not here on purpose: `@mui/icons-material` (Studio holds no icons synchronously, so icons stay bundled) and
  * `@reduxjs/toolkit` (Studio's legacy global only has `createAction` of it, so sharing it would break `createSlice`).
  *
- * Studio's side: the registry that implements these specifiers is created by the contract and registry change of
- * craftersoftware/craftercms#9655 (W4); `app/src/utils/pluginSharedLibraries.test.ts` fails when this list and what
- * Studio provides drift apart.
+ * Studio's side: the registry that implements these specifiers is `app/src/env/modules.ts` (craftersoftware/craftercms#9655,
+ * W4); `app/src/utils/pluginSharedLibraries.test.ts` fails when this list and what Studio provides drift apart.
  */
 export const sharedLibraries = [
 	{ specifier: 'react' },
