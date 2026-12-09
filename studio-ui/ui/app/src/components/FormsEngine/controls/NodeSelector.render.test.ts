@@ -507,4 +507,16 @@ describe('NodeSelector view item lookup', () => {
 		assert.match(String(notifications()[0].payload?.message ?? ''), new RegExp(`Unable to load item: ${alpha}`));
 		assert.equal((notifications()[0].payload?.options as { variant?: string })?.variant, 'error');
 	});
+
+	it('opens nothing when the form unmounts while the lookup is pending', async () => {
+		const pending = installItemsXhr();
+		const { host, formDialogs, notifications, storedItems } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => unmountAll());
+		assert.equal(pending[0].aborted, true, 'unmount cancels the pending lookup');
+		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
+		assert.equal(storedItems().length, 0);
+		assert.equal(formDialogs().length, 0);
+		assert.equal(notifications().length, 0);
+	});
 });
