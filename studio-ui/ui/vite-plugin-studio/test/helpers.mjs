@@ -17,6 +17,8 @@
 // Test harness: writes a throwaway plugin project (with tiny fake packages standing in for React, MUI and
 // studio-ui, each carrying a marker string) and builds it with Rollup 4, Vite 7 and Vite 8.
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { transform } from 'esbuild';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { rollup } from 'rollup';
@@ -53,10 +55,19 @@ const fakePackages = {
 
 /** The build tools every fixture runs on. `build(root, entry, plugins, extra)` resolves to the generated files. */
 export const tools = {
-	rollup: async (root, entry, plugins, { external, onwarn } = {}) => {
+	rollup: async (root, entry, plugins, { external, onwarn, resolveFirst } = {}) => {
+		// Plain Rollup has no TypeScript support: strip it the way Vite does, before the preset's own transform runs.
+		const typescript = {
+			name: 'test-typescript',
+			transform: async (code, id) => (id.endsWith('.ts') ? transform(code, { loader: 'ts' }) : null)
+		};
+		// node-resolve 16 declares `resolveId` with `order: 'post'`, so it always runs after the preset. Dropping the
+		// order gives the resolver that does not: any plugin listed before the preset.
+		const resolver = nodeResolve();
+		if (resolveFirst) resolver.resolveId = resolver.resolveId.handler;
 		const bundle = await rollup({
 			input: join(root, entry),
-			plugins: [...plugins, nodeResolve()],
+			plugins: resolveFirst ? [resolver, typescript, ...plugins] : [typescript, ...plugins, resolver],
 			external,
 			onwarn: (warning) => onwarn?.(warning.message)
 		});
@@ -103,6 +114,20 @@ export function createProject(files) {
 	Object.entries(fakePackages).forEach(([name, content]) => write(`node_modules/${name}`, content));
 	Object.entries(files).forEach(([name, content]) => write(name, content));
 	return { root, dispose: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+/** Imports the generated entry chunk with `craftercms.modules` backed by `registry` (specifier to module object). */
+export async function evaluate(project, output, registry) {
+	const entry = output.find((item) => item.type === 'chunk' && item.isEntry);
+	const file = join(project.root, 'out', `${Math.random().toString(36).slice(2)}.mjs`);
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, entry.code);
+	globalThis.craftercms = { modules: new Map(Object.entries(registry)) };
+	try {
+		return await import(pathToFileURL(file).href);
+	} finally {
+		delete globalThis.craftercms;
+	}
 }
 
 export const codeOf = (output) =>
