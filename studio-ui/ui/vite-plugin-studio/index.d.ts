@@ -28,6 +28,13 @@ export interface StudioPluginOptions {
 	 * `src/contract.mjs`. Defaults to `getContractExports` there, which has no map yet.
 	 */
 	contractExports?: (specifier: string) => string[] | null | undefined;
+	/**
+	 * What to do with widget ids that don't start with `<pluginId>.` (the id in `craftercms-plugin.yaml`). Default
+	 * `'warn'`: one build warning listing them. `'error'`: the build fails with the same list, to enforce the convention
+	 * in CI. The build never renames them: the site's `ui.xml` references widgets by id and the build can't change it,
+	 * so renaming would make the plugin source and the site configuration disagree.
+	 */
+	widgetIdPrefix?: 'warn' | 'error';
 }
 
 /** Rollup plugin; Vite runs it too (`enforce: 'pre'`). */

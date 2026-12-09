@@ -87,14 +87,28 @@ all other transforms.
     loads as old plugins do today. Plugin Management also reads it for plugins whose code has not loaded.
   - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, or a missing
     `@craftercms/studio-ui` is a warning. It never fails the build.
-- **Ids follow the plugin id (W15).** The descriptor `id` becomes the `id` of `craftercms-plugin.yaml`, and every key of
-  `widgets` that does not start with it gets it as a prefix (`Panel` becomes `org.example.plugin.Panel`). Reference
-  widgets by the prefixed id in `ui.xml`. Without a YAML nothing is renamed.
+- **The descriptor id is the plugin id, and widget ids are checked** (craftersoftware/craftercms#9655). The descriptor
+  `id` becomes the `id` of `craftercms-plugin.yaml`. Widget ids should start with `<pluginId>.`
+  (`org.example.plugin.Panel`), so a widget's plugin shows in `ui.xml` and two plugins can't collide. The build reads
+  the keys of `widgets` and reports the ones that don't, in one list; it never renames them, because `ui.xml` (part of
+  the site, not the plugin) references widgets by id and the build can't change it, so a renamed widget would no longer
+  match its configuration. See the `widgetIdPrefix` option. A descriptor or `widgets` the build can't read statically
+  (computed keys, spreads, values built at runtime) gives a "cannot check" warning instead, also with `'error'`.
+  Without a YAML nothing is checked.
+
+## Options
+
+- `root`: where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory.
+- `widgetIdPrefix: 'warn' | 'error'` (default `'warn'`): what to do with widget ids that don't start with
+  `<pluginId>.`. `'warn'` gives one build warning listing them; `'error'` fails the build with the same list, so a team
+  can enforce the convention in CI.
+- `contractExports`: replaces the contract map (see "Contract map seam"); the tests use it.
 
 ## What fails the build
 
 - A shared import is still in the output (for example `external: ['react']` in the Rollup or Vite config).
 - A module of a shared library was bundled anyway (the plugin is not first in line to resolve imports).
+- With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
 
 ## Runtime contract
 

@@ -22,20 +22,6 @@
  * instrumentation or a minified preset can never change what ends up in the plugin.
  */
 
-/**
- * Widget ids start with the id of the plugin they come from, so the origin of a widget (and a collision between two
- * plugins) shows in the id (#9655, spec W15). Ids that already start with it are kept, and the same object is returned
- * when nothing needs a prefix.
- *
- * Pending decision on #9655: the preset renames, so `ui.xml` references the prefixed id; the alternative is to leave
- * the ids as written and only warn. Only the `updates.widgets` line in {@link applyBuildInfo} calls this.
- */
-export function prefixWidgetIds(widgets, pluginId) {
-	const ids = Object.keys(widgets);
-	if (ids.every((id) => id.startsWith(pluginId))) return widgets;
-	return Object.fromEntries(ids.map((id) => [id.startsWith(pluginId) ? id : `${pluginId}.${id}`, widgets[id]]));
-}
-
 function isPlainObject(value) {
 	if (value === null || typeof value !== 'object') return false;
 	const prototype = Object.getPrototypeOf(value);
@@ -54,8 +40,10 @@ function canSet(object, key) {
  * - `build`: what the plugin was built for, so Studio finds it in the plugin's own code. It is attached whether or not
  *   the author called `definePlugin`, which stays a plain typing helper.
  * - `id`: the plugin id of `craftercms-plugin.yaml`, so the descriptor and the installed plugin always agree. Without
- *   one (no YAML) the ids are left alone.
- * - widget ids: see {@link prefixWidgetIds}.
+ *   one (no YAML) the id is left alone.
+ *
+ * Widget ids are never renamed: the build can't rewrite the site's `ui.xml`, which references them, so the preset
+ * only reports ids that don't start with the plugin id (see src/widget-ids.mjs and the `widgetIdPrefix` option).
  *
  * The properties are set on the author's own object, so its identity, getters and later changes to it are what
  * Studio sees: the descriptor belongs to the plugin, nothing outside it is touched. When the object can't take them
@@ -65,11 +53,7 @@ function canSet(object, key) {
  */
 export function applyBuildInfo(descriptor, build) {
 	if (!isPlainObject(descriptor)) return descriptor;
-	const updates = { build };
-	if (build.pluginId) {
-		updates.id = build.pluginId;
-		if (descriptor.widgets) updates.widgets = prefixWidgetIds(descriptor.widgets, build.pluginId);
-	}
+	const updates = build.pluginId ? { build, id: build.pluginId } : { build };
 	const target = Object.keys(updates).every((key) => canSet(descriptor, key)) ? descriptor : { ...descriptor };
 	return Object.assign(target, updates);
 }

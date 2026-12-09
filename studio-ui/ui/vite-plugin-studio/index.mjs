@@ -32,9 +32,11 @@
  *   `output.banner`, so the stamp can't live there.
  */
 import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
 import { createBuildInfo } from './src/build-info.mjs';
+import { findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
 // Ids of the modules the plugin generates. The \0 prefix keeps every other plugin (Vite's, node-resolve) away from them.
@@ -67,6 +69,13 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
  * @returns {import('rollup').Plugin & { enforce: 'pre' }}
  */
 export default function studioPlugin(options = {}) {
+	// What to do with widget ids that don't start with `<pluginId>.` (#9655, spec W15). The build can't rewrite the
+	// site's ui.xml, which references widgets by id, so it never renames them; 'warn' tells the author, and 'error' lets
+	// a team enforce the convention in CI.
+	const widgetIdPrefix = options.widgetIdPrefix ?? 'warn';
+	if (widgetIdPrefix !== 'warn' && widgetIdPrefix !== 'error') {
+		throw new Error(`[studio] widgetIdPrefix must be 'warn' or 'error', not ${JSON.stringify(widgetIdPrefix)}.`);
+	}
 	const contractExports = options.contractExports ?? getContractExports;
 	// Outside the contract, a studio-ui import is bundled like any other dependency.
 	const isShared = (specifier) =>
@@ -77,6 +86,8 @@ export default function studioPlugin(options = {}) {
 	let build;
 	// Each module's code after every other transform: plain JavaScript, whatever the author wrote (TypeScript, JSX).
 	const transformed = new Map();
+	// Per entry file, the widget ids that don't start with the plugin id; reported together in generateBundle.
+	const foreignWidgetIds = new Map();
 
 	function warnOnce(context, message) {
 		if (warned.has(message)) return;
@@ -112,12 +123,27 @@ export default function studioPlugin(options = {}) {
 		const { exports } = await context.load({ id: entryId });
 		const source = JSON.stringify(entryId);
 		if (!exports.includes('default')) return `export * from ${source};`;
+		if (build.pluginId) await checkWidgetIds(context, entryId);
 		return [
 			`import { applyBuildInfo } from ${JSON.stringify(RUNTIME_ID)};`,
 			`import * as __entry from ${source};`,
 			`export * from ${source};`,
 			`export default applyBuildInfo(__entry.default, ${JSON.stringify(build)});`
 		].join('\n');
+	}
+
+	async function checkWidgetIds(context, entryId) {
+		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id));
+		const name = relative(root ?? process.cwd(), entryId);
+		if (result.status === 'unknown') {
+			warnOnce(
+				context,
+				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with "${build.pluginId}.".`
+			);
+		} else if (result.status === 'ids') {
+			const foreign = result.ids.filter((id) => !id.startsWith(`${build.pluginId}.`));
+			if (foreign.length) foreignWidgetIds.set(name, foreign);
+		}
 	}
 
 	// The shared imports a chunk reads at runtime, its own and those of every chunk it imports statically: all of them
@@ -147,6 +173,7 @@ export default function studioPlugin(options = {}) {
 			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(`[studio] ${message}`));
 			warned.clear();
 			transformed.clear();
+			foreignWidgetIds.clear();
 		},
 		transform: {
 			// The importers approach needs each importer's final JavaScript while its imports are resolved. Rolldown gives
@@ -225,6 +252,12 @@ export default function studioPlugin(options = {}) {
 					fileName: `${chunk.fileName}.stamp.json`,
 					source: JSON.stringify({ ...build, externals }, null, 2)
 				});
+			}
+			if (foreignWidgetIds.size) {
+				const list = [...foreignWidgetIds].map(([file, ids]) => `${file}: ${ids.join(', ')}`).join('\n');
+				const message = `Widget ids should start with the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
+				if (widgetIdPrefix === 'error') this.error(`[studio] ${message}`);
+				this.warn(`[studio] ${message} Set widgetIdPrefix: 'error' to fail the build instead.`);
 			}
 			if (problems.length) {
 				this.error(
