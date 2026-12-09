@@ -67,6 +67,13 @@ import { useDispatch } from 'react-redux';
 import useSelection from '../../../hooks/useSelection';
 import { pushDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
+import {
+	claimPendingMove,
+	clearFieldUndo,
+	duringRollback,
+	fieldHasNativeUndo,
+	type FieldMoveUndo
+} from '../lib/fieldUndo';
 
 /** Whether `node` is the button or comes after it in document order. The portal menu renders at the end of the body. */
 function isButtonOrFollows(button: Node | null | undefined, node: Node) {
@@ -230,6 +237,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const customControls = useSelection((state) => state.uiConfig?.controls);
 	const additionalFieldIds = useMemo(() => getAdditionalFieldIds(field, customControls), [field, customControls]);
 	const hasChanges = useAtomValue(changedFieldAtom(changedFieldIds, field.id, additionalFieldIds));
+	const [undoEntry, setUndoEntry] = useState<{ type: 'value'; previous: unknown } | FieldMoveUndo | null>(null);
 	const hasHelpText = Boolean(field.helpText);
 	const hasDescription = Boolean(field.description);
 	const lengthBlock = createLengthBlock({ length, max });
@@ -260,18 +268,47 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	}, [fieldUpdates$, fieldId]);
 	useLayoutEffect(() => {
 		if (Object.is(committedValueRef.current, value)) return;
+		const previous = committedValueRef.current;
 		committedValueRef.current = value;
+		// If the write is internal (a rollback or controller), clear the undo entry and the flag.
 		if (systemWriteRef.current) {
 			systemWriteRef.current = false;
+			clearFieldUndo(stableForm, fieldId);
+			setUndoEntry(null);
 			return;
 		}
 		editedRef.current = true;
-	}, [value]);
+		// A move between node selectors is already recorded. A later edit replaces it.
+		const move = claimPendingMove(stableForm, fieldId);
+		if (move) {
+			setUndoEntry(move);
+			return;
+		}
+		if (fieldHasNativeUndo(field.type)) {
+			clearFieldUndo(stableForm, fieldId);
+			setUndoEntry(null);
+			return;
+		}
+		setUndoEntry({ type: 'value', previous });
+	}, [value, stableForm, fieldId, field.type]);
 	// The label id is the group name. A control with no label id passes the id `useFieldControlA11y` uses.
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
 	const handleCloseMenu = () => setOpenMenu(false);
 	const handleRollback = () => formApi.rollbackField(field.id);
+	const handleUndo = () => {
+		if (!undoEntry) return;
+		if (undoEntry.type === 'move') {
+			undoEntry.run();
+			return;
+		}
+		const previous = undoEntry.previous;
+		setUndoEntry(null);
+		duringRollback([stableForm], () => {
+			const atom = atoms.valueByFieldId[fieldId];
+			if (atom) jotai.set(atom, previous);
+		});
+	};
 	const isInMenu = (node: Node) => Boolean(document.getElementById(menuId)?.contains(node));
 	const handleFieldFocus = (event: React.FocusEvent<HTMLDivElement>) =>
 		setHasFocusWithin(isButtonOrFollows(menuButtonRef.current, event.target) || isInMenu(event.target));
@@ -420,14 +457,21 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 											</ListItemText>
 										</MenuItem>
 									)}
-									{hasChanges && [
-										<Divider key="rollback-divider" />,
-										<MenuItem key="rollback-action" onClick={handleRollback}>
+									{(undoEntry || hasChanges) && <Divider />}
+									{undoEntry && (
+										<MenuItem onClick={handleUndo}>
 											<ListItemText>
-												<FormattedMessage defaultMessage="Rollback changes" />
+												<FormattedMessage defaultMessage="Undo" />
 											</ListItemText>
 										</MenuItem>
-									]}
+									)}
+									{hasChanges && (
+										<MenuItem onClick={handleRollback}>
+											<ListItemText>
+												<FormattedMessage defaultMessage="Reset changes" />
+											</ListItemText>
+										</MenuItem>
+									)}
 									{menuOptions && <Divider />}
 									{menuOptions?.map((option, index) =>
 										option === 'divider' ? (

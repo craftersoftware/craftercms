@@ -131,6 +131,7 @@ import {
 	type NodeSelectorMoveTarget
 } from '../lib/nodeSelectorMoveTargets';
 import { applyNodeSelectorMove, readValuesWithOpenForms, undoNodeSelectorMove } from '../lib/applyNodeSelectorMove';
+import { clearFieldUndo, duringRollback, registerMoveUndo } from '../lib/fieldUndo';
 import {
 	isNodeSelectorMounted,
 	nodeSelectorFocusRequestAtom,
@@ -927,6 +928,49 @@ function NodeSelector(props: NodeSelectorProps) {
 		};
 		const undoTarget = { modelId: source.modelId, fieldId: source.fieldId };
 		const undoTargetIndex = source.index;
+		const undoFields: Array<{ form: (typeof documentStack)[number]; fieldId: string }> = [];
+		const addUndoField = (form: (typeof documentStack)[number] | undefined, fieldId: string) => {
+			if (!form || undoFields.some((entry) => entry.form === form && entry.fieldId === fieldId)) return;
+			undoFields.push({ form, fieldId });
+		};
+		const formForModel = (modelId: string) =>
+			documentStack.find((entry) => String(entry.itemMeta?.id ?? entry.props?.update?.modelId) === modelId);
+		for (const fieldId of applied.changedRootFieldIds) addUndoField(rootForm, fieldId);
+		addUndoField(formForModel(source.modelId), source.fieldId);
+		addUndoField(formForModel(target.modelId), target.fieldId);
+		// The snackbar and each changed field's Options menu run this. Only the latest move is kept.
+		const undoThisMove = () => {
+			for (const field of undoFields) clearFieldUndo(field.form, field.fieldId);
+			const {
+				formsStackData: latestStack,
+				contentTypes: latestContentTypes,
+				store: latestStore,
+				closeSnackbar: close
+			} = moveUndoRefs.current;
+			if (latestContentTypes) {
+				const latestDocument = documentFormStack(latestStack, stableForm);
+				duringRollback(latestDocument, () => {
+					const undone = undoNodeSelectorMove({
+						store: latestStore,
+						documentStack: latestDocument,
+						contentTypesById: latestContentTypes,
+						applied: { ...undoSource, item: applied.item },
+						source: { ...undoTarget, index: undoTargetIndex }
+					});
+					// The item is back in its original field. Focus its row there.
+					if (undone) {
+						requestMovedRowFocus(
+							latestStore,
+							latestStack,
+							{ ...undoTarget, index: undone.insertedIndex },
+							undone.item.key
+						);
+					}
+				});
+			}
+			close(MOVE_TO_FIELD_SNACKBAR_KEY);
+		};
+		registerMoveUndo(undoFields, undoThisMove);
 		moveSnackbarOwner.current = moveSnackbarOwnerToken;
 		// Only the latest move can be undone: drop the previous Undo before showing a new one.
 		dismissMoveSnackbar();
@@ -940,37 +984,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				key: MOVE_TO_FIELD_SNACKBAR_KEY,
 				action: (snackbarKey) => (
 					<>
-						<Button
-							size="small"
-							color="inherit"
-							onClick={() => {
-								const {
-									formsStackData: latestStack,
-									contentTypes: latestContentTypes,
-									store: latestStore,
-									closeSnackbar: close
-								} = moveUndoRefs.current;
-								if (latestContentTypes) {
-									const undone = undoNodeSelectorMove({
-										store: latestStore,
-										documentStack: documentFormStack(latestStack, stableForm),
-										contentTypesById: latestContentTypes,
-										applied: { ...undoSource, item: applied.item },
-										source: { ...undoTarget, index: undoTargetIndex }
-									});
-									// The item is back in its original field. Focus its row there.
-									if (undone) {
-										requestMovedRowFocus(
-											latestStore,
-											latestStack,
-											{ ...undoTarget, index: undone.insertedIndex },
-											undone.item.key
-										);
-									}
-								}
-								close(snackbarKey);
-							}}
-						>
+						<Button size="small" color="inherit" onClick={undoThisMove}>
 							<FormattedMessage defaultMessage="Undo" />
 						</Button>
 						<IconButton
