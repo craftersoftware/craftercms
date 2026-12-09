@@ -2266,7 +2266,7 @@ paths:
             description: |
                     Module: Studio <br>
                     Required Permission: "edit_site" <br>
-                    Staging stays off until this is called. There is no disable operation. If the site is already published to live, the staging branch and blob-store assets are copied from live. Serverless delivery creates a staging target.
+                    Staging is disabled by default. It can be enabled by passing enableStaging=true when the site is created (from a blueprint or the marketplace) or duplicated, or later by calling this endpoint. There is no disable operation. If the site is already published to live, the staging branch and blob-store assets are copied from live. Serverless delivery creates a staging target.
             operationId: enableStaging
             parameters:
                 -   name: siteId
