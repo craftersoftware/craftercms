@@ -437,7 +437,7 @@ export function AccountManagement(props: AccountManagementProps) {
 								</NumberField.Group>
 							</NumberField.Root>
 							<FormHelperText sx={{ mt: 1, ml: 0 }}>
-								<FormattedMessage defaultMessage="How long notifications stay visible at on the screen before closing automatically. These appear when you save, publish, or complete other actions. You can dismiss them anytime using their close button." />
+								<FormattedMessage defaultMessage="How long notifications stay visible on the screen before closing automatically. These appear when you save, publish, or complete other actions. You can dismiss them anytime using their close button." />
 							</FormHelperText>
 						</FormControl>
 
