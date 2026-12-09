@@ -34,7 +34,7 @@ export const pluginLoaderEnv = {
 	isLegacyGlobalLoaded: (): boolean => Boolean((globalThis as { craftercms?: { libs?: unknown } }).craftercms?.libs),
 	/** Publishes the legacy global. Nothing to do while Studio publishes it at startup; #9656 replaces this. */
 	loadLegacyGlobal: async (): Promise<void> => {},
-	importModule: (url: string): Promise<any> => import(/* @vite-ignore */ url),
+	importModule: (url: string): Promise<unknown> => import(/* @vite-ignore */ url),
 	/** The running Studio's version (`x.y.z`), or undefined when it can't be known. See {@link readStudioVersion}. */
 	getStudioVersion: (): Promise<string | undefined> => readStudioVersion()
 };
