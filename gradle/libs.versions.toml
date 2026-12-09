@@ -183,6 +183,7 @@ spring-tx = { module = "org.springframework:spring-tx", version.ref = "spring" }
 spring-oxm = { module = "org.springframework:spring-oxm", version.ref = "spring" }
 spring-aop = { module = "org.springframework:spring-aop", version.ref = "spring" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "spring" }
+groovy-bom = { module = "org.apache.groovy:groovy-bom", version.ref = "groovy" }
 groovy = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
 groovy-sql = { module = "org.apache.groovy:groovy-sql", version.ref = "groovy" }
 groovy-callsite = { module = "org.apache.groovy:groovy-callsite", version.ref = "groovy" }
