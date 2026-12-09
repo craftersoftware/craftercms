@@ -75,8 +75,8 @@ all other transforms.
     build is left to Vite.
   - `crafterCmsVersions` lists exact releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...). The build warns
     when none of them is on a release line of the installed studio-ui.
-  - `<file>.stamp.json` is written beside every emitted file: the stamp and `externals`, the shared imports the file
-    reads at runtime. Its one runtime job is to tell Studio, before it imports the file, that the plugin is not an old
+  - `<entry>.stamp.json` is written beside each entry file (not beside the chunks an entry loads): the stamp and
+    `externals`, the shared imports the entry and the chunks it imports statically read at runtime. Its one runtime job is to tell Studio, before it imports the file, that the plugin is not an old
     one that needs the legacy `craftercms.libs` global. Studio fetches it in parallel with the bundle (once per entry
     file and session, and not at all once the legacy global is loaded). A missing manifest means unknown: the plugin
     loads as old plugins do today. Plugin Management also reads it for plugins whose code has not loaded.

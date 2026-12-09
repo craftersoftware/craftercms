@@ -27,7 +27,7 @@
  *   Node, so the names come from the importing modules (src/importers.mjs). One id per name set also means a later
  *   importer can never need a name an earlier `load` didn't see, which a single module per specifier would allow.
  * - The entry file is replaced by a wrapper that adds the build info to its default export (src/runtime.mjs), and
- *   `generateBundle` writes `<file>.stamp.json` beside every file (src/build-info.mjs).
+ *   `generateBundle` writes `<entry>.stamp.json` beside each entry file (src/build-info.mjs).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
@@ -120,6 +120,18 @@ export default function studioPlugin(options = {}) {
 		].join('\n');
 	}
 
+	// The shared imports a chunk reads at runtime, its own and those of every chunk it imports statically: all of them
+	// are evaluated before the chunk runs, so the manifest of an entry has to name them all.
+	function externalsOf(bundle, fileName, seen = new Set()) {
+		const chunk = bundle[fileName];
+		if (!chunk || chunk.type !== 'chunk' || seen.has(fileName)) return [];
+		seen.add(fileName);
+		const own = Object.keys(chunk.modules)
+			.filter((id) => id.startsWith(PREFIX))
+			.map((id) => id.slice(PREFIX.length).split(SEPARATOR)[0]);
+		return [...own, ...chunk.imports.flatMap((imported) => externalsOf(bundle, imported, seen))];
+	}
+
 	return {
 		name: 'craftercms-studio',
 		// Vite only (Rollup ignores it). Without it Vite's own resolver runs first and silently bundles React and MUI, with
@@ -183,17 +195,15 @@ export default function studioPlugin(options = {}) {
 					.map((name) => `export const ${name} = __module[${JSON.stringify(name)}];`)
 			].join('\n');
 		},
-		// Checks first, so a plugin that would run wrong never gets written; then one manifest per emitted JavaScript file.
+		// Checks every chunk first, so a plugin that would run wrong never gets written; then writes the manifests.
 		generateBundle(_, bundle) {
 			const problems = [];
 			for (const chunk of Object.values(bundle)) {
 				if (chunk.type !== 'chunk') continue;
-				const externals = [];
 				for (const specifier of [...chunk.imports, ...chunk.dynamicImports]) {
 					if (isShared(specifier)) problems.push(`${chunk.fileName} still imports "${specifier}".`);
 				}
 				for (const id of Object.keys(chunk.modules)) {
-					if (id.startsWith(PREFIX)) externals.push(id.slice(PREFIX.length).split(SEPARATOR)[0]);
 					const specifier = specifierOfInstalledModule(id);
 					// Which studio-ui paths may be bundled is for the contract to say (#9655, spec W4), not this check.
 					if (
@@ -204,11 +214,16 @@ export default function studioPlugin(options = {}) {
 						problems.push(`${chunk.fileName} bundles ${id}.`);
 					}
 				}
-				// Studio reads this before importing the file: the build info and the shared imports the file reads at runtime.
+			}
+			// One manifest per entry file (#9655): Studio only ever imports entries, and reads `<entry>.stamp.json` before
+			// it does. Chunks that entries import get none, so a plugin's installed files don't grow with its chunking.
+			for (const chunk of Object.values(bundle)) {
+				if (chunk.type !== 'chunk' || !chunk.isEntry) continue;
+				const externals = [...new Set(externalsOf(bundle, chunk.fileName))].sort();
 				this.emitFile({
 					type: 'asset',
 					fileName: `${chunk.fileName}.stamp.json`,
-					source: JSON.stringify({ ...build, externals: externals.sort() }, null, 2)
+					source: JSON.stringify({ ...build, externals }, null, 2)
 				});
 			}
 			if (problems.length) {
