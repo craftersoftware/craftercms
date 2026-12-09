@@ -67,10 +67,9 @@ import static org.craftercms.studio.controller.rest.ValidationUtils.validateValu
  * {@code url(...)} assets, source maps) against the folder of the file's own URL, so only when the URL path is the file
  * path do those references reach sibling files of the same plugin.</p>
  *
- * <p>The file path is relative to the root folder of the plugin, not to the folder of one of its
- * {@code type}/{@code name} entries (for example {@code control/my-control/index.js}). Entries of a plugin can share
- * code (a chunk imported by relative path from several entries, like {@code ../../shared-<hash>.mjs}), and those
- * shared files live at the plugin root or in folders that are not inside any entry.</p>
+ * <p>The file path is relative to the root folder of the plugin, not to a {@code type}/{@code name} folder (for example
+ * {@code control/my-control/index.js}): entries import by relative path chunks that are shared between them or loaded
+ * lazily, and those live outside of the entry folders (#9656).</p>
  *
  * <p>Plugin file URLs are listed in {@code crafter.engine.header.etag.include.urls} (see
  * {@code overlay-config.properties}) so they are served with an ETag and revalidated by the browser. Authentication is
@@ -90,10 +89,9 @@ public class PluginController {
 	private static final Logger logger = LoggerFactory.getLogger(PluginController.class);
 
 	/**
-	 * Value of the {@code pluginId} path segment for plugins that were installed without an id. The path form can't
-	 * leave the segment empty because the remaining segments would shift. Those plugins don't have a root folder of
-	 * their own (their {@code type}/{@code name} folders are directly in the plugins folder of the site), so their file
-	 * paths must include the {@code type}, the {@code name} and the file.
+	 * Value of the {@code pluginId} path segment for plugins installed without an id (the segment can't be left empty,
+	 * the others would shift). They have no root of their own: their {@code type}/{@code name} folders are in the
+	 * plugin folder pattern of the site, so the path must include the {@code type}, the {@code name} and the file.
 	 */
 	public static final String NO_PLUGIN_ID = "_";
 
@@ -151,6 +149,7 @@ public class PluginController {
 		throws ContentNotFoundException, SiteNotFoundException, ValidationException, InvalidParametersException {
 		// Neither the file path (a wildcard) nor the plugin id (it can be the placeholder, which is shorter than what a
 		// content path allows) can be validated through annotations like the other parameters
+		// '_' is a plugin without id, which the service reads with the plugin folder pattern of the site
 		String realPluginId = NO_PLUGIN_ID.equals(pluginId) ? null : pluginId;
 		if (realPluginId != null) {
 			validatePath("pluginId", realPluginId);
@@ -161,7 +160,9 @@ public class PluginController {
 		}
 		validatePath("path", path);
 
-		// The service makes sure that the path doesn't leave the root folder of the plugin
+		// The plugin id is not checked against the installed plugins, so a short id like 'org' reaches the files of the
+		// 'org.*' plugins. That is accepted: same site, same permission check and files that are already readable.
+		// The service makes sure that the path doesn't leave the root folder of the plugin.
 		Resource resource = configurationService.getPluginFile(siteId, realPluginId, path);
 
 		return createResponse(resource, path);

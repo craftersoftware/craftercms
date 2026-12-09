@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,9 +42,12 @@ import static org.craftercms.studio.api.v2.utils.StudioConfiguration.PLUGIN_BASE
  * <ul>
  *     <li>for plugins with an id the path is relative to the root of the plugin, so a file at the root, a file in a
  *     {@code type}/{@code name} folder and a file in any other folder are all read;</li>
- *     <li>the {@code (type, name, filename)} signature delegates to the path signature and reads the same file;</li>
+ *     <li>the {@code (type, name, filename)} signature (the 4.x URL) reads the same file as the path
+ *     {@code <type>/<name>/<filename>}, and keeps working without a filename, in which case it requests the folder;</li>
  *     <li>for plugins without an id the root is the plugins folder of the site, so the path must have at least the
- *     {@code type}, the {@code name} and the file;</li>
+ *     {@code type}, the {@code name} and the file (this doesn't apply to the 4.x signature);</li>
+ *     <li>with a plugin folder pattern that doesn't end with {@code /${type}/${name}} there is no plugin root, so
+ *     {@code <type>/<name>/<file>} paths and the 4.x signature are read with the pattern and other paths are rejected;</li>
  *     <li>the file must stay inside the root once the path is normalized, whatever the way to leave it (parent
  *     segments, backslashes, a file in the plugins folder shared by every plugin).</li>
  * </ul>
@@ -72,7 +75,7 @@ public class ConfigurationServiceInternalImplPluginFileTest {
 		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/config/studio/plugins/${type}/${name}");
 		when(contentService.getContentAsResource(anyString(), anyString())).thenReturn(resource);
 
-		service = spy(new ConfigurationServiceInternalImpl());
+		service = new ConfigurationServiceInternalImpl();
 		service.setContentService(contentService);
 		service.setStudioConfiguration(studioConfiguration);
 		service.setServicesConfig(servicesConfig);
@@ -118,12 +121,14 @@ public class ConfigurationServiceInternalImplPluginFileTest {
 	}
 
 	@Test
-	public void typeNameAndFilenameSignatureDelegatesToThePathSignature() throws Exception {
-		service.getPluginFile(SITE_ID, PLUGIN_ID, "control", "my-control", "dist/index.js");
-		service.getPluginFile(SITE_ID, null, "control", "my-control", "/index.js");
+	public void typeNameAndFilenameSignatureReadsTheSameFileAsThePathForEveryKindOfPlugin() throws Exception {
+		service.getPluginFile(SITE_ID, PLUGIN_ID, "control", "my-control", "/dist/index.js");
+		service.getPluginFile(SITE_ID, PLUGIN_ID, "control/my-control/dist/index.js");
+		service.getPluginFile(SITE_ID, null, "control", "my-control", "/dist/index.js");
+		service.getPluginFile(SITE_ID, null, "control/my-control/dist/index.js");
 
-		verify(service).getPluginFile(SITE_ID, PLUGIN_ID, "control/my-control/dist/index.js");
-		verify(service).getPluginFile(SITE_ID, null, "control/my-control/index.js");
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, ID_ROOT + "/control/my-control/dist/index.js");
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, NO_ID_ROOT + "/control/my-control/dist/index.js");
 	}
 
 	@Test
@@ -136,12 +141,26 @@ public class ConfigurationServiceInternalImplPluginFileTest {
 	}
 
 	@Test
-	public void typeNameAndFilenameSignatureRejectsTheFilesOutsideThePlugin() {
-		assertThrows(InvalidParametersException.class,
-			() -> service.getPluginFile(SITE_ID, PLUGIN_ID, "control", "my-control", "../../../x.js"));
-		assertThrows(InvalidParametersException.class,
-			() -> service.getPluginFile(SITE_ID, null, "control", "my-control", null));
+	public void typeNameAndFilenameSignatureRejectsTheFilesOutsideTheEntryFolder() {
+		for (String pluginId : new String[] {PLUGIN_ID, null}) {
+			assertThrows(InvalidParametersException.class,
+				() -> service.getPluginFile(SITE_ID, pluginId, "control", "my-control", "../../../x.js"));
+			assertThrows(InvalidParametersException.class,
+				() -> service.getPluginFile(SITE_ID, pluginId, "control", "my-control", "../other/x.js"));
+		}
 		verifyNoInteractions(contentService);
+	}
+
+	// The 4.x URL accepted a missing filename and requested the folder of the entry, with or without plugin id. The
+	// minimum of segments is a rule of the path signature only.
+	@Test
+	public void typeNameAndFilenameSignatureWithoutFilenameRequestsTheEntryFolder() throws Exception {
+		service.getPluginFile(SITE_ID, PLUGIN_ID, "control", "my-control", null);
+		service.getPluginFile(SITE_ID, null, "control", "my-control", null);
+		service.getPluginFile(SITE_ID, "", "control", "my-control", "");
+
+		verify(contentService).getContentAsResource(SITE_ID, ID_ROOT + "/control/my-control");
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, NO_ID_ROOT + "/control/my-control");
 	}
 
 	@Test
@@ -203,13 +222,43 @@ public class ConfigurationServiceInternalImplPluginFileTest {
 		assertThrows(ContentNotFoundException.class, () -> service.getPluginFile(SITE_ID, PLUGIN_ID, "missing.js"));
 	}
 
+	// Patterns that don't end with /${type}/${name} have no root that can be derived, but the lookup that they always
+	// supported (type, name and file replaced in the pattern) must keep working.
 	@Test
-	public void patternThatDoesNotEndWithTypeAndNameIsAConfigurationError() throws Exception {
-		when(studioConfiguration.getProperty(PLUGIN_BASE_PATTERN)).thenReturn("/plugins/${id}/${name}/${type}");
-		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/plugins/${type}");
+	public void patternThatDoesNotEndWithTypeAndNameReadsTypeNameAndFilePaths() throws Exception {
+		when(studioConfiguration.getProperty(PLUGIN_BASE_PATTERN)).thenReturn("/plugins/${id}/${name}/files/${type}");
+		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/plugins/${type}-${name}/dist");
 
-		assertThrows(IllegalStateException.class, () -> service.getPluginFile(SITE_ID, PLUGIN_ID, "index.js"));
-		assertThrows(IllegalStateException.class, () -> service.getPluginFile(SITE_ID, null, "a/b/index.js"));
+		service.getPluginFile(SITE_ID, PLUGIN_ID, "control/my-control/index.js");
+		service.getPluginFile(SITE_ID, PLUGIN_ID, "control", "my-control", "index.js");
+		service.getPluginFile(SITE_ID, null, "control/my-control/css/main.css");
+		service.getPluginFile(SITE_ID, null, "control", "my-control", "css/main.css");
+
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, "/plugins/org/acme/plugin/my-control/files/control/index.js");
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, "/plugins/control-my-control/dist/css/main.css");
+	}
+
+	@Test
+	public void patternThatDoesNotEndWithTypeAndNameRejectsPathsWithoutTypeAndName() throws Exception {
+		when(studioConfiguration.getProperty(PLUGIN_BASE_PATTERN)).thenReturn("/plugins/${id}/${name}/files/${type}");
+		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/plugins/${type}-${name}/dist");
+
+		for (String path : new String[] {"", "index.js", "control/index.js", "control/my-control", "../x/y/z.js"}) {
+			assertThrows(path, InvalidParametersException.class, () -> service.getPluginFile(SITE_ID, PLUGIN_ID, path));
+			assertThrows(path, InvalidParametersException.class, () -> service.getPluginFile(SITE_ID, null, path));
+		}
+		verifyNoInteractions(contentService);
+	}
+
+	@Test
+	public void patternThatDoesNotEndWithTypeAndNameKeepsTheFilesInsideTheEntryFolder() throws Exception {
+		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/plugins/${type}-${name}/dist");
+
+		assertThrows(InvalidParametersException.class,
+			() -> service.getPluginFile(SITE_ID, null, "control/my-control/../../x/y.js"));
+		assertThrows(InvalidParametersException.class,
+			() -> service.getPluginFile(SITE_ID, null, "control", "my-control", "../other.js"));
+		verifyNoInteractions(contentService);
 	}
 
 	@Test

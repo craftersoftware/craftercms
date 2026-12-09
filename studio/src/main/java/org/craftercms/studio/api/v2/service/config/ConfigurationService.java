@@ -148,15 +148,13 @@ public interface ConfigurationService {
 		throws ServiceLayerException, UserNotFoundException, AuthenticationException;
 
 	/**
-	 * Get a file from a plugin, from the folder of one of its {@code type}/{@code name} entries.
-	 *
-	 * <p>This is the {@code <type>/<name>/<filename>} case of {@link #getPluginFile(String, String, String)}.</p>
+	 * Get a file from a plugin, from the folder of one of its {@code type}/{@code name} entries (the 4.x lookup).
 	 *
 	 * @param siteId   the id of site
 	 * @param pluginId the id of the plugin, empty for plugins installed without one
 	 * @param type     the type of plugin
 	 * @param name     the name of the plugin
-	 * @param filename the path and name of the file
+	 * @param filename the path and name of the file inside the folder, if empty the folder itself is requested
 	 * @return the file as a resource
 	 * @throws ContentNotFoundException   if there is any issue reading the file from the repository
 	 * @throws InvalidParametersException if the file is not inside the folder of the plugin
@@ -167,21 +165,24 @@ public interface ConfigurationService {
 	/**
 	 * Get a file from a plugin using its path relative to the root folder of the plugin.
 	 *
-	 * <p>The files of a plugin that are shared by several of its {@code type}/{@code name} entries (for example the
-	 * chunks that its modules import by relative path) live in the root folder of the plugin, outside of those entries,
-	 * so any file under the root can be requested. See craftersoftware/craftercms#9656.</p>
+	 * <p>The root is served, and not only the {@code type}/{@code name} folders, because the entries of a plugin
+	 * import by relative path chunks that are shared between them or loaded lazily, and those live outside of the
+	 * entry folders. See craftersoftware/craftercms#9656.</p>
 	 *
-	 * <p>Plugins installed without an id don't have a root folder of their own, the folders of all of them are
-	 * together in the plugins folder of the site. For those the path must include at least the {@code type}, the
-	 * {@code name} and the file.</p>
+	 * <p>Plugins installed without an id have no root of their own: the folders of all of them are together in the
+	 * plugins folder of the site. For those the path must include at least the {@code type}, the {@code name} and
+	 * the file.</p>
+	 *
+	 * <p>The root is derived from a plugin folder pattern that ends with {@code /${type}/${name}}. For any other
+	 * pattern only paths in the form {@code <type>/<name>/<file>} can be read.</p>
 	 *
 	 * @param siteId   the id of site
 	 * @param pluginId the id of the plugin, empty for plugins installed without one
 	 * @param path     the path of the file, relative to the root folder of the plugin
 	 * @return the file as a resource
 	 * @throws ContentNotFoundException   if there is any issue reading the file from the repository
-	 * @throws InvalidParametersException if the path is not inside the folder of the plugin, or if a plugin without id
-	 *                                    doesn't include the {@code type}, {@code name} and file
+	 * @throws InvalidParametersException if the path is not inside the folder of the plugin or it can't be mapped to
+	 *                                    the plugin folder pattern
 	 */
 	Resource getPluginFile(String siteId, String pluginId, String path)
 		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException;

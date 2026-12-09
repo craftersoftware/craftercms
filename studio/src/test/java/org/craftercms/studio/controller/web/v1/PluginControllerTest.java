@@ -280,6 +280,23 @@ public class PluginControllerTest {
 		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "dist/index.js");
 	}
 
+	// The filename was never required: the service looks up the folder of the entry and the outcome (a missing
+	// folder, here) is what the client gets
+	@Test
+	public void legacyUrlWithoutFilenameIsPassedToTheServiceAsBefore() throws Exception {
+		when(configurationService.getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, null))
+			.thenThrow(new ContentNotFoundException("/folder", SITE_ID, "not found"));
+
+		mvc.perform(get("/1/plugin/file")
+				.param("siteId", SITE_ID)
+				.param("type", TYPE)
+				.param("name", NAME)
+				.param("pluginId", PLUGIN_ID))
+			.andExpect(status().isNotFound());
+
+		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, null);
+	}
+
 	@Test
 	public void legacyUrlWithoutPluginIdResolvesTheFile() throws Exception {
 		givenLegacyFile(null, "index.js", "console.log(1);");
