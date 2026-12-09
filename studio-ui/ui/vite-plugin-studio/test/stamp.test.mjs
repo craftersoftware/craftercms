@@ -16,7 +16,7 @@
 
 // Covers the build stamp (craftersoftware/craftercms#9655, spec W2): `craftercms-plugin.yaml` and the installed
 // studio-ui are read, a mismatch or a missing file only warns, one `<entry>.stamp.json` manifest is written beside
-// each entry file (none for the chunks it loads) with the shared imports of the entry and its static chunks, and the
+// each entry file with the shared imports of the entry, and the
 // default export carries the same info (test/entry.test.mjs covers how). Runs on Rollup 4, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,16 +49,7 @@ const patched = createProject({
 	'craftercms-plugin.yaml': yaml([{ major: 5, minor: 0, patch: 3 }])
 });
 const withoutYaml = createProject({ 'src/index.js': entry });
-// An entry with a lazily loaded chunk, and two entries sharing a statically imported chunk.
-const chunked = createProject({
-	'craftercms-plugin.yaml': yaml([{ major: 5, minor: 0 }]),
-	'src/index.js': `export default { id: 'org.example.plugin', load: () => import('./lazy.js') };`,
-	'src/lazy.js': `import { Button } from '@mui/material'; export const lazy = Button;`,
-	'src/a.js': `import { shared } from './shared.js'; export default { id: 'a', shared };`,
-	'src/b.js': `import { shared } from './shared.js'; export default { id: 'b', shared };`,
-	'src/shared.js': `import { useState } from 'react'; export const shared = useState;`
-});
-after(() => [matching, mismatching, patched, withoutYaml, chunked].forEach((project) => project.dispose()));
+after(() => [matching, mismatching, patched, withoutYaml].forEach((project) => project.dispose()));
 
 const stampOf = (output) => {
 	const chunk = output.find((item) => item.type === 'chunk' && item.isEntry);
@@ -117,17 +108,6 @@ for (const [name, build] of Object.entries(tools)) {
 			);
 		});
 
-		it('writes a manifest for the entry file only, not for the chunks it loads', async () => {
-			const output = await build(chunked.root, 'src/index.js', [studioPlugin({ root: chunked.root })]);
-			const chunks = output.filter((item) => item.type === 'chunk');
-			assert.ok(chunks.length > 1, 'the lazy import makes a second chunk');
-			const manifests = output.filter((item) => item.fileName.endsWith('.stamp.json')).map((item) => item.fileName);
-			assert.deepEqual(
-				manifests,
-				chunks.filter((chunk) => chunk.isEntry).map((chunk) => `${chunk.fileName}.stamp.json`)
-			);
-		});
-
 		it('carries the same build info on the default export', async () => {
 			const output = await build(matching.root, 'src/index.js', [studioPlugin({ root: matching.root })]);
 			// The descriptor carries the stamp without `externals`, which only the manifest needs.
@@ -180,25 +160,3 @@ for (const [name, build] of Object.entries(tools)) {
 		});
 	});
 }
-
-describe('manifests of entries that share a chunk (Rollup)', () => {
-	it('name the shared imports of the chunks each entry imports statically', async () => {
-		const { rollup } = await import('rollup');
-		const { nodeResolve } = await import('@rollup/plugin-node-resolve');
-		const bundle = await rollup({
-			input: { a: `${chunked.root}/src/a.js`, b: `${chunked.root}/src/b.js` },
-			plugins: [studioPlugin({ root: chunked.root }), nodeResolve()],
-			onwarn: () => {}
-		});
-		const { output } = await bundle.generate({ format: 'es', entryFileNames: '[name].js' });
-		await bundle.close();
-		const manifest = (name) => JSON.parse(output.find((item) => item.fileName === `${name}.js.stamp.json`).source);
-		assert.ok(
-			output.some((item) => item.type === 'chunk' && !item.isEntry),
-			'the shared module is its own chunk'
-		);
-		assert.deepEqual(manifest('a').externals, ['react']);
-		assert.deepEqual(manifest('b').externals, ['react']);
-		assert.equal(output.filter((item) => item.fileName.endsWith('.stamp.json')).length, 2);
-	});
-});

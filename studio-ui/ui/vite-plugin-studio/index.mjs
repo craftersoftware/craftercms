@@ -29,6 +29,12 @@
  * - The entry file is replaced by a wrapper that adds the build info to the descriptor export Studio loads (a named
  *   `plugin`, else the default; src/runtime.mjs), and
  *   `generateBundle` writes `<entry>.stamp.json` beside each entry file (src/build-info.mjs).
+ * - Each shared module calls `readShared` of src/registry.mjs, bundled once per plugin file: one registry check, one
+ *   error text and one lookup per specifier, however many shared imports the plugin has. The shared libraries are the
+ *   one table `sharedLibraries` in src/shared.mjs.
+ * - Every wrapped entry has to be self-contained: Studio loads a plugin file from the URL of its file service, so a
+ *   relative import of another file of the build is a 404. `generateBundle` fails the build when an entry has one
+ *   (`checkEntriesAreSelfContained`), which is why a plugin with several entries is built once per entry (README).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
@@ -43,13 +49,18 @@ import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './
 // Ids of the modules the plugin generates. The \0 prefix keeps every other plugin (Vite's, node-resolve) away from them.
 const PREFIX = '\0studio-module:';
 const ENTRY_PREFIX = '\0studio-entry:';
-// The code that stamps the descriptor at runtime (src/runtime.mjs), bundled into the plugin as an ordinary module.
-// Its comments (the licence header and the design notes) are for this repository, not for every plugin bundle, so they
-// are dropped; the file is written to make that safe (no comment markers inside strings).
+// Code that runs inside the plugin (src/runtime.mjs stamps the descriptor, src/registry.mjs reads shared libraries),
+// bundled into each plugin file as ordinary modules. Their comments (the licence header and the design notes) are for
+// this repository, not for every plugin bundle, so they are dropped; the files are written to make that safe (no
+// comment markers inside strings).
 const RUNTIME_ID = '\0studio-runtime';
-const runtimeSource = readFileSync(new URL('./src/runtime.mjs', import.meta.url), 'utf8')
-	.replace(/\/\*[\s\S]*?\*\//g, '')
-	.replace(/^\s*\/\/.*$/gm, '');
+const REGISTRY_ID = '\0studio-registry';
+const runtimeSourceOf = (file) =>
+	readFileSync(new URL(file, import.meta.url), 'utf8')
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/^\s*\/\/.*$/gm, '');
+const runtimeSource = runtimeSourceOf('./src/runtime.mjs');
+const registrySource = runtimeSourceOf('./src/registry.mjs');
 // Only script modules can be wrapped. Other entries (an `index.html` in a Vite app build, another plugin's virtual
 // entry) are left to their own plugins: Vite's HTML plugin, for one, finds its chunk by the HTML file's id.
 const scriptEntry = /^[^\0].*\.[cm]?[jt]sx?(\?.*)?$/;
@@ -84,6 +95,9 @@ export default function studioPlugin(options = {}) {
 		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null);
 	const warned = new Set();
 	let root = options.root;
+	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
+	// searched from; the installed @craftercms/studio-ui is looked up from here (see createBuildInfo).
+	let buildDir;
 	let build;
 	// Each module's code after every other transform: plain JavaScript, whatever the author wrote (TypeScript, JSX).
 	const transformed = new Map();
@@ -93,7 +107,7 @@ export default function studioPlugin(options = {}) {
 	function warnOnce(context, message) {
 		if (warned.has(message)) return;
 		warned.add(message);
-		context.warn(`[studio] ${message}`);
+		context.warn(message);
 	}
 
 	function importedNames(context, importer, specifier) {
@@ -166,16 +180,48 @@ export default function studioPlugin(options = {}) {
 		}
 	}
 
-	// The shared imports a chunk reads at runtime, its own and those of every chunk it imports statically: all of them
-	// are evaluated before the chunk runs, so the manifest of an entry has to name them all.
-	function externalsOf(bundle, fileName, seen = new Set()) {
-		const chunk = bundle[fileName];
-		if (!chunk || chunk.type !== 'chunk' || seen.has(fileName)) return [];
-		seen.add(fileName);
-		const own = Object.keys(chunk.modules)
+	// The shared imports an entry file reads at runtime. The entry is self-contained (checkEntriesAreSelfContained fails
+	// the build otherwise), so they are all in its own chunk; the manifest names them so that Studio knows, before it
+	// imports the file, whether the plugin needs the legacy `craftercms.libs` global.
+	function externalsOf(chunk) {
+		return Object.keys(chunk.modules)
 			.filter((id) => id.startsWith(PREFIX))
 			.map((id) => id.slice(PREFIX.length).split(SEPARATOR)[0]);
-		return [...own, ...chunk.imports.flatMap((imported) => externalsOf(bundle, imported, seen))];
+	}
+
+	const isWrappedEntry = (chunk) =>
+		chunk.type === 'chunk' && chunk.isEntry && Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX));
+
+	// Studio imports a plugin file by the URL of its file service (`/studio/1/plugin/<site>/file?type=..&name=..&filename=..`),
+	// so a relative import inside it (`./chunk-abc.js`, or the `../_studio-runtime-abc.mjs` of a build with several entries)
+	// resolves to a path that doesn't exist there and fails with a 404 when the plugin loads. Nothing of the build says so:
+	// it succeeds and the plugin breaks in the browser. Every entry file has to be self-contained, which means one build per
+	// entry file (each build inlines what it needs), and no code splitting inside an entry. Fail the build, naming the
+	// entries and what they import, instead of shipping that (craftersoftware/craftercms#9655, found building
+	// craftercms/authoring-ui-plugin-examples#7 with three entries in one build). Only entries the preset wrapped are
+	// checked: an `index.html` app build is not loaded by Studio's plugin loader.
+	function checkEntriesAreSelfContained(context, bundle) {
+		const lines = [];
+		let lazy = false;
+		for (const chunk of Object.values(bundle)) {
+			if (!isWrappedEntry(chunk)) continue;
+			// Another file of the build (an entry too: one entry importing another is the same 404). Rolldown lists the
+			// entry itself among its dynamic imports when they are inlined.
+			const isChunk = (fileName) => fileName !== chunk.fileName && bundle[fileName]?.type === 'chunk';
+			const imported = chunk.imports.filter(isChunk);
+			const dynamic = chunk.dynamicImports.filter(isChunk);
+			if (dynamic.length) lazy = true;
+			if (imported.length) lines.push(`${chunk.fileName} imports ${imported.join(', ')}`);
+			if (dynamic.length) lines.push(`${chunk.fileName} imports on demand (import()) ${dynamic.join(', ')}`);
+		}
+		if (!lines.length) return;
+		context.error(
+			`Studio loads each plugin file on its own, from a URL of its file service, so an entry file can't import another file of the build: the relative import fails with a 404 when the plugin loads. These entries import other files of this build:\n${lines.join('\n')}\n` +
+				`Build each entry separately, one build per entry file, so that every output file is self-contained (see "One build per entry" in the README of @craftercms/vite-plugin-studio).` +
+				(lazy
+					? ` For imports on demand inside one entry, bundle them into it instead of splitting them out (\`output.inlineDynamicImports: true\`, in Vite under \`build.rollupOptions.output\`).`
+					: '')
+		);
 	}
 
 	return {
@@ -188,9 +234,17 @@ export default function studioPlugin(options = {}) {
 		// Vite only: the directory the build is for, where the search for craftercms-plugin.yaml starts.
 		configResolved(config) {
 			root ??= config.root;
+			buildDir = config.root;
+		},
+		// Rollup prints "Module level directives cause errors when bundled, "use client" ... was ignored" for every
+		// `@mui/icons-material` module the plugin bundles (they start with 'use client', a hint for React Server
+		// Components). The directive is meaningless in a Studio plugin, and the preset is what makes icons bundled, so
+		// the warning is about nothing the author can act on. Other modules' directives are still reported.
+		onLog(_level, log) {
+			if (log.code === 'MODULE_LEVEL_DIRECTIVE' && /[\\/]@mui[\\/]icons-material[\\/]/.test(log.id ?? '')) return false;
 		},
 		buildStart() {
-			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(`[studio] ${message}`));
+			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(message), buildDir ?? process.cwd());
 			warned.clear();
 			transformed.clear();
 			foreignWidgetIds.clear();
@@ -206,7 +260,14 @@ export default function studioPlugin(options = {}) {
 			}
 		},
 		async resolveId(source, importer, resolveOptions) {
-			if (source.startsWith(PREFIX) || source.startsWith(ENTRY_PREFIX) || source === RUNTIME_ID) return source;
+			if (
+				source.startsWith(PREFIX) ||
+				source.startsWith(ENTRY_PREFIX) ||
+				source === RUNTIME_ID ||
+				source === REGISTRY_ID
+			) {
+				return source;
+			}
 			if (resolveOptions.isEntry) {
 				// The entry is replaced by a module that re-exports it with the build info on its descriptor.
 				const entry = await this.resolve(source, importer, { ...resolveOptions, skipSelf: true });
@@ -228,13 +289,13 @@ export default function studioPlugin(options = {}) {
 		async load(id) {
 			if (id.startsWith(ENTRY_PREFIX)) return loadEntry(this, id.slice(ENTRY_PREFIX.length));
 			if (id === RUNTIME_ID) return runtimeSource;
+			if (id === REGISTRY_ID) return registrySource;
 			if (!id.startsWith(PREFIX)) return null;
 			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
-			// Runs when the plugin file evaluates. Studio creates the registry before it can import any plugin.
+			// Runs when the plugin file evaluates (src/registry.mjs: one registry check and error text per plugin file).
 			return [
-				`const __registry = globalThis.craftercms && globalThis.craftercms.modules;`,
-				`if (!__registry) throw new Error('This plugin was built with @craftercms/vite-plugin-studio and needs a Studio that provides craftercms.modules (CrafterCMS 5+).');`,
-				`const __module = __registry.get(${JSON.stringify(specifier)});`,
+				`import { readShared } from ${JSON.stringify(REGISTRY_ID)};`,
+				`const __module = readShared(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
 				...names
 					.split(',')
@@ -245,10 +306,12 @@ export default function studioPlugin(options = {}) {
 		// Checks every chunk first, so a plugin that would run wrong never gets written; then writes the manifests.
 		generateBundle(_, bundle) {
 			const problems = [];
+			const surviving = [];
+			const bundled = [];
 			for (const chunk of Object.values(bundle)) {
 				if (chunk.type !== 'chunk') continue;
 				for (const specifier of [...chunk.imports, ...chunk.dynamicImports]) {
-					if (isShared(specifier)) problems.push(`${chunk.fileName} still imports "${specifier}".`);
+					if (isShared(specifier)) surviving.push(`${chunk.fileName} still imports "${specifier}".`);
 				}
 				for (const id of Object.keys(chunk.modules)) {
 					const specifier = specifierOfInstalledModule(id);
@@ -258,15 +321,17 @@ export default function studioPlugin(options = {}) {
 						!studioUiSpecifier.test(specifier) &&
 						(isShared(specifier) || isShared(packageName(specifier)))
 					) {
-						problems.push(`${chunk.fileName} bundles ${id}.`);
+						bundled.push(`${chunk.fileName} bundles ${id}.`);
 					}
 				}
 			}
-			// One manifest per entry file (#9655): Studio only ever imports entries, and reads `<entry>.stamp.json` before
-			// it does. Chunks that entries import get none, so a plugin's installed files don't grow with its chunking.
+			problems.push(...surviving, ...bundled);
+			checkEntriesAreSelfContained(this, bundle);
+			// One manifest per entry file (#9655): Studio only ever imports entry files, and reads `<entry>.stamp.json` before
+			// it does. Only the entries the preset wrapped are plugin files; an `index.html` app build has none.
 			for (const chunk of Object.values(bundle)) {
-				if (chunk.type !== 'chunk' || !chunk.isEntry) continue;
-				const externals = [...new Set(externalsOf(bundle, chunk.fileName))].sort();
+				if (!isWrappedEntry(chunk)) continue;
+				const externals = [...new Set(externalsOf(chunk))].sort();
 				this.emitFile({
 					type: 'asset',
 					fileName: `${chunk.fileName}.stamp.json`,
@@ -276,12 +341,24 @@ export default function studioPlugin(options = {}) {
 			if (foreignWidgetIds.size) {
 				const list = [...foreignWidgetIds].map(([file, ids]) => `${file}: ${ids.join(', ')}`).join('\n');
 				const message = `Widget ids should start with the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
-				if (widgetIdPrefix === 'error') this.error(`[studio] ${message}`);
-				this.warn(`[studio] ${message} Set widgetIdPrefix: 'error' to fail the build instead.`);
+				if (widgetIdPrefix === 'error') this.error(message);
+				this.warn(`${message} Set widgetIdPrefix: 'error' to fail the build instead.`);
 			}
 			if (problems.length) {
+				// Two different mistakes end up here, with different fixes.
+				const fixes = [];
+				if (surviving.length) {
+					fixes.push(
+						`Remove these libraries from "external" (\`build.rollupOptions.external\` in Vite, \`external\` in Rollup): the preset reads them from Studio itself.`
+					);
+				}
+				if (bundled.length) {
+					fixes.push(
+						`List the preset before the plugins that resolve bare imports (\`enforce: 'pre'\` is set for Vite; in Rollup put studio() before nodeResolve()), so it sees the import first.`
+					);
+				}
 				this.error(
-					`Studio provides these libraries at runtime, they must not end up in the plugin:\n${problems.join('\n')}\nIs this plugin listed before other resolvers (enforce: 'pre' in Vite, before node-resolve in Rollup), and are they missing from "external"?`
+					`Studio provides these libraries at runtime, they must not end up in the plugin:\n${problems.join('\n')}\n${fixes.join('\n')}`
 				);
 			}
 		}

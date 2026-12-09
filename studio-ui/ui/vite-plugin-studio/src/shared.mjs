@@ -26,16 +26,57 @@
 export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
 
 /**
- * Import specifiers that Studio provides at runtime through `craftercms.modules`: React, React DOM, MUI, emotion and
- * `@craftercms/studio-ui`. A plugin never bundles these, so the page runs one copy of each.
- * `@mui/icons-material` is deliberately absent: Studio holds no icons synchronously, so icons stay bundled.
+ * The libraries Studio provides to plugins through `craftercms.modules`, and so the ones a plugin never bundles: this is
+ * the one list the preset's rules are built from (craftersoftware/craftercms#9655, spec D3 and the shared-library
+ * policy). The set is what 4.x plugins already got from `craftercms.libs` (React, React DOM, MUI, emotion, react-redux,
+ * react-intl, rxjs), plus the `@mui` and `@emotion` entry points the spec's vendor list adds.
+ *
+ * - `specifier`: the import specifier the registry is read with.
+ * - `subpaths`: also every deeper path of the package (`@mui/material/Button`, `@emotion/css/create-instance`,
+ *   `rxjs/ajax`, `rxjs/webSocket`). Left out for packages whose deep paths are private (`react-intl/src/...`).
+ *   `rxjs` has it because the check for a shared library that was bundled anyway works per package: a bundled
+ *   `rxjs/ajax` would be reported as a mistake, and would also carry a second `Observable`.
+ *
+ * Why react-intl, react-redux and rxjs are here: they carry React context or singleton state (`IntlProvider`,
+ * the redux `Provider`'s store context, `Observable`/`Subject` identity). A plugin bundling its own copy reads an empty
+ * context under Studio's providers ("[React Intl] Could not find required `intl` object") and its observables don't
+ * mix with Studio's. They were externalised in the examples' Rollup config before the preset.
+ *
+ * Not here on purpose: `@mui/icons-material` (Studio holds no icons synchronously, so icons stay bundled) and
+ * `@reduxjs/toolkit` (Studio's legacy global only has `createAction` of it, so sharing it would break `createSlice`).
+ *
+ * Studio's side: the registry that implements these specifiers is created by the contract and registry change of
+ * craftersoftware/craftercms#9655 (W4); `app/src/utils/pluginSharedLibraries.test.ts` fails when this list and what
+ * Studio provides drift apart.
+ */
+export const sharedLibraries = [
+	{ specifier: 'react' },
+	{ specifier: 'react/jsx-runtime' },
+	{ specifier: 'react/jsx-dev-runtime' },
+	{ specifier: 'react-dom' },
+	{ specifier: 'react-dom/client' },
+	{ specifier: 'react-intl' },
+	{ specifier: 'react-redux' },
+	{ specifier: 'rxjs', subpaths: true },
+	{ specifier: '@mui/material', subpaths: true },
+	{ specifier: '@mui/system', subpaths: true },
+	{ specifier: '@mui/utils', subpaths: true },
+	{ specifier: '@emotion/react', subpaths: true },
+	{ specifier: '@emotion/styled', subpaths: true },
+	{ specifier: '@emotion/css', subpaths: true },
+	{ specifier: '@emotion/cache', subpaths: true }
+];
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Matchers for the import specifiers that Studio provides at runtime: {@link sharedLibraries} and every
+ * `@craftercms/studio-ui` path. A plugin never bundles these, so the page runs one copy of each.
  */
 export const defaultShared = [
-	/^react$/,
-	/^react\/jsx-(dev-)?runtime$/,
-	/^react-dom(\/client)?$/,
-	/^@mui\/(material|system|utils)(\/.*)?$/,
-	/^@emotion\/(react|styled|css|cache)(\/.*)?$/,
+	...sharedLibraries.map(
+		({ specifier, subpaths }) => new RegExp(`^${escapeRegExp(specifier)}${subpaths ? '(/.*)?' : ''}$`)
+	),
 	studioUiSpecifier
 ];
 

@@ -54,10 +54,18 @@ const formatVersion = (version) => [version.major, version.minor ?? 0, version.p
  * Build-owned info about what a plugin was built for: `pluginId`, `pluginVersion` and `crafterCmsVersions` come
  * from the `craftercms-plugin.yaml` found above `root`, `studioUi` from the installed `@craftercms/studio-ui`.
  * Never throws: anything missing is reported through `warn` and left empty, and the build goes on.
+ *
+ * `root` is where the search for `craftercms-plugin.yaml` starts (the `root` option of the preset). The installed
+ * `@craftercms/studio-ui` is looked up from `root` first and, when that finds none, from `studioUiFrom`, the directory
+ * the build runs in (the Vite root, or the current directory). A `root` that points outside the project, to reach a YAML
+ * that lives elsewhere, must not hide the studio-ui the plugin is built against: it once did (`studio({ root: '/tmp' })`
+ * reported "@craftercms/studio-ui is not installed" next to an installed one). `root` still wins when it has one, for a
+ * Rollup build started outside the plugin folder with `root` set to it.
  * @param {string} root
  * @param {(message: string) => void} warn
+ * @param {string} [studioUiFrom]
  */
-export function createBuildInfo(root, warn) {
+export function createBuildInfo(root, warn, studioUiFrom = root) {
 	const build = { pluginId: null, pluginVersion: null, crafterCmsVersions: [], studioUi: null, productVersions: [] };
 	const yamlFile = findUp(root, 'craftercms-plugin.yaml');
 	if (!yamlFile) {
@@ -76,12 +84,23 @@ export function createBuildInfo(root, warn) {
 				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions');
 			}
 			build.crafterCmsVersions = versions;
+			// What the preset writes reads Studio's libraries from `craftercms.modules`, which Studio has from 5.0 (4.5
+			// included: its studio-ui npm package is 5.0.x, but the registry is new in 5.0). A plugin that lists an earlier
+			// release claims to run where it cannot; its own build for those releases is the Rollup one with globals.
+			const before5 = versions.filter(({ major }) => major < 5);
+			if (before5.length) {
+				warn(
+					`${yamlFile} lists CrafterCMS ${before5.map(formatVersion).join(', ')}, which come before 5.0. A plugin built with @craftercms/vite-plugin-studio reads React, MUI and the other shared libraries from craftercms.modules, which Studio provides from 5.0, so it fails to load on those releases. List only 5.0 and later in crafterCmsVersions, or build the plugin for the earlier releases separately.`
+				);
+			}
 		} catch (error) {
 			warn(`Could not read ${yamlFile}: ${error.message}`);
 		}
 	}
 	// The package's `exports` need not expose package.json, so read the file from node_modules directly.
-	const studioUiFile = findUp(root, 'node_modules/@craftercms/studio-ui/package.json');
+	const studioUiPath = 'node_modules/@craftercms/studio-ui/package.json';
+	const studioUiFile =
+		findUp(root, studioUiPath) ?? (studioUiFrom === root ? null : findUp(studioUiFrom, studioUiPath));
 	if (studioUiFile) {
 		// Like the YAML, an unreadable package.json (malformed, unreadable, or without a version) is a warning and leaves
 		// both fields empty, never a failed build: the plugin still works, only its "built against" is unknown.

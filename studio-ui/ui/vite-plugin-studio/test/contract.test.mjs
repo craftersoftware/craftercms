@@ -71,7 +71,7 @@ for (const [name, build] of Object.entries(tools)) {
 			assert.equal(reported.length, 1);
 			assert.match(reported[0], /@craftercms\/studio-ui\/hooks\/useActiveSiteId/);
 			assert.ok(codeOf(output).includes(markers.studioUi), 'the import outside the contract is bundled');
-			assert.ok(codeOf(output).includes('.get("@craftercms/studio-ui/services/content")'), 'the contract one is not');
+			assert.ok(codeOf(output).includes('("@craftercms/studio-ui/services/content")'), 'the contract one is not');
 		});
 
 		it('declares the names the map lists even when no importer names them', async () => {

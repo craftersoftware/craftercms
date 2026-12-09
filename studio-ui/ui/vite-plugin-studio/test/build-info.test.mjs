@@ -16,7 +16,12 @@
 
 // Covers that reading the build info never fails a build (craftersoftware/craftercms#9655): an unreadable or
 // malformed craftercms-plugin.yaml or @craftercms/studio-ui package.json is a warning, and the fields it would have
-// filled stay empty.
+// filled stay empty. Also covers the two checks of the preset's inputs: a YAML that lists CrafterCMS releases before 5.0
+// (the output needs Studio 5's craftercms.modules) is a warning, and `root` (where the YAML is searched from) never
+// hides an installed studio-ui.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBuildInfo } from '../src/build-info.mjs';
@@ -79,5 +84,84 @@ describe('createBuildInfo', () => {
 		assert.deepEqual(build.crafterCmsVersions, []);
 		assert.equal(warnings.length, 1);
 		assert.match(warnings[0], /crafterCmsVersions must be a list/);
+	});
+});
+
+describe('crafterCmsVersions before 5.0', () => {
+	const listing = (versions) => `
+plugin:
+    id: org.example.plugin
+    crafterCmsVersions:
+${versions.map(([major, minor, patch]) => `        - { major: ${major}, minor: ${minor}, patch: ${patch} }`).join('\n')}
+`;
+
+	it('warns once, naming the releases before 5.0 and only those', () => {
+		const { build, warnings } = read(
+			projectWith({
+				'craftercms-plugin.yaml': listing([
+					[4, 1, 2],
+					[4, 5, 0],
+					[5, 0, 0]
+				])
+			})
+		);
+		assert.equal(build.crafterCmsVersions.length, 3, 'the list is stamped as written');
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0], /lists CrafterCMS 4\.1\.2, 4\.5\.0, which come before 5\.0/);
+		assert.match(warnings[0], /craftercms\.modules/);
+		assert.doesNotMatch(warnings[0], /5\.0\.0/);
+	});
+
+	it('does not warn for 5.0 and later', () => {
+		const { warnings } = read(
+			projectWith({
+				'craftercms-plugin.yaml': listing([
+					[5, 0, 0],
+					[5, 1, 2],
+					[6, 0, 0]
+				])
+			})
+		);
+		assert.deepEqual(warnings, []);
+	});
+});
+
+describe('root and the installed studio-ui', () => {
+	const bare = [];
+	after(() => bare.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+	const bareDirectory = (files = {}) => {
+		const dir = mkdtempSync(join(tmpdir(), 'vite-plugin-studio-bare-'));
+		bare.push(dir);
+		for (const [name, content] of Object.entries(files)) {
+			mkdirSync(join(dir, name, '..'), { recursive: true });
+			writeFileSync(join(dir, name), content);
+		}
+		return dir;
+	};
+
+	it('finds the studio-ui of the build directory when root points where there is none', () => {
+		const project = projectWith({ 'craftercms-plugin.yaml': yaml });
+		const root = bareDirectory({ 'craftercms-plugin.yaml': yaml });
+		const warnings = [];
+		const build = createBuildInfo(root, (message) => warnings.push(message), project);
+		assert.equal(build.pluginId, 'org.example.plugin', 'the YAML comes from root');
+		assert.equal(build.studioUi, '6.0.0', 'the studio-ui comes from the build directory');
+		assert.deepEqual(warnings, []);
+	});
+
+	it('still prefers the studio-ui found from root', () => {
+		const project = projectWith({
+			'craftercms-plugin.yaml': yaml,
+			'node_modules/@craftercms/studio-ui/package.json': { name: '@craftercms/studio-ui', version: '6.1.0' }
+		});
+		const other = projectWith({ 'craftercms-plugin.yaml': yaml });
+		assert.equal(createBuildInfo(project, () => {}, other).studioUi, '6.1.0');
+	});
+
+	it('warns that studio-ui is not installed only when neither place has it', () => {
+		const root = bareDirectory({ 'craftercms-plugin.yaml': yaml });
+		const warnings = [];
+		createBuildInfo(root, (message) => warnings.push(message), bareDirectory());
+		assert.equal(warnings.filter((message) => message.includes('studio-ui is not installed')).length, 1);
 	});
 });

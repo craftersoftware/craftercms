@@ -1,8 +1,9 @@
 # @craftercms/vite-plugin-studio
 
-Builds a CrafterCMS Studio plugin against the libraries Studio already runs. React, MUI, emotion and
-`@craftercms/studio-ui` are not bundled into the plugin: the output reads Studio's own copy, so there is one React
-in the page and the bundle stays small.
+Builds a CrafterCMS Studio plugin against the libraries Studio already runs. React, MUI, emotion, react-redux,
+react-intl, rxjs and `@craftercms/studio-ui` are not bundled into the plugin: the output reads Studio's own copy, so
+there is one React in the page and the bundle stays small. The output needs CrafterCMS 5.0 or later (Studio provides
+`craftercms.modules` from 5.0).
 
 It is a plain Rollup plugin (it only uses Rollup hooks), so it works in Vite 7, Vite 8 (Rolldown) and Rollup 4.
 
@@ -21,6 +22,16 @@ export default defineConfig({
 	}
 });
 ```
+
+`@vitejs/plugin-react` has a release line per Vite major, and the latest one only installs on the latest Vite:
+
+| Vite | `@vitejs/plugin-react` |
+| ---- | ---------------------- |
+| 7    | `^5`                   |
+| 8    | `^6`                   |
+
+(`yarn add -D vite@^7 @vitejs/plugin-react@^5`. A plain `yarn add @vitejs/plugin-react` on Vite 7 installs 6.x, which
+asks for Vite 8.)
 
 The plugin sets `enforce: 'pre'`. Keep it: without it Vite's own resolver runs first and silently bundles React and
 MUI. The build fails if that happens (see "What fails the build").
@@ -45,12 +56,95 @@ list order and the first one to answer wins. (`@rollup/plugin-node-resolve` 16 a
 other resolvers do not.) Plugins that compile TypeScript or JSX can be anywhere: `studio()` reads each module after
 all other transforms.
 
+The package is an ES module. A CommonJS config (`rollup.config.cjs`, as in the examples repository) takes its default
+export, which Node 22 and later can `require`:
+
+```js
+// rollup.config.cjs
+const studio = require('@craftercms/vite-plugin-studio').default;
+```
+
+## One build per entry
+
+Studio loads each plugin file by itself, from the URL of its file service
+(`/studio/1/plugin/<site>/file?type=...&name=...&filename=index.js`), so an entry file can't import another file of the
+build: `import './chunk-abc.js'` resolves to a URL that doesn't exist and fails with a 404 when the plugin loads. A
+build with several entries makes exactly that (a shared chunk with the preset's own code, plus any module the entries
+share), and so does code splitting inside one entry (`import()`). The preset fails the build when an entry imports
+another file of the build, and names the entries and the files.
+
+A plugin with several entry files (a widget library, a form control, a data source) is built once per entry, and each
+output file is self-contained:
+
+```js
+// vite.config.mjs: `STUDIO_ENTRY=control vite build`, one run per entry (see "build" below)
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import studio from '@craftercms/vite-plugin-studio';
+
+const entries = {
+	library: 'src/index.tsx',
+	'control/apod': 'src/controls/apodControlPlugin.ts',
+	'datasource/apod-image': 'src/dataSources/apodImagePlugin.ts'
+};
+const name = process.env.STUDIO_ENTRY ?? 'library';
+
+export default defineConfig({
+	plugins: [react(), studio()],
+	build: {
+		// Each entry goes to its own folder: the one Studio installs it from, `<type>/<name>/index.js`.
+		outDir: `authoring/static-assets/plugins/org/example/${name}`,
+		emptyOutDir: false,
+		lib: { entry: entries[name], formats: ['es'], fileName: () => 'index.js' }
+	}
+});
+```
+
+```json
+{
+	"scripts": {
+		"build": "STUDIO_ENTRY=library vite build && STUDIO_ENTRY=control/apod vite build && STUDIO_ENTRY=datasource/apod-image vite build"
+	}
+}
+```
+
+In Rollup, a configuration array is one build per element, so each entry is its own config:
+
+```js
+// rollup.config.mjs
+import { nodeResolve } from '@rollup/plugin-node-resolve';
+import typescript from '@rollup/plugin-typescript';
+import studio from '@craftercms/vite-plugin-studio';
+
+const entry = (input, file) => ({
+	input,
+	output: { file, format: 'es' },
+	plugins: [studio(), typescript(), nodeResolve()]
+});
+
+export default [
+	entry('src/index.tsx', 'dist/library/index.js'),
+	entry('src/controls/apodControlPlugin.ts', 'dist/control/apod/index.js'),
+	entry('src/dataSources/apodImagePlugin.ts', 'dist/datasource/apod-image/index.js')
+];
+```
+
+Install each `index.js` together with its `index.js.stamp.json` (see "What it does"): copy both files, or Studio shows
+the plugin as Unknown in Plugin Management and loads it with the legacy global.
+
+For an entry that uses `import()`, keep the code in the file with `inlineDynamicImports: true` (in Vite under
+`build.rollupOptions.output`; in Rollup under `output`).
+
 ## What it does
 
-- **Shared libraries are not bundled.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`,
-  `@mui/material` (and its subpaths), `@mui/system`, `@mui/utils`, `@emotion/react|styled|css|cache` and every
-  `@craftercms/studio-ui` path are replaced by a small module that reads `globalThis.craftercms.modules` when the
-  plugin file evaluates.
+- **Shared libraries are not bundled.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `react-intl`,
+  `react-redux`, `rxjs` (and `rxjs/operators`, `rxjs/ajax` and the other subpaths), `@mui/material` (and its subpaths),
+  `@mui/system`, `@mui/utils`, `@emotion/react|styled|css|cache` and every `@craftercms/studio-ui` path are replaced by a
+  small module that reads `globalThis.craftercms.modules` when the plugin file evaluates. They are the libraries that
+  hold React contexts and singletons (`IntlProvider`, the redux store, `Observable`) Studio provides to its plugins: a
+  bundled copy would read an empty context. The list is `sharedLibraries` in `src/shared.mjs`; Studio's own
+  tests check it against what Studio provides.
+- **`@reduxjs/toolkit` stays bundled**, because Studio only provides `createAction` of it.
 - **`@mui/icons-material` stays bundled.** Studio holds no icons synchronously.
 - **Other dependencies stay bundled**, silently. A `@craftercms/studio-ui` import that is outside the contract Studio
   provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (it comes with the contract in craftersoftware/craftercms#9655), so today
@@ -86,8 +180,9 @@ all other transforms.
     one that needs the legacy `craftercms.libs` global. Studio fetches it in parallel with the bundle (once per entry
     file and session, and not at all once the legacy global is loaded). A missing manifest means unknown: the plugin
     loads as old plugins do today. Plugin Management also reads it for plugins whose code has not loaded.
-  - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, or a missing
-    `@craftercms/studio-ui` is a warning. It never fails the build.
+  - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, a YAML that lists
+    releases before 5.0 (the output reads `craftercms.modules`, which Studio provides from 5.0, so on those it fails to
+    load), or a missing `@craftercms/studio-ui` is a warning. It never fails the build.
 - **The descriptor id is the plugin id, and widget ids are checked** (craftersoftware/craftercms#9655). The descriptor
   `id` becomes the `id` of `craftercms-plugin.yaml`. Widget ids should start with `<pluginId>.`
   (`org.example.plugin.Panel`), so a widget's plugin shows in `ui.xml` and two plugins can't collide. The build reads
@@ -122,6 +217,8 @@ runtime.
 ## Options
 
 - `root`: where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory.
+  The installed `@craftercms/studio-ui` is looked up from `root` too, and, when it isn't found there, from the directory
+  the build runs in.
 - `widgetIdPrefix: 'warn' | 'error'` (default `'warn'`): what to do with widget ids that don't start with
   `<pluginId>.`. `'warn'` gives one build warning listing them; `'error'` fails the build with the same list, so a team
   can enforce the convention in CI.
@@ -129,24 +226,28 @@ runtime.
 
 ## What fails the build
 
-- A shared import is still in the output (for example `external: ['react']` in the Rollup or Vite config).
+- A shared import is still in the output (for example `external: ['react']` in the Rollup or Vite config). Remove it
+  from `external`: the preset reads it from Studio itself.
 - A module of a shared library was bundled anyway (the plugin is not first in line to resolve imports).
+- An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
+  See "One build per entry".
 - With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
 
 ## Runtime contract
 
-The output is an ES module that runs this at the top of the file, once per shared import, before anything else in the
-plugin:
+The output is an ES module that reads each shared import from the registry when the file evaluates, before anything else
+in the plugin. The code that does it (`src/registry.mjs`) is in the file once, however many shared imports it has:
 
 ```js
 const registry = globalThis.craftercms && globalThis.craftercms.modules;
 if (!registry) throw new Error('... needs a Studio that provides craftercms.modules (CrafterCMS 5+).');
 const module = registry.get(specifier); // 'react', '@mui/material/Button', '@craftercms/studio-ui/services/content', ...
+if (!module) throw new Error('This Studio does not provide "<specifier>" to plugins (craftercms.modules).');
 ```
 
 A Studio has to provide `craftercms.modules` (a `Map`-like with `get(specifier)` returning the module namespace)
-before it imports any plugin, for every specifier above. A banner comment in the bundle is not part of the
-contract.
+before it imports any plugin, for every specifier above. Each specifier is looked up once per plugin file. A banner
+comment in the bundle is not part of the contract.
 
 ## Contract map seam
 

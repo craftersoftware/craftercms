@@ -29,6 +29,9 @@ import { build as rolldownViteBuild } from 'vite8';
 export const markers = {
 	react: 'FAKE_REACT_SOURCE_MARKER',
 	mui: 'FAKE_MUI_SOURCE_MARKER',
+	intl: 'FAKE_INTL_SOURCE_MARKER',
+	redux: 'FAKE_REDUX_SOURCE_MARKER',
+	rxjs: 'FAKE_RXJS_SOURCE_MARKER',
 	icons: 'FAKE_ICONS_SOURCE_MARKER',
 	studioUi: 'FAKE_STUDIO_UI_SOURCE_MARKER'
 };
@@ -40,8 +43,20 @@ const fakePackages = {
 	'@mui/material/package.json': { name: '@mui/material', main: 'index.js' },
 	'@mui/material/index.js': `export const Button = '${markers.mui}';`,
 	'@mui/material/Box/index.js': `export default '${markers.mui}';`,
+	'react-intl/package.json': { name: 'react-intl', main: 'index.js' },
+	'react-intl/index.js': `export const useIntl = () => '${markers.intl}';`,
+	'react-redux/package.json': { name: 'react-redux', main: 'index.js' },
+	'react-redux/index.js': `export const useDispatch = () => '${markers.redux}';`,
+	'rxjs/package.json': {
+		name: 'rxjs',
+		main: 'index.js',
+		exports: { '.': './index.js', './operators': './operators.js', './ajax': './ajax.js' }
+	},
+	'rxjs/index.js': `export const of = () => '${markers.rxjs}';`,
+	'rxjs/operators.js': `export const map = () => '${markers.rxjs}';`,
+	'rxjs/ajax.js': `export const ajax = () => '${markers.rxjs}';`,
 	'@mui/icons-material/package.json': { name: '@mui/icons-material', main: 'index.js' },
-	'@mui/icons-material/Add.js': `export default '${markers.icons}';`,
+	'@mui/icons-material/Add.js': `'use client';\nexport default '${markers.icons}';`,
 	'@craftercms/studio-ui/package.json': {
 		name: '@craftercms/studio-ui',
 		version: '6.0.0',
@@ -54,9 +69,16 @@ const fakePackages = {
 	'left-pad/index.js': `export default (s) => s;`
 };
 
+// `entry` is one file (a string) or several (an object of name to file); `build` resolves to the generated files, and
+// `output` adds Rollup output options (`inlineDynamicImports`, say).
+const entriesOf = (root, entry) =>
+	typeof entry === 'string'
+		? join(root, entry)
+		: Object.fromEntries(Object.entries(entry).map(([name, file]) => [name, join(root, file)]));
+
 /** The build tools every fixture runs on. `build(root, entry, plugins, extra)` resolves to the generated files. */
 export const tools = {
-	rollup: async (root, entry, plugins, { external, onwarn, resolveFirst } = {}) => {
+	rollup: async (root, entry, plugins, { external, onwarn, resolveFirst, output: outputOptions } = {}) => {
 		// Plain Rollup has no TypeScript support: strip it the way Vite does, before the preset's own transform runs.
 		const typescript = {
 			name: 'test-typescript',
@@ -68,12 +90,12 @@ export const tools = {
 		const resolver = nodeResolve();
 		if (resolveFirst) resolver.resolveId = resolver.resolveId.handler;
 		const bundle = await rollup({
-			input: join(root, entry),
+			input: entriesOf(root, entry),
 			plugins: resolveFirst ? [resolver, typescript, ...plugins] : [typescript, ...plugins, resolver],
 			external,
 			onwarn: (warning) => onwarn?.(warning.message)
 		});
-		const { output } = await bundle.generate({ format: 'es', entryFileNames: '[name].js' });
+		const { output } = await bundle.generate({ format: 'es', entryFileNames: '[name].js', ...outputOptions });
 		await bundle.close();
 		return output;
 	},
@@ -81,7 +103,7 @@ export const tools = {
 	vite8: (root, entry, plugins, options) => viteBuildTool(rolldownViteBuild, root, entry, plugins, options)
 };
 
-async function viteBuildTool(build, root, entry, plugins, { external, onwarn } = {}) {
+async function viteBuildTool(build, root, entry, plugins, { external, onwarn, output } = {}) {
 	const logger = {
 		info() {},
 		error() {},
@@ -99,8 +121,12 @@ async function viteBuildTool(build, root, entry, plugins, { external, onwarn } =
 		build: {
 			write: false,
 			minify: false,
-			lib: { entry: join(root, entry), formats: ['es'], fileName: 'index' },
-			rollupOptions: { external }
+			lib: {
+				entry: entriesOf(root, entry),
+				formats: ['es'],
+				fileName: typeof entry === 'string' ? 'index' : (_format, name) => `${name}.js`
+			},
+			rollupOptions: { external, output }
 		}
 	});
 	return [result].flat().flatMap((item) => item.output);
@@ -118,13 +144,20 @@ export function createProject(files) {
 	return { root, dispose: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-/** Imports the generated entry chunk with `craftercms.modules` backed by `registry` (specifier to module object). */
+/**
+ * Imports the generated entry chunk with `craftercms.modules` backed by `registry`: an object of specifier to module
+ * object, a `Map`-like of your own, or `null` for a Studio that has no `craftercms.modules`.
+ */
 export async function evaluate(project, output, registry) {
 	const entry = output.find((item) => item.type === 'chunk' && item.isEntry);
 	const file = join(project.root, 'out', `${Math.random().toString(36).slice(2)}.mjs`);
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, entry.code);
-	globalThis.craftercms = { modules: new Map(Object.entries(registry)) };
+	if (registry !== null) {
+		globalThis.craftercms = {
+			modules: typeof registry.get === 'function' ? registry : new Map(Object.entries(registry))
+		};
+	}
 	try {
 		return await import(pathToFileURL(file).href);
 	} finally {

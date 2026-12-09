@@ -49,7 +49,7 @@ for (const [name, build] of Object.entries(tools)) {
 		it('fails when a shared import survives in the output', async () => {
 			await assert.rejects(
 				build(project.root, 'src/index.js', [studioPlugin()], { external: ['react'] }),
-				/still imports "react"/
+				/still imports "react"[\s\S]*Remove these libraries from "external"/
 			);
 		});
 
@@ -59,7 +59,7 @@ for (const [name, build] of Object.entries(tools)) {
 			const plugin = name === 'rollup' ? studioPlugin() : { ...studioPlugin(), enforce: undefined };
 			await assert.rejects(
 				build(project.root, 'src/index.js', [plugin], options),
-				/must not end up in the plugin[\s\S]*node_modules[\\/]react/
+				/must not end up in the plugin[\s\S]*node_modules[\\/]react[\s\S]*List the preset before the plugins that resolve bare imports/
 			);
 		});
 

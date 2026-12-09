@@ -20,10 +20,18 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
-import { specifierOfInstalledModule } from '../src/shared.mjs';
+import { defaultShared, sharedLibraries, specifierOfInstalledModule } from '../src/shared.mjs';
 import { codeOf, createProject, markers, tools } from './helpers.mjs';
 
 const project = createProject({
+	'src/context.js': `
+		import { useIntl } from 'react-intl';
+		import { useDispatch } from 'react-redux';
+		import { of } from 'rxjs';
+		import { map } from 'rxjs/operators';
+		import { ajax } from 'rxjs/ajax';
+		export default { id: 'test', ui: [useIntl, useDispatch, of, map, ajax] };
+	`,
 	'src/index.js': `
 		import { useState } from 'react';
 		import { jsx } from 'react/jsx-runtime';
@@ -60,16 +68,85 @@ for (const [name, build] of Object.entries(tools)) {
 			const code = codeOf(await build(project.root, 'src/index.js', [studioPlugin()]));
 			assert.match(code, /globalThis\.craftercms/);
 			for (const specifier of ['react', 'react/jsx-runtime', '@mui/material', '@mui/material/Box']) {
-				assert.ok(code.includes(`.get("${specifier}")`), `${specifier} is read from the registry`);
+				assert.ok(code.includes(`("${specifier}")`), `${specifier} is read from the registry`);
 			}
 			assert.ok(!code.includes(markers.react), 'no React code');
 			assert.ok(!code.includes(markers.mui), 'no MUI code');
 			assert.doesNotMatch(code, /^\s*import .* from ['"](react|@mui\/material)/m, 'no bare shared import survives');
 		});
 
+		it('does not warn about the "use client" directive of the bundled icons', async () => {
+			const warnings = [];
+			await build(project.root, 'src/index.js', [studioPlugin()], { onwarn: (message) => warnings.push(message) });
+			assert.deepEqual(
+				warnings.filter((message) => /use client|directive/i.test(message)),
+				[]
+			);
+		});
+
 		it('keeps @mui/icons-material bundled', async () => {
 			const code = codeOf(await build(project.root, 'src/index.js', [studioPlugin()]));
 			assert.ok(code.includes(markers.icons));
+		});
+	});
+}
+
+// react-intl, react-redux and rxjs carry React contexts and singletons Studio provides (IntlProvider, the redux store,
+// Observable): a plugin that bundled its own copy found no `intl` object under Studio's provider. They are shared like
+// React and MUI (found building craftercms/authoring-ui-plugin-examples#7, whose widgets use useIntl and useDispatch).
+describe('the shared library list', () => {
+	const matches = (specifier) => defaultShared.some((matcher) => matcher.test(specifier));
+
+	it('covers what 4.x plugins got from craftercms.libs, the @mui and @emotion entry points, and studio-ui', () => {
+		for (const specifier of [
+			'react',
+			'react/jsx-runtime',
+			'react-dom',
+			'react-dom/client',
+			'react-intl',
+			'react-redux',
+			'rxjs',
+			'rxjs/operators',
+			'rxjs/ajax',
+			'@mui/material',
+			'@mui/material/Button',
+			'@mui/system',
+			'@mui/utils',
+			'@emotion/react',
+			'@emotion/css/create-instance',
+			'@craftercms/studio-ui/services/content'
+		]) {
+			assert.ok(matches(specifier), `${specifier} is shared`);
+		}
+	});
+
+	it('leaves icons, @reduxjs/toolkit and look-alike names bundled', () => {
+		for (const specifier of [
+			'@mui/icons-material/Add',
+			'@reduxjs/toolkit',
+			'react-intl/src/x',
+			'rxjs-compat',
+			'reactive'
+		]) {
+			assert.ok(!matches(specifier), `${specifier} is bundled`);
+		}
+	});
+
+	it('is the table the matchers come from, with no duplicates', () => {
+		const specifiers = sharedLibraries.map(({ specifier }) => specifier);
+		assert.equal(new Set(specifiers).size, specifiers.length);
+		assert.equal(defaultShared.length, specifiers.length + 1, 'one matcher per entry, and studio-ui');
+	});
+});
+
+for (const [name, build] of Object.entries(tools)) {
+	describe(`react-intl, react-redux and rxjs on ${name}`, () => {
+		it('are read from Studio and their code is not bundled', async () => {
+			const code = codeOf(await build(project.root, 'src/context.js', [studioPlugin()]));
+			for (const specifier of ['react-intl', 'react-redux', 'rxjs', 'rxjs/operators', 'rxjs/ajax']) {
+				assert.ok(code.includes(`("${specifier}")`), `${specifier} is read from the registry`);
+			}
+			for (const marker of [markers.intl, markers.redux, markers.rxjs]) assert.ok(!code.includes(marker), marker);
 		});
 	});
 }
