@@ -19,8 +19,8 @@ import type { PaperProps } from '@mui/material/Paper';
 
 /**
  * Sign-in surface. Opaque `background.paper` in both modes, with the dark elevation overlay removed.
- * An 80% wash over `cogs.jpg` blends to about #cdcdcc, and primary text on that grey is 3.3:1.
- * On the elevated dark surface (#393939) the hovered recovery link is 4.0:1; on paper it is 6.6:1.
+ * An 80% wash over the photo, on the Dialog's 50% black backdrop, is about #cdcdcc in light
+ * (primary text 3.3:1) and about #3f3f3f in dark (the hovered link is 3.7:1). On paper it is 6.6:1.
  */
 export const loginDialogPaperProps: Pick<PaperProps, 'sx' | 'style'> = {
 	sx: {
@@ -29,6 +29,7 @@ export const loginDialogPaperProps: Pick<PaperProps, 'sx' | 'style'> = {
 		backgroundColor: (theme) => theme.palette.background.paper,
 		backgroundImage: 'none'
 	},
-	// Paper paints the overlay from this variable, inline, so a class cannot override it.
+	// `backgroundImage: 'none'` above already wins over Paper's `var(--Paper-overlay)` rule.
+	// Clearing the variable is only a safeguard if that rule ever changes.
 	style: { '--Paper-overlay': 'none' } as CSSProperties
 };

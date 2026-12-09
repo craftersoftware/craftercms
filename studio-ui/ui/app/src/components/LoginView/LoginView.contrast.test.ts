@@ -22,10 +22,10 @@
  * - Hover has no computed style here, so the button's hover wash
  *   (`alpha(primary.main, action.hoverOpacity)`) is composited on that paper.
  *
- * Before, the paper was an 80% wash over cogs.jpg. The darkest photo pixel under the dialog
- * blends to #cdcdcc (primary text 3.31:1). The audit sample was #0068DA on #cecece, 3.34:1.
- * A white pixel under 80% black is #333333: the link passes at rest (4.98:1) and fails on the
- * dark-mode hover wash (4.39:1). The elevation overlay on that white pixel is #555555 (2.94:1).
+ * Before, the paper was an 80% wash over cogs.jpg, on top of the Dialog's 50% black backdrop.
+ * The darkest photo pixel under that stack is still about #cdcdcc (primary text 3.31:1). The audit
+ * sample was #0068DA on #cecece, 3.34:1. In dark mode the wash plus the elevation overlay renders
+ * from about #2b2b2b to #3f3f3f. On #3f3f3f the link is 4.15:1 at rest and 3.70:1 on hover.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -34,25 +34,51 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { Theme } from '@mui/material/styles';
 
-const React = await import('react');
-const { createRoot } = await import('react-dom/client');
-const { act } = await import('react');
-const { useTheme, createTheme } = await import('@mui/material/styles');
-const { default: Dialog } = await import('@mui/material/Dialog');
-const { default: Button } = await import('@mui/material/Button');
-const { default: FormHelperText } = await import('@mui/material/FormHelperText');
-const { default: CrafterThemeProvider } = await import('../CrafterThemeProvider/CrafterThemeProvider.tsx');
-const { default: CredentialsErrorBanner } = await import('../CredentialsErrorBanner/CredentialsErrorBanner.tsx');
-const { loginDialogPaperProps } = await import('./loginDialogPaper.ts');
-const palette = (await import('../../styles/palette.ts')).default;
-
 const hostGlobals = globalThis as typeof globalThis & {
 	localStorage?: Storage;
 	ShadowRoot?: typeof window.ShadowRoot;
+	CustomEvent?: typeof window.CustomEvent;
+	XMLHttpRequest?: typeof XMLHttpRequest;
 };
 hostGlobals.localStorage ??= window.localStorage;
 // MUI's focus trap checks `instanceof ShadowRoot`. jsdom defines it on window, not on globalThis.
 hostGlobals.ShadowRoot ??= window.ShadowRoot;
+// Node already defines CustomEvent. jsdom's document rejects that copy, so replace it.
+hostGlobals.CustomEvent = window.CustomEvent;
+
+/** The languages request fires on mount. A failed XHR would surface as an unhandled observable error. */
+class LanguagesXhr extends window.EventTarget {
+	status = 200;
+	readyState = 4;
+	responseType = '';
+	withCredentials = false;
+	response: unknown = null;
+	responseText = '';
+	upload = new window.EventTarget();
+	open() {}
+	setRequestHeader() {}
+	abort() {}
+	getAllResponseHeaders() {
+		return 'content-type: application/json';
+	}
+	send() {
+		const body = { response: { languages: [] } };
+		this.response = this.responseType === 'json' ? body : JSON.stringify(body);
+		this.responseText = JSON.stringify(body);
+		queueMicrotask(() => this.dispatchEvent(new window.Event('load')));
+	}
+}
+hostGlobals.XMLHttpRequest = LanguagesXhr as unknown as typeof XMLHttpRequest;
+window.XMLHttpRequest = LanguagesXhr as unknown as typeof XMLHttpRequest;
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { useTheme, createTheme } = await import('@mui/material/styles');
+const { IntlProvider } = await import('react-intl');
+const { default: CrafterThemeProvider } = await import('../CrafterThemeProvider/CrafterThemeProvider.tsx');
+const { LoginViewContainer } = await import('./LoginView.tsx');
+const palette = (await import('../../styles/palette.ts')).default;
 
 interface Rgb {
 	r: number;
@@ -146,6 +172,7 @@ function Capture(props: { onTheme(theme: Theme): void }) {
 
 async function renderSignIn(mode: 'light' | 'dark') {
 	setColorScheme(mode);
+	window.history.pushState(null, '', '/studio/login?error=1');
 	let theme: Theme;
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -157,17 +184,18 @@ async function renderSignIn(mode: 'light' | 'dark') {
 				CrafterThemeProvider,
 				null,
 				createElement(
-					Dialog,
-					{ open: true, transitionDuration: 0, slotProps: { paper: loginDialogPaperProps } },
+					IntlProvider,
+					{ locale: 'en', messages: {}, onError() {} },
 					createElement(Capture, {
 						onTheme: (value) => {
 							theme = value;
 						}
 					}),
-					createElement(Button, { variant: 'text', color: 'primary' }, 'Forgot your password?'),
-					createElement(Button, { variant: 'contained', color: 'primary' }, 'Log In'),
-					createElement(FormHelperText, { error: true }, 'Passwords do not match'),
-					createElement(CredentialsErrorBanner, null, 'Incorrect username or password.')
+					createElement(LoginViewContainer, {
+						xsrfToken: 'token',
+						xsrfParamName: '_csrf',
+						passwordRequirementsMinComplexity: 4
+					})
 				)
 			) as never
 		);
@@ -189,17 +217,18 @@ describe('sign-in paper before the opaque surface', () => {
 		assert.ok(ratio(palette.red.main, '#cdcdcc') < 4.5, 'error text on the wash');
 	});
 
-	it('dark hover on an 80% black wash over a white photo pixel is under 4.5:1', () => {
+	it('dark link on the old wash over a white photo pixel is under 4.5:1', () => {
+		// Photo, then the Dialog's 50% black backdrop, then the 80% black paper and its elevation overlay.
+		// That stack is about #2b2b2b on a black pixel and #3f3f3f on a white one.
 		const theme = createTheme({ palette: { mode: 'dark', primary: { main: palette.blue.tint } } });
-		const panel = '#333333';
+		const panel = '#3f3f3f';
 		const rest = ratio(theme.palette.primary.main, panel);
 		const hovered = paint(theme.alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity), panel);
 		const hover = ratio(theme.palette.primary.main, hovered);
-		assert.ok(rest > 4.5, `rest ${rest.toFixed(2)}:1`);
+		assert.ok(Math.abs(rest - 4.15) < 0.02, `rest ${rest.toFixed(2)}:1`);
+		assert.ok(rest < 4.5, `rest ${rest.toFixed(2)}:1`);
+		assert.ok(Math.abs(hover - 3.7) < 0.02, `hover ${hover.toFixed(2)}:1 on ${hovered}`);
 		assert.ok(hover < 4.5, `hover ${hover.toFixed(2)}:1 on ${hovered}`);
-		// 16.5% white elevation overlay on that same wash.
-		const overlaid = ratio(theme.palette.primary.main, '#555555');
-		assert.ok(overlaid < 4.5, `elevation overlay ${overlaid.toFixed(2)}:1`);
 	});
 });
 
@@ -213,9 +242,9 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			assert.equal(surface.backgroundImage, 'none', surface.backgroundImage);
 			assert.deepEqual(parse(background), parse(theme.palette.background.paper));
 
-			const link = paper.querySelector<HTMLElement>('.MuiButton-text');
-			const submit = paper.querySelector<HTMLElement>('.MuiButton-contained');
-			const helper = paper.querySelector<HTMLElement>('.MuiFormHelperText-root');
+			const link = paper.querySelector<HTMLElement>('form .MuiButton-text');
+			const submit = paper.querySelector<HTMLElement>('form .MuiButton-contained');
+			const helper = paper.querySelector<HTMLElement>('.MuiInputLabel-root.Mui-error');
 			const banner = paper.querySelector<HTMLElement>('[role="alert"]');
 			assert.ok(link && submit && helper && banner);
 
