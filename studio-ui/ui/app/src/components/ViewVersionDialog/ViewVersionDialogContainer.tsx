@@ -171,9 +171,9 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 							>
 								<Button onClick={() => onSetAccordionView(!accordionView)}>
 									{accordionView ? (
-										<FormattedMessage defaultMessage="Single field" />
+										<FormattedMessage defaultMessage="Single Field" />
 									) : (
-										<FormattedMessage defaultMessage="All fields" />
+										<FormattedMessage defaultMessage="All Fields" />
 									)}
 								</Button>
 							</Box>

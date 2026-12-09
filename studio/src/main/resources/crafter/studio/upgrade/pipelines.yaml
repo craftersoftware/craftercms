@@ -691,12 +691,18 @@ pipelines:
             -   currentVersion: 5.0.0.28
                 nextVersion: 5.0.0.29
                 operations:
+                    -   type: dbScriptUpgrader
+                        filename: upgrade/5.0.x/5.0.0.28-to-5.0.0.29.sql
+                    -   type: stagingEnabledBackfillUpgrader
+            -   currentVersion: 5.0.0.29
+                nextVersion: 5.0.0.30
+                operations:
                     -   type: xsltFileUpgrader
                         path: /configuration/global-permission-mappings-config.xml
                         template: crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt
                         commitDetails: Add content_move wherever content_write is granted
-            -   currentVersion: 5.0.0.29
-                nextVersion: 5.0.0.30
+            -   currentVersion: 5.0.0.30
+                nextVersion: 5.0.0.31
                 operations:
                     -   type: xsltFileUpgrader
                         path: /configuration/global-permission-mappings-config.xml
@@ -975,6 +981,12 @@ configurations:
                         -   type: xsltFileUpgrader
                             template: crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.1.xslt
                             commitDetails: Remove unused site-config elements
+                -   currentVersion: 5.0.0.1
+                    nextVersion: 5.0.0.2
+                    operations:
+                        -   type: xsltFileUpgrader
+                            template: crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.2.xslt
+                            commitDetails: Remove enable-staging-environment from site config
 
     permission-mappings-config:
         module: studio

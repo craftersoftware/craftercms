@@ -78,7 +78,7 @@ import EditTypeViewLayout, { EditAppLayoutProps } from './EditTypeViewLayout';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useActiveSiteId from '../../../hooks/useActiveSiteId';
 import { JotaiStore } from '../../FormsEngine/types';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { FormattedMessage, useIntl, type MessageValue, defineMessages } from 'react-intl';
 import { createLookupTable, nnou, pluckProps, reversePluckProps } from '../../../utils/object';
 import Box, { BoxProps } from '@mui/material/Box';
 import useEnhancedDialogContext from '../../EnhancedDialog/useEnhancedDialogContext';
@@ -186,7 +186,12 @@ interface EditAppContextProps {
 	validationSeq: number;
 }
 
-const messages = defineMessages({
+const messages = defineMessages<{
+	noFieldControlDescriptor: { name: MessageValue; type: MessageValue };
+	noDataSourceControlDescriptor: { title: MessageValue; type: MessageValue };
+	noFieldTypeDescriptor: { fieldType: MessageValue };
+	noDataSourceDescriptor: { dataSourceType: MessageValue };
+}>({
 	noFieldControlDescriptor: {
 		defaultMessage: 'No control descriptor found for field "{name}" of type "{type}"'
 	},

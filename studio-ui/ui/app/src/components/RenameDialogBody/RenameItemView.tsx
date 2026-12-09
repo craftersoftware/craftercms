@@ -107,7 +107,7 @@ export function RenameItemView(props: RenameItemViewProps) {
 			>
 				<TextField
 					fullWidth
-					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New name" />}
+					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New Name" />}
 					value={name}
 					autoFocus
 					required
