@@ -15,7 +15,6 @@
  */
 
 import { isValidElementType } from 'react-is';
-import { firstValueFrom } from 'rxjs';
 import type { ComponentType } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 import LookupTable from '../models/LookupTable';
@@ -37,7 +36,8 @@ import {
 	registerControlContribution
 } from '../components/FormsEngine/controls/registry';
 import { describePluginBuild, getPluginBuildStatus } from '../utils/pluginBuild';
-import { fetchVersion } from './monitoring';
+
+import { pluginLoaderEnv } from './pluginLoaderEnv';
 import { controlMap } from '../components/FormsEngine/lib/controlMap';
 import { controlMap as descriptorControlMap } from '../components/ContentTypeManagement/controlMap';
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
@@ -127,7 +127,7 @@ export function importFile(
 	id?: string
 ): Promise<any> {
 	// @ts-expect-error — methods share same signature, this is fine.
-	return import(/* @vite-ignore */ toRequestUrl(buildFileUrl(...arguments)));
+	return pluginLoaderEnv.importModule(toRequestUrl(buildFileUrl(...arguments)));
 }
 
 function toRequestUrl(url: string): string {
@@ -135,15 +135,15 @@ function toRequestUrl(url: string): string {
 }
 
 /**
- * What `@craftercms/vite-plugin-studio` writes beside each plugin file as `<file>.stamp.json` (D2): the build info plus
- * the shared libraries the file reads from Studio.
+ * What `@craftercms/vite-plugin-studio` writes beside each plugin entry file as `<file>.stamp.json` (#9655): the build
+ * info plus the shared libraries the entry reads from Studio.
  *
  * The manifest has one runtime purpose: telling, before the file is imported, whether the plugin is old and needs the
  * legacy `craftercms.libs` global (see {@link ensureLegacyGlobalFor}). It sits beside the bundle, rather than being
  * read out of the bundle's text, because reading the text and then `import()`-ing the same URL would download the
  * bundle twice (plugin files are served with `Cache-Control: no-store`). The build info that registered plugins show
  * comes from the plugin's own code (`descriptor.build`), not from here; Plugin Management only falls back to the
- * manifest for plugins whose code was not loaded (spike W1, step 4; W2).
+ * manifest for plugins whose code wasn't loaded (craftersoftware/craftercms#9655, spec W2).
  */
 export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
@@ -178,37 +178,50 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
 	return stamps.get(url);
 }
 
-// The legacy global is `craftercms.libs`, `craftercms.components` and the rest of what plugins built before the
-// preset read from `window.craftercms`. Studio publishes it at startup today, so it is always loaded. W8 makes it lazy:
-// `loadLegacyGlobal` then imports the module that publishes it, and the check below starts to matter.
-const isLegacyGlobalLoaded = () => Boolean((globalThis as { craftercms?: { libs?: unknown } }).craftercms?.libs);
-async function loadLegacyGlobal(): Promise<void> {}
-
 /**
- * Makes sure a plugin that needs the legacy global finds it. A plugin built with the preset has a stamp and reads
- * what it needs through `craftercms.modules`; one without a stamp (old, or the manifest is missing: unknown) is
- * assumed to need the global and gets it before it evaluates, which is how every plugin has worked so far.
- * Once the global is loaded nobody needs to ask, so the manifest is not fetched at all.
+ * Makes sure a plugin that needs the legacy global finds it. A plugin built with the preset has a manifest and reads
+ * what it needs through `craftercms.modules`; one without (old, or the manifest is missing: unknown) is assumed to need
+ * the global and gets it before it evaluates, which is how every plugin has worked so far. Once the global is loaded
+ * nobody needs to ask, so the manifest isn't fetched at all (#9655, spec W2 and W8).
  */
 export async function ensureLegacyGlobalFor(fileBuilder: PluginFileBuilder): Promise<void> {
-	if (isLegacyGlobalLoaded()) return;
-	if (!(await fetchPluginStamp(fileBuilder))) await loadLegacyGlobal();
+	if (pluginLoaderEnv.isLegacyGlobalLoaded()) return;
+	if (!(await fetchPluginStamp(fileBuilder))) await pluginLoaderEnv.loadLegacyGlobal();
 }
 
-// The running Studio's product version; only asked for once, and never allowed to get in the way of loading a plugin.
-let studioVersion: Promise<string | undefined>;
-const fetchStudioVersion = () =>
-	(studioVersion ??= firstValueFrom(fetchVersion()).then(
-		({ packageVersion }) => packageVersion.replace('-SNAPSHOT', ''),
-		() => undefined
-	));
+// Plugins whose mismatch notice was given, so a plugin imported for widgets and again for the forms engine is told once.
+const noticedBuilds = new Set<string>();
 
-// Lets the browser download the bundle while the manifest is being fetched, so the check never delays the import.
-function preloadModule(url: string) {
+/**
+ * The one place the version mismatch notice is given (#9655, spec W2): only when the build info says the plugin was
+ * built for other versions. `unknown` (no build info, or no version to compare with) says nothing, as it is no problem
+ * to report. A plain `console.warn` until #9656 (spec W9) gives it the consolidated notice style.
+ */
+function notifyBuildMismatch(plugin: PluginDescriptor, studioVersion: string | undefined): void {
+	if (noticedBuilds.has(plugin.id) || getPluginBuildStatus(plugin.build, studioVersion ?? null) !== 'mismatch') return;
+	noticedBuilds.add(plugin.id);
+	console.warn(
+		`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
+	);
+}
+
+// One modulepreload link per bundle URL. It lets the browser download the bundle while the manifest is fetched, so the
+// legacy-global check doesn't add a request in series before the import (#9655).
+const preloads = new Map<string, HTMLLinkElement>();
+
+function preloadModule(url: string): void {
+	if (preloads.has(url)) return;
 	const link = document.createElement('link');
 	link.rel = 'modulepreload';
 	link.href = url;
 	document.head.appendChild(link);
+	preloads.set(url, link);
+}
+
+// A failed import drops its link, so a retry preloads again instead of leaving a dead link in the page.
+function removePreload(url: string): void {
+	preloads.get(url)?.remove();
+	preloads.delete(url);
 }
 
 /**
@@ -239,20 +252,28 @@ export function importPlugin(
 	const url = buildFileUrl(...arguments);
 	const source = isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args);
 	const requestUrl = toRequestUrl(url);
-	// Only a plugin that may need the legacy global has to wait for its manifest; the bundle downloads meanwhile.
+	// Only a plugin that may need the legacy global waits for its manifest; the bundle downloads meanwhile.
 	const legacyGlobalReady = ensureLegacyGlobalFor(source);
-	if (!isLegacyGlobalLoaded()) preloadModule(requestUrl);
-	const version = fetchStudioVersion();
+	if (!pluginLoaderEnv.isLegacyGlobalLoaded()) preloadModule(requestUrl);
 	return legacyGlobalReady
 		.then(() => importFile(...args))
-		.then(async (module) => {
+		.catch((error) => {
+			removePreload(requestUrl);
+			throw error;
+		})
+		.then((module) => {
 			const plugin: PluginDescriptor = module.plugin ?? module.default;
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
 			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 			// registerPlugin still installs any new FE controls/dataSources contributions.
-			registerPlugin(plugin, source, await version);
+			registerPlugin(plugin, source);
+			// The build check never holds up the registration: it runs whenever the version is known, if ever.
+			pluginLoaderEnv.getStudioVersion().then(
+				(studioVersion) => notifyBuildMismatch(plugin, studioVersion),
+				() => undefined
+			);
 			return plugin;
 		});
 }
@@ -270,10 +291,15 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
  * contract (a missing value counts as that version) throws here, same as any other invalid contribution.
  * Returns `false` if the id already existed; merges contributions onto
  * the stored descriptor. Prefer this over calling FE registries directly from plugin code.
- * When `studioVersion` is given, a plugin whose build info says it was built for other versions gets one
- * console notice. A mismatch never blocks the registration.
+ * When `runningStudioVersion` is given, a plugin whose build info says it was built for other versions gets one
+ * console notice. A mismatch never blocks the registration. `importPlugin` doesn't pass it: it runs the same check
+ * once the version is known, so registration never waits for it.
  */
-export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuilder, studioVersion?: string): boolean {
+export function registerPlugin(
+	plugin: PluginDescriptor,
+	source?: PluginFileBuilder,
+	runningStudioVersion?: string
+): boolean {
 	const alreadyRegistered = plugins.has(plugin.id);
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -418,14 +444,7 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 
 	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
 	plugins.set(plugin.id, extendedDescriptor);
-	// W2: one notice per plugin, only when the build info says the plugin was built for other versions. `unknown` (no
-	// build info, or no version to compare) says nothing: it is not a problem to report. A plain `console.warn` until W9
-	// (D17) provides the consolidated notice helper this should move to.
-	if (getPluginBuildStatus(plugin.build, studioVersion) === 'mismatch') {
-		console.warn(
-			`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
-		);
-	}
+	if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
 	registerComponents(plugin.widgets);
 	augmentTranslations(plugin.locales);
 	// TODO: Allow externals?

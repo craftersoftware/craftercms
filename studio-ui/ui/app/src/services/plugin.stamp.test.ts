@@ -19,7 +19,10 @@
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
  * session, skipped entirely once the legacy global is loaded, any failure means unknown), and that `registerPlugin`
  * takes the build info only from the plugin's own descriptor: one console notice on a version mismatch, none when the
- * plugin has no build info (unknown), and the plugin is registered either way.
+ * plugin has no build info (unknown), and the plugin is registered either way. `importPlugin` is covered end to end
+ * with its environment (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is
+ * preloaded in parallel with the manifest fetch and imported only after it, and the registration never waits for the
+ * running Studio's version (craftersoftware/craftercms#9655).
  */
 
 import assert from 'node:assert/strict';
@@ -27,7 +30,8 @@ import { afterEach, describe, it, mock } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 import type PluginDescriptor from '../models/PluginDescriptor';
 
-const { ensureLegacyGlobalFor, fetchPluginStamp, registerPlugin } = await import('./plugin.ts');
+const { ensureLegacyGlobalFor, fetchPluginStamp, importPlugin, registerPlugin } = await import('./plugin.ts');
+const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { plugins } = await import('../utils/constants.ts');
 
 // Studio's dev mode (which the test loader switches on) prefixes plugin URLs with the page's origin.
@@ -168,5 +172,151 @@ describe('registerPlugin build notice', () => {
 		const plugin = descriptor(build);
 		registerPlugin(plugin, source, studioVersion);
 		assert.deepEqual(plugins.get(plugin.id).build, build);
+	});
+});
+
+// A promise the test settles, to see what runs before and after it.
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((settle) => (resolve = settle));
+	return { promise, resolve };
+}
+
+const flush = () => new Promise((settle) => setTimeout(settle, 0));
+
+describe('importPlugin', () => {
+	let events: string[];
+	let links: Array<{ rel?: string; href?: string; removed?: boolean }>;
+	const globals = globalThis as { document?: unknown };
+
+	function setUp({ legacyGlobalLoaded, manifest, version = () => Promise.resolve(studioVersion), module }) {
+		events = [];
+		links = [];
+		globals.document = {
+			createElement: () => {
+				const link = { remove: () => (link.removed = true) } as { removed?: boolean; remove(): void };
+				return link;
+			},
+			head: {
+				appendChild: (link) => {
+					events.push('preload');
+					links.push(link);
+				}
+			}
+		};
+		mock.method(pluginLoaderEnv, 'isLegacyGlobalLoaded', () => legacyGlobalLoaded);
+		const loadLegacyGlobal = mock.method(pluginLoaderEnv, 'loadLegacyGlobal', async () => {
+			events.push('legacy global');
+		});
+		mock.method(pluginLoaderEnv, 'getStudioVersion', version);
+		const importModule = mock.method(pluginLoaderEnv, 'importModule', async () => {
+			events.push('import');
+			return module;
+		});
+		const fetchMock = mock.method(globalThis, 'fetch', () => {
+			events.push('fetch');
+			return manifest;
+		});
+		return { loadLegacyGlobal, importModule, fetchMock };
+	}
+
+	afterEach(() => delete globals.document);
+
+	it('preloads the bundle while the manifest is fetched, and imports it only after', async () => {
+		const manifest = deferred<Response>();
+		const plugin = descriptor(build);
+		const { importModule, loadLegacyGlobal } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: manifest.promise,
+			module: { default: plugin }
+		});
+		const loading = importPlugin(entry());
+		await flush();
+		assert.deepEqual(events, ['fetch', 'preload'], 'both start before the manifest arrives');
+		assert.equal(importModule.mock.callCount(), 0, 'the import waits for the manifest');
+		assert.equal(links[0].rel, 'modulepreload');
+		manifest.resolve(Response.json(stamp));
+		assert.equal(await loading, plugin);
+		assert.equal(importModule.mock.calls[0].arguments[0], links[0].href, 'the preloaded URL is the imported one');
+		assert.equal(loadLegacyGlobal.mock.callCount(), 0, 'a stamped plugin does not need the legacy global');
+		assert.ok(plugins.has(plugin.id));
+	});
+
+	it('loads the legacy global once, before the import, when there is no manifest', async () => {
+		const { loadLegacyGlobal } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: Promise.resolve(new Response('', { status: 404 })),
+			module: { default: descriptor() }
+		});
+		await importPlugin(entry());
+		assert.equal(loadLegacyGlobal.mock.callCount(), 1);
+		assert.deepEqual(events, ['fetch', 'preload', 'legacy global', 'import']);
+	});
+
+	it('neither preloads nor fetches the manifest once the legacy global is loaded', async () => {
+		const { fetchMock } = setUp({
+			legacyGlobalLoaded: true,
+			manifest: Promise.resolve(Response.json(stamp)),
+			module: { default: descriptor() }
+		});
+		await importPlugin(entry());
+		assert.equal(fetchMock.mock.callCount(), 0);
+		assert.equal(links.length, 0);
+		assert.deepEqual(events, ['import']);
+	});
+
+	it('adds one preload link per bundle and removes it when the import fails', async () => {
+		const source = entry();
+		const { importModule } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: Promise.resolve(Response.json(stamp)),
+			module: undefined
+		});
+		importModule.mock.mockImplementation(async () => {
+			throw new TypeError('Failed to fetch dynamically imported module');
+		});
+		await Promise.allSettled([importPlugin(source), importPlugin(source)]);
+		assert.equal(links.length, 1);
+		assert.equal(links[0].removed, true);
+	});
+
+	it('gives the mismatch notice once the version is known', async () => {
+		const warn = mock.method(console, 'warn', () => {});
+		const plugin = descriptor(other);
+		setUp({ legacyGlobalLoaded: true, manifest: undefined, module: { default: plugin } });
+		await importPlugin(entry());
+		await flush();
+		assert.equal(warn.mock.callCount(), 1);
+	});
+
+	it('registers at once when the version arrives late, and gives the notice when it does', async () => {
+		const warn = mock.method(console, 'warn', () => {});
+		const version = deferred<string | undefined>();
+		const plugin = descriptor(other);
+		setUp({
+			legacyGlobalLoaded: true,
+			manifest: undefined,
+			version: () => version.promise,
+			module: { default: plugin }
+		});
+		await importPlugin(entry());
+		assert.ok(plugins.has(plugin.id));
+		assert.equal(warn.mock.callCount(), 0);
+		version.resolve(studioVersion);
+		await flush();
+		assert.equal(warn.mock.callCount(), 1);
+	});
+
+	it('registers, and says nothing, when the version request fails or never answers', async () => {
+		for (const version of [() => Promise.reject(new Error('offline')), () => new Promise<undefined>(() => {})]) {
+			const warn = mock.method(console, 'warn', () => {});
+			const plugin = descriptor(other);
+			setUp({ legacyGlobalLoaded: true, manifest: undefined, version, module: { default: plugin } });
+			await importPlugin(entry());
+			await flush();
+			assert.ok(plugins.has(plugin.id));
+			assert.equal(warn.mock.callCount(), 0);
+			mock.restoreAll();
+		}
 	});
 });
