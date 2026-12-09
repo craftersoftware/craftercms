@@ -108,7 +108,7 @@ describe('applyNodeSelectorMoveToValues', () => {
 			(result.rootValues.left_o as NodeSelectorItem[]).map((item) => item.key),
 			[other.key]
 		);
-		assert.deepEqual(result.rootValues.right_o, [moving]);
+		assert.deepEqual(result.rootValues.right_o, [{ ...moving, disableFlattening: false }]);
 		assert.equal(moving.include, '/site/components/hero.xml');
 		assert.deepEqual(result.changedRootFieldIds.sort(), ['left_o', 'right_o']);
 		assert.equal(result.insertedIndex, 0);
@@ -151,7 +151,7 @@ describe('applyNodeSelectorMoveToValues', () => {
 		const left = result.rootValues.left_o as NodeSelectorItem[];
 		assert.equal(left.length, 1);
 		assert.equal(left[0].key, 'p1');
-		assert.deepEqual(left[0].component?.children_o, [moving]);
+		assert.deepEqual(left[0].component?.children_o, [{ ...moving, disableFlattening: false }]);
 		assert.deepEqual(result.changedRootFieldIds, ['left_o']);
 	});
 
@@ -171,7 +171,7 @@ describe('applyNodeSelectorMoveToValues', () => {
 		assert.ok(result);
 		const left = result.rootValues.left_o as NodeSelectorItem[];
 		assert.deepEqual(left[0].component?.children_o, []);
-		assert.deepEqual(result.rootValues.right_o, [child]);
+		assert.deepEqual(result.rootValues.right_o, [{ ...child, disableFlattening: false }]);
 		assert.deepEqual(result.changedRootFieldIds.sort(), ['left_o', 'right_o']);
 	});
 
@@ -292,7 +292,7 @@ describe('applyNodeSelectorMove', () => {
 
 		assert.ok(result);
 		assert.deepEqual(store.get(context.atoms.valueByFieldId.left_o), []);
-		assert.deepEqual(store.get(context.atoms.valueByFieldId.right_o), [moving]);
+		assert.deepEqual(store.get(context.atoms.valueByFieldId.right_o), [{ ...moving, disableFlattening: false }]);
 		assert.deepEqual([...store.get(context.changedFieldIds!)].sort(), ['left_o', 'right_o']);
 		assert.deepEqual(emitted.sort(), ['left_o', 'right_o']);
 	});
@@ -338,10 +338,10 @@ describe('applyNodeSelectorMove', () => {
 		});
 
 		assert.ok(result);
-		assert.deepEqual(store.get(childForm.atoms.valueByFieldId.children_o), [moving]);
+		assert.deepEqual(store.get(childForm.atoms.valueByFieldId.children_o), [{ ...moving, disableFlattening: false }]);
 		const left = store.get(rootForm.atoms.valueByFieldId.left_o) as (typeof parent)[];
 		assert.equal(left.length, 1);
-		assert.deepEqual(left[0].component?.children_o, [moving]);
+		assert.deepEqual(left[0].component?.children_o, [{ ...moving, disableFlattening: false }]);
 	});
 
 	it('preserves unsaved stacked-form list items when moving into that field', () => {
@@ -504,7 +504,7 @@ describe('applyNodeSelectorMove', () => {
 			(store.get(childForm.atoms.valueByFieldId.children_o) as NodeSelectorItem[]).map((item) => item.key),
 			['a', 'c']
 		);
-		assert.deepEqual(store.get(rootForm.atoms.valueByFieldId.right_o), [b]);
+		assert.deepEqual(store.get(rootForm.atoms.valueByFieldId.right_o), [{ ...b, disableFlattening: false }]);
 		const left = store.get(rootForm.atoms.valueByFieldId.left_o) as NodeSelectorItem[];
 		assert.deepEqual(
 			(left[0].component?.children_o as NodeSelectorItem[]).map((item) => item.key),
@@ -808,5 +808,132 @@ describe('undoNodeSelectorMove', () => {
 		assert.ok(undone);
 		assert.deepEqual(keys(store, rootForm, 'left_o'), ['h2']);
 		assert.deepEqual(keys(store, rootForm, 'right_o'), ['h1']);
+	});
+});
+
+describe('disableFlattening on a moved item', () => {
+	function withFlattening(field: ContentTypeField, disabled: boolean): ContentTypeField {
+		return {
+			...field,
+			validations: {
+				...field.validations,
+				disableFlattening: { id: 'disableFlattening', level: 'optional', value: disabled }
+			}
+		};
+	}
+
+	const flatType = '/component/flat';
+	const flatPageType = type('/page/flat', [
+		withFlattening(nsField('keep_o', 'Keep Flattening', [flatType]), false),
+		withFlattening(nsField('skip_o', 'Skip Flattening', [flatType]), true),
+		nsField('default_o', 'Default', [flatType])
+	]);
+	const flatContentType = type(flatType, [withFlattening(nsField('children_o', 'Children', [flatType]), true)]);
+	const flatTypesById = { [flatPageType.id]: flatPageType, [flatType]: flatContentType };
+
+	function move(
+		rootValues: Record<string, NodeSelectorItem[]>,
+		item: NodeSelectorItem,
+		sourceFieldId: string,
+		targetFieldId: string,
+		targetModelId = rootModelId
+	) {
+		return applyNodeSelectorMoveToValues({
+			rootValues,
+			rootModelId,
+			rootContentType: flatPageType,
+			contentTypesById: flatTypesById,
+			item,
+			source: { modelId: rootModelId, fieldId: sourceFieldId, index: 0 },
+			target: { modelId: targetModelId, fieldId: targetFieldId },
+			targetIndex: 0
+		});
+	}
+
+	it('applies the destination field value when the source field disables flattening', () => {
+		const moving = { ...sharedHero('/site/components/a.xml', 'A'), disableFlattening: true };
+		const result = move({ skip_o: [moving], keep_o: [] }, moving, 'skip_o', 'keep_o');
+		assert.ok(result);
+		assert.deepEqual(result.rootValues.keep_o, [
+			{ key: '/site/components/a.xml', value: 'A', include: '/site/components/a.xml', disableFlattening: false }
+		]);
+		assert.equal(result.item.disableFlattening, false);
+		assert.equal(moving.disableFlattening, true);
+	});
+
+	it('applies the destination field value when the source field keeps flattening', () => {
+		const moving = { ...sharedHero('/site/components/a.xml', 'A'), disableFlattening: false };
+		const result = move({ keep_o: [moving], skip_o: [] }, moving, 'keep_o', 'skip_o');
+		assert.ok(result);
+		assert.deepEqual(result.rootValues.skip_o, [
+			{ key: '/site/components/a.xml', value: 'A', include: '/site/components/a.xml', disableFlattening: true }
+		]);
+		assert.equal(result.item.disableFlattening, true);
+	});
+
+	it('defaults to false when the destination field does not set it', () => {
+		const moving = { ...sharedHero('/site/components/a.xml', 'A'), disableFlattening: true };
+		const result = move({ skip_o: [moving], default_o: [] }, moving, 'skip_o', 'default_o');
+		assert.ok(result);
+		assert.equal((result.rootValues.default_o as NodeSelectorItem[])[0].disableFlattening, false);
+	});
+
+	it('uses the field of the embedded owner when the destination is a nested field', () => {
+		const moving = { ...sharedHero('/site/components/a.xml', 'A'), disableFlattening: false };
+		const owner: NodeSelectorItem = {
+			key: 'owner',
+			value: 'Owner',
+			component: { 'content-type': flatType, objectId: 'owner', 'internal-name': 'Owner', children_o: [] }
+		};
+		const result = move({ keep_o: [moving], skip_o: [owner] }, moving, 'keep_o', 'children_o', 'owner');
+		assert.ok(result);
+		const nested = ((result.rootValues.skip_o as NodeSelectorItem[])[0].component?.children_o ??
+			[]) as unknown as NodeSelectorItem[];
+		assert.equal(nested.length, 1);
+		assert.equal(nested[0].key, '/site/components/a.xml');
+		assert.equal(nested[0].include, '/site/components/a.xml');
+		assert.equal(nested[0].disableFlattening, true);
+	});
+
+	it('applies the original field value again when the move is undone', () => {
+		const moving = { ...sharedHero('/site/components/a.xml', 'A'), disableFlattening: false };
+		const store = createStore();
+		const rootForm = createFormStackData({
+			itemMeta: { path: '/site/website/index.xml', id: rootModelId, contentType: flatPageType } as never,
+			originalValues: { keep_o: [moving], skip_o: [], default_o: [] }
+		});
+		rootForm.atoms = { valueByFieldId: {}, validationByFieldId: {} } as never;
+		for (const field of Object.values(flatPageType.fields)) {
+			const [valueAtom, validationAtom] = createFieldAtoms(field, rootForm.originalValues[field.id], {
+				current: rootForm
+			});
+			rootForm.atoms.valueByFieldId[field.id] = valueAtom;
+			rootForm.atoms.validationByFieldId[field.id] = validationAtom;
+		}
+		const applied = applyNodeSelectorMove({
+			store,
+			rootForm,
+			item: moving,
+			rootModelId,
+			rootContentType: flatPageType,
+			contentTypesById: flatTypesById,
+			source: { modelId: rootModelId, fieldId: 'keep_o', index: 0 },
+			target: { modelId: rootModelId, fieldId: 'skip_o' },
+			targetIndex: 0
+		});
+		assert.ok(applied);
+		assert.equal((store.get(rootForm.atoms.valueByFieldId.skip_o) as NodeSelectorItem[])[0].disableFlattening, true);
+
+		const undone = undoNodeSelectorMove({
+			store,
+			documentStack: [rootForm],
+			contentTypesById: flatTypesById,
+			applied: { modelId: rootModelId, fieldId: 'skip_o', index: applied.insertedIndex, item: applied.item },
+			source: { modelId: rootModelId, fieldId: 'keep_o', index: 0 }
+		});
+
+		assert.ok(undone);
+		assert.deepEqual(store.get(rootForm.atoms.valueByFieldId.skip_o), []);
+		assert.deepEqual(store.get(rootForm.atoms.valueByFieldId.keep_o), [moving]);
 	});
 });
