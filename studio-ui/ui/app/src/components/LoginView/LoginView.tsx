@@ -53,6 +53,7 @@ import { nnou } from '../../utils/object';
 import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
+import { loginDialogPaperProps } from './loginDialogPaper';
 
 export interface SystemLang {
 	id: string;
@@ -704,16 +705,7 @@ export function LoginViewContainer(props: LoginViewProps) {
 					},
 					opacity: isFetching ? 0.2 : 1
 				})}
-				slotProps={{
-					paper: {
-						sx: {
-							minWidth: 300,
-							overflow: 'visible',
-							backgroundColor: (theme) =>
-								theme.palette.mode === 'dark' ? 'rgba(0, 0, 0, .8)' : 'rgba(255, 255, 255, .8)'
-						}
-					}
-				}}
+				slotProps={{ paper: loginDialogPaperProps }}
 				aria-labelledby="loginDialog"
 			>
 				<Box component="main" id={STUDIO_MAIN_CONTENT_ID} tabIndex={-1} sx={mainLandmarkSx}>
