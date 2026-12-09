@@ -301,6 +301,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const handleUndo = () => {
 		if (!visibleUndo) return;
 		if (visibleUndo.type === 'move') {
+			setUndoEntry(null);
 			visibleUndo.run();
 			return;
 		}
