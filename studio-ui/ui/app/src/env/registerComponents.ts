@@ -27,6 +27,7 @@ export const registerComponents = () => {
 	if (registered) {
 		return false;
 	}
+	registered = true;
 	Object.entries(components).forEach(([name, component]) => {
 		if (name === 'LegacySiteDashboard') {
 			registry.set('craftercms.components.Dashboard', component);
