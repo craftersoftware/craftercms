@@ -707,7 +707,7 @@ pipelines:
                     -   type: xsltFileUpgrader
                         path: /configuration/global-permission-mappings-config.xml
                         template: crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt
-                        commitDetails: Replace content_create with content_write
+                        commitDetails: Remove content_create
                     -   type: globalRepoUpgrader
                         files:
                             -   src: repo-bootstrap/global/configuration/samples/sample-permission-mappings-config.xml
@@ -1120,7 +1120,7 @@ configurations:
                     operations:
                         -   type: xsltFileUpgrader
                             template: crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt
-                            commitDetails: Replace content_create with content_write
+                            commitDetails: Remove content_create
 
     role-mappings-config:
         module: studio

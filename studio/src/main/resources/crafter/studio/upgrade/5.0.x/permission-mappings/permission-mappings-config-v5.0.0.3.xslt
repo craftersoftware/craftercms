@@ -43,19 +43,7 @@
 		</xsl:attribute>
 	</xsl:template>
 
-	<!-- content_create is retired. A rule that already grants content_write keeps that permission. -->
-	<xsl:template match="permission[. = 'content_create' and ../permission = 'content_write']"/>
-
-	<!-- A rule that only had content_create keeps the ability to create through content_write. -->
-	<xsl:template match="permission[. = 'content_create' and not(../permission = 'content_write')]">
-		<xsl:element name="permission">
-			<xsl:text>content_write</xsl:text>
-		</xsl:element>
-		<xsl:if test="not(../permission = 'content_move')">
-			<xsl:element name="permission">
-				<xsl:text>content_move</xsl:text>
-			</xsl:element>
-		</xsl:if>
-	</xsl:template>
+	<!-- content_create is retired. It never allowed a write on its own, so nothing replaces it. -->
+	<xsl:template match="permission[. = 'content_create']"/>
 
 </xsl:stylesheet>
