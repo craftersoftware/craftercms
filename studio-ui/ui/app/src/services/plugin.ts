@@ -149,6 +149,48 @@ export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
 }
 
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isStringOrNull = (value: unknown): value is string | null => value === null || isString(value);
+const isOptionalNumber = (value: unknown) => value === undefined || Number.isInteger(value);
+
+/**
+ * The manifest as Studio uses it, or undefined (unstamped, shown as Unknown) when its shape is wrong. The file is
+ * plugin content, so it isn't trusted: `{ "crafterCmsVersions": [null] }` would otherwise reach `describePluginBuild`
+ * and break Plugin Management. Each field is checked when present; a missing one is filled with its empty value, so a
+ * partial stamp (a build without a YAML has no plugin id or versions) is still read.
+ */
+function toPluginStamp(value: unknown): PluginStamp | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const {
+		pluginId = null,
+		pluginVersion = null,
+		crafterCmsVersions = [],
+		studioUi = null,
+		productVersions = [],
+		externals = []
+	} = value as Record<string, unknown>;
+	const valid =
+		isStringOrNull(pluginId) &&
+		isStringOrNull(pluginVersion) &&
+		isStringOrNull(studioUi) &&
+		Array.isArray(crafterCmsVersions) &&
+		crafterCmsVersions.every(
+			(version) =>
+				version !== null &&
+				typeof version === 'object' &&
+				Number.isInteger(version.major) &&
+				isOptionalNumber(version.minor) &&
+				isOptionalNumber(version.patch)
+		) &&
+		Array.isArray(productVersions) &&
+		productVersions.every(isString) &&
+		Array.isArray(externals) &&
+		externals.every(isString);
+	return valid
+		? { ...value, pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions, externals }
+		: undefined;
+}
+
 // One manifest per entry file, kept for the session (also when it is missing): a plugin does not change under a
 // running Studio, and a plugin without a manifest would otherwise cost a failed request per import.
 const stamps = new Map<string, Promise<PluginStamp | undefined>>();
@@ -168,8 +210,7 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
 			fetch(url).then(
 				async (response) => {
 					if (!response.ok) return undefined;
-					const stamp = await response.json().catch(() => undefined);
-					return stamp && typeof stamp === 'object' ? stamp : undefined;
+					return toPluginStamp(await response.json().catch(() => undefined));
 				},
 				() => undefined
 			)

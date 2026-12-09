@@ -87,6 +87,35 @@ describe('fetchPluginStamp', () => {
 		assert.equal(await fetchPluginStamp(entry()), undefined);
 	});
 
+	it('is unstamped when the manifest has the wrong shape, so Plugin Management shows Unknown', async () => {
+		for (const body of [
+			[],
+			'stamp',
+			{ crafterCmsVersions: [null] },
+			{ crafterCmsVersions: [{ minor: 0 }] },
+			{ crafterCmsVersions: '5.0.0' },
+			{ pluginId: 5 },
+			{ productVersions: [5] },
+			{ externals: 'react' }
+		]) {
+			respondWith(() => Response.json(body));
+			assert.equal(await fetchPluginStamp(entry()), undefined, JSON.stringify(body));
+			mock.restoreAll();
+		}
+	});
+
+	it('reads a partial manifest, filling what is missing with empty values', async () => {
+		respondWith(() => Response.json({ studioUi: '6.0.0', externals: ['react'] }));
+		assert.deepEqual(await fetchPluginStamp(entry()), {
+			pluginId: null,
+			pluginVersion: null,
+			crafterCmsVersions: [],
+			studioUi: '6.0.0',
+			productVersions: [],
+			externals: ['react']
+		});
+	});
+
 	it('is unstamped when the body is not JSON', async () => {
 		respondWith(() => new Response('<html>', { status: 200 }));
 		assert.equal(await fetchPluginStamp(entry()), undefined);
