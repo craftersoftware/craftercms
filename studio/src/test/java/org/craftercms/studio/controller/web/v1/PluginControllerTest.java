@@ -280,12 +280,11 @@ public class PluginControllerTest {
 		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, "dist/index.js");
 	}
 
-	// The filename was never required: the service looks up the folder of the entry and the outcome (a missing
-	// folder, here) is what the client gets
+	// The filename is optional in the 4.x URL and the lookup finds the folder of the entry, which is not a file that can
+	// be served: it used to fail with a 500 when resolving the content type of a null filename
 	@Test
-	public void legacyUrlWithoutFilenameIsPassedToTheServiceAsBefore() throws Exception {
-		when(configurationService.getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, null))
-			.thenThrow(new ContentNotFoundException("/folder", SITE_ID, "not found"));
+	public void legacyUrlWithoutFilenameThatFindsTheFolderIsNotFound() throws Exception {
+		givenLegacyFile(PLUGIN_ID, null, "folder");
 
 		mvc.perform(get("/1/plugin/file")
 				.param("siteId", SITE_ID)
@@ -295,6 +294,19 @@ public class PluginControllerTest {
 			.andExpect(status().isNotFound());
 
 		verify(configurationService).getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, null);
+	}
+
+	@Test
+	public void legacyUrlWithoutFilenameForAMissingFolderIsNotFound() throws Exception {
+		when(configurationService.getPluginFile(SITE_ID, PLUGIN_ID, TYPE, NAME, null))
+			.thenThrow(new ContentNotFoundException("/folder", SITE_ID, "not found"));
+
+		mvc.perform(get("/1/plugin/file")
+				.param("siteId", SITE_ID)
+				.param("type", TYPE)
+				.param("name", NAME)
+				.param("pluginId", PLUGIN_ID))
+			.andExpect(status().isNotFound());
 	}
 
 	@Test

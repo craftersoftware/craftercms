@@ -185,6 +185,13 @@ public class PluginController {
 							    @ValidExistingContentPath @ValidateSecurePathParam String pluginId)
 		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
 		Resource resource = configurationService.getPluginFile(siteId, pluginId, type, name, filename);
+		// The filename is optional in the 4.x URL, and without it the lookup finds the folder of the entry. A folder
+		// has no content or content type to send (resolving the type of a null filename failed with a 500), so it is
+		// not found as a file, the same as when the folder doesn't exist.
+		if (isEmpty(filename)) {
+			throw new ContentNotFoundException(
+				String.join("/", type, name), siteId, "A filename is required to read a plugin file");
+		}
 		// Only plugins that exist are logged, so requests with arbitrary values can't grow the set of warned plugins
 		if (warnedLegacyPlugins.add(String.join("/", String.valueOf(pluginId), type, name))) {
 			logger.warn("The plugin file URL '/1/plugin/file?siteId=...&type=...&name=...&filename=...' is deprecated " +
