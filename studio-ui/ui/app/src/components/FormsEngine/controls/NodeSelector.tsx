@@ -1214,17 +1214,6 @@ function NodeSelector(props: NodeSelectorProps) {
 								const canBeEdited = canEditItem(item);
 								const itemLabel = getItemLabel(item);
 								const optionsLabel = formatMessage({ defaultMessage: 'Options for {item}' }, { item: itemLabel });
-								// A component row opens its form read-only and the pencil edits it, so those are different
-								// actions. An asset row follows the form's mode, like the pencil. The View button (read-only
-								// field, or an item that cannot be edited) is the same action as the row, so it stays out of
-								// the tab order.
-								const opensForEdit = canBeEdited && !readonly;
-								const openLabel = opensForEdit
-									? formatMessage({ defaultMessage: 'Edit {item}' }, { item: itemLabel })
-									: formatMessage({ defaultMessage: 'View {item}' }, { item: itemLabel });
-								const removeLabel = isEmbedded
-									? formatMessage({ defaultMessage: 'Delete {item}' }, { item: itemLabel })
-									: formatMessage({ defaultMessage: 'Unlink {item}' }, { item: itemLabel });
 								const validityKey = isEmbedded
 									? (item.component?.[XmlKeys.modelId] as string)
 									: (item.key ?? String(index));
