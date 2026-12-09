@@ -51,13 +51,15 @@ async function createPackageFile() {
 	const appPackageContent = await fse.readFile(path.resolve(packagePath, './package.json'), 'utf8');
 	const appPackage = JSON.parse(appPackageContent);
 
-	const { name, description, version, keywords, repository, license } = appPackage;
+	const { name, description, version, craftercms, keywords, repository, license } = appPackage;
 
 	const newPackageData = {
 		private: false,
 		name,
 		description,
 		version,
+		// The CrafterCMS release lines this version belongs to; @craftercms/vite-plugin-studio reads it.
+		craftercms,
 		keywords,
 		repository,
 		license,

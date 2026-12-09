@@ -36,7 +36,8 @@ const build = {
 	pluginId: 'org.example.plugin',
 	pluginVersion: '1.0.0',
 	crafterCmsVersions: [{ major: 5, minor: 0, patch: 0 }],
-	studioUi: '6.0.0'
+	studioUi: '6.0.0',
+	productVersions: ['5.0']
 };
 
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];

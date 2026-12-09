@@ -21,7 +21,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Stack from '@mui/material/Stack';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
-import { describePluginBuild, getPluginBuildStatus } from '../../utils/plugin';
+import { describePluginBuild, getPluginBuildStatus } from '../../utils/pluginBuild';
 
 export interface PluginBuildProps {
 	build?: PluginBuildInfo;

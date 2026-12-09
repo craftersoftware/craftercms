@@ -35,7 +35,8 @@ const build = {
 	pluginId: 'org.example.stamped',
 	pluginVersion: '1.0.0',
 	crafterCmsVersions: [{ major: 5, minor: 0, patch: 0 }],
-	studioUi: '6.0.0'
+	studioUi: '6.0.0',
+	productVersions: ['5.0']
 };
 const stamp = { ...build, externals: ['react'] };
 
@@ -93,11 +94,14 @@ const descriptor = (build?: PluginDescriptor['build']): PluginDescriptor => ({
 	build
 });
 
+const studioVersion = '5.0.0';
+const other = { ...build, crafterCmsVersions: [{ major: 4, minor: 4, patch: 0 }] };
+
 describe('registerPlugin build notice', () => {
 	it('gives one console notice for a mismatch and still registers the plugin', () => {
 		const warn = mock.method(console, 'warn', () => {});
-		const plugin = descriptor({ ...build, crafterCmsVersions: [{ major: 4, minor: 4 }] });
-		assert.equal(registerPlugin(plugin, source, '5.0.0'), true);
+		const plugin = descriptor(other);
+		assert.equal(registerPlugin(plugin, source, { studioVersion }), true);
 		assert.equal(warn.mock.callCount(), 1);
 		assert.match(warn.mock.calls[0].arguments[0], new RegExp(`"${plugin.id}" was built for CrafterCMS 4\\.4\\.0`));
 		assert.ok(plugins.has(plugin.id));
@@ -105,17 +109,38 @@ describe('registerPlugin build notice', () => {
 
 	it('does not repeat the notice when the plugin is registered again', () => {
 		const warn = mock.method(console, 'warn', () => {});
-		const plugin = descriptor({ ...build, crafterCmsVersions: [{ major: 4, minor: 4 }] });
-		registerPlugin(plugin, source, '5.0.0');
-		registerPlugin(plugin, source, '5.0.0');
+		const plugin = descriptor(other);
+		registerPlugin(plugin, source, { studioVersion });
+		registerPlugin(plugin, source, { studioVersion });
 		assert.equal(warn.mock.callCount(), 1);
 	});
 
 	it('is quiet for a compatible build, no build info, or no running version to compare with', () => {
 		const warn = mock.method(console, 'warn', () => {});
-		registerPlugin(descriptor(build), source, '5.0.0');
-		registerPlugin(descriptor(), source, '5.0.0');
-		registerPlugin(descriptor({ ...build, crafterCmsVersions: [{ major: 4, minor: 4 }] }), source);
+		registerPlugin(descriptor(build), source, { studioVersion });
+		registerPlugin(descriptor(), source, { studioVersion });
+		registerPlugin(descriptor(other), source);
 		assert.equal(warn.mock.callCount(), 0);
+	});
+});
+
+describe('registerPlugin with the stamp file build info', () => {
+	it('keeps it on the registered record and leaves the plugin object alone', () => {
+		const plugin = descriptor();
+		registerPlugin(plugin, source, { studioVersion, build: stamp });
+		assert.deepEqual(plugins.get(plugin.id).build, stamp);
+		assert.equal('build' in plugin && plugin.build !== undefined, false);
+	});
+
+	it('notices a mismatch found in the stamp file', () => {
+		const warn = mock.method(console, 'warn', () => {});
+		registerPlugin(descriptor(), source, { studioVersion, build: { ...stamp, ...other } });
+		assert.equal(warn.mock.callCount(), 1);
+	});
+
+	it('prefers the build info the descriptor carries', () => {
+		const plugin = descriptor(build);
+		registerPlugin(plugin, source, { studioVersion, build: other });
+		assert.deepEqual(plugins.get(plugin.id).build, build);
 	});
 });

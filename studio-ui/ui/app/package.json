@@ -2,6 +2,11 @@
 	"name": "@craftercms/studio-ui",
 	"description": "Services, components, models & utils to build CrafterCMS authoring extensions.",
 	"version": "6.0.0-alpha.0",
+	"craftercms": {
+		"productVersions": [
+			"5.0"
+		]
+	},
 	"private": true,
 	"repository": {
 		"type": "git",

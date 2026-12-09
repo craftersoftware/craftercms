@@ -36,7 +36,7 @@ import {
 	getRegisteredControlContribution,
 	registerControlContribution
 } from '../components/FormsEngine/controls/registry';
-import { describePluginBuild, getPluginBuildStatus } from '../utils/plugin';
+import { describePluginBuild, getPluginBuildStatus } from '../utils/pluginBuild';
 import { fetchVersion } from './monitoring';
 import { controlMap } from '../components/FormsEngine/lib/controlMap';
 import { controlMap as descriptorControlMap } from '../components/ContentTypeManagement/controlMap';
@@ -142,13 +142,6 @@ export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
 }
 
-const toBuildInfo = ({ pluginId, pluginVersion, crafterCmsVersions, studioUi }: PluginStamp): PluginBuildInfo => ({
-	pluginId,
-	pluginVersion,
-	crafterCmsVersions,
-	studioUi
-});
-
 /**
  * Reads the stamp of a plugin file before the file is imported. Any failure (404 or 500 for a file that was not
  * built with the preset, a network error, a body that is not JSON) means the plugin is unstamped: `undefined`.
@@ -207,10 +200,9 @@ export function importPlugin(
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
-			if (stamp && !plugin.build) plugin.build = toBuildInfo(stamp);
 			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 			// registerPlugin still installs any new FE controls/dataSources contributions.
-			registerPlugin(plugin, source, studioVersion);
+			registerPlugin(plugin, source, { studioVersion, build: stamp });
 			return plugin;
 		})
 	);
@@ -218,6 +210,13 @@ export function importPlugin(
 
 export function isPluginRegistered(plugin: PluginDescriptor): boolean {
 	return plugins.has(plugin?.id);
+}
+
+export interface RegisterPluginOptions {
+	/** The running Studio's product version. Without it the build info is not compared. */
+	studioVersion?: string;
+	/** Build info known from elsewhere than the descriptor (the stamp file beside the plugin file). */
+	build?: PluginBuildInfo;
 }
 
 /**
@@ -229,10 +228,17 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
  * contract (a missing value counts as that version) throws here, same as any other invalid contribution.
  * Returns `false` if the id already existed; merges contributions onto
  * the stored descriptor. Prefer this over calling FE registries directly from plugin code.
- * When `studioVersion` (the running Studio's product version) is given, a plugin whose build info says it was built
- * for other versions gets one console notice. A mismatch never blocks the registration.
+ * When `options.studioVersion` is given, a plugin whose build info says it was built for other versions gets one
+ * console notice. A mismatch never blocks the registration.
  */
-export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuilder, studioVersion?: string): boolean {
+export function registerPlugin(
+	plugin: PluginDescriptor,
+	source?: PluginFileBuilder,
+	options: RegisterPluginOptions = {}
+): boolean {
+	const { studioVersion } = options;
+	// The build info of the descriptor (written by `definePlugin` in the build) wins over the stamp file's.
+	const build = plugin.build ?? options.build;
 	const alreadyRegistered = plugins.has(plugin.id);
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -368,18 +374,19 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 			utils: { ...existing?.utils, ...plugin.utils },
 			dataSources: { ...existing?.dataSources, ...plugin.dataSources },
 			controls: { ...existing?.controls, ...plugin.controls },
-			source: existing?.source ?? source
+			source: existing?.source ?? source,
+			build: existing?.build ?? build
 		} as PluginDescriptorWithSource);
 		registerComponents(plugin.widgets);
 		augmentTranslations(plugin.locales);
 		return false;
 	}
 
-	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
+	const extendedDescriptor = { ...plugin, source, build } as PluginDescriptorWithSource;
 	plugins.set(plugin.id, extendedDescriptor);
-	if (getPluginBuildStatus(plugin.build, studioVersion) === 'mismatch') {
+	if (getPluginBuildStatus(build, studioVersion) === 'mismatch') {
 		console.warn(
-			`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
+			`Plugin "${plugin.id}" was built for ${describePluginBuild(build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
 		);
 	}
 	registerComponents(plugin.widgets);
