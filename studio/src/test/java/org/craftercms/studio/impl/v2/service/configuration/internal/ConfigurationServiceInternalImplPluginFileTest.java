@@ -47,7 +47,9 @@ import static org.craftercms.studio.api.v2.utils.StudioConfiguration.PLUGIN_BASE
  *     <li>for plugins without an id the root is the plugins folder of the site, so the path must have at least the
  *     {@code type}, the {@code name} and the file (this doesn't apply to the 4.x signature);</li>
  *     <li>with a plugin folder pattern that doesn't end with {@code /${type}/${name}} there is no plugin root, so
- *     {@code <type>/<name>/<file>} paths and the 4.x signature are read with the pattern and other paths are rejected;</li>
+ *     {@code <type>/<name>/<file>} paths and the 4.x signature are read with the pattern and other paths are rejected.
+ *     The same applies when what is left of the pattern after removing that suffix still has a {@code ${type}} or
+ *     {@code ${name}} placeholder, because the root only substitutes the plugin id;</li>
  *     <li>the file must stay inside the root once the path is normalized, whatever the way to leave it (parent
  *     segments, backslashes, a file in the plugins folder shared by every plugin).</li>
  * </ul>
@@ -236,6 +238,17 @@ public class ConfigurationServiceInternalImplPluginFileTest {
 
 		verify(contentService, times(2)).getContentAsResource(SITE_ID, "/plugins/org/acme/plugin/my-control/files/control/index.js");
 		verify(contentService, times(2)).getContentAsResource(SITE_ID, "/plugins/control-my-control/dist/css/main.css");
+	}
+
+	@Test
+	public void patternWithTypeOrNameBeforeTheSuffixIsReadWithTypeNameAndFilePaths() throws Exception {
+		when(servicesConfig.getPluginFolderPattern(SITE_ID)).thenReturn("/plugins/${type}/${type}/${name}");
+
+		service.getPluginFile(SITE_ID, null, "control/my-control/index.js");
+		service.getPluginFile(SITE_ID, null, "control", "my-control", "index.js");
+
+		verify(contentService, times(2)).getContentAsResource(SITE_ID, "/plugins/control/control/my-control/index.js");
+		assertThrows(InvalidParametersException.class, () -> service.getPluginFile(SITE_ID, null, "shared.mjs"));
 	}
 
 	@Test

@@ -633,11 +633,18 @@ public class ConfigurationServiceInternalImpl implements ConfigurationService, A
 	/**
 	 * Gets the root folder of the plugins that use a plugin folder pattern: the pattern without the trailing
 	 * {@code /${type}/${name}}, which may still include the {@code ${id}} placeholder. Returns null if the pattern
-	 * doesn't end that way.
+	 * doesn't end that way, or if what is left still has a {@code ${type}} or {@code ${name}} placeholder (like
+	 * {@code /plugins/${type}/${type}/${name}}): only the {@code id} is substituted in the root, so that prefix would
+	 * be read literally. Null makes the caller map the path with the type and the name, like the 4.x lookup does.
 	 */
 	private String getPluginRootPattern(String pattern) {
 		String trimmedPattern = CS.removeEnd(pattern, "/");
-		return CS.endsWith(trimmedPattern, TYPE_AND_NAME) ? CS.removeEnd(trimmedPattern, TYPE_AND_NAME) : null;
+		if (!CS.endsWith(trimmedPattern, TYPE_AND_NAME)) {
+			return null;
+		}
+		String rootPattern = CS.removeEnd(trimmedPattern, TYPE_AND_NAME);
+		return CS.contains(rootPattern, "${" + PLACEHOLDER_TYPE + "}") ||
+				CS.contains(rootPattern, "${" + PLACEHOLDER_NAME + "}") ? null : rootPattern;
 	}
 
 	private void writeDefaultConfiguration(String siteId, String module, String path, InputStream content)

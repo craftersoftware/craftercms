@@ -176,6 +176,9 @@ public interface ConfigurationService {
 	 * <p>The root is derived from a plugin folder pattern that ends with {@code /${type}/${name}}. For any other
 	 * pattern only paths in the form {@code <type>/<name>/<file>} can be read.</p>
 	 *
+	 * <p>Any file under the plugin root is readable, including {@code craftercms-plugin.yaml}, with the same content
+	 * read permission that the {@code type}/{@code name} folders already required.</p>
+	 *
 	 * @param siteId   the id of site
 	 * @param pluginId the id of the plugin, empty for plugins installed without one
 	 * @param path     the path of the file, relative to the root folder of the plugin
