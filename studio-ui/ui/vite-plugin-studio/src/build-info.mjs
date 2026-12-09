@@ -29,9 +29,9 @@ export function productVersionOf(npmVersion) {
 	return { major: major >= 6 ? major - 1 : major, minor };
 }
 
-/** A `crafterCmsVersions` entry names a product release; a missing minor means any minor of that major. */
+/** A plugin built for a product version runs on the same major, from that minor on (a missing minor counts as 0). */
 export const supportsProductVersion = (entries, { major, minor }) =>
-	entries.some((entry) => entry.major === major && (entry.minor === undefined || entry.minor === minor));
+	entries.some((entry) => entry.major === major && (entry.minor ?? 0) <= minor);
 
 function findUp(start, relativePath) {
 	for (let dir = resolve(start); ; dir = dirname(dir)) {

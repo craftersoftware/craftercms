@@ -60,9 +60,11 @@ describe('version mapping (D13)', () => {
 		assert.deepEqual(productVersionOf('4.1.1'), { major: 4, minor: 1 });
 	});
 
-	it('treats a missing minor as any minor', () => {
+	it('supports the same major from the declared minor on', () => {
 		assert.ok(supportsProductVersion([{ major: 4 }], { major: 4, minor: 5 }));
-		assert.ok(!supportsProductVersion([{ major: 4, minor: 4 }], { major: 4, minor: 5 }));
+		assert.ok(supportsProductVersion([{ major: 4, minor: 4 }], { major: 4, minor: 5 }));
+		assert.ok(!supportsProductVersion([{ major: 4, minor: 6 }], { major: 4, minor: 5 }));
+		assert.ok(!supportsProductVersion([{ major: 4, minor: 4 }], { major: 5, minor: 0 }));
 	});
 });
 
