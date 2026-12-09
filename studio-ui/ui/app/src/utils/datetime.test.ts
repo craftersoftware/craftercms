@@ -274,6 +274,7 @@ describe('datetime public surface', () => {
 		asDayMonthDateTime: 1,
 		asLocalizedDate: 3,
 		asLocalizedDateTime: 3,
+		asRelativeTime: 1,
 		convertUtcTimeToTimezone: 1,
 		create8601String: 3,
 		createAtLeastHalfHourInFutureDate: 0,

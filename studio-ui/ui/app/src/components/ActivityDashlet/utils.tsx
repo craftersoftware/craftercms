@@ -19,8 +19,7 @@ import { FormattedMessage, IntlShape } from 'react-intl';
 import React, { ReactNode, useMemo, useState } from 'react';
 import { Activities, Activity } from '../../models/Activity';
 import GlobalState from '../../models/GlobalState';
-import { asLocalizedDateTime } from '../../utils/datetime';
-import moment from 'moment/min/moment-with-locales';
+import { asLocalizedDateTime, asRelativeTime } from '../../utils/datetime';
 import { messages } from '../ItemTypeIcon/translations';
 import SystemType from '../../models/SystemType';
 import { DashboardPublishingPackage } from '../../models';
@@ -214,11 +213,8 @@ export function renderActivity(
 }
 
 export function renderActivityTimestamp(timestamp: string, locale: GlobalState['uiConfig']['locale']) {
-	const now = Date.now();
-	const date = new Date(timestamp).getTime();
-	const crafterStudioLanguage = getCurrentLocale();
-	return now - date < 3.6e7
-		? moment(date).locale(crafterStudioLanguage).fromNow()
+	return Date.now() - new Date(timestamp).getTime() < 3.6e7
+		? asRelativeTime(timestamp)
 		: asLocalizedDateTime(timestamp, locale.localeCode, locale.dateTimeFormatOptions);
 }
 

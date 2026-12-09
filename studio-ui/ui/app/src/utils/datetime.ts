@@ -16,6 +16,7 @@
 
 import type { Moment } from 'moment-timezone';
 import { defineMessages } from 'react-intl';
+import type { IntlShape } from 'react-intl';
 import { getCurrentIntl } from './i18n';
 import type GlobalState from '../models/GlobalState';
 
@@ -267,4 +268,43 @@ export function convertUtcTimeToTimezone(utcTime: string, targetTimezone: string
 	const date = new Date();
 	date.setUTCHours(Number(hours), Number(minutes), Number(seconds), 0);
 	return (getClockFormatter(targetTimezone) ?? getClockFormatter('UTC')).format(date);
+}
+
+/**
+ * Describes how far a date is from now in the words of the locale of `intl` (e.g. "in 5 minutes", "2 hours ago",
+ * "tomorrow"). The unit is picked with the same cut-offs moment's `fromNow()` uses: under 45 seconds is seconds, under
+ * 45 minutes is minutes, under 22 hours is hours, under 26 days is days, under 11 months is months, and anything
+ * longer is years. Like `fromNow()`, each amount is rounded to the nearest whole unit. Unlike `fromNow()`, months and
+ * years are of average length (moment counts calendar months), and the wording comes from the locale data of the
+ * browser, so it differs from moment's (e.g. "in 1 minute" instead of "in a minute") and is translated into every
+ * language `Intl` supports.
+ * @param date The date to describe, in the past or the future.
+ * @param intl The IntlShape that provides the locale, defaults to Studio's current one.
+ * @param now The reference time in milliseconds, defaults to the current time.
+ **/
+export function asRelativeTime(
+	date: string | number | Date,
+	intl: IntlShape = getCurrentIntl(),
+	now: number = Date.now()
+): string {
+	const difference = new Date(date).getTime() - now;
+	const elapsed = Math.abs(difference);
+	const seconds = Math.round(elapsed / 1e3);
+	const minutes = Math.round(elapsed / 6e4);
+	const hours = Math.round(elapsed / 3.6e6);
+	const days = Math.round(elapsed / 8.64e7);
+	const months = Math.round(elapsed / 2629746e3);
+	const [amount, unit]: [number, Intl.RelativeTimeFormatUnit] =
+		seconds < 45
+			? [seconds, 'second']
+			: minutes < 45
+				? [minutes, 'minute']
+				: hours < 22
+					? [hours, 'hour']
+					: days < 26
+						? [days, 'day']
+						: months < 11
+							? [months, 'month']
+							: [Math.round(elapsed / 31556952e3), 'year'];
+	return intl.formatRelativeTime(Math.sign(difference) * amount, unit, { numeric: 'auto' });
 }

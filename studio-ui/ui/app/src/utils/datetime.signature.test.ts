@@ -25,6 +25,7 @@
  */
 
 import type { Moment } from 'moment-timezone';
+import type { IntlShape } from 'react-intl';
 import type GlobalState from '../models/GlobalState';
 import type * as datetime from './datetime';
 
@@ -37,6 +38,7 @@ export type Signatures = [
 	Expect<Equal<typeof datetime.asDayMonthDateTime, (date: string) => string>>,
 	Expect<Equal<typeof datetime.asLocalizedDate, (date: string | number | Date, localeCode: string, dateTimeFormatOptions?: LocaleOptions) => string>>,
 	Expect<Equal<typeof datetime.asLocalizedDateTime, (date: string | number | Date, localeCode: string, dateTimeFormatOptions?: LocaleOptions) => string>>,
+	Expect<Equal<typeof datetime.asRelativeTime, (date: string | number | Date, intl?: IntlShape, now?: number) => string>>,
 	Expect<Equal<typeof datetime.convertUtcTimeToTimezone, (utcTime: string, targetTimezone?: string) => string>>,
 	Expect<Equal<typeof datetime.create8601String, (date: string, time: string, offset: string) => string>>,
 	Expect<Equal<typeof datetime.createAtLeastHalfHourInFutureDate, () => Date>>,
@@ -49,5 +51,5 @@ export type Signatures = [
 	Expect<Equal<typeof datetime.getZDateOffset, (date: Date | Moment, timezone: string) => string>>,
 	Expect<Equal<typeof datetime.isSameDay, (date1: Date, date2: Date) => boolean>>,
 	Expect<Equal<typeof datetime.isValidDate, (date: Date) => boolean>>,
-	Expect<Equal<keyof typeof datetime, 'asDayMonthDateTime' | 'asLocalizedDate' | 'asLocalizedDateTime' | 'convertUtcTimeToTimezone' | 'create8601String' | 'createAtLeastHalfHourInFutureDate' | 'createTransposedToTimezoneDate' | 'get8601Pieces' | 'getFormattedGmtOffsetFromTimezoneOffset' | 'getTimezones' | 'getUserLocaleCode' | 'getUserTimeZone' | 'getZDateOffset' | 'isSameDay' | 'isValidDate'>>
+	Expect<Equal<keyof typeof datetime, 'asDayMonthDateTime' | 'asLocalizedDate' | 'asLocalizedDateTime' | 'asRelativeTime' | 'convertUtcTimeToTimezone' | 'create8601String' | 'createAtLeastHalfHourInFutureDate' | 'createTransposedToTimezoneDate' | 'get8601Pieces' | 'getFormattedGmtOffsetFromTimezoneOffset' | 'getTimezones' | 'getUserLocaleCode' | 'getUserTimeZone' | 'getZDateOffset' | 'isSameDay' | 'isValidDate'>>
 ];
