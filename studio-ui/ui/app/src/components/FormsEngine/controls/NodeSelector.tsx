@@ -450,6 +450,8 @@ function NodeSelector(props: NodeSelectorProps) {
 	};
 	const handleEditItem = (event: { stopPropagation(): void }, index: number, edit: boolean = false) => {
 		event.stopPropagation();
+		// Opening another item cancels a pending view lookup, so the earlier item can't open late on top.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		const item: NodeSelectorItem = value[index];
 		if (isItemComponent(item)) {
 			const isEmbedded = Boolean(item.component);
