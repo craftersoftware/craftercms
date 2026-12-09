@@ -464,7 +464,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 									{visibleUndo && (
 										<MenuItem onClick={handleUndo}>
 											<ListItemText>
-												<FormattedMessage defaultMessage="Undo" />
+												<FormattedMessage defaultMessage="Undo last change" />
 											</ListItemText>
 										</MenuItem>
 									)}
