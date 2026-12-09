@@ -1085,4 +1085,21 @@ describe('NodeSelector view item lookup', () => {
 		assert.equal(storedItems().length, 0);
 		assert.equal(formDialogs().length, 0, 'Alpha never opens');
 	});
+	it('does not open a pending lookup late when its row is removed', async () => {
+		const pending = installItemsXhr();
+		const { host, formDialogs, storedItems } = await mountUnstored();
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		const options = host.querySelector<HTMLButtonElement>('button[aria-label="Options for Alpha"]');
+		assert.ok(options, 'expected Options for Alpha');
+		await act(async () => options.click());
+		const unlink = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+			(item) => item.textContent === 'Unlink'
+		);
+		assert.ok(unlink, 'expected Unlink in the item menu');
+		await act(async () => unlink.click());
+		assert.equal(pending[0].aborted, true, 'removing the row cancels its pending lookup');
+		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
+		assert.equal(storedItems().length, 0);
+		assert.equal(formDialogs().length, 0, 'the removed item never opens');
+	});
 });
