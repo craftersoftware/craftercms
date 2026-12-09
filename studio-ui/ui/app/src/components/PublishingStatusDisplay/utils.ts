@@ -82,7 +82,6 @@ export const publishingStatusMessages = {
 			defaultMessage: 'Publishing Status'
 		},
 		refreshFailed: {
-			id: 'publishingStatusMessages.refreshFailed',
 			defaultMessage: 'The publisher status could not be refreshed.'
 		},
 		disabledMessage: {
