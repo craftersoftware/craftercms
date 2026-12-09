@@ -2306,6 +2306,9 @@ var nodeOpen = false,
       // Quick Create
       getQuickCreateURL: '/api/2/content/{siteId}/list_quick_create_content.json',
 
+      // Plugin
+      getPluginURL: '/1/plugin/{siteId}/file',
+
       /**
        * lookup authoring role. having 'admin' role in one of user roles will return admin. otherwise it will return contributor
        * this method is used in preview overlay
@@ -3673,8 +3676,7 @@ var nodeOpen = false,
             // The `buildFileUrl` util returns a full api url (without the origin).
             // Passing it to `addJavascript` method, for example from requireModule(), the url ends up with `/studio` twice.
             // Prefer not to detect simply `/studio/studio`, and avoiding hard coding api urls, I'm using buildFileUrl() result to detect this issue.
-            // The base is what comes before the site, which is the first segment that buildFileUrl() takes as an argument.
-            const pluginFileApiUrlBase = craftercms.services.plugin.buildFileUrl('site', 'type', 'name', 'file', 'id').split('/site/')[0];
+            const pluginFileApiUrlBase = craftercms.services.plugin.buildFileUrl('', '', '', '', '').split('?')[0];
             script = script.replace(`/studio${pluginFileApiUrlBase}`, pluginFileApiUrlBase);
           }
 
