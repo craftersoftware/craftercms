@@ -88,7 +88,9 @@ directory-watcher = "0.19.1"
 log4j = "2.26.1"
 ivy = "2.6.0"
 jaxb-api = "2.3.1"
-tomcat = "11.0.29"
+# When changing this version, also replace both lines in gradle/tomcat.sha512 with the contents of
+# https://archive.apache.org/dist/tomcat/tomcat-<major>/v<version>/bin/apache-tomcat-<version>.{zip,tar.gz}.sha512
+tomcat = "11.0.30"
 testng = "7.12.0"
 junit-jupiter = "6.1.3"
 junit-vintage = "6.1.3"
@@ -113,8 +115,8 @@ commons-csv = "1.14.1"
 ibatis-sqlmap = "2.3.4.726"
 mybatis-spring = "4.1.0"
 mybatis = "3.6.0"
-mariadb4j = "3.3.1.0"
-mariadb-java-client = "3.5.11"
+mariadb4j = "3.4.0.0"
+mariadb-java-client = "4.0.0"
 jta = "1.1"
 gson = "2.15.0"
 jose4j = "0.9.7"
@@ -181,6 +183,7 @@ spring-tx = { module = "org.springframework:spring-tx", version.ref = "spring" }
 spring-oxm = { module = "org.springframework:spring-oxm", version.ref = "spring" }
 spring-aop = { module = "org.springframework:spring-aop", version.ref = "spring" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "spring" }
+groovy-bom = { module = "org.apache.groovy:groovy-bom", version.ref = "groovy" }
 groovy = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
 groovy-sql = { module = "org.apache.groovy:groovy-sql", version.ref = "groovy" }
 groovy-callsite = { module = "org.apache.groovy:groovy-callsite", version.ref = "groovy" }

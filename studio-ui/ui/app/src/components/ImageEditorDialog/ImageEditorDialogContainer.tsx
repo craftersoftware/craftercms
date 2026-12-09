@@ -209,7 +209,7 @@ export function ImageEditorDialogContainer(props: ImageEditorDialogProps) {
 						>
 							<FormControl fullWidth>
 								<TextField
-									label={<FormattedMessage defaultMessage="File name" />}
+									label={<FormattedMessage defaultMessage="File Name" />}
 									size="small"
 									slotProps={{
 										inputLabel: { shrink: true },

@@ -218,6 +218,7 @@ import type {
 	ResolvedDataSourceAction
 } from '../FormsEngine/dataSources/types';
 import { getField } from '../../utils/contentType';
+import { canParseGuestContent } from '../../utils/additionalFields';
 
 const issueDescriptorRequest = (props: {
 	site: string;
@@ -358,7 +359,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const item = useCurrentPreviewItem();
 	const { currentUrlPath } = usePreviewNavigation();
 	const contentTypes = useContentTypes();
-	const contentTypes$Ref = useRef<BehaviorSubject<Record<string, ContentType>>>(undefined);
+	const guestParseReady$Ref = useRef<BehaviorSubject<boolean>>(undefined);
 	const { authoringBase, guestBase, xsrfArgument } = useSelection((state) => state.env);
 	const priorState = useRef({ site: siteId });
 	const { enqueueSnackbar } = useSnackbar();
@@ -404,6 +405,9 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			})
 		);
 	};
+	if (!guestParseReady$Ref.current) {
+		guestParseReady$Ref.current = new BehaviorSubject(canParseGuestContent(contentTypes, uiConfig));
+	}
 	const env = useEnv();
 	const upToDateRefs = useUpdateRefs({
 		store,
@@ -509,7 +513,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		},
 		env,
 		xbCompatConsoleWarningPrinted: false,
-		contentTypes$: contentTypes$Ref.current
+		guestParseReady$: guestParseReady$Ref.current!
 	});
 
 	const onRtePickerResult = (payload?: { path: string; name: string }) => {
@@ -703,9 +707,12 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	// Post content types
 	useEffect(() => {
 		contentTypes && getHostToGuestBus().next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
-		if (!contentTypes$Ref.current) contentTypes$Ref.current = new BehaviorSubject(contentTypes);
-		contentTypes$Ref.current.next(contentTypes);
 	}, [contentTypes]);
+
+	// Descriptor parsing waits until uiConfig has settled, then uses the content types projected from it.
+	useEffect(() => {
+		guestParseReady$Ref.current!.next(canParseGuestContent(contentTypes, uiConfig));
+	}, [contentTypes, uiConfig]);
 
 	// region guestToHost$ subscription
 	useEffect(() => {
@@ -738,10 +745,13 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			// endregion
 			const { type, payload } = action;
 			const permissions = user?.permissionsBySite[siteId];
-			const contentTypes$ = upToDateRefs.current.contentTypes$.pipe(
-				filter((contentTypes) => Boolean(contentTypes)),
-				take(1)
-			);
+			// Do not parse the guest until content types and uiConfig are both in. Replays the latest value,
+			// so a check-in that arrived early parses once uiConfig (and the projected content types) land.
+			const whenGuestParseReady = (run: (contentTypes: Record<string, ContentType>) => void) => {
+				upToDateRefs.current.guestParseReady$.pipe(filter(Boolean), take(1)).subscribe(() => {
+					run(upToDateRefs.current.contentTypes);
+				});
+			};
 			switch (type) {
 				case guestSiteLoad.type:
 				case guestCheckIn.type:
@@ -780,7 +790,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					const { url, location } = payload;
 					const path = getPathFromPreviewURL(url);
 					dispatch(guestCheckIn({ location, site: siteId, path }));
-					contentTypes$.subscribe((contentTypes) => {
+					whenGuestParseReady((contentTypes) => {
 						issueDescriptorRequest({
 							site: siteId,
 							path,
@@ -841,7 +851,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					} else {
 						const path = payload.path;
 
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							hostToGuest$.next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
 							issueDescriptorRequest({
 								site: siteId,
@@ -858,7 +868,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case fetchGuestModel.type: {
 					if (payload.path?.startsWith('/')) {
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							issueDescriptorRequest({
 								site: siteId,
 								path: payload.path,
@@ -1652,8 +1662,8 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		if (priorState.current.site !== siteId) {
 			priorState.current.site = siteId;
 			if (guest) {
-				// Changing the site will force-reload the iFrame and 'beforeunload'
-				// event won't trigger withing; guest won't be submitting it's own checkout
+				// Changing the site will force-reload the iFrame and the 'pagehide'
+				// event won't trigger within; guest won't be submitting its own checkout
 				// in such cases. Clear uploads here since guestCheckOut is dispatched to
 				// Redux directly (not via the guest bus), so the bus handler won't run.
 				upToDateRefs.current.cancelActiveRteDataSourcePicker();

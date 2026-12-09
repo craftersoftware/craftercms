@@ -22,8 +22,9 @@ import { defineMessages, useIntl } from 'react-intl';
 import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-// video.js is large, and it's only needed once the video is known to be playable. If its chunk fails to load, the failure
-// is contained here (see LoadFailureBoundary) and requested again when the user retries or a player mounts again.
+// The video player (VideoPlayer, built on @videojs/react) is large, and it's only needed once the video is known to be
+// playable. If its chunk fails to load, the failure is contained here (see LoadFailureBoundary) and requested again
+// when the user retries or a player mounts again.
 const VideoPlayer = lazyWithRetry(() => import('../VideoPlayer/VideoPlayer'));
 
 interface AsyncVideoPlayerProps {

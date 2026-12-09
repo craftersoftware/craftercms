@@ -14,14 +14,24 @@
 FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS main
 
 ############# INSTALL NATIVE TOMCAT #############
-ENV CATALINA_HOME=/usr/local/tomcat \
-    TOMCAT_MAJOR="11" \
-    TOMCAT_VERSION="11.0.27"
+# Build-time only. Gradle passes these from the version catalog and gradle/tomcat.sha512; nothing in the image reads
+# them at runtime. TOMCAT_SHA512 is the SHA-512 of the apache-tomcat-${TOMCAT_VERSION}.tar.gz download.
+ARG TOMCAT_VERSION
+ARG TOMCAT_SHA512
+ENV CATALINA_HOME=/usr/local/tomcat
+# Tomcat Native is installed in $CATALINA_HOME/lib, which is not on the default library path
+ENV LD_LIBRARY_PATH=$CATALINA_HOME/lib
 
 # Download Tomcat, and then Build tc-native
-RUN apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
+RUN if [ -z "$TOMCAT_VERSION" ] || [ -z "$TOMCAT_SHA512" ]; then \
+        echo "ERROR: TOMCAT_VERSION and TOMCAT_SHA512 build-args are required. Pass --build-arg TOMCAT_VERSION=<version> --build-arg TOMCAT_SHA512=<sha512 of the tar.gz>, see gradle/tomcat.sha512." >&2; \
+        exit 1; \
+    fi && \
+    apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
     cd /tmp && \
-    wget -O apache-tomcat.tar.gz http://archive.apache.org/dist/tomcat/tomcat-${TOMCAT_MAJOR}/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz && \
+    TOMCAT_MAJOR="${TOMCAT_VERSION%%.*}" && \
+    wget -O apache-tomcat.tar.gz https://archive.apache.org/dist/tomcat/tomcat-${TOMCAT_MAJOR}/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz && \
+    echo "${TOMCAT_SHA512}  apache-tomcat.tar.gz" | sha512sum -c - && \
     tar -C /opt -xf apache-tomcat.tar.gz && \
     ln -s /opt/apache-tomcat-$TOMCAT_VERSION $CATALINA_HOME && \
     cd $CATALINA_HOME/bin && \
@@ -54,7 +64,11 @@ RUN set -eux; \
     apk add --no-cache git; \
 #    apk add --no-cache vim; \
     apk add --no-cache nano; \
-    apk add --no-cache tini;
+    apk add --no-cache tini; \
+    # Runtime dependency of Tomcat Native (the build dependencies were removed above)
+    apk add --no-cache apr; \
+    # Fail the build if Tomcat Native has an unresolved shared library dependency
+    ldd $CATALINA_HOME/lib/libtcnative-2.so;
 
 # Create folders and make CRAFTER_HOME the workdir
 RUN mkdir -p /opt/crafter; \

@@ -157,7 +157,7 @@ export function PreviewDropTargetsPanel() {
 							aria-labelledby={compatibleTypesLabelId}
 							subheader={
 								<ListSubheader id={compatibleTypesLabelId}>
-									<FormattedMessage defaultMessage="Compatible types" />
+									<FormattedMessage defaultMessage="Compatible Types" />
 								</ListSubheader>
 							}
 						>
@@ -208,7 +208,7 @@ export function PreviewDropTargetsPanel() {
 									}}
 								>
 									<ListSubheader>
-										<FormattedMessage defaultMessage="Compatible types" />
+										<FormattedMessage defaultMessage="Compatible Types" />
 									</ListSubheader>
 									{allowedContentTypes?.map((contentType: ContentType, i: number) => (
 										<MenuItem value={contentType.id} key={i}>
