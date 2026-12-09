@@ -830,7 +830,6 @@ function NodeSelector(props: NodeSelectorProps) {
 	const itemMenuOpensForEdit = itemMenuCanEdit && !readonly;
 	const itemMenuLabel = itemMenuEntry ? getItemLabel(itemMenuEntry) : '';
 	const moveDialogItem = moveDialogIndex != null ? value[moveDialogIndex] : null;
-	/** List of possible destinations for the move dialog. Calculated when moveDialogItem and index are present. */
 	/** Destinations for moving the item at `index`. Only called when the move dialog opens, so it never runs during render. */
 	const buildMoveDialogTargets = (index: number): NodeSelectorMoveTarget[] => {
 		const item = value[index];
