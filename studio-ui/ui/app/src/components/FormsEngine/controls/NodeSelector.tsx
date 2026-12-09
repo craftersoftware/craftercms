@@ -358,6 +358,8 @@ function NodeSelector(props: NodeSelectorProps) {
 	);
 	const closeItemMenu = () => setItemMenu(null);
 	const handleRemoveItem = (index: number) => {
+		// A pending view lookup for the removed row must not open it afterwards.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		const nextValue = value.concat();
 		nextValue.splice(index, 1);
 		if (nextValue.length > 0) {
@@ -763,6 +765,8 @@ function NodeSelector(props: NodeSelectorProps) {
 		option: DataSourcePickerType
 	) => {
 		setAddMenuOpen(false);
+		// Adding an item cancels a pending view lookup, so the earlier item can't open on top of the picker or form.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		switch (option) {
 			case 'browse': {
 				if (allowedBrowsePaths.length === 1) {
