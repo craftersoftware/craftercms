@@ -418,6 +418,9 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 
 	const extendedDescriptor = { ...plugin, source } as PluginDescriptorWithSource;
 	plugins.set(plugin.id, extendedDescriptor);
+	// W2: one notice per plugin, only when the build info says the plugin was built for other versions. `unknown` (no
+	// build info, or no version to compare) says nothing: it is not a problem to report. A plain `console.warn` until W9
+	// (D17) provides the consolidated notice helper this should move to.
 	if (getPluginBuildStatus(plugin.build, studioVersion) === 'mismatch') {
 		console.warn(
 			`Plugin "${plugin.id}" was built for ${describePluginBuild(plugin.build)}, but this Studio is ${studioVersion}. It was loaded anyway, but it may not work.`
