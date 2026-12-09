@@ -119,5 +119,7 @@ def verifyPinnedVersions = tasks.register('verifyPinnedVersions') {
 	}
 }
 
-tasks.matching { it.name == 'bootJar' }.configureEach { dependsOn verifyPinnedVersions }
-tasks.matching { it.name == 'check' }.configureEach { dependsOn verifyPinnedVersions }
+tasks.named('check') { dependsOn verifyPinnedVersions }
+plugins.withId('org.springframework.boot') {
+	tasks.named('bootJar') { dependsOn verifyPinnedVersions }
+}
