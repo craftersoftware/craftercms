@@ -61,6 +61,7 @@ dependencies {
 	implementation 'org.apache.groovy:groovy'
 	implementation 'org.apache.groovy:groovy-templates'
 	implementation 'org.apache.groovy:groovy-json'
+	implementation libs.groovy.grapeivy
 
 	implementation libs.commons.configuration2
 	implementation libs.commons.csv
