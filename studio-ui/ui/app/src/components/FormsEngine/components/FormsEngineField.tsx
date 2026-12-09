@@ -54,7 +54,7 @@ import {
 	useStableFormContext,
 	useStableGlobalApiContext
 } from '../lib/formsEngineContext';
-import { useAtomValue, useStore as useJotaiStore } from 'jotai';
+import { atom, useAtomValue, useStore as useJotaiStore } from 'jotai';
 import { isScopeActive, revealField } from '../lib/formVisibility';
 import { changedFieldAtom, commitFormVisibility, getAdditionalFieldIds, useStackSubmitting } from '../lib/formUtils';
 import { FieldValidityMessages, translateValidityMessage } from './FieldValidityMessages';
@@ -74,6 +74,8 @@ import {
 	fieldMoveUndo,
 	type FieldMoveUndo
 } from '../lib/fieldUndo';
+
+const EMPTY_ADDITIONAL_VALUES: Record<string, unknown> = {};
 
 /** Whether `node` is the button or comes after it in document order. The portal menu renders at the end of the body. */
 function isButtonOrFollows(button: Node | null | undefined, node: Node) {
@@ -237,7 +239,24 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const customControls = useSelection((state) => state.uiConfig?.controls);
 	const additionalFieldIds = useMemo(() => getAdditionalFieldIds(field, customControls), [field, customControls]);
 	const hasChanges = useAtomValue(changedFieldAtom(changedFieldIds, field.id, additionalFieldIds));
-	const [undoEntry, setUndoEntry] = useState<{ type: 'value'; previous: unknown } | FieldMoveUndo | null>(null);
+	const additionalValuesAtom = useMemo(
+		() =>
+			additionalFieldIds.length
+				? atom((get) => {
+						const values: Record<string, unknown> = {};
+						for (const id of additionalFieldIds) {
+							const fieldAtom = atoms.valueByFieldId[id];
+							if (fieldAtom) values[id] = get(fieldAtom);
+						}
+						return values;
+					})
+				: atom(EMPTY_ADDITIONAL_VALUES),
+		[additionalFieldIds, atoms.valueByFieldId]
+	);
+	const additionalValues = useAtomValue(additionalValuesAtom);
+	const [undoEntry, setUndoEntry] = useState<
+		{ type: 'value'; previous: unknown; additional: Record<string, unknown> } | FieldMoveUndo | null
+	>(null);
 	// The move itself is deleted from the registry. A field that still holds it shows nothing once it renders.
 	const visibleUndo = undoEntry?.type === 'move' ? (fieldMoveUndo(stableForm, fieldId) ?? null) : undoEntry;
 	const hasHelpText = Boolean(field.helpText);
@@ -256,22 +275,30 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	// first blur after an edit still sees it. Controller setValue and rollback tag the write and are ignored.
 	const editedRef = useRef(false);
 	const committedValueRef = useRef(value);
+	const committedAdditionalRef = useRef(additionalValues);
 	const systemWriteRef = useRef(false);
 	const fieldUpdates$ = stableForm.fieldUpdates$;
+	const trackedFieldIds = useMemo(() => new Set([fieldId, ...additionalFieldIds]), [fieldId, additionalFieldIds]);
 	useLayoutEffect(() => {
 		if (!fieldUpdates$) return undefined;
 		const subscription = fieldUpdates$.subscribe((update) => {
-			if (update.fieldId !== fieldId) return;
+			if (!trackedFieldIds.has(update.fieldId)) return;
 			// The latest write decides. A same-value controller setValue or rollback still emits, and the
 			// value effect does not run, so leaving the flag true would swallow the author's next edit.
 			systemWriteRef.current = Boolean(update.origin);
 		});
 		return () => subscription.unsubscribe();
-	}, [fieldUpdates$, fieldId]);
+	}, [fieldUpdates$, trackedFieldIds]);
 	useLayoutEffect(() => {
-		if (Object.is(committedValueRef.current, value)) return;
+		const valueChanged = !Object.is(committedValueRef.current, value);
+		const additionalChanged = additionalFieldIds.some(
+			(id) => !Object.is(committedAdditionalRef.current[id], additionalValues[id])
+		);
+		if (!valueChanged && !additionalChanged) return;
 		const previous = committedValueRef.current;
+		const previousAdditional = committedAdditionalRef.current;
 		committedValueRef.current = value;
+		committedAdditionalRef.current = additionalValues;
 		// If the write is internal (a rollback or controller), clear the undo entry and the flag.
 		if (systemWriteRef.current) {
 			systemWriteRef.current = false;
@@ -291,8 +318,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			setUndoEntry(null);
 			return;
 		}
-		setUndoEntry({ type: 'value', previous });
-	}, [value, stableForm, fieldId, field.type]);
+		setUndoEntry({ type: 'value', previous, additional: previousAdditional });
+	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, field.type]);
 	// The label id is the group name. A control with no label id passes the id `useFieldControlA11y` uses.
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
@@ -305,11 +332,15 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			visibleUndo.run();
 			return;
 		}
-		const previous = visibleUndo.previous;
+		const { previous, additional } = visibleUndo;
 		setUndoEntry(null);
 		duringRollback([stableForm], () => {
-			const atom = atoms.valueByFieldId[fieldId];
-			if (atom) jotai.set(atom, previous);
+			const fieldAtom = atoms.valueByFieldId[fieldId];
+			if (fieldAtom) jotai.set(fieldAtom, previous);
+			for (const id of additionalFieldIds) {
+				const additionalAtom = atoms.valueByFieldId[id];
+				if (additionalAtom && id in additional) jotai.set(additionalAtom, additional[id]);
+			}
 		});
 	};
 	const isInMenu = (node: Node) => Boolean(document.getElementById(menuId)?.contains(node));
