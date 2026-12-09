@@ -20,7 +20,8 @@
  * only reports them: Studio's `ui.xml` references widgets by id, and the build can't rewrite a site's `ui.xml`, so
  * renaming them in the bundle would make the source and the site configuration disagree.
  *
- * The descriptor is found statically: the default export, through `definePlugin(...)` or any other call that wraps it,
+ * The descriptor is found statically: the export Studio loads (`plugin` when the entry has one, else the default; see
+ * `pluginExportOf` in src/runtime.mjs), through `definePlugin(...)` or any other call that wraps it,
  * a top-level `const`, and imports of other modules of the plugin. Anything else (a computed key, a spread, a value
  * built at runtime) makes the ids unknown, and the caller says it couldn't check them.
  */
@@ -37,16 +38,38 @@ const none = { status: 'none' };
  * @param {object} context Rollup plugin context (`parse`, `resolve`, `load`)
  * @param {string} moduleId the entry module
  * @param {(id: string) => string | undefined} codeOf a module's JavaScript after every other transform
- * @returns {Promise<WidgetIdsResult>} `none` when the default export isn't an object descriptor at all (a function or
+ * @param {'plugin' | 'default'} [exportName] the export Studio loads
+ * @returns {Promise<WidgetIdsResult>} `none` when that export isn't an object descriptor at all (a function or
  * a class: Studio shows such a plugin as Unknown anyway)
  */
-export async function findWidgetIds(context, moduleId, codeOf) {
+export async function findWidgetIds(context, moduleId, codeOf, exportName = 'default') {
 	try {
-		const descriptor = await exportedValue(context, moduleId, 'default', codeOf, 0);
+		const descriptor = await exportedValue(context, moduleId, exportName, codeOf, 0);
 		if (descriptor === none || descriptor === unknown) return descriptor;
 		return await widgetIdsOf(descriptor);
 	} catch {
 		return unknown;
+	}
+}
+
+/**
+ * Whether an entry's `plugin` and `default` exports are, statically, the same descriptor object: `'same'` when both
+ * lead to one object literal (through aliases, `definePlugin(...)` or `Object.freeze(...)`, and imports), `'different'`
+ * when they lead to two, and `'unknown'` otherwise (Studio still warns at runtime when they differ).
+ * @returns {Promise<'same' | 'different' | 'unknown'>}
+ */
+export async function comparePluginExports(context, moduleId, codeOf) {
+	try {
+		const [plugin, fallback] = await Promise.all([
+			exportedValue(context, moduleId, 'plugin', codeOf, 0),
+			exportedValue(context, moduleId, 'default', codeOf, 0)
+		]);
+		if (!plugin.node || !fallback.node) return 'unknown';
+		// Each lookup parses the module again, so the same literal is told by its module and position.
+		const same = plugin.module.id === fallback.module.id && plugin.node.start === fallback.node.start;
+		return same ? 'same' : 'different';
+	} catch {
+		return 'unknown';
 	}
 }
 

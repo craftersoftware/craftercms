@@ -67,11 +67,12 @@ all other transforms.
     package declares them in its package.json, as `"craftercms": { "productVersions": ["5.0"] }`. For older packages
     without the field the npm version is mapped: npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x (the npm
     package was numbered ahead of the product).
-  - The build info is attached to the default export of the entry file as `build`, whether or not you call
+  - The build info is attached as `build` to the descriptor Studio loads from the entry file (see "The plugin
+    descriptor export" below), whether or not you call
     `definePlugin` (from `@craftercms/studio-ui/utils/definePlugin`, a typing helper that does nothing at runtime).
     The properties are set on your own object, so it stays the same object, with its getters, and later changes to it
     are what Studio sees. An object that can't take them (frozen, sealed, a read-only `id`) is copied and the copy is
-    exported. A default export that isn't a plain object (a function, a class), or an entry without one (a library), is
+    exported. An export that isn't a plain object (a function, a class), or an entry with neither form (a library), is
     left as it is. Don't write `build` yourself. Only script entries are wrapped: an `index.html` entry of a Vite app
     build is left to Vite.
   - `crafterCmsVersions` in `craftercms-plugin.yaml` is the single source for what the plugin supports. It lists
@@ -95,6 +96,28 @@ all other transforms.
   match its configuration. See the `widgetIdPrefix` option. A descriptor or `widgets` the build can't read statically
   (computed keys, spreads, values built at runtime) gives a "cannot check" warning instead, also with `'error'`.
   Without a YAML nothing is checked.
+
+## The plugin descriptor export
+
+Export the descriptor from the entry file as the default export, the form the examples use:
+
+```js
+import { definePlugin } from '@craftercms/studio-ui/utils/definePlugin';
+export default definePlugin({ id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': Panel } });
+```
+
+A named `plugin` export works too, for codebases that ban default exports (`import/no-default-export`) or prefer
+named exports:
+
+```js
+export const plugin = definePlugin({ id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': Panel } });
+```
+
+Studio loads `plugin` when it has a value and the default export otherwise. It has done so since Studio 3.2. The
+preset applies the same rule, so the build info and the id go on the descriptor Studio loads. Exporting one object
+under both names is fine. Two different objects under the two names is a mistake: Studio loads `plugin` and ignores
+the default export. The build warns about it when it can tell from the code, and Studio warns once per plugin file at
+runtime.
 
 ## Options
 

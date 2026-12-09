@@ -19,6 +19,7 @@ import type { ComponentType } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 import LookupTable from '../models/LookupTable';
 import { augmentTranslations } from '../utils/i18n';
+import { hasConflictingPluginExports, pluginExportOf } from '../utils/pluginExport';
 import { components, plugins } from '../utils/constants';
 import type PluginDescriptor from '../models/PluginDescriptor';
 import type { PluginBuildInfo } from '../models/PluginDescriptor';
@@ -246,6 +247,18 @@ function notifyBuildMismatch(plugin: PluginDescriptor, studioVersion: string | u
 	);
 }
 
+// Plugin files already told about their two descriptors, so a file imported again (widgets, then forms) is told once.
+const conflictingExports = new Set<string>();
+
+/** A plugin file whose `plugin` and default exports differ: Studio loads `plugin` (see utils/pluginExport.ts). */
+function notifyConflictingExports(url: string): void {
+	if (conflictingExports.has(url)) return;
+	conflictingExports.add(url);
+	console.warn(
+		`Plugin file at "${url}" exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export.`
+	);
+}
+
 // One modulepreload link per bundle URL. It lets the browser download the bundle while the manifest is fetched, so the
 // legacy-global check doesn't add a request in series before the import (#9655).
 const preloads = new Map<string, HTMLLinkElement>();
@@ -303,7 +316,8 @@ export function importPlugin(
 			throw error;
 		})
 		.then((module) => {
-			const plugin: PluginDescriptor = module.plugin ?? module.default;
+			const plugin = pluginExportOf<PluginDescriptor>(module);
+			if (hasConflictingPluginExports(module)) notifyConflictingExports(url);
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}

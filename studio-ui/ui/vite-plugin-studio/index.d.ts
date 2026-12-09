@@ -17,6 +17,11 @@
 /**
  * Types of `@craftercms/vite-plugin-studio` (craftersoftware/craftercms#9655). The implementation is plain ESM
  * (index.mjs), so these are written by hand; README.md explains each option.
+ *
+ * The plugin's entry file exports its descriptor as the default export (the form the examples use) or as a named
+ * `plugin` export (for codebases that ban default exports). Studio loads `plugin` when it has a value, else the default
+ * export, and the build stamps that same export. Exporting two different descriptors under the two names gives a build
+ * warning and a runtime one, because the default export is then ignored.
  */
 import type { Plugin } from 'rollup';
 

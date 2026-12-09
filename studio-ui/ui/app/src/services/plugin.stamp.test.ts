@@ -271,6 +271,50 @@ describe('importPlugin', () => {
 		assert.ok(plugins.has(plugin.id));
 	});
 
+	describe('picks the descriptor Studio has always read: `plugin`, else the default export', () => {
+		const load = async (module: Record<string, unknown>) => {
+			setUp({ legacyGlobalLoaded: true, manifest: Promise.resolve(Response.json(stamp)), module });
+			return importPlugin(entry());
+		};
+
+		it('registers a named-only plugin export', async () => {
+			const plugin = descriptor(build);
+			assert.equal(await load({ plugin }), plugin);
+			assert.ok(plugins.has(plugin.id));
+		});
+
+		it('registers a default-only export', async () => {
+			const plugin = descriptor(build);
+			assert.equal(await load({ default: plugin }), plugin);
+		});
+
+		it('registers the object exported under both names, quietly', async () => {
+			const warn = mock.method(console, 'warn', () => {});
+			const plugin = descriptor(build);
+			assert.equal(await load({ plugin, default: plugin }), plugin);
+			assert.equal(warn.mock.callCount(), 0);
+		});
+
+		it('registers `plugin` when the two differ, and says so once per file', async () => {
+			const warn = mock.method(console, 'warn', () => {});
+			const plugin = descriptor(build);
+			const ignored = descriptor(build);
+			const source = entry();
+			setUp({
+				legacyGlobalLoaded: true,
+				manifest: Promise.resolve(Response.json(stamp)),
+				module: { plugin, default: ignored }
+			});
+			assert.equal(await importPlugin(source), plugin);
+			await importPlugin(source);
+			assert.ok(plugins.has(plugin.id));
+			assert.ok(!plugins.has(ignored.id));
+			const notices = warn.mock.calls.filter((call) => /different descriptors/.test(String(call.arguments[0])));
+			assert.equal(notices.length, 1);
+			assert.match(String(notices[0].arguments[0]), new RegExp(`name=${source.name}.*Studio loads \`plugin\``));
+		});
+	});
+
 	it('loads the legacy global once, before the import, when there is no manifest', async () => {
 		const { loadLegacyGlobal } = setUp({
 			legacyGlobalLoaded: false,

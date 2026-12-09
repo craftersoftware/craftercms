@@ -35,8 +35,33 @@ function canSet(object, key) {
 }
 
 /**
- * Adds what the build knows to the plugin descriptor, the default export of the plugin's entry file (#9655, spec W2
- * and W15):
+ * The export of a plugin's entry file that Studio loads: a named `plugin` export when it has a value, else the default
+ * export. This is Studio's own rule (`pluginExportOf` in ui/app/src/utils/pluginExport.ts, used by `importPlugin`), so
+ * the build stamp always lands on the descriptor Studio registers. Both forms have been supported since Studio 3.2;
+ * the named one is for teams whose lint rules ban default exports. Written without `??` to stay within ES2019.
+ */
+export function pluginExportOf(entry) {
+	return entry.plugin !== undefined && entry.plugin !== null ? entry.plugin : entry.default;
+}
+
+/**
+ * Stamps the export Studio loads (see {@link pluginExportOf}) and returns the entry's `plugin` and `default` exports
+ * as the wrapper re-exports them. When both are the same object they stay the same object after stamping, also when it
+ * had to be copied (a frozen descriptor). When they differ, only the loaded one (`plugin`) is stamped; the build and
+ * Studio both warn about that case.
+ */
+export function stampEntry(entry, build) {
+	const loaded = pluginExportOf(entry);
+	const stamped = applyBuildInfo(loaded, build);
+	return {
+		plugin: entry.plugin === loaded ? stamped : entry.plugin,
+		default: entry.default === loaded ? stamped : entry.default
+	};
+}
+
+/**
+ * Adds what the build knows to the plugin descriptor, the export of the plugin's entry file that Studio loads (#9655,
+ * spec W2 and W15; see {@link stampEntry}):
  * - `build`: what the plugin was built for, so Studio finds it in the plugin's own code. It is attached whether or not
  *   the author called `definePlugin`, which stays a plain typing helper.
  * - `id`: the plugin id of `craftercms-plugin.yaml`, so the descriptor and the installed plugin always agree. Without
@@ -48,7 +73,7 @@ function canSet(object, key) {
  * The properties are set on the author's own object, so its identity, getters and later changes to it are what
  * Studio sees: the descriptor belongs to the plugin, nothing outside it is touched. When the object can't take them
  * (frozen, sealed, or a read-only `id`), a stamped shallow copy is returned and the original is left as it is.
- * A default export that isn't a plain object (a function, a class, an instance) is not a descriptor the build can
+ * An export that isn't a plain object (a function, a class, an instance) is not a descriptor the build can
  * recognise, so it is returned unchanged and the plugin shows as Unknown in Studio.
  */
 export function applyBuildInfo(descriptor, build) {

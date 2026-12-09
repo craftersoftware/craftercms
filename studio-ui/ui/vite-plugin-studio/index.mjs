@@ -26,7 +26,8 @@
  *   module id because Rolldown has no `syntheticNamedExports` and `@craftercms/studio-ui/...` can't be introspected in
  *   Node, so the names come from the importing modules (src/importers.mjs). One id per name set also means a later
  *   importer can never need a name an earlier `load` didn't see, which a single module per specifier would allow.
- * - The entry file is replaced by a wrapper that adds the build info to its default export (src/runtime.mjs), and
+ * - The entry file is replaced by a wrapper that adds the build info to the descriptor export Studio loads (a named
+ *   `plugin`, else the default; src/runtime.mjs), and
  *   `generateBundle` writes `<entry>.stamp.json` beside each entry file (src/build-info.mjs).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
@@ -36,7 +37,7 @@ import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
 import { createBuildInfo } from './src/build-info.mjs';
-import { findWidgetIds } from './src/widget-ids.mjs';
+import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
 // Ids of the modules the plugin generates. The \0 prefix keeps every other plugin (Vite's, node-resolve) away from them.
@@ -116,24 +117,43 @@ export default function studioPlugin(options = {}) {
 	}
 
 	// The module that stands in for the plugin's entry file: everything the entry exports, with the build info added to
-	// its default export, the plugin descriptor (see src/runtime.mjs). An entry without a default export (a library) is
+	// the plugin descriptor (see src/runtime.mjs). An entry with neither a `plugin` nor a default export (a library) is
 	// only re-exported. The entry's own module is imported under its real id, so other modules that import the entry
 	// file share the same instance.
 	async function loadEntry(context, entryId) {
 		const { exports } = await context.load({ id: entryId });
 		const source = JSON.stringify(entryId);
-		if (!exports.includes('default')) return `export * from ${source};`;
-		if (build.pluginId) await checkWidgetIds(context, entryId);
+		// Studio loads the named `plugin` export when there is one, else the default (`pluginExportOf` in
+		// src/runtime.mjs), so the stamp goes on whichever of the two the entry has; an entry with neither (a library) is
+		// passed through. The wrapper's own `plugin` and `default` take precedence over the `export *`.
+		const forms = ['plugin', 'default'].filter((name) => exports.includes(name));
+		if (!forms.length) return `export * from ${source};`;
+		if (forms.length === 2) await checkPluginExports(context, entryId);
+		if (build.pluginId) await checkWidgetIds(context, entryId, forms[0]);
 		return [
-			`import { applyBuildInfo } from ${JSON.stringify(RUNTIME_ID)};`,
+			`import { stampEntry } from ${JSON.stringify(RUNTIME_ID)};`,
 			`import * as __entry from ${source};`,
 			`export * from ${source};`,
-			`export default applyBuildInfo(__entry.default, ${JSON.stringify(build)});`
+			`const __stamped = stampEntry({ ${forms.map((name) => `${name}: __entry.${name}`).join(', ')} }, ${JSON.stringify(build)});`,
+			...forms.map((name) =>
+				name === 'plugin' ? `export const plugin = __stamped.plugin;` : `export default __stamped.default;`
+			)
 		].join('\n');
 	}
 
-	async function checkWidgetIds(context, entryId) {
-		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id));
+	// An entry that exports two different descriptors as `plugin` and `default` gets only `plugin` loaded (and stamped)
+	// by Studio, which is easy to miss: say so at build time. Studio warns at runtime too, also when the build can't tell.
+	async function checkPluginExports(context, entryId) {
+		const result = await comparePluginExports(context, entryId, (id) => transformed.get(id));
+		if (result !== 'different') return;
+		warnOnce(
+			context,
+			`${relative(root ?? process.cwd(), entryId)} exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export; export one descriptor, or the same object under both names.`
+		);
+	}
+
+	async function checkWidgetIds(context, entryId, exportName) {
+		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id), exportName);
 		const name = relative(root ?? process.cwd(), entryId);
 		if (result.status === 'unknown') {
 			warnOnce(
@@ -188,7 +208,7 @@ export default function studioPlugin(options = {}) {
 		async resolveId(source, importer, resolveOptions) {
 			if (source.startsWith(PREFIX) || source.startsWith(ENTRY_PREFIX) || source === RUNTIME_ID) return source;
 			if (resolveOptions.isEntry) {
-				// The entry is replaced by a module that re-exports it with the build info on its default export.
+				// The entry is replaced by a module that re-exports it with the build info on its descriptor.
 				const entry = await this.resolve(source, importer, { ...resolveOptions, skipSelf: true });
 				return entry && !entry.external && scriptEntry.test(entry.id) ? ENTRY_PREFIX + entry.id : null;
 			}
