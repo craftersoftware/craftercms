@@ -142,14 +142,22 @@ export function SearchUI(props: SearchUIProps) {
 			resultsStatus = formatMessage(translations.noResults);
 		} else if (searchResults.items.length > 0) {
 			// Count the rows that are rendered, not the requested page window.
-			resultsStatus = formatMessage(translations.resultsStatus, {
-				from: (searchResults.offset ?? searchParameters.offset ?? 0) + 1,
-				to: Math.min(
-					(searchResults.offset ?? searchParameters.offset ?? 0) + searchResults.items.length,
-					searchResults.total
-				),
-				count: searchResults.total
-			});
+			// The visible caption stays "1-21". VoiceOver drops that hyphen and reads it as one number,
+			// so this region spells the range out. The keyword is spoken without the caption's quotes.
+			const offset = searchResults.offset ?? searchParameters.offset ?? 0;
+			resultsStatus = formatMessage(
+				{
+					defaultMessage:
+						'Showing {from} to {to} of {count} results{keywordLength, plural, =0 {} other { for {keyword}}}'
+				},
+				{
+					from: offset + 1,
+					to: Math.min(offset + searchResults.items.length, searchResults.total),
+					count: searchResults.total,
+					keyword,
+					keywordLength: keyword.length
+				}
+			);
 		}
 	}
 
