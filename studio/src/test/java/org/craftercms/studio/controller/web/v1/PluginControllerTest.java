@@ -282,7 +282,7 @@ public class PluginControllerTest {
 	}
 
 	// The filename is optional in the 4.x URL and the lookup finds the folder of the entry, which is not a file that can
-	// be served: it used to fail with a 500 when resolving the content type of a null filename
+	// be served (it has no content type either), so the response is a 404 and not an error
 	@Test
 	public void legacyUrlWithoutFilenameThatFindsTheFolderIsNotFound() throws Exception {
 		givenLegacyFile(PLUGIN_ID, null, "folder");
