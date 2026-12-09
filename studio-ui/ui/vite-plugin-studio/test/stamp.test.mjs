@@ -110,10 +110,9 @@ for (const [name, build] of Object.entries(tools)) {
 		it('carries the same build info on the default export', async () => {
 			const output = await build(matching.root, 'src/index.js', [studioPlugin({ root: matching.root })]);
 			const { externals, ...expected } = stampOf(output);
-			const definePlugin = (descriptor, info) => ({ ...descriptor, build: info });
 			const { default: descriptor } = await evaluate(matching, output, {
 				react: { useState: () => {} },
-				'@craftercms/studio-ui/utils/definePlugin': { definePlugin }
+				'@craftercms/studio-ui/utils/definePlugin': { definePlugin: (descriptor) => descriptor }
 			});
 			assert.deepEqual(descriptor.build, expected);
 			assert.equal(descriptor.id, 'org.example.plugin');

@@ -14,13 +14,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Covers W15 on the preset side: a built plugin's descriptor id is the plugin id of craftercms-plugin.yaml and its
-// widget ids start with it. Ids that already do are kept, and without a plugin id (no YAML) nothing is renamed.
-// Studio-side notices about foreign or duplicated ids are not part of this.
+// Covers what src/runtime.mjs does to the descriptor, and the preset side of the plugin and widget ids
+// (craftersoftware/craftercms#9655, spec W15): a built plugin's descriptor id is the plugin id of
+// craftercms-plugin.yaml and its widget ids start with it. Ids that already do are kept, and without a plugin id (no
+// YAML) nothing is renamed. The descriptor is stamped in place unless it can't take the properties. Studio-side
+// notices about foreign or duplicated ids belong to #9656.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
-import { applyBuildInfo } from '../src/descriptor.mjs';
+import { applyBuildInfo } from '../src/runtime.mjs';
 import { createProject, evaluate, tools } from './helpers.mjs';
 
 const build = {
@@ -49,6 +51,28 @@ describe('applyBuildInfo', () => {
 			'org.example.plugin'
 		]);
 		assert.equal(result.widgets['org.example.plugin.B'], Widget);
+	});
+
+	it('stamps the object it is given, so its identity is kept', () => {
+		const descriptor = { id: 'x' };
+		assert.equal(applyBuildInfo(descriptor, build), descriptor);
+		assert.equal(descriptor.build, build);
+		const bare = Object.assign(Object.create(null), { id: 'x' });
+		assert.equal(applyBuildInfo(bare, build), bare);
+	});
+
+	it('stamps a copy of an object that cannot take the properties, and leaves it alone', () => {
+		for (const descriptor of [
+			Object.freeze({ id: 'x' }),
+			Object.seal({ id: 'x' }),
+			Object.defineProperty({}, 'id', { value: 'x', enumerable: true })
+		]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.notEqual(result, descriptor);
+			assert.equal(result.build, build);
+			assert.equal(result.id, 'org.example.plugin');
+			assert.equal(descriptor.build, undefined);
+		}
 	});
 
 	it('passes through what is not a plain object', () => {

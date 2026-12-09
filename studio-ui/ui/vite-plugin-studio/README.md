@@ -60,7 +60,7 @@ all other transforms.
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide
   the names: you get a warning and only the default export.
-- **A build stamp is written (D2).** The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
+- **A build stamp is written** (craftersoftware/craftercms#9655). The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
   `studio({ root })` for Rollup builds outside the plugin folder) and the installed `@craftercms/studio-ui` give
   `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.
   - `productVersions` are the CrafterCMS release lines (`major.minor`) the installed studio-ui belongs to. The
@@ -68,8 +68,11 @@ all other transforms.
     without the field the npm version is mapped (D13): npm 5.0.x is CrafterCMS 4.5, npm 6.x is CrafterCMS 5.x.
   - The build info is attached to the default export of the entry file as `build`, whether or not you call
     `definePlugin` (from `@craftercms/studio-ui/utils/definePlugin`, a typing helper that does nothing at runtime).
-    Only a plain object is touched, and a copy is exported: your own object is never mutated. A default export that is
-    not a plain object, or an entry without one (a library), is left as it is. Do not write `build` yourself.
+    The properties are set on your own object, so it stays the same object, with its getters, and later changes to it
+    are what Studio sees. An object that can't take them (frozen, sealed, a read-only `id`) is copied and the copy is
+    exported. A default export that isn't a plain object (a function, a class), or an entry without one (a library), is
+    left as it is. Don't write `build` yourself. Only script entries are wrapped: an `index.html` entry of a Vite app
+    build is left to Vite.
   - `crafterCmsVersions` lists exact releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...). The build warns
     when none of them is on a release line of the installed studio-ui.
   - `<file>.stamp.json` is written beside every emitted file: the stamp and `externals`, the shared imports the file
