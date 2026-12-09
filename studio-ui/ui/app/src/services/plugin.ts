@@ -67,6 +67,10 @@ function isPluginFileBuilder(target: any): target is PluginFileBuilder {
  * its siblings (ES module imports like `import './chunk.mjs'`, CSS `url()` assets) resolve, relative to the folder of
  * the file's own URL, to other files of the same plugin. Every segment is URL encoded; the `/` separating the folders
  * of the file path are preserved. Plugins without an id use `_` as the id segment.
+ *
+ * Studio resolves the part after the id relative to the root folder of the plugin, which is where `{type}/{name}/{file}`
+ * is, so the URLs that the browser builds for the relative imports of a file (including the ones that go up to files
+ * shared by several entries of the plugin) are served by the same route.
  * See https://github.com/craftersoftware/craftercms/issues/9656
  */
 export function buildFileUrl(fileBuilder: PluginFileBuilder): string;

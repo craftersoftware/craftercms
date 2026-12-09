@@ -66,6 +66,16 @@ describe('buildFileUrl', () => {
 		assert.equal(new URL('../img/logo.svg', `http://localhost${url}`).pathname.endsWith('/dist/img/logo.svg'), true);
 	});
 
+	// Chunks shared by several entries live at the plugin root: from `control/x/index.mjs`, `../../shared.mjs` must land
+	// on the file at the root of the plugin, which Studio serves from `.../file/{id}/shared.mjs`.
+	it('resolves the relative imports of an entry to files at the plugin root', () => {
+		const entry = buildFileUrl('editorial', 'control', 'my-control', 'index.mjs', 'org.acme.plugin');
+		assert.equal(
+			new URL('../../_studio-runtime-1a2b3c.mjs', `http://localhost${entry}`).pathname,
+			'/studio/1/plugin/editorial/file/org.acme.plugin/_studio-runtime-1a2b3c.mjs'
+		);
+	});
+
 	it('builds the same URL from a file builder', () => {
 		const builder = createFileBuilder('editorial', 'data-source', 'my-source', 'src/index.js', 'org.acme.plugin');
 		assert.equal(
