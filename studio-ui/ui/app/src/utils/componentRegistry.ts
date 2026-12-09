@@ -40,22 +40,22 @@ export type IconLoaders = Record<string, () => Promise<IconModule>>;
 export interface ComponentRegistryOptions {
 	/** Loads the generated icon table. Defaults to the `env/iconLoaders` chunk. */
 	loadIconLoaders?: () => Promise<{ default: IconLoaders }>;
-	/** Rendered for icon ids that are not in the table. */
-	fallbackIcon: ComponentType<SvgIconProps>;
+	/** Creates what renders for an icon id that is not in the table. Called once per id. */
+	createMissingIcon: (id: string) => ComponentType<SvgIconProps>;
 }
 
 export class ComponentRegistry extends Map<string, WidgetRecord> {
 	private readonly loadIconLoaders: NonNullable<ComponentRegistryOptions['loadIconLoaders']>;
-	private readonly fallbackIcon: ComponentType<SvgIconProps>;
+	private readonly createMissingIcon: ComponentRegistryOptions['createMissingIcon'];
 	private readonly icons = new Map<string, WidgetRecord>();
 	private readonly warned = new Set<string>();
 	private iconLoaders: IconLoaders | undefined;
 	private iconLoadersPromise: Promise<IconLoaders> | undefined;
 
-	constructor({ loadIconLoaders = () => import('../env/iconLoaders'), fallbackIcon }: ComponentRegistryOptions) {
+	constructor({ loadIconLoaders = () => import('../env/iconLoaders'), createMissingIcon }: ComponentRegistryOptions) {
 		super();
 		this.loadIconLoaders = loadIconLoaders;
-		this.fallbackIcon = fallbackIcon;
+		this.createMissingIcon = createMissingIcon;
 	}
 
 	get(id: string): WidgetRecord | undefined {
@@ -69,12 +69,22 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 		return icon;
 	}
 
-	// Before the table is loaded every icon-shaped id is reported as present, since the answer needs the table. Once
-	// it is loaded, the answer is exact. Entries set explicitly (e.g. by plugins) always win.
+	// For render paths (Widget, DialogStackItemContainer). Before the table is loaded every icon-shaped id is reported
+	// as present, since the answer needs the table, so the caller goes on to `get()`. Once it is loaded, the answer is
+	// exact. Entries set explicitly (e.g. by plugins) always win.
 	has(id: string): boolean {
 		if (super.has(id)) return true;
 		if (!isIconId(id)) return false;
 		return this.iconLoaders ? Object.hasOwn(this.iconLoaders, id) : true;
+	}
+
+	/**
+	 * Whether `set()` was called for the id. Unlike `has()` it ignores the icon table, so it is what registration must
+	 * use for duplicate checks: before the table loads `has()` is optimistic for every icon-shaped id, which would make
+	 * a plugin that registers its own component under an icon id look like a duplicate.
+	 */
+	isRegistered(id: string): boolean {
+		return super.has(id);
 	}
 
 	private getIconLoaders(): Promise<IconLoaders> {
@@ -96,7 +106,7 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 					this.warned.add(id);
 					console.warn(`Icon "${id}" was not found in the icon registry. Rendering a fallback icon.`);
 				}
-				return { default: this.fallbackIcon };
+				return { default: this.createMissingIcon(id) };
 			}
 			return await loaders[id]();
 		} catch (error) {

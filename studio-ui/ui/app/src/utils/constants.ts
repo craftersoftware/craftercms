@@ -19,7 +19,7 @@
 //                                                         321|987654321|987654321|987654321|987654321|987654321|9876543210
 import { BuiltInControlType } from '../components/FormsEngine/lib/controlMap';
 import PluginDescriptorWithSource from '../models/PluginDescriptorWithSource';
-import ErrorRounded from '@mui/icons-material/ErrorRounded';
+import { createMissingIcon } from '../components/SystemIcon/MissingIcon';
 import { ComponentRegistry } from './componentRegistry';
 
 export const STATE_NEW_MASK /*                      */ = 0b0000000000000000000000000000000000000000000000000000000000000001;
@@ -119,8 +119,8 @@ export const XSRF_TOKEN_COOKIE_NAME = 'XSRF-TOKEN';
 
 export const plugins = new Map<string, PluginDescriptorWithSource>();
 
-// Also resolves `@mui/icons-material/*` ids lazily. `ErrorRounded` is what an unknown icon id renders.
-export const components = new ComponentRegistry({ fallbackIcon: ErrorRounded });
+// Also resolves `@mui/icons-material/*` ids lazily. Unknown icon ids render the SystemIcon "not found" icon.
+export const components = new ComponentRegistry({ createMissingIcon });
 
 export const MAX_CONFIG_SIZE = 524288; // Max configuration file size allowed (in bytes) (512 * 1024 = 524288)
 

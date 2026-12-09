@@ -31,7 +31,8 @@ const baselineIconIds: string[] = JSON.parse(
 	readFileSync(new URL('./componentRegistry.baselineIconIds.json', import.meta.url), 'utf8')
 );
 
-const FallbackIcon = () => null;
+const MissingIcon = () => null;
+const createMissingIcon = () => MissingIcon;
 const AbcIcon = () => null;
 const loaders = { '@mui/icons-material/AbcRounded': async () => ({ default: AbcIcon }) };
 
@@ -50,7 +51,7 @@ async function settle(component: { _init: (payload: unknown) => unknown; _payloa
 function createRegistry() {
 	let loads = 0;
 	const registry = new ComponentRegistry({
-		fallbackIcon: FallbackIcon,
+		createMissingIcon,
 		loadIconLoaders: async () => {
 			loads++;
 			return { default: loaders };
@@ -117,11 +118,11 @@ describe('ComponentRegistry', () => {
 		assert.equal(loads(), 1);
 	});
 
-	it('warns once and renders the fallback icon for an unknown id', async () => {
+	it('warns once and resolves a missing-icon component for an unknown id', async () => {
 		const { registry } = createRegistry();
 		const id = '@mui/icons-material/NopeRounded';
-		assert.equal(await settle(registry.get(id)), FallbackIcon);
-		assert.equal(await settle(registry.get(id)), FallbackIcon);
+		assert.equal(await settle(registry.get(id)), MissingIcon);
+		assert.equal(await settle(registry.get(id)), MissingIcon);
 		await settle(registry.get('@mui/icons-material/NopeOutlined'));
 		assert.equal(warn.mock.callCount(), 2);
 		assert.match(String(warn.mock.calls[0].arguments[0]), /NopeRounded/);
@@ -130,7 +131,7 @@ describe('ComponentRegistry', () => {
 	it('retries the table load after a failure', async () => {
 		let attempts = 0;
 		const registry = new ComponentRegistry({
-			fallbackIcon: FallbackIcon,
+			createMissingIcon,
 			loadIconLoaders: async () => {
 				if (++attempts === 1) throw new Error('network');
 				return { default: loaders };
@@ -157,5 +158,75 @@ describe('ComponentRegistry', () => {
 		const custom = () => null;
 		registry.set('@mui/icons-material/AbcRounded', custom);
 		assert.equal(registry.get('@mui/icons-material/AbcRounded'), custom);
+	});
+
+	it('creates the missing-icon component once per unknown id', async () => {
+		const created: string[] = [];
+		const registry = new ComponentRegistry({
+			createMissingIcon: (id: string) => {
+				created.push(id);
+				return MissingIcon;
+			},
+			loadIconLoaders: async () => ({ default: loaders })
+		});
+		await settle(registry.get('@mui/icons-material/NopeRounded'));
+		assert.deepEqual(created, ['@mui/icons-material/NopeRounded']);
+	});
+
+	it('renders the "not found" tooltip text for an unknown icon id', async () => {
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { createMissingIcon: createRealMissingIcon } = await import('../components/SystemIcon/MissingIcon.tsx');
+		const registry = new ComponentRegistry({
+			createMissingIcon: createRealMissingIcon,
+			loadIconLoaders: async () => ({ default: loaders })
+		});
+		const Missing = await settle(registry.get('@mui/icons-material/NopeRounded'));
+		assert.match(
+			renderToStaticMarkup(createElement(Missing)),
+			/aria-label="Icon @mui\/icons-material\/NopeRounded not found. Check config."/
+		);
+	});
+
+	describe('explicit registration of an icon id', () => {
+		const id = '@mui/icons-material/AbcRounded';
+
+		it('is not reported by isRegistered until set, unlike the optimistic has()', async () => {
+			const { registry } = createRegistry();
+			assert.equal(registry.has(id), true);
+			assert.equal(registry.isRegistered(id), false);
+			assert.equal(registry.isRegistered('@mui/icons-material/NopeRounded'), false);
+			registry.set(id, () => null);
+			assert.equal(registry.isRegistered(id), true);
+		});
+
+		it('lets a plugin register its own component before the table loads', async () => {
+			const { registry, loads } = createRegistry();
+			const custom = () => null;
+			registry.set(id, custom);
+			assert.equal(registry.get(id), custom);
+			assert.equal(loads(), 0);
+		});
+
+		it('lets a plugin register its own component after the table loads', async () => {
+			const { registry } = createRegistry();
+			const generated = registry.get(id);
+			await settle(generated);
+			assert.equal(registry.isRegistered(id), false);
+			const custom = () => null;
+			registry.set(id, custom);
+			assert.equal(registry.get(id), custom);
+			assert.notEqual(registry.get(id), generated);
+			assert.equal(registry.has(id), true);
+		});
+
+		it('lets a plugin register an id that is not in the table', async () => {
+			const { registry } = createRegistry();
+			await settle(registry.get(id));
+			const custom = () => null;
+			registry.set('@mui/icons-material/CustomRounded', custom);
+			assert.equal(registry.get('@mui/icons-material/CustomRounded'), custom);
+			assert.equal(registry.has('@mui/icons-material/CustomRounded'), true);
+		});
 	});
 });
