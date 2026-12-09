@@ -968,7 +968,7 @@ describe('NodeSelector view item lookup', () => {
 	 * `installItemsXhr()`). Returns `host` and accessors for the recorded dispatches: `formDialogs`, `notifications`,
 	 * and `storedItems`.
 	 */
-	async function mountUnstored(stored: Record<string, ReturnType<typeof selectorItem>> = {}) {
+	async function mountUnstored(stored: Record<string, ReturnType<typeof selectorItem>> = {}, dataSources?: unknown) {
 		const store = createItemsStore({ ...baseItems(), ...stored });
 		const dispatched: Array<{ type?: string; payload?: Record<string, unknown> }> = [];
 		const dispatch = store.dispatch;
@@ -987,7 +987,8 @@ describe('NodeSelector view item lookup', () => {
 					setValue: () => undefined,
 					readonly: false,
 					autoFocus: false,
-					contentType: { id: '/component/thing', fields: {} }
+					contentType: { id: '/component/thing', fields: {} },
+					dataSources
 				})
 			)
 		);
