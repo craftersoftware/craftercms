@@ -142,6 +142,13 @@ export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
 }
 
+const toBuildInfo = ({ pluginId, pluginVersion, crafterCmsVersions, studioUi }: PluginStamp): PluginBuildInfo => ({
+	pluginId,
+	pluginVersion,
+	crafterCmsVersions,
+	studioUi
+});
+
 /**
  * Reads the stamp of a plugin file before the file is imported. Any failure (404 or 500 for a file that was not
  * built with the preset, a network error, a body that is not JSON) means the plugin is unstamped: `undefined`.
@@ -200,10 +207,7 @@ export function importPlugin(
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
-			if (stamp && !plugin.build) {
-				const { externals, ...build } = stamp;
-				plugin.build = build;
-			}
+			if (stamp && !plugin.build) plugin.build = toBuildInfo(stamp);
 			// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 			// registerPlugin still installs any new FE controls/dataSources contributions.
 			registerPlugin(plugin, source, studioVersion);

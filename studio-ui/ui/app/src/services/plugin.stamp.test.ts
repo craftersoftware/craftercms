@@ -31,13 +31,13 @@ const { plugins } = await import('../utils/constants.ts');
 globalThis.origin = 'http://studio.test';
 
 const source = { site: 'editorial', type: 'control', name: 'example', file: 'index.js' };
-const stamp = {
+const build = {
 	pluginId: 'org.example.stamped',
 	pluginVersion: '1.0.0',
 	crafterCmsVersions: [{ major: 5, minor: 0, patch: 0 }],
-	studioUi: '6.0.0',
-	externals: ['react']
+	studioUi: '6.0.0'
 };
+const stamp = { ...build, externals: ['react'] };
 
 afterEach(() => mock.restoreAll());
 
@@ -92,7 +92,6 @@ const descriptor = (build?: PluginDescriptor['build']): PluginDescriptor => ({
 	id: `org.example.notice-${counter++}`,
 	build
 });
-const { externals, ...build } = stamp;
 
 describe('registerPlugin build notice', () => {
 	it('gives one console notice for a mismatch and still registers the plugin', () => {
