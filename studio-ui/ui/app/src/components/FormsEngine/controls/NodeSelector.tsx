@@ -285,8 +285,13 @@ function NodeSelector(props: NodeSelectorProps) {
 	const rowKeys = useOccurrenceKeys(value);
 	const { closeSnackbar, enqueueSnackbar } = useSnackbar();
 	const dismissMoveSnackbar = () => closeSnackbar(MOVE_TO_FIELD_SNACKBAR_KEY);
-	const onSortChange = (next: TItem<NodeSelectorItem>[]) => {
+	// Add, remove, reorder, and edit replace the move on every field it was registered on.
+	const endMoveUndo = () => {
 		dismissMoveSnackbar();
+		clearFieldUndo(stableForm, field.id);
+	};
+	const onSortChange = (next: TItem<NodeSelectorItem>[]) => {
+		endMoveUndo();
 		setValue(next.map((item) => item.data));
 	};
 	const handleCancelReorder = () => setSortMode(false);
@@ -358,7 +363,7 @@ function NodeSelector(props: NodeSelectorProps) {
 		} else {
 			rememberEmpty();
 		}
-		dismissMoveSnackbar();
+		endMoveUndo();
 		setValue(nextValue);
 	};
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
@@ -445,6 +450,7 @@ function NodeSelector(props: NodeSelectorProps) {
 					};
 					const nextValue = currentValue.concat();
 					nextValue.splice(currentIndex, 1, newItem);
+					endMoveUndo();
 					setValue(nextValue);
 					return Promise.resolve({ close: true });
 				}
@@ -469,7 +475,7 @@ function NodeSelector(props: NodeSelectorProps) {
 			index,
 			(newList) => {
 				if (!readonly) {
-					dismissMoveSnackbar();
+					endMoveUndo();
 					setValue(newList);
 				}
 			},
@@ -526,7 +532,7 @@ function NodeSelector(props: NodeSelectorProps) {
 			allowDuplicates
 		);
 		if (newItems.length) {
-			dismissMoveSnackbar();
+			endMoveUndo();
 			setValue(validItems);
 		}
 		if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
@@ -573,7 +579,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -613,7 +619,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -656,7 +662,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						return Promise.resolve({ close: true });
@@ -697,7 +703,7 @@ function NodeSelector(props: NodeSelectorProps) {
 								value,
 								allowDuplicates
 							);
-							dismissMoveSnackbar();
+							endMoveUndo();
 							setValue(validItems);
 							if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						}
@@ -1262,7 +1268,7 @@ function NodeSelector(props: NodeSelectorProps) {
 															if (next == null) {
 																return;
 															}
-															dismissMoveSnackbar();
+															endMoveUndo();
 															remember(next, 'up', itemLabel);
 															sortableListActionProcessor('up', false, value, index, setValue);
 														}}
@@ -1279,7 +1285,7 @@ function NodeSelector(props: NodeSelectorProps) {
 															if (next == null) {
 																return;
 															}
-															dismissMoveSnackbar();
+															endMoveUndo();
 															remember(next, 'down', itemLabel);
 															sortableListActionProcessor('down', false, value, index, setValue);
 														}}

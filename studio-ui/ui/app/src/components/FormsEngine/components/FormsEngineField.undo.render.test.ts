@@ -30,7 +30,7 @@ const { React, act, FormHost, createEntry, createItemsStore, baseItems, fieldFor
 const { Provider: JotaiProvider, createStore } = await import('jotai');
 const { createFieldAtoms } = await import('../lib/formUtils');
 const { FormsEngineField } = await import('./FormsEngineField.tsx');
-const { registerMoveUndo } = await import('../lib/fieldUndo');
+const { clearFieldUndo, registerMoveUndo } = await import('../lib/fieldUndo');
 
 afterEach(() => {
 	unmountAll();
@@ -105,10 +105,10 @@ describe('FormsEngineField Undo', () => {
 		const { host, id, store, valueAtom, entry } = await renderField('node-selector', ['kept']);
 		let ran = false;
 		await act(async () => {
+			store.set(valueAtom, ['kept', 'moved']);
 			registerMoveUndo([{ form: entry, fieldId: id }], () => {
 				ran = true;
 			});
-			store.set(valueAtom, ['kept', 'moved']);
 		});
 		await openMenu(host, id);
 		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
@@ -120,5 +120,84 @@ describe('FormsEngineField Undo', () => {
 		});
 		assert.equal(ran, true);
 		assert.deepEqual(store.get(valueAtom), ['kept', 'moved']);
+	});
+
+	it('undoes the next edit after the registered move is cleared', async () => {
+		const { host, id, store, valueAtom, entry } = await renderField('node-selector', ['kept']);
+		let ran = false;
+		await act(async () => {
+			store.set(valueAtom, ['kept', 'moved']);
+			registerMoveUndo([{ form: entry, fieldId: id }], () => {
+				ran = true;
+			});
+		});
+		await act(async () => {
+			clearFieldUndo(entry, id);
+			store.set(valueAtom, ['kept', 'moved', 'added']);
+		});
+		await openMenu(host, id);
+		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+			(item) => item.textContent === 'Undo'
+		);
+		assert.ok(undo);
+		await act(async () => {
+			undo!.click();
+		});
+		assert.equal(ran, false);
+		assert.deepEqual(store.get(valueAtom), ['kept', 'moved']);
+	});
+
+	it('removes the move undo from the other field when one field edits', async () => {
+		const sourceId = 'source_o';
+		const targetId = 'target_o';
+		const sourceField = fieldFor(sourceId, 'node-selector');
+		const targetField = fieldFor(targetId, 'node-selector');
+		const entry = createEntry([sourceId, targetId]);
+		entry.originalValues = { [sourceId]: ['a'], [targetId]: [] };
+		entry.fieldUpdates$ = new Subject();
+		const ref = { current: entry };
+		const [sourceAtom] = createFieldAtoms(sourceField, ['a'], ref as never);
+		const [targetAtom] = createFieldAtoms(targetField, [], ref as never);
+		entry.atoms.valueByFieldId[sourceId] = sourceAtom;
+		entry.atoms.valueByFieldId[targetId] = targetAtom;
+		const store = createStore();
+		const host = await mountTree(
+			createItemsStore(baseItems()),
+			React.createElement(
+				JotaiProvider,
+				{ store },
+				React.createElement(FormHost, { entry }, [
+					React.createElement(FormsEngineField, {
+						key: sourceId,
+						field: sourceField,
+						htmlFor: `${sourceId}-input`,
+						isValid: true
+					}),
+					React.createElement(FormsEngineField, {
+						key: targetId,
+						field: targetField,
+						htmlFor: `${targetId}-input`,
+						isValid: true
+					})
+				])
+			)
+		);
+		await settle();
+		await act(async () => {
+			store.set(sourceAtom, []);
+			store.set(targetAtom, ['a']);
+			registerMoveUndo(
+				[
+					{ form: entry, fieldId: sourceId },
+					{ form: entry, fieldId: targetId }
+				],
+				() => undefined
+			);
+		});
+		await act(async () => {
+			clearFieldUndo(entry, targetId);
+		});
+		await openMenu(host, sourceId);
+		assert.equal(menuItems().includes('Undo'), false);
 	});
 });

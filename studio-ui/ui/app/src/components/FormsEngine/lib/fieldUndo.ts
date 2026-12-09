@@ -37,11 +37,14 @@ export function fieldHasNativeUndo(type: string | undefined): boolean {
 	return type != null && NATIVE_UNDO_TYPES.has(type);
 }
 
-export type FieldMoveUndo = { type: 'move'; run: () => void };
+export type FieldMoveUndo = {
+	type: 'move';
+	run: () => void;
+	/** Every field this move changed. Clearing one clears the rest. */
+	fields: Array<{ form: object; fieldId: string }>;
+};
 
-type StoredMove = FieldMoveUndo & { pending: boolean };
-
-const moves = new WeakMap<object, Map<string, StoredMove>>();
+const moves = new WeakMap<object, Map<string, FieldMoveUndo>>();
 
 type OriginForm = { valueWriteOrigin?: 'controller' | 'rollback' };
 
@@ -58,26 +61,29 @@ export function duringRollback(forms: OriginForm[], run: () => void): void {
 	}
 }
 
-/** Remembers one move on every field it changed. `pending` is claimed by the value update that follows. */
-export function registerMoveUndo(fields: Array<{ form: object; fieldId: string }>, run: () => void): void {
+/** Remembers one move on every field it changed. The following value update claims it. */
+export function registerMoveUndo(fields: FieldMoveUndo['fields'], run: () => void): void {
+	const entry: FieldMoveUndo = { type: 'move', run, fields };
 	for (const { form, fieldId } of fields) {
 		let byField = moves.get(form);
 		if (!byField) {
 			byField = new Map();
 			moves.set(form, byField);
 		}
-		byField.set(fieldId, { type: 'move', pending: true, run });
+		byField.set(fieldId, entry);
 	}
 }
 
-/** Returns the move registered for the value update now being applied, once. */
-export function claimPendingMove(form: object, fieldId: string): FieldMoveUndo | undefined {
-	const entry = moves.get(form)?.get(fieldId);
-	if (!entry?.pending) return undefined;
-	entry.pending = false;
-	return entry;
+export function fieldMoveUndo(form: object, fieldId: string): FieldMoveUndo | undefined {
+	return moves.get(form)?.get(fieldId);
 }
 
+/** Drops this move from every field it links. */
 export function clearFieldUndo(form: object, fieldId: string): void {
-	moves.get(form)?.delete(fieldId);
+	const entry = fieldMoveUndo(form, fieldId);
+	if (!entry) return;
+	for (const field of entry.fields) {
+		const map = moves.get(field.form);
+		if (map?.get(field.fieldId) === entry) map.delete(field.fieldId);
+	}
 }

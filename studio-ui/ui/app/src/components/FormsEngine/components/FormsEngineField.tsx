@@ -68,10 +68,10 @@ import useSelection from '../../../hooks/useSelection';
 import { pushDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
 import {
-	claimPendingMove,
 	clearFieldUndo,
 	duringRollback,
 	fieldHasNativeUndo,
+	fieldMoveUndo,
 	type FieldMoveUndo
 } from '../lib/fieldUndo';
 
@@ -238,6 +238,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const additionalFieldIds = useMemo(() => getAdditionalFieldIds(field, customControls), [field, customControls]);
 	const hasChanges = useAtomValue(changedFieldAtom(changedFieldIds, field.id, additionalFieldIds));
 	const [undoEntry, setUndoEntry] = useState<{ type: 'value'; previous: unknown } | FieldMoveUndo | null>(null);
+	// The move itself is deleted from the registry. A field that still holds it shows nothing once it renders.
+	const visibleUndo = undoEntry?.type === 'move' ? (fieldMoveUndo(stableForm, fieldId) ?? null) : undoEntry;
 	const hasHelpText = Boolean(field.helpText);
 	const hasDescription = Boolean(field.description);
 	const lengthBlock = createLengthBlock({ length, max });
@@ -278,8 +280,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			return;
 		}
 		editedRef.current = true;
-		// A move between node selectors is already recorded. A later edit replaces it.
-		const move = claimPendingMove(stableForm, fieldId);
+		// While a move is registered, this value update is that move. Another action removes it first.
+		const move = fieldMoveUndo(stableForm, fieldId);
 		if (move) {
 			setUndoEntry(move);
 			return;
@@ -297,12 +299,12 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const handleCloseMenu = () => setOpenMenu(false);
 	const handleRollback = () => formApi.rollbackField(field.id);
 	const handleUndo = () => {
-		if (!undoEntry) return;
-		if (undoEntry.type === 'move') {
-			undoEntry.run();
+		if (!visibleUndo) return;
+		if (visibleUndo.type === 'move') {
+			visibleUndo.run();
 			return;
 		}
-		const previous = undoEntry.previous;
+		const previous = visibleUndo.previous;
 		setUndoEntry(null);
 		duringRollback([stableForm], () => {
 			const atom = atoms.valueByFieldId[fieldId];
@@ -457,8 +459,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 											</ListItemText>
 										</MenuItem>
 									)}
-									{(undoEntry || hasChanges) && <Divider />}
-									{undoEntry && (
+									{(visibleUndo || hasChanges) && <Divider />}
+									{visibleUndo && (
 										<MenuItem onClick={handleUndo}>
 											<ListItemText>
 												<FormattedMessage defaultMessage="Undo" />
