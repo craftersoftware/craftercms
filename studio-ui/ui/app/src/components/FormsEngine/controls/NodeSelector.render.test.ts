@@ -1103,4 +1103,30 @@ describe('NodeSelector view item lookup', () => {
 		assert.equal(storedItems().length, 0);
 		assert.equal(formDialogs().length, 0, 'the removed item never opens');
 	});
+	it('does not open a pending lookup late when an Add option is chosen', async () => {
+		const pending = installItemsXhr();
+		const pickerAction = {
+			id: 'picker',
+			kind: 'picker',
+			label: 'Pick from plugin',
+			Dialog: () => null,
+			actionKey: 'plugin::picker',
+			dataSourceId: 'plugin',
+			dataSourceTitle: 'Plugin',
+			binding: { propertyName: 'itemManager', interfaces: [], selection: 'multi' }
+		};
+		const { host, formDialogs } = await mountUnstored({}, { context: {}, actions: [pickerAction], errors: [] });
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		const add = host.querySelector<HTMLButtonElement>('button[aria-label^="Add"]');
+		assert.ok(add, 'expected the Add button');
+		await act(async () => add.click());
+		const option = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+			(item) => item.textContent === 'Pick from plugin'
+		);
+		assert.ok(option, 'expected the plugin option in the Add menu');
+		await act(async () => option.click());
+		assert.equal(pending[0].aborted, true, 'choosing an Add option cancels the pending lookup');
+		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
+		assert.equal(formDialogs().length, 0, 'Alpha never opens on top of the add flow');
+	});
 });
