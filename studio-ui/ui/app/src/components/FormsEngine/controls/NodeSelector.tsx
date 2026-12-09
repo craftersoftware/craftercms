@@ -830,9 +830,10 @@ function NodeSelector(props: NodeSelectorProps) {
 	const itemMenuLabel = itemMenuEntry ? getItemLabel(itemMenuEntry) : '';
 	const moveDialogItem = moveDialogIndex != null ? value[moveDialogIndex] : null;
 	/** List of possible destinations for the move dialog. Calculated when moveDialogItem and index are present. */
+	const moveDialogRefs = useUpdateRefs({ stableForm });
 	const moveDialogTargets = useMemo(() => {
 		if (moveDialogItem == null || moveDialogIndex == null) return [];
-		const documentStack = documentFormStack(formsStackData, stableForm);
+		const documentStack = documentFormStack(formsStackData, moveDialogRefs.current.stableForm);
 		const rootForm = documentStack[0];
 		const rootAtoms = rootForm?.atoms?.valueByFieldId;
 		const rootContentType = rootForm?.itemMeta?.contentType;
@@ -855,7 +856,7 @@ function NodeSelector(props: NodeSelectorProps) {
 		moveDialogItem,
 		moveDialogIndex,
 		formsStackData,
-		stableForm,
+		moveDialogRefs,
 		itemsByPath,
 		id,
 		field.id,
