@@ -76,7 +76,7 @@ export default function studioPlugin(options = {}) {
 	return {
 		name: 'craftercms-studio',
 		// Vite only (Rollup ignores it). Without it Vite's own resolver runs first and silently bundles React and MUI.
-		// In plain Rollup, list this plugin before @rollup/plugin-node-resolve.
+		// In plain Rollup, list this plugin before any other plugin that resolves bare imports.
 		enforce: 'pre',
 		// Vite only: the directory the build is for, where the search for craftercms-plugin.yaml starts.
 		configResolved(config) {
