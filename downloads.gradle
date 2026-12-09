@@ -117,8 +117,12 @@ ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwrit
 			 expandArtifact, expandFolder, expectedChecksum = null ->
 	def downloaded = false
 
-	// A pinned checksum is resolved before downloading, so a missing entry fails before anything is fetched
-	def pinnedChecksum = (expectedChecksum instanceof Closure) ? expectedChecksum.call() : expectedChecksum
+	// A pinned checksum is resolved before downloading, so a missing entry fails before anything is fetched.
+	// It is only resolved when the artifact is verified.
+	def pinnedChecksum = null
+	if (verifyArtifact) {
+		pinnedChecksum = (expectedChecksum instanceof Closure) ? expectedChecksum.call() : expectedChecksum
+	}
 
 	def algorithm = ""
 	if (checksumAlgorithm == "sha512")
