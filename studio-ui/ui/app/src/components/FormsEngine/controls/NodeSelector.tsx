@@ -765,8 +765,6 @@ function NodeSelector(props: NodeSelectorProps) {
 		option: DataSourcePickerType
 	) => {
 		setAddMenuOpen(false);
-		// Adding an item cancels a pending view lookup, so the earlier item can't open on top of the picker or form.
-		viewItemSubscriptionRef.current?.unsubscribe();
 		switch (option) {
 			case 'browse': {
 				if (allowedBrowsePaths.length === 1) {
@@ -1231,6 +1229,9 @@ function NodeSelector(props: NodeSelectorProps) {
 								color="primary"
 								aria-label={addItemsLabel}
 								onClick={(event) => {
+									// Adding an item cancels a pending view lookup, so the earlier item can't open on top of the Add menu,
+									// a picker, a plugin action's dialog or the new item's form.
+									viewItemSubscriptionRef.current?.unsubscribe();
 									setAddMenuAnchor(event.currentTarget);
 									if (availableOptions.length === 1 && customActions.length === 0) {
 										handleDataSourceOptionClick(null, availableOptions[0]);
