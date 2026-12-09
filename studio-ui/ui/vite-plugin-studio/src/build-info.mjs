@@ -69,7 +69,13 @@ export function createBuildInfo(root, warn) {
 			const { plugin } = load(readFileSync(yamlFile, 'utf8'));
 			build.pluginId = plugin.id ?? null;
 			build.pluginVersion = plugin.version ? formatVersion(plugin.version) : null;
-			build.crafterCmsVersions = plugin.crafterCmsVersions ?? [];
+			const versions = plugin.crafterCmsVersions ?? [];
+			// The list feeds the coverage check below and Studio's compatibility check; a malformed one is reported
+			// and left empty rather than stamped as is.
+			if (!Array.isArray(versions) || !versions.every((version) => Number.isInteger(version?.major))) {
+				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions');
+			}
+			build.crafterCmsVersions = versions;
 		} catch (error) {
 			warn(`Could not read ${yamlFile}: ${error.message}`);
 		}
@@ -77,9 +83,20 @@ export function createBuildInfo(root, warn) {
 	// The package's `exports` need not expose package.json, so read the file from node_modules directly.
 	const studioUiFile = findUp(root, 'node_modules/@craftercms/studio-ui/package.json');
 	if (studioUiFile) {
-		const studioUiPackage = JSON.parse(readFileSync(studioUiFile, 'utf8'));
-		build.studioUi = studioUiPackage.version;
-		build.productVersions = productVersionsOf(studioUiPackage);
+		// Like the YAML, an unreadable package.json (malformed, unreadable, or without a version) is a warning and leaves
+		// both fields empty, never a failed build: the plugin still works, only its "built against" is unknown.
+		try {
+			const studioUiPackage = JSON.parse(readFileSync(studioUiFile, 'utf8'));
+			if (typeof studioUiPackage?.version !== 'string') throw new Error('it has no version');
+			const productVersions = productVersionsOf(studioUiPackage);
+			if (!Array.isArray(productVersions) || !productVersions.every((line) => typeof line === 'string')) {
+				throw new Error('craftercms.productVersions must be a list of release lines such as "5.0"');
+			}
+			build.studioUi = studioUiPackage.version;
+			build.productVersions = productVersions;
+		} catch (error) {
+			warn(`Could not read ${studioUiFile}: ${error.message}; the version the plugin was built against is unknown.`);
+		}
 	} else warn('@craftercms/studio-ui is not installed; the version the plugin was built against is unknown.');
 	// The same rule Studio applies (utils/pluginBuild.ts in @craftercms/studio-ui): a plugin supports a release line
 	// (`major.minor`) when one of its `crafterCmsVersions` is on it, whatever the patch. `crafterCmsVersions` stays the
