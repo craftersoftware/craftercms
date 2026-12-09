@@ -16,31 +16,14 @@
 
 /**
  * The projects toolbar does not fit on one line at 320px. jsdom does not evaluate the media query, so
- * this reads the CSS that lets it wrap below sm, and checks the measured height is published for the sidebar.
+ * this reads the CSS that lets it wrap below sm, keeps the title at the start, and drops the empty
+ * left section's margin so one-line toolbars stay one line.
  */
 
 import '../../../test/stringListDomSetup.mjs';
 import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-
-const observers: Array<{ callback: ResizeObserverCallback; target?: Element }> = [];
-class ResizeObserverStub {
-	callback: ResizeObserverCallback;
-	constructor(callback: ResizeObserverCallback) {
-		this.callback = callback;
-		observers.push(this);
-	}
-	observe(target: Element) {
-		this.target = target;
-		this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
-	}
-	unobserve() {}
-	disconnect() {}
-	target?: Element;
-}
-globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
-window.ResizeObserver = globalThis.ResizeObserver;
 
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -49,8 +32,8 @@ const { IntlProvider } = await import('react-intl');
 const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { ThemeProvider, createTheme } = await import('@mui/material/styles');
-const { GlobalAppToolbar, GLOBAL_APP_REFLOW_QUERY, GLOBAL_TOOLBAR_HEIGHT_PROPERTY } =
-	await import('./GlobalAppToolbar.tsx');
+const { GlobalAppToolbar } = await import('./GlobalAppToolbar.tsx');
+const { GLOBAL_APP_REFLOW_QUERY } = await import('../GlobalApp/globalAppReflow.ts');
 
 const store = configureStore({ reducer: (state = {}) => state });
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
@@ -60,7 +43,6 @@ afterEach(async () => {
 		await act(async () => unmount());
 		host.remove();
 	}
-	observers.length = 0;
 });
 
 function rulesFor(classNames: string[]): string[] {
@@ -125,27 +107,21 @@ async function renderToolbar(mode: 'light' | 'dark') {
 
 describe('GlobalAppToolbar reflow', () => {
 	for (const mode of ['light', 'dark'] as const) {
-		it(`wraps at 320px and publishes its height (${mode})`, async () => {
-			const { shell, appBar, toolbar } = await renderToolbar(mode);
-			assert.ok(appBar && toolbar);
-			Object.defineProperty(appBar, 'getBoundingClientRect', {
-				configurable: true,
-				value: () => ({ height: 72.2, width: 320, top: 0, left: 0, right: 320, bottom: 72.2 })
-			});
-			await act(async () => {
-				observers.forEach((observer) => {
-					if (observer.target)
-						observer.callback([{ target: observer.target } as ResizeObserverEntry], observer as never);
-				});
-			});
-			assert.equal(shell.style.getPropertyValue(GLOBAL_TOOLBAR_HEIGHT_PROPERTY), '73px');
+		it(`wraps below sm and keeps the title at the start (${mode})`, async () => {
+			const { toolbar } = await renderToolbar(mode);
+			assert.ok(toolbar);
 			const query = GLOBAL_APP_REFLOW_QUERY.replace(/\s+/g, '');
 			const narrow = rulesFor([...toolbar.classList]).filter((text) => text.startsWith(query));
-			assert.ok(narrow.length > 0, 'toolbar has no 320px override');
+			assert.ok(narrow.length > 0, 'toolbar has no narrow override');
 			const css = narrow.join('');
 			assert.match(css, /flex-wrap:wrap/);
 			assert.match(css, /max-width:100%/);
 			assert.match(css, /height:auto/);
+			assert.match(css, /justify-content:flex-start/);
+			const sections = [...toolbar.querySelectorAll('section')].map((section) =>
+				rulesFor([...section.classList]).join('')
+			);
+			assert.match(sections.join(''), /:empty\{margin-left:0px;\}/);
 		});
 	}
 });

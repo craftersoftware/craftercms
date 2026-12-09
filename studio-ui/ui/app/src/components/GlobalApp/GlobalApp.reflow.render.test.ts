@@ -17,6 +17,7 @@
 /**
  * Below the sm breakpoint the global sidebar must not push the page. jsdom does not evaluate media
  * queries, so the desktop push is read from computed style and the narrow override from the CSS.
+ * With no matchMedia, useMediaQuery is false, so this render is the desktop (persistent) drawer.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -33,8 +34,7 @@ const { configureStore } = await import('@reduxjs/toolkit');
 const { MemoryRouter, Route, Routes } = await import('react-router');
 const { ThemeProvider, createTheme } = await import('@mui/material/styles');
 const { GlobalAppInternal } = await import('./GlobalApp.tsx');
-const { GLOBAL_APP_REFLOW_QUERY, GLOBAL_TOOLBAR_HEIGHT_PROPERTY } =
-	await import('../GlobalAppToolbar/GlobalAppToolbar.tsx');
+const { GLOBAL_APP_REFLOW_QUERY } = await import('./globalAppReflow.ts');
 
 const store = configureStore({
 	reducer: {
@@ -116,24 +116,27 @@ function rulesFor(classNames: string[]): string[] {
 }
 
 describe('GlobalApp reflow', () => {
+	it('uses the same query as theme.breakpoints.down(sm)', () => {
+		assert.equal(GLOBAL_APP_REFLOW_QUERY, createTheme().breakpoints.down('sm'));
+	});
+
 	for (const mode of ['light', 'dark'] as const) {
 		it(`keeps the desktop sidebar push and drops it below sm (${mode})`, async () => {
 			const host = await renderShell(mode);
 			const main = host.querySelector('main');
 			const paper = host.querySelector<HTMLElement>('.MuiDrawer-paper');
 			assert.ok(main && paper);
-			// Context default is an open sidebar. jsdom does not apply the narrow query, so this is the desktop push.
+			// No matchMedia, so this is the desktop drawer: persistent, open, pushing main.
+			assert.ok(host.querySelector('.MuiDrawer-docked'));
+			assert.equal(document.querySelector('.MuiDrawer-modal'), null);
 			assert.equal(getComputedStyle(main).marginLeft, '240px');
 			const query = GLOBAL_APP_REFLOW_QUERY.replace(/\s+/g, '');
 			const mainNarrow = rulesFor([...main.classList]).filter((text) => text.startsWith(query));
-			assert.ok(mainNarrow.length > 0, 'main has no 320px override');
+			assert.ok(mainNarrow.length > 0, 'main has no narrow override');
 			assert.match(mainNarrow.join(''), /margin-left:0/);
 			assert.match(mainNarrow.join(''), /max-width:100%/);
 			const paperNarrow = rulesFor([...paper.classList]).filter((text) => text.startsWith(query));
-			assert.ok(paperNarrow.length > 0, 'drawer has no 320px override');
-			const paperCss = paperNarrow.join('');
-			assert.match(paperCss, new RegExp(`top:var\\(${GLOBAL_TOOLBAR_HEIGHT_PROPERTY},64px\\)`));
-			assert.match(paperCss, /height:auto/);
+			assert.doesNotMatch(paperNarrow.join(''), /toolbar-height/);
 		});
 	}
 });

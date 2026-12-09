@@ -14,27 +14,20 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useLayoutEffect, useRef } from 'react';
+import React from 'react';
 import Typography from '@mui/material/Typography';
 import LauncherOpenerButton from '../LauncherOpenerButton';
 import LogoAndMenuBundleButton from '../LogoAndMenuBundleButton';
 import { defineMessages, useIntl } from 'react-intl';
 import ViewToolbar, { ViewToolbarClassKey } from '../ViewToolbar/ViewToolbar';
 import { useGlobalAppState } from '../GlobalApp';
+import { useGlobalAppShell } from '../GlobalApp/GlobalAppShellContext';
+import { GLOBAL_APP_REFLOW_QUERY, GLOBAL_APP_SIDEBAR_ID } from '../GlobalApp/globalAppReflow';
 import { PartialSxRecord } from '../../models';
 import Box from '@mui/material/Box';
 import { typographyClasses } from '@mui/material';
 import { SxProps } from '@mui/system';
 import { Theme } from '@mui/material/styles';
-/**
- * Below MUI's `sm` breakpoint (600px) the 240px sidebar push, or a single-line toolbar, is wider than the
- * viewport. WCAG 2.1 SC 1.4.10 is 320px, which sits inside this range. Desktop (`sm` and up) is unchanged.
- * Matches `theme.breakpoints.down('sm')`.
- */
-export const GLOBAL_APP_REFLOW_QUERY = '@media (max-width:599.95px)';
-
-/** Published on the shell that contains this toolbar, so the global sidebar can sit below it. */
-export const GLOBAL_TOOLBAR_HEIGHT_PROPERTY = '--craftercms-global-toolbar-height';
 
 function plainSx(sx: SxProps<Theme> | undefined): Record<string, unknown> {
 	return sx && typeof sx === 'object' && !Array.isArray(sx) ? (sx as Record<string, unknown>) : {};
@@ -81,25 +74,12 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 	} = props;
 	const { formatMessage } = useIntl();
 	const [{ openSidebar }, setState] = useGlobalAppState();
-	const toolbarRef = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		const toolbar = toolbarRef.current;
-		if (!toolbar || typeof ResizeObserver === 'undefined') return;
-		const publish = () => {
-			const height = Math.ceil(toolbar.getBoundingClientRect().height);
-			// The drawer is a sibling of main, so the variable has to live on their shared parent.
-			const shell = toolbar.closest('main')?.parentElement;
-			if (height > 0 && shell) shell.style.setProperty(GLOBAL_TOOLBAR_HEIGHT_PROPERTY, `${height}px`);
-		};
-		publish();
-		const observer = new ResizeObserver(publish);
-		observer.observe(toolbar);
-		return () => observer.disconnect();
-	}, []);
+	// Present only inside the global shell. Project tools keep toggling the persisted sidebar.
+	const shell = useGlobalAppShell();
+	const sidebarOpen = shell ? shell.sidebarOpen : openSidebar;
 
 	return (
 		<ViewToolbar
-			ref={toolbarRef}
 			elevation={props.elevation}
 			classes={props.classes}
 			sxs={{
@@ -111,7 +91,11 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 						flexWrap: 'wrap',
 						height: 'auto',
 						maxWidth: '100%',
-						rowGap: 0.5
+						rowGap: 0.5,
+						// space-between pins the title to the far end of a wrapped first row (toggle + title).
+						// Pack to the start instead. rightContent's margin-left: auto still keeps the actions
+						// at the end of their row, including when 480 to 599px still fits on one line.
+						justifyContent: 'flex-start'
 					}
 				}
 			}}
@@ -120,7 +104,11 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 				<LogoAndMenuBundleButton
 					showCrafterIcon={showAppsButton}
 					aria-label={formatMessage(translations.toggleSidebar)}
-					onClick={() => setState({ openSidebar: !openSidebar })}
+					aria-expanded={sidebarOpen}
+					// The persistent paper stays mounted, so the id exists while closed on desktop.
+					// The temporary paper is mounted only while open.
+					aria-controls={shell && (sidebarOpen || !shell.narrow) ? GLOBAL_APP_SIDEBAR_ID : undefined}
+					onClick={() => (shell ? shell.toggleSidebar() : setState({ openSidebar: !openSidebar }))}
 				/>
 			)}
 			{startContent}
@@ -142,7 +130,7 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 						...plainSx(sxs?.headings),
 						[GLOBAL_APP_REFLOW_QUERY]: {
 							// Shrink and ellipsis instead of widening the page. Don't grow, so a short title
-							// stays next to the actions the way it does on desktop.
+							// stays beside the toggle when the row wraps.
 							minWidth: 0,
 							flex: '0 1 auto'
 						}
@@ -188,6 +176,9 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 					[GLOBAL_APP_REFLOW_QUERY]: {
 						maxWidth: '100%',
 						whiteSpace: 'normal',
+						// An empty section still carried a 25px margin, which wrapped toolbars that fit on
+						// one line (Audit, Logging, Log Console, Encryption, Users).
+						'&:empty': { marginLeft: 0 },
 						'& .MuiButton-root': {
 							maxWidth: '100%',
 							whiteSpace: 'normal',
