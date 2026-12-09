@@ -66,6 +66,9 @@ import Tooltip from '@mui/material/Tooltip';
 import PencilIcon from '@mui/icons-material/EditOutlined';
 import { styled } from '@mui/material/styles';
 import { pushErrorDialog } from '../../utils/system';
+import { plugins as loadedPlugins } from '../../utils/constants';
+import { PluginBuild } from './PluginBuild';
+import { useSystemVersion } from '../../hooks/useSystemVersion';
 
 const messages = defineMessages({
 	pluginInstalled: {
@@ -95,6 +98,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 	const { embedded = false, showAppsButton = !embedded } = props;
 	const dispatch = useDispatch();
 	const siteId = useActiveSiteId();
+	const studioVersion = useSystemVersion();
 	const { formatMessage } = useIntl();
 	const [plugins, setPlugins] = useState<PluginRecord[]>(null);
 	const [permissions, setPermissions] = useState<string[]>(null);
@@ -257,6 +261,11 @@ export const PluginManagement = (props: PluginManagementProps) => {
 									</StyledTableCell>
 									<StyledTableCell align="left">
 										<Typography variant="subtitle2">
+											<FormattedMessage defaultMessage="Built for" />
+										</Typography>
+									</StyledTableCell>
+									<StyledTableCell align="left">
+										<Typography variant="subtitle2">
 											<FormattedMessage id="words.url" defaultMessage="Url" />
 										</Typography>
 									</StyledTableCell>
@@ -281,6 +290,9 @@ export const PluginManagement = (props: PluginManagementProps) => {
 										</TableCell>
 										<StyledTableCell align="left">
 											{plugin.version.major}.{plugin.version.minor}.{plugin.version.patch}
+										</StyledTableCell>
+										<StyledTableCell align="left">
+											<PluginBuild build={loadedPlugins.get(plugin.id)?.build} studioVersion={studioVersion} />
 										</StyledTableCell>
 										<StyledTableCell align="left">
 											<Link href={plugin.pluginUrl} target="_blank">
