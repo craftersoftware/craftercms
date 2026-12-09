@@ -33,6 +33,8 @@ const iconSets = ['Rounded', 'Outlined'];
 
 // Generates env/iconLoaders.ts: the name-to-loader table that utils/componentRegistry.ts loads, in its own chunk, on
 // the first `get()` of an icon id (craftersoftware/craftercms#9658). The table is the single place that lists icons.
+// It lists whatever the installed @mui/icons-material exports, so re-run `mui-icons` (and commit env/iconLoaders.ts)
+// whenever @mui/icons-material is upgraded. New icons are added, and an icon removed upstream drops out of the table.
 function muiIcons() {
 	const outFile = `${rootPath}/ui/app/src/env/iconLoaders.ts`;
 	// MUI 9 ships `index.mjs` (`export { default as Abc } from "./Abc.mjs";`). Older versions had `esm/index.js`.
