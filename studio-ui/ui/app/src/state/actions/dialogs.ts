@@ -22,6 +22,7 @@ import { PathSelectionDialogStateProps } from '../../components/PathSelectionDia
 import { ItemMenuStateProps } from '../../components/ItemActionsMenu';
 import { ItemMegaMenuStateProps } from '../../components/ItemMegaMenu';
 import { LauncherStateProps } from '../../components/Launcher';
+import { PublishingStatusDialogStateProps } from '../../components/PublishingStatusDialog';
 import { WidgetDialogStateProps } from '../../components/WidgetDialog/utils';
 import { CodeEditorDialogStateProps } from '../../components/CodeEditorDialog';
 import { PublishDialogStateProps } from '../../components/PublishDialog/utils';
@@ -259,6 +260,13 @@ export const itemMegaMenuClosed = /*#__PURE__*/ createAction('ITEM_MEGA_MENU_CLO
 export const showLauncher = /*#__PURE__*/ createAction<Partial<LauncherStateProps>>('SHOW_LAUNCHER');
 export const updateLauncher = /*#__PURE__*/ createAction<Partial<LauncherStateProps>>('UPDATE_LAUNCHER');
 export const closeLauncher = /*#__PURE__*/ createAction('CLOSE_LAUNCHER');
+// endregion
+
+// region PublishingStatusDialog
+export const showPublishingStatusDialog = /*#__PURE__*/ createAction<Partial<PublishingStatusDialogStateProps>>(
+	'SHOW_PUBLISHING_STATUS_DIALOG'
+);
+export const closePublishingStatusDialog = /*#__PURE__*/ createAction('HIDE_PUBLISHING_STATUS_DIALOG');
 // endregion
 
 // region Widget Dialog

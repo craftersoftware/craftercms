@@ -39,6 +39,7 @@ import {
 	closePublishDialog,
 	closePublishingPackageResubmitDialog,
 	closePublishingPackageReviewDialog,
+	closePublishingStatusDialog,
 	closeRenameAssetDialog,
 	closeSingleFileUploadDialog,
 	closeUploadDialog,
@@ -67,6 +68,7 @@ import {
 	showPublishDialog,
 	showPublishingPackageResubmitDialog,
 	showPublishingPackageReviewDialog,
+	showPublishingStatusDialog,
 	showRenameAssetDialog,
 	showSingleFileUploadDialog,
 	showUploadDialog,
@@ -91,6 +93,7 @@ import {
 import { map, withLatestFrom } from 'rxjs/operators';
 import { popDialog, pushDialog, updateDialogState } from '../actions/dialogStack';
 import { generateDialogId } from '../../utils/dialogs';
+import { updatePublishingStatus } from '../actions/publishingStatus';
 import { DialogStackItem, StandardAction } from '../../models';
 import { createCallback } from '../../components/GlobalDialogManager/createCallback';
 import type { EnhancedDialogProps } from '../../components/EnhancedDialog';
@@ -110,6 +113,7 @@ const dialogsMap = {
 	[showPreviewDialog.type]: 'craftercms.components.PreviewDialog',
 	[showWidgetDialog.type]: 'craftercms.components.WidgetDialog',
 	[showHistoryDialog.type]: 'craftercms.components.HistoryDialog',
+	[showPublishingStatusDialog.type]: 'craftercms.components.PublishingStatusDialog',
 	[showCompareVersionsDialog.type]: 'craftercms.components.CompareVersionsDialog',
 	[showPathSelectionDialog.type]: 'craftercms.components.PathSelectionDialog',
 	[showCodeEditorDialog.type]: 'craftercms.components.CodeEditorDialog',
@@ -146,6 +150,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				showSingleFileUploadDialog.type,
 				showPreviewDialog.type,
 				showWidgetDialog.type,
+				showPublishingStatusDialog.type,
 				showPathSelectionDialog.type,
 				showCodeEditorDialog.type,
 				showPublishingPackageReviewDialog.type,
@@ -200,6 +205,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				updatePreviewDialog.type,
 				updateWidgetDialog.type,
 				historyDialogUpdate.type,
+				updatePublishingStatus.type,
 				updateCodeEditorDialog.type,
 				updatePublishingPackageReviewDialog.type,
 				updatePublishingPackageResubmitDialog.type,
@@ -238,6 +244,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closePreviewDialog.type,
 				closeWidgetDialog.type,
 				closeHistoryDialog.type,
+				closePublishingStatusDialog.type,
 				closeCompareVersionsDialog.type,
 				closePathSelectionDialog.type,
 				closeCodeEditorDialog.type,
