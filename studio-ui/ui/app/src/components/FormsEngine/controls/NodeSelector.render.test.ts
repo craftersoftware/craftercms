@@ -1063,4 +1063,26 @@ describe('NodeSelector view item lookup', () => {
 		assert.equal(formDialogs().length, 0);
 		assert.equal(notifications().length, 0);
 	});
+	it('does not open a pending lookup late when a stored row is then viewed', async () => {
+		const readOnlyBeta = selectorItem(beta, 'Beta');
+		readOnlyBeta.availableActionsMap = { ...readOnlyBeta.availableActionsMap, edit: false };
+		const pending = installItemsXhr();
+		const { host, formDialogs, storedItems } = await mountUnstored({ [beta]: readOnlyBeta });
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => rowLabelled(host, 'Beta').click());
+		assert.equal(pending[0].aborted, true, 'viewing a stored item cancels the pending lookup');
+		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
+		assert.equal(storedItems().length, 0);
+		assert.equal(formDialogs().length, 1, 'only Beta opens');
+	});
+	it('does not open a pending lookup late when an editable row is then opened', async () => {
+		const pending = installItemsXhr();
+		const { host, formDialogs, storedItems } = await mountUnstored({ [beta]: selectorItem(beta, 'Beta') });
+		await act(async () => rowLabelled(host, 'Alpha').click());
+		await act(async () => rowLabelled(host, 'Beta').click());
+		assert.equal(pending[0].aborted, true, 'opening an editable item cancels the pending lookup');
+		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
+		assert.equal(storedItems().length, 0);
+		assert.equal(formDialogs().length, 0, 'Alpha never opens');
+	});
 });
