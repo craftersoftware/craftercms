@@ -55,7 +55,7 @@ dependencies {
 	implementation project(':search:batch-indexer')
 	implementation project(':script-security-plugin')
 
-	implementation platform(libs.groovy.bom)
+	implementation platform("org.apache.groovy:groovy-bom:${libs.versions.groovy.get()}")
 	implementation 'org.apache.groovy:groovy'
 	implementation 'org.apache.groovy:groovy-templates'
 	implementation 'org.apache.groovy:groovy-json'
