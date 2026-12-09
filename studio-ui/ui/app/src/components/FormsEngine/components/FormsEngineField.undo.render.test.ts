@@ -88,7 +88,7 @@ describe('FormsEngineField Undo', () => {
 		});
 		assert.equal(store.get(valueAtom), 'b');
 		await openMenu(host, id);
-		assert.equal(menuItems().includes('Undo'), false);
+		assert.equal(menuItems().includes('Undo last change'), false);
 	});
 
 	it('drops Undo when a rollback writes the previous value', async () => {
@@ -102,7 +102,7 @@ describe('FormsEngineField Undo', () => {
 			entry.valueWriteOrigin = undefined;
 		});
 		await openMenu(host, id);
-		assert.equal(menuItems().includes('Undo'), false);
+		assert.equal(menuItems().includes('Undo last change'), false);
 	});
 
 	it('does not offer Undo on a text input', async () => {
@@ -111,7 +111,7 @@ describe('FormsEngineField Undo', () => {
 			store.set(valueAtom, 'b');
 		});
 		await openMenu(host, id);
-		assert.equal(menuItems().includes('Undo'), false);
+		assert.equal(menuItems().includes('Undo last change'), false);
 		assert.ok(menuItems().includes('Reset changes'));
 	});
 
@@ -212,7 +212,7 @@ describe('FormsEngineField Undo', () => {
 			clearFieldUndo(entry, targetId);
 		});
 		await openMenu(host, sourceId);
-		assert.equal(menuItems().includes('Undo'), false);
+		assert.equal(menuItems().includes('Undo last change'), false);
 	});
 	// Date-time keeps its timezone in {id}_tz. Undo restores both, and a timezone-only change is a change.
 	async function renderDateTime() {
