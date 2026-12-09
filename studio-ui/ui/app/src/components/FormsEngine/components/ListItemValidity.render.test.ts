@@ -132,4 +132,42 @@ describe('ListItemValidity accessible cue', () => {
 		assert.equal(host.querySelector('[aria-label*="Invalid item"]'), null);
 		assert.match(host.textContent ?? '', /Row label/);
 	});
+
+	it('never opens a tooltip or sets a title attribute on a valid row', async () => {
+		const host = await render(false);
+		const row = host.querySelector<HTMLElement>('[role="button"]');
+		assert.ok(row);
+		await act(async () => {
+			row.focus();
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		});
+		assert.equal(document.body.querySelector('[role="tooltip"]'), null);
+		assert.equal(row.hasAttribute('title'), false);
+		assert.equal(row.hasAttribute('aria-describedby'), false);
+	});
+
+	it('anchors the tooltip on the focusable row so keyboard focus shows the failing-field detail', async () => {
+		const host = await render(true);
+		const row = host.querySelector<HTMLElement>('[role="button"]');
+		assert.ok(row);
+		assert.equal(row.tabIndex, 0);
+		await act(async () => {
+			row.focus();
+		});
+		await act(async () => {
+			await new Promise<void>((resolve) => {
+				const deadline = Date.now() + 1000;
+				const tick = () => {
+					if (document.body.querySelector('[role="tooltip"]') || Date.now() > deadline) resolve();
+					else setTimeout(tick, 10);
+				};
+				tick();
+			});
+		});
+		const tooltip = document.body.querySelector('[role="tooltip"]');
+		assert.ok(tooltip);
+		assert.match(tooltip.textContent ?? '', /Invalid item\nInternal Name: exceeds max length/);
+	});
 });

@@ -17,6 +17,7 @@
 import React, { type ReactNode } from 'react';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import Box from '@mui/material/Box';
+import ListItemButton, { type ListItemButtonProps } from '@mui/material/ListItemButton';
 import ListItemText, { type ListItemTextProps } from '@mui/material/ListItemText';
 import Tooltip from '@mui/material/Tooltip';
 import visuallyHidden from '@mui/utils/visuallyHidden';
@@ -33,6 +34,10 @@ export type ListItemValidityProps = {
 	primary: ReactNode;
 	secondary?: ReactNode;
 	slotProps?: ListItemTextProps['slotProps'];
+	buttonProps?: ListItemButtonProps<'div'> & {
+		'data-reorder-index'?: number;
+		'data-reorder-control'?: string;
+	};
 };
 
 /** Localized "Field name: message" lines for one invalid list item. */
@@ -50,10 +55,18 @@ function formatInvalidListItemDetails(
 
 /**
  * Per-row validity chrome for node-selector and repeat lists. Subscribes only to this item's derived atom, so other
- * rows do not re-render when another item's status flips. Invalid rows use the error colour, an error icon with a
- * tooltip of failing fields, and a visually hidden cue that names those fields for assistive tech.
+ * rows do not re-render when another item's status flips. Invalid rows use the error colour, an error icon, a
+ * row-anchored tooltip of failing fields (opening on hover or focus), and a visually hidden cue that names those
+ * fields for assistive tech.
  */
-export function ListItemValidity({ fieldId, itemKey, primary, secondary, slotProps }: ListItemValidityProps) {
+export function ListItemValidity({
+	fieldId,
+	itemKey,
+	primary,
+	secondary,
+	slotProps,
+	buttonProps
+}: ListItemValidityProps) {
 	const { formatMessage } = useIntl();
 	const validationAtom = useStableFormContext().atoms.validationByFieldId[fieldId];
 	const fields = useAtomValue(listItemValidityAtom(validationAtom, itemKey));
@@ -63,40 +76,42 @@ export function ListItemValidity({ fieldId, itemKey, primary, secondary, slotPro
 		? formatMessage({ defaultMessage: 'Invalid item{br}{details}' }, { br: '\n', details })
 		: formatMessage({ defaultMessage: 'Invalid item' });
 	return (
-		<>
-			{invalid && (
-				<Tooltip
-					describeChild
-					title={
-						<Box component="span" sx={{ whiteSpace: 'pre-line' }}>
-							{invalidLabel}
-						</Box>
-					}
-				>
+		<Tooltip
+			describeChild
+			title={
+				invalid ? (
+					<Box component="span" sx={{ whiteSpace: 'pre-line' }}>
+						{invalidLabel}
+					</Box>
+				) : null
+			}
+		>
+			<ListItemButton component="div" {...buttonProps}>
+				{invalid && (
 					<Box
 						component="span"
 						sx={{ display: 'inline-flex', alignItems: 'center', mr: 0.5, flexShrink: 0, color: 'error.main' }}
 					>
 						<ErrorOutlineRounded fontSize="small" color="error" aria-hidden />
 					</Box>
-				</Tooltip>
-			)}
-			<ListItemText
-				primary={
-					<>
-						{primary}
-						{invalid && (
-							<Box component="span" sx={visuallyHidden}>
-								{invalidLabel}
-							</Box>
-						)}
-					</>
-				}
-				secondary={secondary}
-				slotProps={slotProps}
-				sx={invalid ? { color: 'error.main', '& .MuiListItemText-secondary': { color: 'inherit' } } : undefined}
-			/>
-		</>
+				)}
+				<ListItemText
+					primary={
+						<>
+							{primary}
+							{invalid && (
+								<Box component="span" sx={visuallyHidden}>
+									{invalidLabel}
+								</Box>
+							)}
+						</>
+					}
+					secondary={secondary}
+					slotProps={slotProps}
+					sx={invalid ? { color: 'error.main', '& .MuiListItemText-secondary': { color: 'inherit' } } : undefined}
+				/>
+			</ListItemButton>
+		</Tooltip>
 	);
 }
 

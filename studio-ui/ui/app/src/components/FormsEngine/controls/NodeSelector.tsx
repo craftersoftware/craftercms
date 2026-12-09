@@ -35,7 +35,6 @@ import { ControlProps, type JotaiStore } from '../types';
 import type { ContentItem, MediaItem, Primitive } from '../../../models';
 import List from '@mui/material/List';
 import ListItemText from '@mui/material/ListItemText';
-import ListItemButton from '@mui/material/ListItemButton';
 import { FormattedMessage, useIntl } from 'react-intl';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
@@ -1228,41 +1227,38 @@ function NodeSelector(props: NodeSelectorProps) {
 											borderColor: 'divider'
 										}}
 									>
-										<ListItemButton
-											component="div"
-											data-reorder-index={index}
-											data-reorder-control="row"
-											sx={{ flex: 1, minWidth: 0 }}
-											onClick={(e) =>
-												// Row opens for edit when the item is editable and the field is not read-only;
-												// otherwise it opens read-only (View). Matches Repeat.
-												canBeEdited ? handleEditItem(e, index, !readonly) : handleViewItem(e, index)
+										<ListItemValidity
+											fieldId={field.id}
+											itemKey={validityKey}
+											buttonProps={{
+												'data-reorder-index': index,
+												'data-reorder-control': 'row',
+												sx: { flex: 1, minWidth: 0 },
+												onClick: (e) =>
+													// Row opens for edit when the item is editable and the field is not read-only;
+													// otherwise it opens read-only (View). Matches Repeat.
+													canBeEdited ? handleEditItem(e, index, !readonly) : handleViewItem(e, index),
+												onKeyDown: (e) => handleItemKeyDown(e, index, itemLabel, canBeEdited)
+											}}
+											primary={
+												isEmbedded ? (
+													<EmbeddedItemDisplay label={item.value} showWorkflowState={!isEmbedded} />
+												) : itemsByPath[item.include] ? (
+													<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
+												) : (
+													item.value
+												)
 											}
-											onKeyDown={(e) => handleItemKeyDown(e, index, itemLabel, canBeEdited)}
-										>
-											<ListItemValidity
-												fieldId={field.id}
-												itemKey={validityKey}
-												primary={
-													isEmbedded ? (
-														<EmbeddedItemDisplay label={item.value} showWorkflowState={!isEmbedded} />
-													) : itemsByPath[item.include] ? (
-														<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
-													) : (
-														item.value
-													)
-												}
-												secondary={
-													isEmbedded ? (
-														<em>
-															<FormattedMessage defaultMessage="Embedded" />
-														</em>
-													) : (
-														(item.include ?? item.key)
-													)
-												}
-											/>
-										</ListItemButton>
+											secondary={
+												isEmbedded ? (
+													<em>
+														<FormattedMessage defaultMessage="Embedded" />
+													</em>
+												) : (
+													(item.include ?? item.key)
+												)
+											}
+										/>
 										<Box sx={{ display: 'flex', flexShrink: 0 }}>
 											{!readonly && value.length > 1 && (
 												<>
