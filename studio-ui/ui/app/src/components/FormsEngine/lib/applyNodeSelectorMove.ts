@@ -21,7 +21,7 @@ import type { NodeSelectorItem } from '../controls/NodeSelector';
 import type { JotaiStore } from '../types';
 import { embeddedItemContentTypeId, type NodeSelectorMoveSource } from './nodeSelectorMoveTargets';
 import { extractAtomValues } from './formUtils';
-import { getValidationValue } from './fieldPropertyUtils';
+import { getPropertyValue } from './fieldPropertyUtils';
 import type { StableFormContextProps } from './formsEngineContext';
 import { Primitive } from '../../../models';
 
@@ -225,7 +225,8 @@ export function applyNodeSelectorMoveToValues(
 
 	let insertedIndex = Math.max(0, targetIndex);
 	let targetItems: NodeSelectorItem[] | null = null;
-	// The item as placed: it takes the receiving field's `disableFlattening`, as an item added or edited there does.
+	// The item as placed: it takes the receiving field's `disableFlattening` property, as an item added or edited there
+	// does.
 	let placedItem: NodeSelectorItem = item;
 	const inserted = updateModelFieldFromRoot(
 		removed.values,
@@ -239,7 +240,7 @@ export function applyNodeSelectorMoveToValues(
 			insertedIndex = Math.min(insertedIndex, next.length);
 			placedItem = {
 				...item,
-				disableFlattening: getValidationValue(targetField?.validations, 'disableFlattening', false) as boolean
+				disableFlattening: getPropertyValue(targetField?.properties, 'disableFlattening', false) as boolean
 			};
 			next.splice(insertedIndex, 0, placedItem);
 			targetItems = next;

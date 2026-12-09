@@ -483,6 +483,44 @@ describe('NodeSelector saved component label', () => {
 		assert.equal(next?.[0].value, 'Hero title');
 	});
 
+	it('stores the field disableFlattening property on an edited item', async () => {
+		const store = createItemsStore({
+			...baseItems(),
+			[formPath]: { ...baseItems()[formPath], stateMap: {} }
+		});
+		const entry = createEntry(['nodes_o']);
+		let next: Array<{ disableFlattening?: boolean }> | undefined;
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry },
+				React.createElement(NodeSelector as never, {
+					field: {
+						...fieldFor('nodes_o', 'node-selector'),
+						properties: { disableFlattening: { id: 'disableFlattening', type: 'boolean', value: true } }
+					},
+					value: [{ key: 'hero', value: 'Hero', component: { objectId: 'hero', 'file-name': 'hero.xml' } }],
+					setValue: (value: Array<{ disableFlattening?: boolean }>) => {
+						next = value;
+					},
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} }
+				})
+			)
+		);
+		await act(async () => {
+			rowLabelled(host, 'Hero').click();
+		});
+		const opened = pushFormCalls.at(-1) as {
+			onSave?: (result: { values: Record<string, unknown> }) => Promise<unknown>;
+		};
+		assert.ok(opened?.onSave);
+		await opened.onSave({ values: { objectId: 'hero', 'file-name': 'hero.xml', 'internal-name': 'Hero' } });
+		assert.equal(next?.[0].disableFlattening, true);
+	});
+
 	it('preserves items moved into this field while an embedded child form is open, even when shifted', async () => {
 		const store = createItemsStore({
 			...baseItems(),

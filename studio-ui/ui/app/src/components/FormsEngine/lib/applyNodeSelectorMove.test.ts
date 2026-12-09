@@ -815,9 +815,9 @@ describe('disableFlattening on a moved item', () => {
 	function withFlattening(field: ContentTypeField, disabled: boolean): ContentTypeField {
 		return {
 			...field,
-			validations: {
-				...field.validations,
-				disableFlattening: { id: 'disableFlattening', level: 'optional', value: disabled }
+			properties: {
+				...field.properties,
+				disableFlattening: { id: 'disableFlattening', type: 'boolean', value: disabled }
 			}
 		};
 	}

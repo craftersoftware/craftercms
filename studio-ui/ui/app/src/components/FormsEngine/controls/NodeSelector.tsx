@@ -122,7 +122,7 @@ import {
 	isMediaContent
 } from '../../PathNavigator/utils';
 import useSelection from '../../../hooks/useSelection';
-import { getFormContextPath, getValidationValue, isFieldReadOnly, showAlert } from '../lib/formUtils';
+import { getFormContextPath, getPropertyValue, getValidationValue, isFieldReadOnly, showAlert } from '../lib/formUtils';
 import {
 	documentFormStack,
 	embeddedItemContentTypeId,
@@ -273,7 +273,7 @@ function NodeSelector(props: NodeSelectorProps) {
 
 	// region field properties/validations
 	const readonly: boolean = isFieldReadOnly(field, formReadonly);
-	const disableFlattening: boolean = getValidationValue(field.validations, 'disableFlattening', false);
+	const disableFlattening: boolean = getPropertyValue(field.properties, 'disableFlattening', false) as boolean;
 	const useSingleValueFilename: boolean = getValidationValue(field.validations, 'useSingleValueFilename', false);
 	const useMVS: boolean = getValidationValue(field.validations, 'useMVS', false);
 	const allowDuplicates: boolean = getValidationValue(field.validations, 'allowDuplicates', false);
