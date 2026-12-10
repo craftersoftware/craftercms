@@ -220,6 +220,21 @@ const project = createProject({
 		export * from './star-other-descriptor.js';
 	`,
 	'src/star-other-descriptor.js': `export const plugin = { widgets: { Other: 'other' } };`,
+	// \`__proto__: value\` sets the widgets map's prototype and creates no key (ES B.3.1), so it is no widget; a shorthand or
+	// a method named \`__proto__\` does create one.
+	'src/proto-setter.js': `
+		export default { id: 'org.example.plugin', widgets: { '__proto__': null, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-setter-bare.js': `
+		export default { id: 'org.example.plugin', widgets: { __proto__: null, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-shorthand.js': `
+		const __proto__ = () => null;
+		export default { id: 'org.example.plugin', widgets: { __proto__, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-method.js': `
+		export default { id: 'org.example.plugin', widgets: { __proto__() { return null; }, 'org.example.plugin.Panel': () => null } };
+	`,
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
@@ -357,7 +372,7 @@ for (const [name, run] of Object.entries(tools)) {
 			);
 		});
 
-		it('prefers the entry\'s own plugin export to the one behind export *', async () => {
+		it("prefers the entry's own plugin export to the one behind export *", async () => {
 			const { warnings } = await build('src/star-own.js', { widgetIdPrefix: 'error' });
 			assert.deepEqual(warnings, []);
 		});
@@ -366,6 +381,19 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/star-ambiguous.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
+		});
+
+		it('does not count a __proto__ prototype setter as a widget, but counts a shorthand or method of that name', async () => {
+			for (const file of ['proto-setter', 'proto-setter-bare']) {
+				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
+				assert.deepEqual(warnings, []);
+			}
+			for (const file of ['proto-shorthand', 'proto-method']) {
+				await assert.rejects(
+					build(`src/${file}.js`, { widgetIdPrefix: 'error' }),
+					new RegExp(`src[\\\\/]${file}\\.js: __proto__`)
+				);
+			}
 		});
 
 		it('passes through an entry whose export * brings no descriptor', async () => {

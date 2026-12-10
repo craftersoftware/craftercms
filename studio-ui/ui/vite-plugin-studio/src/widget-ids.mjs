@@ -304,6 +304,16 @@ function returnsItsArgument(module, callee) {
 	);
 }
 
+// `__proto__: value` (also `'__proto__': value`) in an object literal sets the object's prototype and creates no own
+// property (ES B.3.1), so it is not a widget; only that colon form does it, while a shorthand (`{ __proto__ }`) or a
+// method (`__proto__() {}`) defines an own property named `__proto__`. Studio registers the own properties of `widgets`.
+const setsPrototype = (property) =>
+	!property.computed &&
+	!property.shorthand &&
+	!property.method &&
+	property.kind === 'init' &&
+	nameOf(property.key) === '__proto__';
+
 const isWidgetsKey = (property) =>
 	property.type === 'Property' && !property.computed && nameOf(property.key) === 'widgets';
 
@@ -337,7 +347,7 @@ async function widgetIdsOf(descriptor) {
 	const ids = [];
 	for (const property of map.node.properties) {
 		if (property.type !== 'Property' || property.computed) return unknown;
-		ids.push(nameOf(property.key));
+		if (!setsPrototype(property)) ids.push(nameOf(property.key));
 	}
 	// A key written twice is one widget.
 	return { status: 'ids', ids: [...new Set(ids)], descriptorId };
