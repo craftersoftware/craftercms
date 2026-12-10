@@ -27,7 +27,7 @@ const isNpm = process.env.NPM === 'true';
  * more than one chunk, and the build then fails with an unhelpful "output.file" error. Including that chunk with
  * `inlineDynamicImports` would put thousands of icon modules in the worker instead. This check fails the build first
  * and names the import path from the worker to the offending module, so the import can be cut (constants the worker
- * needs are in `utils/workerConstants.ts`). See craftercms/craftercms#9658.
+ * needs are in `utils/workerConstants.ts`). See craftersoftware/craftercms#9658.
  */
 function sharedWorkerImportGuard() {
   return {

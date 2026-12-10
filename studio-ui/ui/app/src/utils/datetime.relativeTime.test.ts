@@ -16,7 +16,7 @@
 
 /**
  * `asRelativeTime` replaced moment's `fromNow()` in the login view (the "try again" time of a locked account), the
- * activity dashlets, and nothing else (craftercms/craftercms#9658). Two things are checked: that it picks the same unit
+ * activity dashlets, and nothing else (craftersoftware/craftercms#9658). Two things are checked: that it picks the same unit
  * and amount as `fromNow()` would, using moment as the reference, and the exact wording in each language Studio ships
  * (en, es, de, ko). The strings are the ones `Intl.RelativeTimeFormat` produces with `numeric: 'auto'`, which differ from
  * moment's ("in 1 minute" instead of "in a minute", "tomorrow" instead of "in a day"), so a change in them is a visible

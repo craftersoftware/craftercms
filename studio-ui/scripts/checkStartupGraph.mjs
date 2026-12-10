@@ -19,8 +19,11 @@
  *
  * Moment and moment-timezone weigh about 800 KB (58 KB gzip, mostly timezone data). They are still used by lazily
  * loaded screens, but nothing that loads with a page may import them, directly or through `utils/datetime`, which
- * plugins also use through the `craftercms.utils.datetime` global (craftercms/craftercms#9658). An import that looks
- * harmless, such as one more helper in a startup module, silently brings them back, and only the bundle shows it.
+ * plugins also use through the `craftercms.utils.datetime` global (craftersoftware/craftercms#9658, W12). An import
+ * that looks harmless, such as one more helper in a startup module, silently brings them back, and only the bundle
+ * shows it. Chevrotain, the parser library under `@prettier/plugin-xml` (through `@xml-tools/parser`), which
+ * `utils/xml.ts` imports dynamically to format XML, is already out of startup; it is listed so it stays out, as the
+ * acceptance criteria of craftersoftware/craftercms#9658 require.
  *
  * The startup set of an entry (an HTML page in the build) is the entry's chunk plus every chunk reachable through
  * static imports, which the browser preloads before the page runs. Dynamic imports are not followed. The sources
@@ -40,7 +43,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const forbidden = ['moment', 'moment-timezone'];
+const forbidden = ['moment', 'moment-timezone', 'chevrotain'];
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ui/app');
 const distIndex = process.argv.indexOf('--dist');

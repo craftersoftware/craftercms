@@ -23,7 +23,7 @@
  * here, so the rest of the app and plugins (`craftercms.utils.constants`) keep using it as before.
  *
  * Modules in the worker's import graph must import from this module, not `utils/constants`. `rollup.config.mjs` fails
- * the worker build if the graph reaches a dynamic import or an MUI icon again. See craftercms/craftercms#9658.
+ * the worker build if the graph reaches a dynamic import or an MUI icon again. See craftersoftware/craftercms#9658.
  */
 
 export const UNDEFINED: undefined = void 0;

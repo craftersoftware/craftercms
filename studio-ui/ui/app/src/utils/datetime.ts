@@ -38,7 +38,7 @@ import type GlobalState from '../models/GlobalState';
  * Moment is still used by the lazily loaded date pickers and audit screens, which load it as a separate chunk.
  * `scripts/checkStartupGraph.mjs` fails if moment becomes reachable from an entry's static imports.
  *
- * See craftercms/craftercms#9658 (W12).
+ * See craftersoftware/craftercms#9658 (W12).
  */
 
 const translations = defineMessages({
