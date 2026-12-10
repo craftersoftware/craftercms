@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+  ~
+  ~ This program is free software: you can redistribute it and/or modify
+  ~ it under the terms of the GNU General Public License version 3 as published by
+  ~ the Free Software Foundation.
+  ~
+  ~ This program is distributed in the hope that it will be useful,
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~ GNU General Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU General Public License
+  ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+  -->
+
+<!-- A 4.x notification config with customized templates that already default the user names -->
+<notificationConfig>
+	<version>4.0.3</version>
+	<emailTemplates>
+		<emailTemplate key="contentApproved">
+			<subject>Content Approved</subject>
+			<body><![CDATA[
+				<p>Approved by ${approver.first_name!approver.username} ${approver.last_name!""}.</p>
+			]]></body>
+		</emailTemplate>
+		<emailTemplate key="submittedForReview">
+			<subject>${submitter.first_name!"Someone"} submitted content</subject>
+			<body><![CDATA[
+				<p>${submitter.first_name!"Someone"} ${submitter.last_name!submitter.username} submitted items for your review.</p>
+				<p>Contact: ${(submitter.first_name)!submitter.username}</p>
+			]]></body>
+		</emailTemplate>
+		<emailTemplate key="contentRejected">
+			<subject>Content Requires Revision</subject>
+			<body><![CDATA[
+				<p>Reviewed by ${userThatRejects.first_name?has_content?then(userThatRejects.first_name, userThatRejects.username)} ${userThatRejects.last_name!""}.</p>
+			]]></body>
+		</emailTemplate>
+	</emailTemplates>
+</notificationConfig>

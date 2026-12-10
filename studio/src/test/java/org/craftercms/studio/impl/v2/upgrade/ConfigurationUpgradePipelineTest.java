@@ -18,12 +18,14 @@ package org.craftercms.studio.impl.v2.upgrade;
 
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.commons.configuration2.HierarchicalConfiguration;
+import org.apache.commons.lang3.RegExUtils;
 import org.craftercms.commons.upgrade.UpgradeOperation;
 import org.craftercms.commons.upgrade.UpgradePipeline;
 import org.craftercms.commons.upgrade.VersionProvider;
 import org.craftercms.commons.upgrade.impl.UpgradeContext;
 import org.craftercms.commons.upgrade.impl.configuration.YamlConfigurationProvider;
 import org.craftercms.commons.upgrade.impl.pipeline.DefaultUpgradePipelineFactoryImpl;
+import org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageType;
 import org.craftercms.studio.impl.v2.utils.XsltUtils;
 import org.junit.Test;
 import org.springframework.context.ApplicationContext;
@@ -48,11 +50,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.displayName;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.emailTemplates;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.model;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.normalize;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.render;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.withFiles;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -98,6 +109,13 @@ public class ConfigurationUpgradePipelineTest {
 	private static final String RESOLVER_CONFIG = "resolver-config";
 	private static final String UI = "ui";
 	private static final String PERMISSION_MAPPINGS = "permission-mappings-config";
+	private static final String NOTIFICATION_CONFIG = "notification-config";
+
+	/**
+	 * A reference to the submitter or reviewer name without a default, which fails to render when the name is null
+	 */
+	private static final Pattern NAME_WITHOUT_DEFAULT =
+		Pattern.compile("\\$\\{(submitter|reviewer)\\.(firstName|lastName)}");
 
 	/**
 	 * Versions written by 4.x releases. ui 4.2.1, 4.2.2 and 4.2.3 are the names an interim 4.2.x build used
@@ -109,14 +127,16 @@ public class ConfigurationUpgradePipelineTest {
 		UI, new String[]{"4.0.1", "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6", "4.1.0", "4.1.1", "4.1.3.0",
 			"4.1.3.1", "4.2.0", "4.2.0.1", "4.2.0.2", "4.2.0.3", "4.2.1", "4.2.2", "4.2.3", "4.5.0.0"},
 		PERMISSION_MAPPINGS, new String[]{"4.0.1", "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6", "4.0.7", "4.0.8",
-			"4.0.9", "4.0.10", "4.0.11", "4.0.12", "4.1.0", "4.1.1", "4.1.2", "4.2.0.0", "4.2.0.1", "4.3.0.0"}
+			"4.0.9", "4.0.10", "4.0.11", "4.0.12", "4.1.0", "4.1.1", "4.1.2", "4.2.0.0", "4.2.0.1", "4.3.0.0"},
+		NOTIFICATION_CONFIG, new String[]{"4.0.1", "4.0.2", "4.0.3"}
 	);
 
 	private static final Map<String, String> CONFIG_PATHS = Map.of(
 		CONFIG_LIST, "administration/config-list.xml",
 		RESOLVER_CONFIG, "dependency/resolver-config.xml",
 		UI, "ui.xml",
-		PERMISSION_MAPPINGS, "permission-mappings-config.xml"
+		PERMISSION_MAPPINGS, "permission-mappings-config.xml",
+		NOTIFICATION_CONFIG, "workflow/notification-config.xml"
 	);
 
 	@Test
@@ -215,6 +235,44 @@ public class ConfigurationUpgradePipelineTest {
 		}
 	}
 
+	@Test
+	public void default4xNotificationConfigUpgradesToTemplatesThatRenderWithMissingNames() throws Exception {
+		for (String blueprint : BLUEPRINTS) {
+			String upgraded = upgrade(NOTIFICATION_CONFIG, blueprint);
+			String description = NOTIFICATION_CONFIG + " " + blueprint;
+			assertEquals(description, version(read(shippedPath(NOTIFICATION_CONFIG, blueprint))), version(upgraded));
+			Matcher matcher = NAME_WITHOUT_DEFAULT.matcher(upgraded);
+			if (matcher.find()) {
+				fail(description + " must default " + matcher.group());
+			}
+			assertTrue(description, upgraded.contains("${submitter.firstName!submitter.username} ${submitter.lastName!\"\"}"));
+			assertTrue(description, upgraded.contains("${reviewer.firstName!reviewer.username} ${reviewer.lastName!\"\"}"));
+
+			// The 4.x rejection template does not show the reviewer name
+			Map<String, String[]> templates = emailTemplates(upgraded);
+			for (String key : List.of("submittedForReview", "contentApproved", "contentRejected")) {
+				for (String[] name : new String[][]{{"John", "Doe"}, {"John", null}, {null, "Doe"}}) {
+					Map<String, Object> model = withFiles(model(PackageType.ITEM_LIST, name[0], name[1]), key);
+					render(key, templates.get(key)[0], model);
+					String body = normalize(render(key, templates.get(key)[1], model));
+					if (!key.equals("contentRejected")) {
+						String displayName = displayName(name[0], name[1]);
+						assertTrue(description + " " + key + " must show '" + displayName + "': " + body,
+							body.contains(" " + displayName + " ") || body.contains(" " + displayName + ":"));
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	public void customizedNotificationTemplatesThatDefaultTheNamesKeepTheirDefaults() throws Exception {
+		String upgraded = upgradeXml(NOTIFICATION_CONFIG,
+			read("crafter/studio/upgrade/customized-4x/" + CONFIG_PATHS.get(NOTIFICATION_CONFIG)));
+		assertEquals(read("crafter/studio/upgrade/customized-4x/workflow/notification-config-upgraded.xml"),
+			upgraded);
+	}
+
 	private void assertUpgradesToShippedDefault(String config, String blueprint) throws Exception {
 		assertNoDifferences(config + " " + blueprint, read(shippedPath(config, blueprint)), upgrade(config, blueprint));
 	}
@@ -230,12 +288,19 @@ public class ConfigurationUpgradePipelineTest {
 	}
 
 	/**
-	 * Runs the XSLT operations of the production pipeline over the 4.x default file, then sets the final version
-	 * like the pipeline does.
+	 * Upgrades the 4.x default file of a blueprint
+	 */
+	private String upgrade(String config, String blueprint) throws Exception {
+		return upgradeXml(config,
+			read("crafter/studio/upgrade/default-4x/" + blueprint + "/" + CONFIG_PATHS.get(config)));
+	}
+
+	/**
+	 * Runs the XSLT and find-and-replace operations of the production pipeline over a 4.x file, then sets the final
+	 * version like the pipeline does.
 	 */
 	@SuppressWarnings("rawtypes")
-	private String upgrade(String config, String blueprint) throws Exception {
-		String xml = read("crafter/studio/upgrade/default-4x/" + blueprint + "/" + CONFIG_PATHS.get(config));
+	private String upgradeXml(String config, String xml) throws Exception {
 		String next = version(xml);
 		HierarchicalConfiguration<?> pipelines = productionPipelines();
 		String key = pipelineKey(config);
@@ -251,8 +316,19 @@ public class ConfigurationUpgradePipelineTest {
 			next = step.getString("nextVersion");
 			for (Object operationItem : step.configurationsAt("operations")) {
 				HierarchicalConfiguration operation = (HierarchicalConfiguration) operationItem;
-				assertEquals("xsltFileUpgrader", operation.getString("type"));
-				xml = transform(operation.getString("template"), xml, Map.of("site", "test", "version", next));
+				switch (operation.getString("type")) {
+					case "xsltFileUpgrader" ->
+						xml = transform(operation.getString("template"), xml, Map.of("site", "test", "version", next));
+					case "findAndReplaceUpgrader" -> xml = RegExUtils.replaceAll(xml, operation.getString("pattern"),
+						operation.getString("replacement"));
+					case "multiFindAndReplaceUpgrader" -> {
+						for (Object ruleItem : operation.configurationsAt("rules")) {
+							HierarchicalConfiguration rule = (HierarchicalConfiguration) ruleItem;
+							xml = RegExUtils.replaceAll(xml, rule.getString("pattern"), rule.getString("replacement"));
+						}
+					}
+					default -> fail("unexpected operation " + operation.getString("type"));
+				}
 			}
 		}
 		return xml.replaceFirst("<version>[^<]*</version>", "<version>" + next + "</version>");
