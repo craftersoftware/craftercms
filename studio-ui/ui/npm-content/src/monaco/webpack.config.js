@@ -15,7 +15,6 @@
  */
 
 const path = require('path');
-const MonacoWebpackPlugin = require('monaco-editor-webpack-plugin');
 
 const publicPath = '/studio/static-assets/libs/monaco/';
 const pkg = require('../../package.json');
@@ -31,7 +30,8 @@ module.exports = {
 	output: {
 		publicPath,
 		path: targetPath,
-		filename: `monaco.${pkg.dependencies['monaco-editor']}.js`
+		filename: `monaco.${pkg.dependencies['monaco-editor']}.js`,
+		globalObject: 'self'
 	},
 	module: {
 		rules: [
@@ -40,31 +40,15 @@ module.exports = {
 				use: ['style-loader', 'css-loader']
 			},
 			{
+				// An asset module, not file-loader: file-loader emits JS (`export default __webpack_public_path__ + ...`), and
+				// webpack 5 also runs that rule for the `url()` of codicon.css, so the .ttf the CSS pointed at was a few bytes
+				// of JS instead of the font. The URL is resolved against output.publicPath.
 				test: /\.ttf$/,
-				use: ['file-loader']
+				type: 'asset/resource',
+				generator: {
+					filename: '[name].[contenthash][ext]'
+				}
 			}
 		]
-	},
-	plugins: [
-		new MonacoWebpackPlugin({
-			publicPath,
-			languages: [
-				'css',
-				'dockerfile',
-				'graphql',
-				'handlebars',
-				'html',
-				'java',
-				'javascript',
-				'json',
-				'less',
-				'markdown',
-				'scss',
-				'shell',
-				'typescript',
-				'xml',
-				'yaml'
-			]
-		})
-	]
+	}
 };

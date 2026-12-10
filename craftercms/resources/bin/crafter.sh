@@ -380,6 +380,19 @@ function banner() {
 	cecho "------------------------------------------------------------------------\n" "info"
 }
 
+# Warns when the database host isn't the local embedded database. External databases are deprecated and unsupported.
+# This is only a warning: Studio itself refuses to start unless 'studio.db.allowExternal: true' is set.
+function warnIfExternalDb() {
+  if [ -n "$MARIADB_HOST" ] && [ "$MARIADB_HOST" != "127.0.0.1" ] && [ "$MARIADB_HOST" != "localhost" ] && [ "$MARIADB_HOST" != "::1" ]; then
+    cecho "------------------------------------------------------------------------\n" "warning"
+    cecho "WARN: The database host is $MARIADB_HOST, an external database.\n" "warning"
+    cecho "External databases are deprecated and unsupported. Migrate to the embedded database.\n" "warning"
+    cecho "Crafter Studio will not start unless 'studio.db.allowExternal: true' is set in\n" "warning"
+    cecho "studio-config-override.yaml. This setting will be removed in a future release.\n" "warning"
+    cecho "------------------------------------------------------------------------\n" "warning"
+  fi
+}
+
 function runProcessOrHijackExisting() {
   pidFile=$1
   port=$2
@@ -685,6 +698,38 @@ function doRestore() {
   cecho "> Restore complete, you may now start the system\n" "strong"
 }
 
+# Wait until the embedded DB port is open, or until MARIADB_TCP_TIMEOUT
+# seconds elapse. wait-for-it.sh needs GNU/BusyBox timeout, which stock macOS
+# does not ship; fall back to a bounded /dev/tcp loop in that case.
+function waitForMariaDbPort() {
+  if command -v timeout >/dev/null 2>&1; then
+    "$CRAFTER_BIN_DIR"/wait-for-it.sh -h "$MARIADB_HOST" -p "$MARIADB_PORT" -t $MARIADB_TCP_TIMEOUT
+    return $?
+  fi
+
+  if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ]; then
+    cecho "Waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "info"
+  else
+    cecho "Waiting for $MARIADB_HOST:$MARIADB_PORT without a timeout\n" "info"
+  fi
+  local start_ts end_ts now_ts
+  start_ts=$(date +%s)
+  while :; do
+    (echo -n > /dev/tcp/"$MARIADB_HOST"/"$MARIADB_PORT") >/dev/null 2>&1
+    if [ $? -eq 0 ]; then
+      end_ts=$(date +%s)
+      cecho "$MARIADB_HOST:$MARIADB_PORT is available after $((end_ts - start_ts)) seconds\n" "info"
+      return 0
+    fi
+    now_ts=$(date +%s)
+    if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ] && [ $((now_ts - start_ts)) -ge "$MARIADB_TCP_TIMEOUT" ]; then
+      cecho "Timeout after waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "error"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 ########################################################################################################################
 ################################################### DB #################################################################
 function doUpgradeDB() {
@@ -698,7 +743,15 @@ function doUpgradeDB() {
       mkdir -p "$CRAFTER_BIN_DIR/dbms"
       banner "Starting DB"
       java -jar -DmariaDB4j.port=$MARIADB_PORT -DmariaDB4j.baseDir="$CRAFTER_BIN_DIR/dbms" -DmariaDB4j.dataDir="$MARIADB_DATA_DIR" $CRAFTER_BIN_DIR/mariaDB4j-app.jar &
-      sleep 30
+      DB_PID=$!
+      waitForMariaDbPort
+      WAIT_EXIT_CODE=$?
+      if [ $WAIT_EXIT_CODE != 0 ]; then
+        cecho "The embedded DB did not open port $MARIADB_PORT within $MARIADB_TCP_TIMEOUT seconds, stopping it\n" "error"
+        killProcess "$DB_PID"
+        (exit $WAIT_EXIT_CODE)
+        abortOnError
+      fi
       DB_STARTED=true
     fi
 
@@ -729,13 +782,13 @@ function doUpgradeDBIfNeeded() {
 }
 
 function checkIfDBUpgradeIsNeeded() {
-  if [ ! -f "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info ]; then
+  if [ ! -f "$MARIADB_DATA_DIR"/mariadb_upgrade_info ]; then
   		echo "MariaDB upgrade information missing, assuming required"
   		return 0
   fi
   mariadbVersion="@MARIADB_VERSION@"
 
-  read -r dataCurrentVersion < "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info || true
+  read -r dataCurrentVersion < "$MARIADB_DATA_DIR"/mariadb_upgrade_info || true
 
   IFS='.-' read -ra newversion <<<"$mariadbVersion"
   IFS='.-' read -ra oldversion <<<"$dataCurrentVersion"
@@ -1155,11 +1208,13 @@ function executeAction() {
   case $1 in
     debug)
       splash
+      warnIfExternalDb
       doUpgradeDBIfNeeded $2
       debug "$@"
     ;;
     start)
       splash
+      warnIfExternalDb
       doUpgradeDBIfNeeded $2
       start "$@"
     ;;
@@ -1208,11 +1263,13 @@ function executeAction() {
     ;;
     debug_tomcat)
       splash
+      warnIfExternalDb
       doUpgradeDBIfNeeded $2
       debugTomcat
     ;;
     start_tomcat)
       splash
+      warnIfExternalDb
       doUpgradeDBIfNeeded $2
       startTomcat start
     ;;
@@ -1234,15 +1291,19 @@ function executeAction() {
       status
     ;;
     backup)
+      warnIfExternalDb
       doBackup $2
     ;;
     restore)
+      warnIfExternalDb
       doRestore $2
     ;;
     upgradedb)
+      warnIfExternalDb
       doUpgradeDB $2
     ;;
     upgradedb_if_needed)
+      warnIfExternalDb
       doUpgradeDBIfNeeded $2
     ;;
     status_engine)
