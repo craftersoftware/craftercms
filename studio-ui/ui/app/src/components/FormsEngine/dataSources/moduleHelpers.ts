@@ -27,7 +27,7 @@ import type {
 	DataSourceVariantsSelection
 } from './types';
 import { expandPathOrRaw, toSearchPath } from './pathUtils';
-import { defineMessages } from 'react-intl';
+import { defineMessages, type MessageDescriptor } from 'react-intl';
 import { getCurrentIntl } from '../../../utils/i18n';
 
 const messages = defineMessages({
@@ -49,8 +49,8 @@ type ActionLabelType = 'browse' | 'search' | 'upload' | 'create' | 'transcode';
 export function resolveActionLabel(type: ActionLabelType, options: { label?: string; title?: string } = {}): string {
 	if (options.label) return options.label;
 	const intl = getCurrentIntl();
-	const withTitle = messages[`${type}WithTitle` as `${ActionLabelType}WithTitle`];
-	const withoutTitle = messages[type];
+	const withTitle: MessageDescriptor = messages[`${type}WithTitle` as `${ActionLabelType}WithTitle`];
+	const withoutTitle: MessageDescriptor = messages[type];
 	return options.title ? intl.formatMessage(withTitle, { title: options.title }) : intl.formatMessage(withoutTitle);
 }
 
