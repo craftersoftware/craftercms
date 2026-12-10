@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { ElementRef, useEffect, useRef, useState } from 'react';
+import React, { ElementRef, useEffect, useMemo, useRef, useState } from 'react';
 import { getGuestToHostBus, getHostToGuestBus, getHostToHostBus } from '../../utils/subjects';
 import { StandardAction } from '../../models/StandardAction';
 import { useActiveSiteId } from '../../hooks/useActiveSiteId';
@@ -33,6 +33,7 @@ import { visuallyHidden } from '@mui/utils';
 import { useIntl } from 'react-intl';
 import useCurrentPreviewItem from '../../hooks/useCurrentPreviewItem';
 import { studioDocumentTitle } from '../../utils/studioDocumentTitle';
+import { isPreviewMessage, previewOriginsOf } from './previewOrigins';
 
 export function Host() {
 	const site = useActiveSiteId();
@@ -53,7 +54,11 @@ export function Host() {
 	const iframeRef = useRef<ElementRef<'iframe'>>(null);
 	const url = currentUrlPath === '' ? previewLandingBase : `${guestBase}${currentUrlPath}`;
 	const eitherSideBarOpen = leftSideBarOpen || rightSideBarOpen;
-	const refs = useUpdateRefs({ guest, iframeKeyAppend, url });
+	const previewOrigins = useMemo(
+		() => previewOriginsOf([guestBase, previewLandingBase], window.location.href),
+		[guestBase, previewLandingBase]
+	);
+	const refs = useUpdateRefs({ guest, iframeKeyAppend, url, previewOrigins });
 
 	useEffect(() => {
 		if (site) {
@@ -64,7 +69,8 @@ export function Host() {
 	useEffect(() => {
 		const g2h = fromEvent<MessageEvent>(window, 'message')
 			.pipe(
-				filter((e) => Boolean(e.data?.meta?.craftercms)),
+				// Only the preview's messages reach the guest bus (see previewOrigins.ts).
+				filter((e) => isPreviewMessage(e, refs.current.previewOrigins)),
 				map(({ data }) =>
 					data.type
 						? data

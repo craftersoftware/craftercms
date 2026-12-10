@@ -306,6 +306,10 @@ the buses are not, and may change. Prefix your own message types with your plugi
 `yoast/REQUEST_SEO_DATA`, so they can't collide with Studio's or another plugin's (nothing checks this). Replacing a
 bus's `next` is not supported, though it works in 5.x.
 
+Messages posted to Studio's window (`window.parent.postMessage` from the previewed page) reach `getGuestToHostBus()`
+only when they come from the preview's origin, the one Studio loads the preview iframe from. Messages marked as Studio's
+(`meta.craftercms`) from any other origin are ignored.
+
 ## Tests
 
 ```
