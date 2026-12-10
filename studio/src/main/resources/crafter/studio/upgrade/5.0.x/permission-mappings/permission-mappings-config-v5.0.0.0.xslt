@@ -34,6 +34,12 @@
     <xsl:variable name="wildcard-permissions" as="xs:string*"
                   select="/permissions/role[@name='*']/rule[@regex='.*']/allowed-permissions/permission/normalize-space(.)"/>
 
+    <!-- Role name as Studio matches it (role names are not case-sensitive) -->
+    <xsl:function name="local:role-name" as="xs:string">
+        <xsl:param name="role" as="element()"/>
+        <xsl:sequence select="lower-case(normalize-space($role/@name))"/>
+    </xsl:function>
+
     <!-- True when the permission is already granted by the '*' role (and the role is not '*' itself) -->
     <xsl:function name="local:granted-by-wildcard" as="xs:boolean">
         <xsl:param name="role" as="element()"/>
@@ -60,7 +66,7 @@
     <xsl:template name="add-publish-permissions">
         <xsl:param name="role" as="element(role)"/>
         <xsl:param name="existing" as="xs:string*"/>
-        <xsl:variable name="name" select="string($role/@name)"/>
+        <xsl:variable name="name" select="local:role-name($role)"/>
         <xsl:variable name="all" as="xs:string*" select="$role/rule/allowed-permissions/permission/normalize-space(.)"/>
         <xsl:variable name="outside-wildcard" as="xs:string*"
                       select="$role/rule[not(@regex='.*')]/allowed-permissions/permission/normalize-space(.)"/>
@@ -135,7 +141,7 @@
         <xsl:variable name="result" as="xs:string?">
             <xsl:choose>
                 <xsl:when test="normalize-space(.) = 'cancel_publish'">
-                    <xsl:if test="not($role/@name = 'reviewer') and $wildcard-rule">publish_cancel</xsl:if>
+                    <xsl:if test="local:role-name($role) != 'reviewer' and $wildcard-rule">publish_cancel</xsl:if>
                 </xsl:when>
                 <xsl:when test="normalize-space(.) = 'get_publishing_queue'">
                     <xsl:if test="$wildcard-rule">publish_get_queue</xsl:if>

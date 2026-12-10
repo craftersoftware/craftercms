@@ -493,6 +493,20 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles-without-wildcard-rule/expected.xml"),
 						emptyMap()
 				},
+				// Reviewer role name in mixed case: no publish_cancel from cancel_publish or content_write
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/expected.xml"),
+						emptyMap()
+				},
+				// Reviewer role name in upper case with spaces and no '.*' rule
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/expected.xml"),
+						emptyMap()
+				},
 				// No '*' role
 				{
 						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
