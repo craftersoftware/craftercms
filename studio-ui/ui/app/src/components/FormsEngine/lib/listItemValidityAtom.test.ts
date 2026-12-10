@@ -24,7 +24,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 const { atom, createStore } = await import('jotai');
-const { listItemValidityAtom } = await import('./formUtils.tsx');
+const { createFieldAtoms, createFormStackData, listItemValidityAtom } = await import('./formUtils.tsx');
+const { carryReplacedItem, removeRepeatItem, repeatItemKeysFor, repeatOccurrenceKeys } =
+	await import('./repeatItemKeys.ts');
+import type { ContentTypeField } from '../../../models/ContentType';
 import type { FieldValidityState, InvalidListItemField } from './validators.ts';
 
 function validityAtoms(initial: FieldValidityState) {
@@ -142,5 +145,122 @@ describe('listItemValidityAtom', () => {
 		assert.equal(heard.a, 1);
 		assert.equal(heard.b, 0);
 		assert.deepEqual(store.get(bAtom), []);
+	});
+
+	it('notifies only the row that transitions from invalid back to valid', async () => {
+		const store = createStore();
+		const { base, validationAtom } = validityAtoms({
+			isValid: false,
+			messages: ['One or more items are invalid.'],
+			invalidItems: [item('a'), item('b')]
+		});
+		const aAtom = listItemValidityAtom(validationAtom, 'a');
+		const bAtom = listItemValidityAtom(validationAtom, 'b');
+		await store.get(validationAtom);
+		await waitUntilInvalid(store, aAtom);
+		await waitUntilInvalid(store, bAtom);
+
+		const heard = { a: 0, b: 0 };
+		const aValid = new Promise<void>((resolve) => {
+			store.sub(aAtom, () => {
+				heard.a += 1;
+				if (store.get(aAtom).length === 0) resolve();
+			});
+		});
+		store.sub(bAtom, () => {
+			heard.b += 1;
+		});
+
+		store.set(base, {
+			isValid: false,
+			messages: ['One or more items are invalid.'],
+			invalidItems: [item('b')]
+		});
+		await store.get(validationAtom);
+		await aValid;
+		assert.equal(heard.a, 1);
+		assert.equal(heard.b, 0);
+		assert.deepEqual(store.get(aAtom), []);
+		assert.deepEqual(store.get(bAtom), item('b').fields);
+	});
+});
+
+describe('createFieldAtoms + Repeat rowKeys wiring', () => {
+	const repeatField = {
+		id: 'features_o',
+		name: 'Features',
+		type: 'repeat',
+		validations: {},
+		fields: {
+			title_s: {
+				id: 'title_s',
+				name: 'Title',
+				type: 'input',
+				validations: { required: { id: 'required', value: true, level: 'required' } }
+			}
+		}
+	} as unknown as ContentTypeField;
+
+	function waitUntilValid(store: ReturnType<typeof createStore>, itemAtom: ReturnType<typeof listItemValidityAtom>) {
+		if (store.get(itemAtom).length === 0) return Promise.resolve();
+		return new Promise<void>((resolve) => {
+			const unsub = store.sub(itemAtom, () => {
+				if (store.get(itemAtom).length === 0) {
+					unsub();
+					resolve();
+				}
+			});
+		});
+	}
+
+	it('keeps rowKeys aligned with invalidItems across reorder, delete, and item-form edit', async () => {
+		const store = createStore();
+		const good = { title_s: 'Good' };
+		const bad = { title_s: '' };
+		const extra = { title_s: 'Extra' };
+		const initial = [good, bad, extra];
+		const formContextRef = { current: createFormStackData({ originalValues: { features_o: initial } }) };
+		const [valueAtom, validationAtom] = createFieldAtoms(repeatField, initial, formContextRef as never);
+		const itemKeys = repeatItemKeysFor<Record<string, unknown>>(valueAtom);
+
+		const initialKeys = repeatOccurrenceKeys([good, bad, extra], itemKeys);
+		const [goodKey, badKey, extraKey] = initialKeys;
+		const goodAtom = listItemValidityAtom(validationAtom, goodKey);
+		const badAtom = listItemValidityAtom(validationAtom, badKey);
+		const extraAtom = listItemValidityAtom(validationAtom, extraKey);
+
+		await store.get(validationAtom);
+		await waitUntilInvalid(store, badAtom);
+		assert.equal(store.get(goodAtom).length, 0);
+		assert.equal(store.get(badAtom).length, 1);
+		assert.equal(store.get(extraAtom).length, 0);
+
+		// Reorder: move bad item to index 0. Its rowKey stays badKey and validity follows it.
+		const reordered = [bad, extra, good];
+		store.set(valueAtom, reordered);
+		await store.get(validationAtom);
+		assert.deepEqual(repeatOccurrenceKeys(reordered, itemKeys), [badKey, extraKey, goodKey]);
+		assert.equal(store.get(badAtom).length, 1);
+		assert.equal(store.get(goodAtom).length, 0);
+		assert.equal(store.get(extraAtom).length, 0);
+
+		// Delete: remove extra (index 1). Remaining rows keep their keys and validity.
+		const afterDelete = removeRepeatItem(reordered, 1);
+		store.set(valueAtom, afterDelete);
+		await store.get(validationAtom);
+		assert.deepEqual(repeatOccurrenceKeys(afterDelete, itemKeys), [badKey, goodKey]);
+		assert.equal(store.get(badAtom).length, 1);
+		assert.equal(store.get(goodAtom).length, 0);
+
+		// Item-form edit: replace bad with a fixed copy using carryReplacedItem; badKey becomes valid.
+		const fixed = { title_s: 'Fixed' };
+		const afterEdit = [fixed, ...afterDelete.slice(1)];
+		carryReplacedItem(itemKeys, afterDelete, afterEdit, 0);
+		store.set(valueAtom, afterEdit);
+		await store.get(validationAtom);
+		await waitUntilValid(store, badAtom);
+		assert.deepEqual(repeatOccurrenceKeys(afterEdit, itemKeys), [badKey, goodKey]);
+		assert.equal(store.get(badAtom).length, 0);
+		assert.equal(store.get(goodAtom).length, 0);
 	});
 });

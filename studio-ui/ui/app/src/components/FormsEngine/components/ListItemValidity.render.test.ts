@@ -49,7 +49,7 @@ function hiddenInvalidCue(host: HTMLElement) {
 }
 
 async function render(invalid: boolean) {
-	const validity: FieldValidityState = invalid
+	const initial: FieldValidityState = invalid
 		? {
 				isValid: false,
 				messages: [],
@@ -61,7 +61,8 @@ async function render(invalid: boolean) {
 				]
 			}
 		: { isValid: true, messages: [] };
-	const validationAtom = atom(async () => validity);
+	const baseAtom = atom(initial);
+	const validationAtom = atom(async (get) => get(baseAtom));
 	const store = createStore();
 	await store.get(validationAtom);
 	const host = document.createElement('div');
@@ -106,12 +107,12 @@ async function render(invalid: boolean) {
 		});
 	}
 	mounted.push({ unmount: () => root.unmount(), host });
-	return host;
+	return { host, store, baseAtom, validationAtom };
 }
 
 describe('ListItemValidity accessible cue', () => {
 	it('omits the icon and hidden invalid cue when the row is valid', async () => {
-		const host = await render(false);
+		const { host } = await render(false);
 		assert.equal(host.textContent?.includes('Invalid item'), false);
 		assert.equal(hiddenInvalidCue(host), null);
 		assert.equal(host.querySelector('svg'), null);
@@ -120,7 +121,7 @@ describe('ListItemValidity accessible cue', () => {
 	});
 
 	it('renders an error icon and a hidden cue that names the failing field and message', async () => {
-		const host = await render(true);
+		const { host } = await render(true);
 		const cue = hiddenInvalidCue(host);
 		assert.ok(cue);
 		assert.equal(cue.getAttribute('aria-hidden'), null);
@@ -134,7 +135,7 @@ describe('ListItemValidity accessible cue', () => {
 	});
 
 	it('never opens a tooltip or sets a title attribute on a valid row', async () => {
-		const host = await render(false);
+		const { host } = await render(false);
 		const row = host.querySelector<HTMLElement>('[role="button"]');
 		assert.ok(row);
 		await act(async () => {
@@ -149,7 +150,7 @@ describe('ListItemValidity accessible cue', () => {
 	});
 
 	it('anchors the tooltip on the focusable row so keyboard focus shows the failing-field detail', async () => {
-		const host = await render(true);
+		const { host } = await render(true);
 		const row = host.querySelector<HTMLElement>('[role="button"]');
 		assert.ok(row);
 		assert.equal(row.tabIndex, 0);
@@ -165,5 +166,38 @@ describe('ListItemValidity accessible cue', () => {
 		assert.match(tooltip.textContent ?? '', /Invalid item\nInternal Name: exceeds max length/);
 		// The visually hidden cue is already in the row's accessible name, so the tooltip must not duplicate it via aria-describedby.
 		assert.equal(row.hasAttribute('aria-describedby'), false);
+	});
+
+	it('clears the error icon, hidden cue, and tooltip when a row transitions from invalid back to valid', async () => {
+		const { host, store, baseAtom, validationAtom } = await render(true);
+		assert.ok(hiddenInvalidCue(host));
+		assert.ok(host.querySelector('svg'));
+
+		await act(async () => {
+			store.set(baseAtom, { isValid: true, messages: [] });
+			await store.get(validationAtom);
+		});
+		await act(async () => {
+			await new Promise<void>((resolve) => {
+				const deadline = Date.now() + 2000;
+				const tick = () => {
+					if (!hiddenInvalidCue(host) || Date.now() > deadline) resolve();
+					else setTimeout(tick, 10);
+				};
+				tick();
+			});
+		});
+
+		assert.equal(hiddenInvalidCue(host), null);
+		assert.equal(host.querySelector('svg'), null);
+		const row = host.querySelector<HTMLElement>('[role="button"]');
+		assert.ok(row);
+		await act(async () => {
+			row.focus();
+		});
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 150));
+		});
+		assert.equal(document.body.querySelector('[role="tooltip"]'), null);
 	});
 });
