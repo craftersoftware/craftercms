@@ -1,6 +1,9 @@
 # Changelog
 
 ## 5.0.0
+* [package] The npm package now has an `exports` map and ships `contract.json` (#9655). Everything that resolved before still resolves: extensionless module paths (`utils/object`), folders with an `index` (`components/DialogHeader`, `models`), modules by file name (`utils/object.js`) and the other files (`assets/*.svg`, `translations/*.json`, `styles/*.scss`). The plugin contract (`src/env/pluginContract.mjs`: 12 hooks, `utils/subjects`, `utils/dialogs` and `utils/definePlugin`) is listed in the map by name and described in `contract.json`, which `@craftercms/vite-plugin-studio` reads.
+* [package] `@mui/system` and `@emotion/cache` are peer dependencies, like the other `@mui` and `@emotion` packages.
+* [env] New `craftercms.modules` registry on the `craftercms` global (`get(specifier)`, `has(specifier)`): the shared libraries and contract modules that plugins built with `@craftercms/vite-plugin-studio` read from Studio (#9655). It is for that build output, not for plugin code.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.

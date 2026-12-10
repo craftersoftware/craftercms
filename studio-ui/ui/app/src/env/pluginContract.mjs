@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/**
+ * The plugin contract of `@craftercms/studio-ui` (craftersoftware/craftercms#9655; spec W4, decision D1; ledger L81,
+ * L84, L113): the modules a plugin may import and rely on across 5.x. This file is the one place they are listed;
+ * everything else is derived from it:
+ * - `craftercms.modules` (env/modules.ts) serves exactly these paths at runtime, from Studio's own instances;
+ * - scripts/package.js writes `contract.json` and the explicit entries of the npm `exports` map from it
+ *   (scripts/packageExports.mjs);
+ * - `@craftercms/vite-plugin-studio` reads that `contract.json` from the installed package to decide which
+ *   `@craftercms/studio-ui/...` imports to read from Studio and which names each one exports (its src/contract.mjs).
+ * env/pluginContract.test.ts fails when the registry, the real modules or the generated files drift from this list.
+ *
+ * Each entry:
+ * - `path`: the import path inside the package (`hooks/useActiveSiteId` is imported as
+ *   `@craftercms/studio-ui/hooks/useActiveSiteId`). It names a file or a folder with an index under `src/`.
+ * - `since`: the `@craftercms/studio-ui` npm version that added it to the contract. npm versions run one major ahead
+ *   of the product here: npm 6.0.0 is CrafterCMS 5.0 (ledger L18, L162).
+ * - `exports`: every name the module exports, `default` included. They are part of the contract because a bundler
+ *   that reads the module from Studio cannot look inside it (Rolldown, Vite 8, has no `syntheticNamedExports`; spec W6),
+ *   so the preset declares these names on the module it stands in with. Adding a name here is adding public API; the
+ *   test fails when a module exports a name that is not listed, or stops exporting one that is.
+ *
+ * Adding or removing a path is a public API decision (spec D1): record it in the build spec's W4 item. Removing one is a
+ * breaking change for plugins (npm major). What is not here (the rest of the package) still resolves through the
+ * `./*` wildcard of the `exports` map for all of 5.x (ledger L114), but plugins built with the preset bundle it, with a
+ * warning, instead of sharing Studio's copy. The `craftercms.services`, `utils` and `components` namespaces of the
+ * legacy global move behind the registry in spec W8, which is where their modules join this list as a `legacy` bucket.
+ *
+ * Plain JavaScript (`.mjs`) and no imports, so the packaging script (CommonJS, run by Node on the build output) and the
+ * preset can load it as is, and Studio's bundle can import it.
+ */
+
+/** The npm package the paths below belong to; a plugin imports `${studioUiPackageName}/${path}`. */
+export const studioUiPackageName = '@craftercms/studio-ui';
+
+/**
+ * @typedef {object} ContractModule
+ * @property {string} path Import path inside the package, without the package name and without an extension.
+ * @property {string} since The `@craftercms/studio-ui` npm version that added it to the contract.
+ * @property {ReadonlyArray<string>} exports Every name the module exports, `default` included.
+ */
+
+/** @type {ReadonlyArray<ContractModule>} */
+export const contract = Object.freeze([
+	// Hooks that read Studio's store (spec W4: the 12 hooks of D1). A plugin must use Studio's instance, under Studio's
+	// redux Provider; a bundled copy reads the same store only by accident of the shared `react-redux`.
+	{ path: 'hooks/useActiveSiteId', since: '6.0.0', exports: ['default', 'useActiveSiteId'] },
+	{ path: 'hooks/useActiveSite', since: '6.0.0', exports: ['default', 'useActiveSite'] },
+	{ path: 'hooks/useActiveUser', since: '6.0.0', exports: ['default', 'useActiveUser'] },
+	{ path: 'hooks/useEnv', since: '6.0.0', exports: ['default', 'useEnv'] },
+	{ path: 'hooks/useCurrentPreviewItem', since: '6.0.0', exports: ['default', 'useCurrentPreviewItem'] },
+	{ path: 'hooks/usePreviewGuest', since: '6.0.0', exports: ['default', 'usePreviewGuest'] },
+	{ path: 'hooks/useContentTypes', since: '6.0.0', exports: ['default', 'useContentTypes'] },
+	{ path: 'hooks/useContentTypeList', since: '6.0.0', exports: ['default', 'useContentTypeList'] },
+	{ path: 'hooks/useContentItem', since: '6.0.0', exports: ['default', 'useContentItem'] },
+	{ path: 'hooks/useRoles', since: '6.0.0', exports: ['default', 'useRoles'] },
+	{ path: 'hooks/usePermissionsBySite', since: '6.0.0', exports: ['default', 'usePermissionsBySite'] },
+	{ path: 'hooks/useSiteList', since: '6.0.0', exports: ['default', 'useSiteList'] },
+	// The message bus getters (spec W5, ledger L135): the Subjects are module-level singletons, so a bundled copy would
+	// be a second, silent bus. Studio's own action types on the bus are not contract.
+	{
+		path: 'utils/subjects',
+		since: '6.0.0',
+		exports: ['getGuestToGuestBus', 'getGuestToHostBus', 'getHostToGuestBus', 'getHostToHostBus']
+	},
+	// The dialog helpers; spec W5 adds the Promise-returning ones (`openConfirmDialog` and the rest) to this module and
+	// lists them here.
+	{ path: 'utils/dialogs', since: '6.0.0', exports: ['generateDialogId'] },
+	// The typing helper for plugin descriptors (spec W2).
+	{ path: 'utils/definePlugin', since: '6.0.0', exports: ['default', 'definePlugin'] }
+]);

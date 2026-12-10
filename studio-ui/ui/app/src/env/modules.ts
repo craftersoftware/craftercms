@@ -28,7 +28,8 @@
  * What it answers, keyed by the import specifier a plugin wrote:
  * - the shared libraries (D3), as the module namespace Studio imports itself, so `useState` and every other member is
  *   the same function in the plugin and in Studio. Compare members, not namespace objects: bundlers may wrap them;
- * - the contract modules (D1): the `@craftercms/studio-ui/...` paths a plugin may import;
+ * - the contract modules (D1): the `@craftercms/studio-ui/...` paths a plugin may import, as listed in
+ *   env/pluginContract.mjs (the file the npm `exports` map and `contract.json` are generated from too);
  * - deep imports of the packages Studio ships as one barrel (`@mui/material/Button`), derived from that barrel.
  *
  * The registry is synchronous because the plugin reads it while it evaluates, so everything it serves is imported by
@@ -77,6 +78,7 @@ import * as useSiteList from '../hooks/useSiteList';
 import * as subjects from '../utils/subjects';
 import * as dialogs from '../utils/dialogs';
 import * as definePlugin from '../utils/definePlugin';
+import { contract, studioUiPackageName } from './pluginContract.mjs';
 
 /** A module namespace object: what `import * as x from '...'` gives, or an object shaped like one. */
 export type PluginModule = Record<string, unknown>;
@@ -87,10 +89,32 @@ export interface PluginModuleRegistry {
 	has(specifier: string): boolean;
 }
 
-// Every module served by its exact specifier (a Map, so `constructor` and the like are not found). Both lists are what plugins may rely on, so adding an entry is a public
-// API decision (spec D1 for the contract, D3 for the libraries) and removing one is a breaking change.
-const provided = new Map<string, PluginModule>(
-	Object.entries({
+// The namespace of each contract path (env/pluginContract.mjs). The imports have to be static, so that the modules are
+// in the main bundle when a plugin reads them synchronously, which is why the paths appear here a second time; the
+// contract test fails when this table and the contract file list different paths. Exported for that test only.
+export const contractModules: Readonly<Record<string, PluginModule>> = {
+	'hooks/useActiveSiteId': useActiveSiteId,
+	'hooks/useActiveSite': useActiveSite,
+	'hooks/useActiveUser': useActiveUser,
+	'hooks/useEnv': useEnv,
+	'hooks/useCurrentPreviewItem': useCurrentPreviewItem,
+	'hooks/usePreviewGuest': usePreviewGuest,
+	'hooks/useContentTypes': useContentTypes,
+	'hooks/useContentTypeList': useContentTypeList,
+	'hooks/useContentItem': useContentItem,
+	'hooks/useRoles': useRoles,
+	'hooks/usePermissionsBySite': usePermissionsBySite,
+	'hooks/useSiteList': useSiteList,
+	'utils/subjects': subjects,
+	'utils/dialogs': dialogs,
+	'utils/definePlugin': definePlugin
+};
+
+// Every module served by its exact specifier (a Map, so `constructor` and the like are not found). Both parts are what
+// plugins may rely on, so adding an entry is a public API decision (spec D1 for the contract, D3 for the libraries) and
+// removing one is a breaking change.
+const provided = new Map<string, PluginModule>([
+	...Object.entries<PluginModule>({
 		// Shared libraries (D3). Subpaths are listed where Studio imports the real module; deep MUI paths come from the
 		// barrels below.
 		react: React,
@@ -117,27 +141,13 @@ const provided = new Map<string, PluginModule>(
 		'@emotion/styled': emotionStyled,
 		'@emotion/css': emotionCss,
 		'@emotion/css/create-instance': emotionCssCreateInstance,
-		'@emotion/cache': emotionCache,
-		// Contract modules (D1): hooks plus the bus getters, the dialog helpers and `definePlugin`. A plugin that imports
-		// one gets Studio's instance, which is what makes the store-backed hooks work under Studio's providers. The
-		// contract file that generates the npm `exports` map and `contract.json` lists the same paths.
-		'@craftercms/studio-ui/hooks/useActiveSiteId': useActiveSiteId,
-		'@craftercms/studio-ui/hooks/useActiveSite': useActiveSite,
-		'@craftercms/studio-ui/hooks/useActiveUser': useActiveUser,
-		'@craftercms/studio-ui/hooks/useEnv': useEnv,
-		'@craftercms/studio-ui/hooks/useCurrentPreviewItem': useCurrentPreviewItem,
-		'@craftercms/studio-ui/hooks/usePreviewGuest': usePreviewGuest,
-		'@craftercms/studio-ui/hooks/useContentTypes': useContentTypes,
-		'@craftercms/studio-ui/hooks/useContentTypeList': useContentTypeList,
-		'@craftercms/studio-ui/hooks/useContentItem': useContentItem,
-		'@craftercms/studio-ui/hooks/useRoles': useRoles,
-		'@craftercms/studio-ui/hooks/usePermissionsBySite': usePermissionsBySite,
-		'@craftercms/studio-ui/hooks/useSiteList': useSiteList,
-		'@craftercms/studio-ui/utils/subjects': subjects,
-		'@craftercms/studio-ui/utils/dialogs': dialogs,
-		'@craftercms/studio-ui/utils/definePlugin': definePlugin
-	})
-);
+		'@emotion/cache': emotionCache
+	}),
+	// Contract modules (D1): exactly the paths of the contract file, so the registry, the npm `exports` map and
+	// `contract.json` can't list different modules (env/pluginContract.test.ts). A plugin that imports one gets Studio's
+	// instance, which is what makes the store-backed hooks work under Studio's providers.
+	...contract.map(({ path }): [string, PluginModule] => [`${studioUiPackageName}/${path}`, contractModules[path]])
+]);
 
 // Packages whose files Studio does not import one by one: a deep import of one of them (`@mui/material/Button`,
 // `@mui/utils/useId`) is answered from the package's barrel, so it shares members with the barrel Studio uses.

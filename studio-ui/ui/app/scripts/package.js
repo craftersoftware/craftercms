@@ -17,6 +17,7 @@
 const uppyPkg = require('../../uppy/package.json');
 
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fse = require('fs-extra');
 const glob = require('glob');
 const prettier = require('prettier');
@@ -51,7 +52,13 @@ const peerDeps = [
 	'@videojs/dash-video'
 ];
 
+// Writes the package's package.json, with the `exports` map, and `contract.json` (craftersoftware/craftercms#9655, spec
+// W4). Both come from the plugin contract (src/env/pluginContract.mjs) through scripts/packageExports.mjs; the map also
+// depends on the files in the build, so this runs once everything but the worker is copied there (see `run`). The
+// worker (`shared-worker.js`, written by build:worker:npm afterwards) is matched by the map's `./*.js`.
 async function createPackageFile() {
+	const { contract } = await import(pathToFileURL(path.join(srcPath, 'env', 'pluginContract.mjs')).href);
+	const { contractJsonOf, exportsMapOf } = await import(pathToFileURL(path.join(__dirname, 'packageExports.mjs')).href);
 	const appPackageContent = await fse.readFile(path.resolve(packagePath, './package.json'), 'utf8');
 	const appPackage = JSON.parse(appPackageContent);
 
@@ -70,6 +77,7 @@ async function createPackageFile() {
 		main: './index.js',
 		module: './index.js',
 		typings: './index.d.ts',
+		exports: exportsMapOf({ contract, files: glob.sync('**/*', { cwd: buildPath, nodir: true, posix: true }) }),
 		dependencies: {},
 		peerDependencies: {},
 		peerDependenciesMeta: {}
@@ -95,6 +103,10 @@ async function createPackageFile() {
 
 	await fse.writeFile(targetPath, JSON.stringify(newPackageData, null, 2), { flag: 'w+', encoding: 'utf8' });
 	console.log(`Created package.json`);
+
+	const contractJson = contractJsonOf({ contract, packageName: name, version });
+	await fse.writeFile(path.resolve(buildPath, './contract.json'), JSON.stringify(contractJson, null, 2), 'utf8');
+	console.log(`Created contract.json`);
 }
 
 // TODO: This will likely screw up source maps
@@ -121,8 +133,6 @@ async function bannerAndFormat() {
 
 async function run() {
 	try {
-		await createPackageFile();
-
 		const directoryPackages = glob.sync('**/**.scss', { cwd: srcPath });
 		await Promise.all(
 			directoryPackages.map((sassFilePath) =>
@@ -131,7 +141,7 @@ async function run() {
 		);
 		console.log(`Copied scss to build`);
 
-		fse.copy(path.join(srcPath, 'assets'), path.join(buildPath, 'assets'));
+		await fse.copy(path.join(srcPath, 'assets'), path.join(buildPath, 'assets'));
 		console.log(`Copied assets to build`);
 
 		await fse.copyFile(path.join(packagePath, 'scripts', 'LICENSE'), path.join(buildPath, 'LICENSE'));
@@ -139,6 +149,9 @@ async function run() {
 
 		await fse.copyFile(path.join(packagePath, 'scripts', 'README.md'), path.join(buildPath, 'README.md'));
 		console.log('Readme file added');
+
+		// Last of the copies: the `exports` map is built from the files in the build.
+		await createPackageFile();
 
 		await bannerAndFormat();
 	} catch (err) {

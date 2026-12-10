@@ -14,17 +14,56 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { studioUiSpecifier } from './shared.mjs';
+
 /**
- * The seam for the contract map (craftersoftware/craftercms#9655, spec W4: what `@craftercms/studio-ui` exports to plugins: the contract and the legacy
- * paths). Given a `@craftercms/studio-ui` specifier it returns:
- * - `string[]`: the specifier is in the contract or legacy; these are all the names it exports. They are added to the
- *   names found in the importing modules, so a plugin may use a name no importer mentions.
- * - `null`: the specifier is outside the contract. It is not read from Studio: it stays bundled, with a warning.
- * - `undefined`: there is no contract map (today). Every studio-ui import is read from Studio and nothing is warned.
- * @param {string} specifier
- * @returns {string[] | null | undefined}
+ * The contract map (craftersoftware/craftercms#9655, spec W4 and W6): which `@craftercms/studio-ui` imports a plugin reads
+ * from Studio, and which names each one exports. It comes from the `contract.json` that the installed
+ * `@craftercms/studio-ui` ships at its root (written from Studio's contract file, ui/app/src/env/pluginContract.mjs, by
+ * ui/app/scripts/package.js), so the preset follows the Studio the plugin is built against, with no list of its own.
+ *
+ * The function it returns, given an import specifier, answers:
+ * - `string[]`: the specifier is in the contract; these are all the names it exports. They are added to the names found
+ *   in the importing modules, so a plugin may use a name no importer mentions (a namespace passed around).
+ * - `null`: a `@craftercms/studio-ui` specifier outside the contract. It is not read from Studio: it stays bundled, with
+ *   a warning. That includes the modules behind the legacy `craftercms.services`, `utils` and `components` namespaces
+ *   until spec W8 serves them from the registry and adds them to the contract file.
+ * - `undefined`: not a studio-ui specifier, or no map. A studio-ui without `contract.json` (published before the
+ *   contract) leaves every studio-ui import read from Studio and nothing reported, as before the map existed.
+ * A `contract.json` that cannot be read is reported through `warn` and treated as no map, so the build goes on.
+ * @param {string | null} studioUiFile the installed package.json (`findStudioUi` in src/build-info.mjs), or null.
+ * @param {(message: string) => void} warn
+ * @returns {(specifier: string) => string[] | null | undefined}
  */
-// eslint-disable-next-line no-unused-vars
-export function getContractExports(specifier) {
-	return undefined;
+export function contractExportsOf(studioUiFile, warn) {
+	const noMap = () => undefined;
+	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
+	if (!file || !existsSync(file)) return noMap;
+	let exportsBySpecifier;
+	try {
+		const { modules } = JSON.parse(readFileSync(file, 'utf8'));
+		if (!modules || typeof modules !== 'object') throw new Error('it has no "modules" object');
+		// A Map, so a specifier such as `@craftercms/studio-ui/constructor` is not found on an object's prototype.
+		exportsBySpecifier = new Map(
+			Object.entries(modules).map(([specifier, module]) => {
+				const names = module?.exports;
+				if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) {
+					throw new Error(`"${specifier}" has no list of exported names`);
+				}
+				return [specifier, names];
+			})
+		);
+	} catch (error) {
+		warn(
+			`Could not read ${file}: ${error.message}. Every @craftercms/studio-ui import is read from Studio and none is checked against the contract.`
+		);
+		return noMap;
+	}
+	return (specifier) => {
+		if (!studioUiSpecifier.test(specifier)) return undefined;
+		const names = exportsBySpecifier.get(specifier);
+		return names ? [...names] : null;
+	};
 }

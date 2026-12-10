@@ -20,8 +20,8 @@
  */
 
 /**
- * `@craftercms/studio-ui` paths. The contract and legacy ones are read from Studio; once the contract map exists (see
- * src/contract.mjs) the others are bundled.
+ * `@craftercms/studio-ui` paths. With a contract map (the installed studio-ui's `contract.json`, see src/contract.mjs)
+ * the contract ones are read from Studio and the others are bundled; without one, all of them are read from Studio.
  */
 export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
 

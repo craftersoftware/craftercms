@@ -42,8 +42,8 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
-import { getContractExports } from './src/contract.mjs';
-import { createBuildInfo, findPluginYaml } from './src/build-info.mjs';
+import { contractExportsOf } from './src/contract.mjs';
+import { createBuildInfo, findPluginYaml, findStudioUi } from './src/build-info.mjs';
 import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
@@ -89,7 +89,8 @@ export default function studioPlugin(options = {}) {
 	if (widgetIdPrefix !== 'warn' && widgetIdPrefix !== 'error') {
 		throw new Error(`[studio] widgetIdPrefix must be 'warn' or 'error', not ${JSON.stringify(widgetIdPrefix)}.`);
 	}
-	const contractExports = options.contractExports ?? getContractExports;
+	// Read from the installed studio-ui's contract.json at buildStart (src/contract.mjs); before that, no map.
+	let contractExports = options.contractExports ?? (() => undefined);
 	// Outside the contract, a studio-ui import is bundled like any other dependency.
 	const isShared = (specifier) =>
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
@@ -246,11 +247,16 @@ export default function studioPlugin(options = {}) {
 			if (log.code === 'MODULE_LEVEL_DIRECTIVE' && /[\\/]@mui[\\/]icons-material[\\/]/.test(log.id ?? '')) return false;
 		},
 		buildStart() {
-			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(message), buildDir ?? process.cwd());
+			const warn = (message) => this.warn(message);
+			build = createBuildInfo(root ?? process.cwd(), warn, buildDir ?? process.cwd());
 			// The stamp is derived from the YAML, which no module imports: without this a watch build wouldn't notice a
 			// change to it. An unreadable one is still watched, so fixing it rebuilds (the warning above says what's wrong).
 			const yamlFile = findPluginYaml(root ?? process.cwd());
 			if (yamlFile) this.addWatchFile(yamlFile);
+			// The same studio-ui the build info describes (#9655, spec W4).
+			if (!options.contractExports) {
+				contractExports = contractExportsOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
+			}
 			warned.clear();
 			foreignWidgetIds.clear();
 		},

@@ -46,23 +46,14 @@ const emotionReact = await import('@emotion/react');
 const createEmotion = await import('@emotion/css/create-instance');
 const rxjsOperators = await import('rxjs/operators');
 const { modules } = await import('./modules.ts');
+const { contract } = await import('./pluginContract.mjs');
 const { craftercms, publishCrafterGlobal } = await import('./craftercms.ts');
 const get = (specifier: string) => modules.get(specifier) as Record<string, unknown>;
 
-const contractHooks = [
-	'useActiveSiteId',
-	'useActiveSite',
-	'useActiveUser',
-	'useEnv',
-	'useCurrentPreviewItem',
-	'usePreviewGuest',
-	'useContentTypes',
-	'useContentTypeList',
-	'useContentItem',
-	'useRoles',
-	'usePermissionsBySite',
-	'useSiteList'
-];
+// The contract's hooks (env/pluginContract.mjs; pluginContract.test.ts checks the registry against the whole file).
+const contractHooks = contract
+	.filter(({ path }) => path.startsWith('hooks/'))
+	.map(({ path }) => path.slice('hooks/'.length));
 
 describe('craftercms.modules: shared libraries', () => {
 	it("gives plugins Studio's own members", () => {
@@ -124,6 +115,7 @@ describe('craftercms.modules: what it does not provide', () => {
 
 describe('craftercms.modules: contract modules', () => {
 	it('has the 12 hooks, each exporting itself by name and as default', () => {
+		assert.equal(contractHooks.length, 12);
 		for (const hook of contractHooks) {
 			const module = get(`@craftercms/studio-ui/hooks/${hook}`);
 			assert.equal(typeof module[hook], 'function', hook);

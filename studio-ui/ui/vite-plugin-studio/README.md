@@ -147,9 +147,9 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
 - **`@reduxjs/toolkit` stays bundled**, because Studio only provides `createAction` of it.
 - **`@mui/icons-material` stays bundled.** Studio holds no icons synchronously.
 - **Other dependencies stay bundled**, silently. A `@craftercms/studio-ui` import that is outside the contract Studio
-  provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (it comes with the contract in craftersoftware/craftercms#9655), so today
-  nothing is outside it: every studio-ui import is read from Studio, and the preset is silent about it. See "Contract
-  map seam".
+  provides to plugins also stays bundled, and is reported in a warning. The contract is the `contract.json` of the
+  installed `@craftercms/studio-ui` (craftersoftware/craftercms#9655); a studio-ui without one leaves every studio-ui
+  import read from Studio, with no warning. See "Contract map".
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide
@@ -225,7 +225,7 @@ runtime.
 - `widgetIdPrefix: 'warn' | 'error'` (default `'warn'`): what to do with widget ids that don't start with
   `<pluginId>.`. `'warn'` gives one build warning listing them; `'error'` fails the build with the same list, so a team
   can enforce the convention in CI.
-- `contractExports`: replaces the contract map (see "Contract map seam"); the tests use it.
+- `contractExports`: replaces the contract map (see "Contract map"); the tests use it.
 
 ## What fails the build
 
@@ -253,16 +253,21 @@ before it imports any plugin, for every specifier above (Studio's is `ui/app/src
 such as `@mui/material/Button` is answered from the `@mui/material` barrel). Each specifier is looked up once per plugin file. A banner
 comment in the bundle is not part of the contract.
 
-## Contract map seam
+## Contract map
 
-`src/contract.mjs` exports `getContractExports(specifier)` (the `contractExports` option replaces it, which the tests
-use). For a `@craftercms/studio-ui` specifier it returns:
+At the start of each build the preset reads `contract.json` from the installed `@craftercms/studio-ui` (the one the
+build stamp describes; `src/contract.mjs`). Studio generates that file from its contract file
+(`ui/app/src/env/pluginContract.mjs`), the same list `craftercms.modules` serves, so the preset needs no list of its
+own. For a `@craftercms/studio-ui` specifier the map gives:
 
-- the names it exports, when it is in the contract or legacy. They are added to the names found in the importing
-  modules.
-- `null`, when it is outside the contract: it stays bundled and is reported.
-- `undefined`, when there is no map. This is what it returns today: nothing is reported, every studio-ui import is read
-  from Studio.
+- the names it exports, when it is in the contract. They are added to the names found in the importing modules.
+- `null`, when it is outside the contract: it stays bundled and is reported. Until Studio serves the modules behind the
+  legacy `craftercms.services`, `utils` and `components` namespaces from the registry, those paths are outside it too.
+- `undefined`, when the installed studio-ui has no `contract.json` (published before the contract): nothing is
+  reported and every studio-ui import is read from Studio. An unreadable `contract.json` is a warning and counts as
+  none.
+
+The `contractExports` option replaces the map; the tests use it.
 
 ## Tests
 

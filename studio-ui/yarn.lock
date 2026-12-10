@@ -2284,6 +2284,7 @@ __metadata:
     clsx: "npm:^2.1.1"
     diff: "npm:^9.0.0"
     dompurify: "npm:^3.4.16"
+    enhanced-resolve: "npm:^5.26.0"
     esbuild: "npm:^0.28.2"
     eslint: "npm:^10.14.0"
     eslint-plugin-formatjs: "npm:^8.1.3"

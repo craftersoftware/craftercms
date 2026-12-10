@@ -156,6 +156,7 @@
 		"@vitejs/plugin-react-swc": "^4.3.3",
 		"babel-plugin-formatjs": "^13.0.10",
 		"build-if-changed": "^1.5.5",
+		"enhanced-resolve": "^5.26.0",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.14.0",
 		"eslint-plugin-formatjs": "^8.1.3",

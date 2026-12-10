@@ -27,8 +27,8 @@ export interface StudioPluginOptions {
 	/** Where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory. */
 	root?: string;
 	/**
-	 * The contract map (what Studio provides to plugins, from the contract in craftersoftware/craftercms#9655): see
-	 * `src/contract.mjs`. Defaults to `getContractExports` there, which has no map yet.
+	 * Replaces the contract map (which `@craftercms/studio-ui` imports are read from Studio, and their names; see
+	 * `src/contract.mjs`). Defaults to the `contract.json` of the installed `@craftercms/studio-ui`.
 	 */
 	contractExports?: (specifier: string) => string[] | null | undefined;
 	/**

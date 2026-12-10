@@ -56,6 +56,20 @@ function findUp(start, relativePath) {
  */
 export const findPluginYaml = (root) => findUp(root, 'craftercms-plugin.yaml');
 
+/**
+ * The `package.json` of the installed `@craftercms/studio-ui`, or null: looked up from `root` first and, when that finds
+ * none, from `studioUiFrom` (why: see {@link createBuildInfo}). The build info and the contract map (src/contract.mjs)
+ * both read the package found here, so they describe the same install. The file is read from `node_modules` directly
+ * because the package's `exports` need not expose it.
+ * @param {string} root
+ * @param {string} [studioUiFrom]
+ * @returns {string | null}
+ */
+export function findStudioUi(root, studioUiFrom = root) {
+	const studioUiPath = 'node_modules/@craftercms/studio-ui/package.json';
+	return findUp(root, studioUiPath) ?? (studioUiFrom === root ? null : findUp(studioUiFrom, studioUiPath));
+}
+
 const formatVersion = (version) => [version.major, version.minor ?? 0, version.patch ?? 0].join('.');
 
 /**
@@ -115,10 +129,7 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 			warn(`Could not read ${yamlFile}: ${error.message}`);
 		}
 	}
-	// The package's `exports` need not expose package.json, so read the file from node_modules directly.
-	const studioUiPath = 'node_modules/@craftercms/studio-ui/package.json';
-	const studioUiFile =
-		findUp(root, studioUiPath) ?? (studioUiFrom === root ? null : findUp(studioUiFrom, studioUiPath));
+	const studioUiFile = findStudioUi(root, studioUiFrom);
 	if (studioUiFile) {
 		// Like the YAML, an unreadable package.json (malformed, unreadable, or without a version) is a warning and leaves
 		// both fields empty, never a failed build: the plugin still works, only its "built against" is unknown.
