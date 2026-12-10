@@ -45,9 +45,8 @@ const messages = defineMessages({
 
 type ActionLabelType = 'browse' | 'search' | 'upload' | 'create' | 'transcode';
 
-/** Builds an i18n action label from an optional override, title, or bare type default. */
-export function resolveActionLabel(type: ActionLabelType, options: { label?: string; title?: string } = {}): string {
-	if (options.label) return options.label;
+/** Builds an i18n action label from an optional title or bare type default. */
+export function resolveActionLabel(type: ActionLabelType, options: { title?: string } = {}): string {
 	const intl = getCurrentIntl();
 	const withTitle: MessageDescriptor = messages[`${type}WithTitle` as `${ActionLabelType}WithTitle`];
 	const withoutTitle: MessageDescriptor = messages[type];
@@ -317,7 +316,6 @@ export function unsupportedRemoteError(type: string, operation: string): never {
  */
 export function createBrowseAction(options: {
 	id?: string;
-	label?: string;
 	title?: string;
 	path: string;
 	contentTypes?: string[];
@@ -361,7 +359,6 @@ export function createBrowseAction(options: {
  */
 export function createExternalBrowseAction(options: {
 	id?: string;
-	label?: string;
 	title?: string;
 	path: string;
 	profileId: string;
@@ -408,7 +405,6 @@ export function createExternalBrowseAction(options: {
  */
 export function createSearchAction(options: {
 	id?: string;
-	label?: string;
 	title?: string;
 	path: string;
 	contentTypes?: string[];
@@ -451,9 +447,7 @@ export function createSearchAction(options: {
 /** Factory for a standard upload action; maps Uppy results via {@link mapUploadResultToAssets}. */
 export function createUploadAction(options: {
 	id?: string;
-	/** Explicit label. Prefer `title` so the "Upload - {title}" string is i18n'd. */
-	label?: string;
-	/** Data-source title; used to build the default i18n label when `label` is omitted. */
+	/** Data-source title; used to build the i18n label. */
 	title?: string;
 	path: string;
 	fileTypes?: string[];
@@ -485,9 +479,7 @@ export function createUploadAction(options: {
  */
 export function createExternalUploadAction(options: {
 	id?: string;
-	/** Explicit label. Prefer `title` so Upload/Transcode strings are i18n'd. */
-	label?: string;
-	/** Data-source title; used to build the default i18n label when `label` is omitted. */
+	/** Data-source title; used to build the i18n label. */
 	title?: string;
 	path: string;
 	profileId?: string;
@@ -553,7 +545,6 @@ export function createExternalUploadAction(options: {
  */
 export function createCreateAction(options: {
 	id?: string;
-	label?: string;
 	title?: string;
 	createTargets: CreateTarget[];
 	meta?: DataSourceActionMeta;
