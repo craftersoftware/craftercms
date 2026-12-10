@@ -296,4 +296,33 @@ describe('invalidFieldIdsAtom', () => {
 		store.set(values.f0_s, 'bad');
 		assert.deepEqual(store.get(idsAtom), [], 'with no watcher left, membership is not refreshed');
 	});
+	it('includes a field superseded during the seed once ready settles', async () => {
+		let releaseSeed: ((value: { isValid: boolean }) => void) | undefined;
+		const generation = atom(0);
+		const validation = atom(async (get) => {
+			if (get(generation) === 0) {
+				return await new Promise<{ isValid: boolean }>((resolve) => {
+					releaseSeed = resolve;
+				});
+			}
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			return { isValid: false };
+		});
+		const entry = createFormStackData({ itemMeta: {} as never, originalValues: {} });
+		entry.atoms = {
+			relevanceVersion: atom(0),
+			invalidFieldIds: atom(EMPTY_INVALID_FIELD_IDS),
+			validationByFieldId: { title_s: validation }
+		} as never;
+		const store = createStore();
+		const { unsubscribe, ready } = watchInvalidFieldIds(store, entry.atoms!);
+		try {
+			store.set(generation, 1);
+			releaseSeed?.({ isValid: true });
+			await ready;
+			assert.deepEqual([...store.get(invalidFieldIdsAtom(entry))], ['title_s']);
+		} finally {
+			unsubscribe();
+		}
+	});
 });
