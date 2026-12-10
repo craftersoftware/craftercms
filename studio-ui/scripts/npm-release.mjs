@@ -69,6 +69,11 @@ const versionsFile = path.join(repoRoot, 'versions.json');
  *   A step shared by several packages runs once per run.
  * - `publishDir`: the folder `npm publish` runs in, relative to `dir`. studio-ui and experience-builder publish a
  *   generated `build_tsc/package.json` (their source manifests are `private`); uppy and the preset publish their own.
+ * - `requiredFiles`: files, relative to `publishDir`, that a build step can leave out and still exit 0. The
+ *   npm-content build (`ui/npm-content/build.sh`) has no `set -e`: when its jQuery clone or build fails it still copies
+ *   `jquery/index.d.ts` and succeeds, so the guest compiles and `copy-jquery-npm` copies a folder without
+ *   `index.js`, which the published `GuestProxy` imports. The build script is shared with Studio's own build, so the
+ *   release checks the output rather than changing how that script fails.
  *
  * The js-sdk packages (`js-sdk/util/publish.sh`) are not here: they build with their own toolchain and lockfile.
  */
@@ -102,7 +107,8 @@ const PACKAGES = [
 			['@craftercms/npm-content', 'build'],
 			['@craftercms/experience-builder', 'build:npm']
 		],
-		publishDir: 'build_tsc'
+		publishDir: 'build_tsc',
+		requiredFiles: ['jquery/index.js']
 	}
 ];
 
@@ -362,6 +368,9 @@ function checkBuiltManifest(pkg, version, releasedInRun) {
 	if (manifest.version !== version)
 		errors.push(`The built manifest says ${manifest.version}, the source says ${version}. Rebuild.`);
 	if (manifest.private) errors.push('The built manifest is private.');
+	for (const file of pkg.requiredFiles ?? []) {
+		if (!existsSync(path.join(path.dirname(manifestPath), file))) errors.push(`The build has no ${file}.`);
+	}
 	for (const field of DEPENDENCY_FIELDS) {
 		for (const [dep, spec] of Object.entries(manifest[field] ?? {})) {
 			if (LOCAL_SPECIFIER.test(spec))

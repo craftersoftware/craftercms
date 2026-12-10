@@ -195,7 +195,7 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   (computed keys, spreads, values built at runtime, or a descriptor returned by a call other than `definePlugin`,
   `Object.freeze`, `Object.seal` or `Object.preventExtensions`, or a variable the file assigns to or changes after
   declaring it) gives a "cannot check" warning instead, also with `'error'`. The checked descriptor is the one Studio
-  loads: the default export when `plugin` is `null`.
+  loads: the default export when `plugin` is `null` or `undefined`.
   Without a YAML nothing is checked.
 
 ## The plugin descriptor export

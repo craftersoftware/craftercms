@@ -19,8 +19,8 @@
 // the ones that don't start with `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
 // or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
-// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from Rollup's
-// cache, as in watch mode, is checked like a cold build.
+// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from
+// Rollup's cache, as in watch mode, is checked like a cold build.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
@@ -159,6 +159,17 @@ const project = createProject({
 		export const plugin = null;
 		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
 	`,
+	// \`plugin\` declared without a value and never written is undefined, so the default export is the one to check too.
+	'src/uninitialised.js': `
+		export let plugin;
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// Written after the declaration: the value Studio reads can't be told.
+	'src/assigned-later.js': `
+		export let plugin;
+		plugin = { id: 'org.example.plugin', widgets: { Other: 'other' } };
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
 	// Writes after the declaration: the first map is not what Studio receives.
 	'src/reassigned.js': `
 		let widgets = { Panel: 'panel' };
@@ -257,11 +268,22 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]overridden\.js/);
 		});
 
-		it('checks the default descriptor when the plugin export is null', async () => {
-			const { warnings } = await build('src/nullish.js');
+		for (const file of ['nullish', 'uninitialised']) {
+			it(`checks the default descriptor when the plugin export is null or undefined (${file})`, async () => {
+				const { warnings } = await build(`src/${file}.js`);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], new RegExp(`src[\\\\/]${file}\\.js: Panel\n`));
+				await assert.rejects(
+					build(`src/${file}.js`, { widgetIdPrefix: 'error' }),
+					new RegExp(`src[\\\\/]${file}\\.js: Panel`)
+				);
+			});
+		}
+
+		it('cannot check a plugin export assigned after an empty declaration', async () => {
+			const { warnings } = await build('src/assigned-later.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
-			assert.match(warnings[0], /src[\\/]nullish\.js: Panel\n/);
-			await assert.rejects(build('src/nullish.js', { widgetIdPrefix: 'error' }), /src[\\/]nullish\.js: Panel/);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]assigned-later\.js/);
 		});
 
 		for (const file of ['reassigned', 'mutated', 'assigned']) {

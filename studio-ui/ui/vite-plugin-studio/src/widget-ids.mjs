@@ -109,9 +109,7 @@ async function exportedValue(context, moduleId, name, codeOf, hops) {
 				return valueOf(context, module, { type: 'Identifier', name: local }, codeOf, hops);
 			}
 			const declarator = node.declaration?.declarations?.find((item) => item.id.name === name);
-			if (declarator) {
-				return isWritten(module.body, name) ? unknown : valueOf(context, module, declarator.init, codeOf, hops);
-			}
+			if (declarator) return bindingValue(context, module, declarator, codeOf, hops);
 		}
 	}
 	return unknown;
@@ -122,6 +120,14 @@ async function followImport(context, importerId, source, name, codeOf, hops) {
 	if (!resolved || resolved.external) return unknown;
 	await context.load({ id: resolved.id });
 	return exportedValue(context, resolved.id, name, codeOf, hops + 1);
+}
+
+// The value of a top-level variable. One the module assigns to or changes after declaring it can't be told statically.
+// One it never writes and declares without an initializer (`export let plugin;`) is `undefined` for good, so Studio
+// loads the default export and the build checks that one (see `findWidgetIds`).
+function bindingValue(context, module, declarator, codeOf, hops) {
+	if (isWritten(module.body, declarator.id.name)) return unknown;
+	return declarator.init ? valueOf(context, module, declarator.init, codeOf, hops) : nullish;
 }
 
 // An expression of the module, as the object literal it stands for when that can be told statically.
@@ -148,11 +154,7 @@ async function valueOf(context, module, node, codeOf, hops) {
 				const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
 				if (declaration?.type === 'VariableDeclaration') {
 					const declarator = declaration.declarations.find((item) => item.id.name === node.name);
-					if (declarator) {
-						return isWritten(module.body, node.name)
-							? unknown
-							: valueOf(context, module, declarator.init, codeOf, hops);
-					}
+					if (declarator) return bindingValue(context, module, declarator, codeOf, hops);
 				}
 				if (statement.type === 'ImportDeclaration') {
 					const specifier = statement.specifiers.find((item) => item.local.name === node.name);
