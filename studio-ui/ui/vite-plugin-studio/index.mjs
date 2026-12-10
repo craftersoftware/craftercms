@@ -144,10 +144,17 @@ export default function studioPlugin(options = {}) {
 	async function loadEntry(context, entryId) {
 		const { exports } = await context.load({ id: entryId });
 		const source = JSON.stringify(entryId);
+		// A `plugin` re-exported with `export * from './descriptor.js'` is listed by Rollup as `*`, not by name, and would
+		// otherwise go unstamped (Studio then rejects a descriptor that relied on the YAML id). `default` never comes
+		// through `export *`, so only `plugin` is looked for behind it.
+		const pluginThroughStar =
+			!exports.includes('plugin') && exports.includes('*') && (await exportsThroughStar(context, entryId, 'plugin'));
 		// Studio loads the named `plugin` export when there is one, else the default (`pluginExportOf` in
 		// src/runtime.mjs), so the stamp goes on whichever of the two the entry has; an entry with neither (a library) is
 		// passed through. The wrapper's own `plugin` and `default` take precedence over the `export *`.
-		const forms = ['plugin', 'default'].filter((name) => exports.includes(name));
+		const forms = ['plugin', 'default'].filter(
+			(name) => exports.includes(name) || (name === 'plugin' && pluginThroughStar)
+		);
 		if (!forms.length) return `export * from ${source};`;
 		if (forms.length === 2) await checkPluginExports(context, entryId);
 		if (build.pluginId) await checkWidgetIds(context, entryId, forms[0]);
@@ -160,6 +167,30 @@ export default function studioPlugin(options = {}) {
 				name === 'plugin' ? `export const plugin = __stamped.plugin;` : `export default __stamped.default;`
 			)
 		].join('\n');
+	}
+
+	// Whether `name` reaches `moduleId` through one of its `export * from` declarations, following them as ES does (a
+	// module re-exported with `export *` can itself re-export with `export *`). Each module is read once: `seen` stops
+	// cycles. Only the plugin's own modules are followed; a shared or external one (`\0` ids, `external`) is not a
+	// place a descriptor comes from. Code that can't be parsed counts as not exporting it.
+	async function exportsThroughStar(context, moduleId, name, seen = new Set()) {
+		if (seen.has(moduleId)) return false;
+		seen.add(moduleId);
+		let body;
+		try {
+			body = context.parse(transformed.get(moduleId) ?? '').body;
+		} catch {
+			return false;
+		}
+		for (const node of body) {
+			if (node.type !== 'ExportAllDeclaration' || node.exported) continue;
+			const resolved = await context.resolve(node.source.value, moduleId);
+			if (!resolved || resolved.external || resolved.id.startsWith('\0')) continue;
+			const { exports } = await context.load({ id: resolved.id });
+			if (exports.includes(name)) return true;
+			if (exports.includes('*') && (await exportsThroughStar(context, resolved.id, name, seen))) return true;
+		}
+		return false;
 	}
 
 	// An entry that exports two different descriptors as `plugin` and `default` gets only `plugin` loaded (and stamped)
@@ -305,14 +336,18 @@ export default function studioPlugin(options = {}) {
 			if (!id.startsWith(PREFIX)) return null;
 			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
 			// Runs when the plugin file evaluates (src/registry.mjs: one registry check and error text per plugin file).
+			// Each name is read into a private binding and exported under its own name in one `export { ... as name }`:
+			// an export name never declares a local, so a name the plugin imports can't collide with the module's own
+			// bindings (`readShared`, `__module`), and a reserved word that is a legal export name (`delete`) still works.
+			const exported = names.split(',').filter((name) => identifier.test(name));
 			return [
-				`import { readShared } from ${JSON.stringify(REGISTRY_ID)};`,
-				`const __module = readShared(${JSON.stringify(specifier)});`,
+				`import { readShared as __readShared } from ${JSON.stringify(REGISTRY_ID)};`,
+				`const __module = __readShared(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
-				...names
-					.split(',')
-					.filter((name) => identifier.test(name))
-					.map((name) => `export const ${name} = __module[${JSON.stringify(name)}];`)
+				...exported.map((name, index) => `const __export${index} = __module[${JSON.stringify(name)}];`),
+				...(exported.length
+					? [`export { ${exported.map((name, index) => `__export${index} as ${name}`).join(', ')} };`]
+					: [])
 			].join('\n');
 		},
 		// Checks every chunk first, so a plugin that would run wrong never gets written; then writes the manifests.

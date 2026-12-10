@@ -76,8 +76,12 @@ describe('index.d.ts', () => {
 					files: [file]
 				})
 			);
-			const result = await promisify(execFile)(process.execPath, [tsc, '-p', project]).catch((error) => error);
-			assert.equal(result.code ?? 0, 0, `${result.stdout}${result.stderr}`);
+			// Any failure rejects, a killed compiler (`code: null`, a `signal`) included; the compiler's output is kept in the
+			// message so a type error shows what tsc said.
+			await promisify(execFile)(process.execPath, [tsc, '-p', project]).catch((error) => {
+				error.message += `\n${error.stdout ?? ''}${error.stderr ?? ''}`;
+				throw error;
+			});
 		});
 	}
 });

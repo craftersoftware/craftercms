@@ -17,7 +17,8 @@
 // Covers named exports of `@craftercms/studio-ui/...` in a plugin library entry. Rolldown (Vite 8) has no
 // `syntheticNamedExports` and studio-ui cannot be introspected in Node, so the preset declares the names the
 // importing modules use. The generated entry is evaluated against a fake `craftercms.modules` registry to prove the
-// names resolve to the registry's values, on Rollup 4, Vite 6, Vite 7 and Vite 8 alike.
+// names resolve to the registry's values, on Rollup 4, Vite 6, Vite 7 and Vite 8 alike. A name that is also one of the
+// generated module's own bindings (`readShared`, `__module`) or a reserved word must resolve too.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
@@ -40,6 +41,10 @@ const project = createProject({
 		}
 		export const fetch = content.fetchAll;
 	`,
+	'src/clashing.js': `
+		import { readShared, __module, delete as remove } from '@craftercms/studio-ui/services/content';
+		export const values = [readShared, __module, remove];
+	`,
 	'src/dynamic.js': `
 		import * as content from '@craftercms/studio-ui/services/content';
 		export default Object.keys(content);
@@ -48,7 +53,15 @@ const project = createProject({
 after(() => project.dispose());
 
 const registry = {
-	'@craftercms/studio-ui/services/content': { fetchAll: 'fetchAll', other: 'other', third: 'third', fourth: 'fourth' },
+	'@craftercms/studio-ui/services/content': {
+		fetchAll: 'fetchAll',
+		other: 'other',
+		third: 'third',
+		fourth: 'fourth',
+		readShared: 'readShared',
+		__module: '__module',
+		delete: 'delete'
+	},
 	'@craftercms/studio-ui/hooks/useActiveSiteId': { default: 'useActiveSiteId' },
 	'@mui/material': { Button: 'Button' }
 };
@@ -60,6 +73,12 @@ for (const [name, build] of Object.entries(tools)) {
 			const { library, Button } = await evaluate(project, output, registry);
 			assert.deepEqual(library.values, ['fetchAll', 'other', 'third', 'fourth', 'useActiveSiteId']);
 			assert.equal(Button, 'Button');
+		});
+
+		it("resolves names that are the generated module's own bindings or reserved words", async () => {
+			const output = await build(project.root, 'src/clashing.js', [studioPlugin()]);
+			const { values } = await evaluate(project, output, registry);
+			assert.deepEqual(values, ['readShared', '__module', 'delete']);
 		});
 
 		it('does not read the members of a local binding that shadows a namespace', async () => {

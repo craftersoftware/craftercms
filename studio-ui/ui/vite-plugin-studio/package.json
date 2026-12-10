@@ -31,7 +31,7 @@
 		"directory": "ui/vite-plugin-studio"
 	},
 	"engines": {
-		"node": ">=22"
+		"node": ">=22.12"
 	},
 	"scripts": {
 		"test": "node --test \"test/*.test.mjs\"",

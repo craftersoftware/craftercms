@@ -183,6 +183,13 @@ const project = createProject({
 		export default { id, widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared' } };
 	`,
 	'src/no-id.js': `export default { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
+	// A \`plugin\` that reaches the entry only through \`export *\` (Rollup lists the entry's exports as \`*\`), directly and
+	// through a second \`export *\`; an entry whose \`export *\` brings no descriptor stays a library.
+	'src/star.js': `export * from './star-descriptor.js';`,
+	'src/star-descriptor.js': `export const plugin = { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
+	'src/star-nested.js': `export * from './star.js';`,
+	'src/star-library.js': `export * from './star-helpers.js';`,
+	'src/star-helpers.js': `export const helper = { widgets: {} };`,
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
@@ -289,6 +296,22 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.equal(descriptor.id, 'org.example.plugin');
 			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
 			assert.deepEqual(warnings, []);
+		});
+
+		for (const file of ['src/star.js', 'src/star-nested.js']) {
+			it(`stamps a plugin export that comes through export * (${file})`, async () => {
+				const { output } = await build(file);
+				const { plugin } = await evaluate(project, output, registry);
+				assert.equal(plugin.id, 'org.example.plugin');
+				assert.equal(plugin.build.pluginId, 'org.example.plugin');
+			});
+		}
+
+		it('passes through an entry whose export * brings no descriptor', async () => {
+			const { output } = await build('src/star-library.js');
+			const { helper, plugin } = await evaluate(project, output, registry);
+			assert.equal(plugin, undefined);
+			assert.equal(helper.build, undefined);
 		});
 
 		it('accepts widget ids that start with the descriptor id or the plugin id, and lists the others', async () => {

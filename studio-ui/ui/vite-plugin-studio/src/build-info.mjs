@@ -83,7 +83,13 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 	} else {
 		try {
 			const { plugin } = load(readFileSync(yamlFile, 'utf8'));
-			build.pluginId = plugin.id ?? null;
+			// The id links each bundle to its package and becomes the descriptor `id` of a bundle that has none (D12 as
+			// revised), and Studio registers only a string `id`. YAML reads an unquoted `id: 1` as a number: reported, and
+			// left out of the stamp (so it fills no descriptor id) rather than stamped as a number. The rest is still read.
+			if (plugin.id != null && typeof plugin.id !== 'string') {
+				warn(`${yamlFile}: plugin.id must be a string, not ${JSON.stringify(plugin.id)}; quote it in the YAML.`);
+			}
+			build.pluginId = typeof plugin.id === 'string' ? plugin.id : null;
 			build.pluginVersion = plugin.version ? formatVersion(plugin.version) : null;
 			const versions = plugin.crafterCmsVersions ?? [];
 			// The list feeds the coverage check below and Studio's compatibility check; a malformed one is reported

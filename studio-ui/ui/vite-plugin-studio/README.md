@@ -60,7 +60,8 @@ other resolvers do not.) Plugins that compile TypeScript or JSX can be anywhere:
 all other transforms.
 
 The package is an ES module. A CommonJS config (`rollup.config.cjs`, as in the examples repository) takes its default
-export, which Node 22 and later can `require`:
+export, which Node 22.12 and later (the package's minimum, the first 22.x that loads ES modules with `require`) can
+`require`:
 
 ```js
 // rollup.config.cjs

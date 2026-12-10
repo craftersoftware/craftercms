@@ -93,9 +93,12 @@ function patternNames(pattern, names = []) {
 	return names;
 }
 
-/** The `var` names of a function body, which belong to the whole function; nested functions keep their own. */
+/**
+ * The `var` names of a function body, which belong to the whole function; nested functions keep their own, and so do
+ * class static blocks (`class C { static { var x; } }`), which are `var` scopes of their own in ES2022.
+ */
 function varNames(node, names = []) {
-	if (!isNode(node) || /Function/.test(node.type)) return names;
+	if (!isNode(node) || /Function/.test(node.type) || node.type === 'StaticBlock') return names;
 	if (node.type === 'VariableDeclaration' && node.kind === 'var') {
 		node.declarations.forEach((declaration) => patternNames(declaration.id, names));
 	}
@@ -135,8 +138,10 @@ function declaredIn(node) {
 		case 'ClassExpression':
 			return node.id ? [node.id.name] : [];
 		case 'BlockStatement':
-		case 'StaticBlock':
 			return lexicalNames(node.body);
+		case 'StaticBlock':
+			// Its `var`s are its own, like a function body's (see varNames).
+			return node.body.reduce((names, statement) => varNames(statement, names), lexicalNames(node.body));
 		case 'SwitchStatement':
 			return lexicalNames(node.cases.flatMap((item) => item.consequent));
 		case 'CatchClause':

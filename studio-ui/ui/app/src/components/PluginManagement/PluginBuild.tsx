@@ -52,7 +52,7 @@ export function PluginBuild({ build, studioVersion }: PluginBuildProps) {
 		formatMessage(
 			{
 				defaultMessage:
-					"This plugin doesn't list CrafterCMS {studioLine} among the versions it supports, and this Studio runs {studioVersion}. It is loaded anyway, but it may not work."
+					"This plugin doesn't list CrafterCMS {studioLine} among the versions it supports, and this Studio runs {studioVersion}. Studio doesn't block it from loading, but it may not work."
 			},
 			{ studioVersion, studioLine: studioVersion?.split('.').slice(0, 2).join('.') }
 		);

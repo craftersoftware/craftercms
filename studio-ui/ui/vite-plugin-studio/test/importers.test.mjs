@@ -16,7 +16,8 @@
 
 // Covers which names src/importers.mjs reads from the modules that import a shared one. The virtual module that
 // stands in for it declares exactly these names, so a name read from something else (a local binding that shadows an
-// imported namespace) would become an invalid declaration such as `export const delete` (craftersoftware/craftercms#9655).
+// imported namespace) would be declared too, and a real read hidden by a wrongly scoped local would be missing
+// (craftersoftware/craftercms#9655). Scopes follow ES: function bodies and class static blocks own their `var`s.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAst } from 'rollup/parseAst';
@@ -35,6 +36,13 @@ describe('collectImportedNames', () => {
 			names: ['fetchAll', 'other'],
 			complete: true
 		});
+	});
+
+	it("keeps a static block's var inside the block", () => {
+		const code =
+			header +
+			`export function f() { class C { static { var content = {}; content.local; } } return content.fetchAll; }`;
+		assert.deepEqual(namesIn(code), { names: ['fetchAll'], complete: true });
 	});
 
 	it('ignores a parameter that shadows the namespace', () => {
