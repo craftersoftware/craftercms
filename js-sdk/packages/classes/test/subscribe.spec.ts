@@ -103,5 +103,4 @@ describe('Messenger', () => {
 			expect(received).to.deep.equal([MessageScope.Local]);
 		});
 	});
-
 });
