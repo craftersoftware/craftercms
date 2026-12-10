@@ -16,7 +16,7 @@
 
 import type { Locator, TestInfo } from '@playwright/test';
 import { captureMode } from './capture';
-import { errorState, settle, unpublishedDashlet } from './readiness';
+import { searchPageReady, settle, unpublishedDashlet } from './readiness';
 
 /** What a screen's listing shows: the pager's own total and how many rows (or cards) its first page renders. */
 export interface ListingState {
@@ -176,7 +176,7 @@ export async function observeListing(
 export function observeDashlet(scope: Locator): Promise<ListingState> {
 	const dashlet = unpublishedDashlet(scope);
 	return observeListing(
-		dashlet.locator('ul .MuiListItemButton-root'),
+		dashlet.locator('ul .MuiListItem-root:not(:has(.MuiSkeleton-root))'),
 		dashlet.getByText(PAGER_TEXT),
 		DASHBOARD_SUBJECT
 	);
@@ -299,10 +299,7 @@ export async function settleSearch(
 		await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
 		const page = scope.page();
 		await page.reload();
-		await settle(page, 'search', {
-			loaded: page.getByRole('heading', { name: 'Search', level: 2 }),
-			error: errorState(page.locator('body'))
-		});
+		await settle(page, 'search', searchPageReady(page.locator('body')));
 	}
 }
 

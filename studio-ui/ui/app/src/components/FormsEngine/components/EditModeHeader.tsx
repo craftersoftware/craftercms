@@ -31,7 +31,14 @@ import Box from '@mui/material/Box';
 import ItemTypeIcon from '../../ItemTypeIcon';
 import Typography from '@mui/material/Typography';
 import Chip, { chipClasses } from '@mui/material/Chip';
-import { defineMessages, FormattedMessage, type MessageDescriptor, useIntl } from 'react-intl';
+import {
+	defineMessages,
+	FormattedMessage,
+	type MessageDescriptor,
+	useIntl,
+	type MessageValue,
+	type MessageTag
+} from 'react-intl';
 import { EditOffOutlined, EditOutlined } from '@mui/icons-material';
 import CalendarTodayRounded from '@mui/icons-material/CalendarTodayRounded';
 import ItemPublishingTargetIcon from '../../ItemPublishingTargetIcon';
@@ -49,20 +56,35 @@ import { formHeaderTitleMinHeight, iconButtonSmallSize } from './formHeaderMetri
 
 export const formHeaderContainerName = 'formHeader';
 
-const copyMessages = defineMessages({
-	copyValue: { defaultMessage: 'Copy {value}' },
-	copied: { defaultMessage: 'Copied' },
-	copyFailed: { defaultMessage: 'Could not copy to the clipboard' }
-});
+const copyMessages = {
+	...defineMessages({
+		copied: { defaultMessage: 'Copied' },
+		copyFailed: { defaultMessage: 'Could not copy to the clipboard' }
+	}),
+	...defineMessages<{
+		copyValue: { value: MessageValue };
+	}>({
+		copyValue: {
+			defaultMessage: 'Copy {value}'
+		}
+	})
+};
 
 const tocMessages = defineMessages({
 	collapse: { defaultMessage: 'Collapse table of contents' },
 	expand: { defaultMessage: 'Expand table of contents' }
 });
 
-const dateMessages = defineMessages({
-	created: { defaultMessage: 'Created {when} by <who>who</who>' },
-	updated: { defaultMessage: 'Updated {when} by <who>who</who>' }
+const dateMessages = defineMessages<{
+	created: { when: MessageValue; who: MessageTag };
+	updated: { when: MessageValue; who: MessageTag };
+}>({
+	created: {
+		defaultMessage: 'Created {when} by <who>who</who>'
+	},
+	updated: {
+		defaultMessage: 'Updated {when} by <who>who</who>'
+	}
 });
 
 // Theme spacing units. The title row uses `columnGap`; the toggle also keeps a small end margin.
@@ -186,9 +208,12 @@ export function EditModeHeader({ isEmbedded, titleId }: { isEmbedded: boolean; t
 	const store = useJotaiStore();
 	const readonly = useAtomValue(atoms.readonly);
 	const isLargeContainer = useAtomValue(atoms.isLargeContainer);
+	const internalNameAtom = atoms.valueByFieldId[XmlKeys.internalName];
 	const itemLabel = isEmbedded
-		? (getFieldAtomValue(atoms.valueByFieldId[XmlKeys.internalName], store) as string)
-		: item.label;
+		? item && internalNameAtom
+			? (getFieldAtomValue(internalNameAtom, store) as string)
+			: ''
+		: (item?.label ?? '');
 	const typeIconItem: Pick<ContentItem, 'systemType' | 'mimeType'> = isEmbedded
 		? { systemType: 'component', mimeType: 'application/xml' }
 		: item;
@@ -224,7 +249,7 @@ export function EditModeHeader({ isEmbedded, titleId }: { isEmbedded: boolean; t
 				>
 					{itemLabel}
 				</Typography>
-				{item.savedAsDraft && <DraftChip />}
+				{item?.savedAsDraft && <DraftChip />}
 				{readonly && (
 					<Chip
 						sx={{ [`.${chipClasses.label}`]: { display: 'flex', alignItems: 'center' }, flexShrink: 0 }}
@@ -251,15 +276,17 @@ export function EditModeHeader({ isEmbedded, titleId }: { isEmbedded: boolean; t
 							minWidth: 0
 						}}
 					>
-						<CopyableValue value={item.path}>
-							<Box
-								component="span"
-								dir="ltr"
-								sx={{ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}
-							>
-								{item.path}
-							</Box>
-						</CopyableValue>
+						{item?.path && (
+							<CopyableValue value={item.path}>
+								<Box
+									component="span"
+									dir="ltr"
+									sx={{ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', minWidth: 0 }}
+								>
+									{item.path}
+								</Box>
+							</CopyableValue>
+						)}
 					</Typography>
 				</Box>
 			</Box>
@@ -312,6 +339,8 @@ export function EditModeMetadata() {
 	const item = useFormItem();
 	const localeConf = useLocale();
 	const { formatMessage } = useIntl();
+	// A new embedded component has no content item yet. The dates and state belong to a stored item.
+	if (!item) return null;
 	const formattedCreator = prettyPrintPerson(item.creator);
 	const formattedCreationDate = new Intl.DateTimeFormat(localeConf.localeCode, {
 		dateStyle: 'short'

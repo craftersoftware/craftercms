@@ -88,11 +88,22 @@ export const unpublishedDashlet = (scope: Locator) =>
 export function dashboardReady(scope: Locator): ReadyState {
 	const dashlet = unpublishedDashlet(scope);
 	return {
-		loaded: dashlet.locator('ul .MuiListItemButton-root'),
+		loaded: dashlet.locator('ul .MuiListItem-root:not(:has(.MuiSkeleton-root))'),
 		empty: dashlet.getByText('There are no unpublished items', { exact: true }),
 		error: errorState(dashlet)
 	};
 }
+
+/**
+ * The Search page, ready once its h1 title renders. Shared by the first load and the reloads that wait for the index.
+ * Below the h1 its error state is an h2, not the h3 of `errorState`. The error title sits directly in ErrorState's
+ * `section`; result card titles are h2 too (the item name), but inside the card header, so a card named "Error 404"
+ * is not an error.
+ */
+export const searchPageReady = (scope: Locator): ReadyState => ({
+	loaded: scope.getByRole('heading', { name: 'Search', level: 1 }),
+	error: scope.locator('section > h2', { hasText: /^Error\b/ })
+});
 
 /**
  * The project tools list, as shown by Project Tools and the tools panel's Project Tools dialog: the "Project Tools"

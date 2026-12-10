@@ -29,6 +29,7 @@ import { ControlSkeleton } from '../components/ControlSkeleton';
 import { ContentTypeField } from '../../../models';
 import ContentType from '../../../models/ContentType';
 import FormsEngineField from '../components/FormsEngineField';
+import './hostMembersImpl';
 import { FormsEngineAtoms, StableFormContext, StableGlobalContext } from './formsEngineContext';
 import { useControlPluginModule } from './controlPluginLoader';
 import { getControlDataSourceBindings } from '../dataSources/bindings';
@@ -37,6 +38,7 @@ import { useFieldDataSources } from '../dataSources/useFieldDataSources';
 import useContentTypes from '../../../hooks/useContentTypes';
 import { useDispatch } from 'react-redux';
 import { processPathMacros } from '../../../utils/path';
+import { getFormContextPath } from './formUtils';
 
 export interface ControlWrapperProps {
 	field: ContentTypeField;
@@ -144,7 +146,11 @@ export function ResolvedControlRenderer({
 			return processPathMacros({
 				path,
 				objectId: itemMeta?.id,
-				fullParentPath: item?.path ?? itemMeta?.pathInSite
+				fullParentPath: getFormContextPath({
+					item,
+					updatePath: stableForm?.props?.update?.path,
+					pathInSite: itemMeta?.pathInSite
+				})
 			});
 		},
 		[stableForm]

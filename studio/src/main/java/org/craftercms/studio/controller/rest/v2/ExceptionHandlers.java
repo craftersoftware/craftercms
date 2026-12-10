@@ -27,6 +27,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.craftercms.commons.config.profiles.ConfigurationProfileNotFoundException;
 import org.craftercms.commons.exceptions.InvalidManagementTokenException;
 import org.craftercms.commons.http.HttpUtils;
+import org.craftercms.commons.rest.RequestLogSanitizer;
 import org.craftercms.commons.security.exception.ActionDeniedException;
 import org.craftercms.commons.validation.ValidationException;
 import org.craftercms.commons.validation.ValidationResultAware;
@@ -396,6 +397,13 @@ public class ExceptionHandlers {
 	public Result handleUnrecognizedPropertyException(HttpServletRequest request, UnrecognizedPropertyException e) {
 		ApiResponse response = new ApiResponse(INVALID_PARAMS);
 		response.setMessage(format("Unrecognized '%s' property found in request", e.getPropertyName()));
+		return handleExceptionInternal(request, e, response);
+	}
+
+	@ExceptionHandler(StagingAlreadyEnabledException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	public Result handleStagingAlreadyEnabledException(HttpServletRequest request, StagingAlreadyEnabledException e) {
+		ApiResponse response = new ApiResponse(ApiResponse.STAGING_ALREADY_ENABLED);
 		return handleExceptionInternal(request, e, response);
 	}
 
@@ -795,19 +803,19 @@ public class ExceptionHandlers {
 		switch (logLevel) {
 			case DEBUG:
 				logger.debug("API endpoint '{}' failed with response '{}'",
-					HttpUtils.getFullRequestUri(request, true), response, e);
+					RequestLogSanitizer.sanitizeUri(HttpUtils.getFullRequestUri(request, true)), response, e);
 				break;
 			case WARN:
 				logger.warn("API endpoint '{}' failed with response '{}'",
-					HttpUtils.getFullRequestUri(request, true), response, e);
+					RequestLogSanitizer.sanitizeUri(HttpUtils.getFullRequestUri(request, true)), response, e);
 				break;
 			case INFO:
 				logger.info("API endpoint '{}' failed with response '{}'",
-					HttpUtils.getFullRequestUri(request, true), response, e);
+					RequestLogSanitizer.sanitizeUri(HttpUtils.getFullRequestUri(request, true)), response, e);
 				break;
 			case ERROR:
 				logger.error("API endpoint '{}' failed with response '{}'",
-					HttpUtils.getFullRequestUri(request, true), response, e);
+					RequestLogSanitizer.sanitizeUri(HttpUtils.getFullRequestUri(request, true)), response, e);
 				break;
 			default:
 				break;

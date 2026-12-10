@@ -21,7 +21,7 @@ import { DialogFooter } from '../DialogFooter';
 import Button from '@mui/material/Button';
 import { FormattedMessage, useIntl } from 'react-intl';
 import PrimaryButton from '../PrimaryButton';
-import React, { MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import React, { MouseEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
@@ -89,6 +89,7 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 	const mountedRef = useRef(true);
 	const dispatch = useDispatch();
 	const { formatMessage } = useIntl();
+	const sourceProjectLabelId = useId();
 
 	const validateForm = () => {
 		return !(
@@ -109,6 +110,7 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 			siteName: site.siteName,
 			description: site.description,
 			sandboxBranch: site.gitBranch,
+			enableStaging: site.enableStaging,
 			...(sourceSiteHasBlobStores && { readOnlyBlobStores: site.readOnlyBlobStores })
 		}).subscribe({
 			next: () => {
@@ -283,10 +285,11 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 								<Grid container spacing={3}>
 									<Grid size={12} data-field-id="sourceSiteId">
 										<FormControl fullWidth>
-											<InputLabel>
+											<InputLabel id={sourceProjectLabelId}>
 												<FormattedMessage defaultMessage="Project" />
 											</InputLabel>
 											<Select
+												labelId={sourceProjectLabelId}
 												value={site.sourceSiteId}
 												id="sourceSiteId"
 												name="sourceSiteId"
@@ -316,6 +319,7 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 										checkSiteNames={checkSiteNames}
 										handleInputChange={handleInputChange}
 										onKeyPress={onKeyPress}
+										sourceProjectStagingHelp
 									/>
 									{sourceSiteHasBlobStores && (
 										<Grid size={12} data-field-id="readOnlyBlobStores">
@@ -366,7 +370,7 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 										</Typography>
 										<Typography variant="body2" gutterBottom>
 											<span>
-												<FormattedMessage defaultMessage="Source project" />:{' '}
+												<FormattedMessage defaultMessage="Source Project" />:{' '}
 											</span>{' '}
 											{site.sourceSiteId}
 										</Typography>
@@ -417,6 +421,16 @@ export function DuplicateSiteDialogContainer(props: DuplicateSiteDialogContainer
 											<FormattedMessage defaultMessage="Git Branch" />:
 										</span>
 										{` ${site.gitBranch ? site.gitBranch : 'master'}`}
+									</Typography>
+									<Typography variant="body2" gutterBottom>
+										<span>
+											<FormattedMessage defaultMessage="Enable Staging" />:{' '}
+										</span>
+										{site.enableStaging ? (
+											<FormattedMessage defaultMessage="Yes" />
+										) : (
+											<FormattedMessage defaultMessage="No" />
+										)}
 									</Typography>
 									{sourceSiteHasBlobStores && (
 										<Typography variant="body2" gutterBottom>

@@ -2,7 +2,7 @@
 
 > Companion to [`type-builder-forms-engine.md`](type-builder-forms-engine.md). Read this before designing or changing dynamic controls, data sources, FE form controllers, plugin loading, or TB plugin discovery.
 
-Last updated: 2026-11-04
+Last updated: 2026-11-18
 
 ## 1. Why plugins are part of the core design
 
@@ -38,7 +38,7 @@ installed site:
   /config/studio/static-assets/plugins/<plugin-id-path>/...
 ```
 
-Plugins can also deliver content types and therefore type-local files such as `form-definition.xml`, `config.xml`, `controller.groovy`, thumbnails, and potentially `form-controller.js`.
+Plugins can also deliver content types and therefore type-local files such as `form-definition.xml`, `controller.groovy`, thumbnails, and potentially `form-controller.js`. Do not ship a type-local `config.xml`: since 5.0.0.2 nothing reads it, so anything put there is silently ignored. Former `config.xml` settings (`paths`, `previewable`, `delete-dependencies`, `copy-dependencies`, `allowed-roles`, …) go in `form-definition.xml` (see [type-builder-forms-engine.md §3](type-builder-forms-engine.md#form-definitionxml)).
 
 The `installation` block performs declarative XML auto-wiring. Important fields:
 
@@ -350,6 +350,8 @@ function MyPicker({ field, inputId, labelId, value, setValue }) {
 | `className`         | `string`                                  | Class name on the wrapper element.                                   |
 
 The default wrapper takes its `sx` from `fieldSx` on the contribution.
+
+> **Outside a form.** `FormsEngineField` and `useFieldValue` on `craftercms.formsEngine.controls` load their implementation on first use. A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
 
 ### Control, hook and XML contracts
 
