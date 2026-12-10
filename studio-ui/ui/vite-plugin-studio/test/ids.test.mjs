@@ -133,6 +133,21 @@ const project = createProject({
 		export default descriptor;
 	`,
 	'src/descriptor.js': `export default { id: 'org.example.plugin', widgets: { Imported: 'imported' } };`,
+	// \`__proto__: value\` sets the widgets map's prototype and creates no key (ES B.3.1), so it is no widget; a shorthand or
+	// a method named \`__proto__\` does create one.
+	'src/proto-setter.js': `
+		export default { id: 'org.example.plugin', widgets: { '__proto__': null, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-setter-bare.js': `
+		export default { id: 'org.example.plugin', widgets: { __proto__: null, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-shorthand.js': `
+		const __proto__ = () => null;
+		export default { id: 'org.example.plugin', widgets: { __proto__, 'org.example.plugin.Panel': () => null } };
+	`,
+	'src/proto-method.js': `
+		export default { id: 'org.example.plugin', widgets: { __proto__() { return null; }, 'org.example.plugin.Panel': () => null } };
+	`,
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
@@ -220,6 +235,19 @@ for (const [name, run] of Object.entries(tools)) {
 				build('src/index.js', { widgetIdPrefix: 'error' }),
 				/src[\\/]index\.js: Panel, org\.example\.pluginX/
 			);
+		});
+
+		it('does not count a __proto__ prototype setter as a widget, but counts a shorthand or method of that name', async () => {
+			for (const file of ['proto-setter', 'proto-setter-bare']) {
+				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
+				assert.deepEqual(warnings, []);
+			}
+			for (const file of ['proto-shorthand', 'proto-method']) {
+				await assert.rejects(
+					build(`src/${file}.js`, { widgetIdPrefix: 'error' }),
+					new RegExp(`src[\\\\/]${file}\\.js: __proto__`)
+				);
+			}
 		});
 
 		it('says nothing when every widget id starts with the plugin id', async () => {
