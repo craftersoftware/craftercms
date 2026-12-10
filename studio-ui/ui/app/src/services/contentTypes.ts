@@ -61,7 +61,11 @@ import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
 import { ajax, AjaxError, AjaxResponse } from 'rxjs/ajax';
 import { DEFAULT_CONTENT_TYPE_PREVIEW_IMAGE_URL } from '../utils/constants';
 
-/** Remaps legacy form-definition control types to FE2 built-ins at parse time. */
+/**
+ * Remaps legacy form-definition control types to FE2 built-ins at parse time (#9293).
+ * `link-input`, `link-textarea` and `linked-dropdown` are intentionally not remapped: they never worked in 4.x and
+ * were dropped (decision on #9293), so stored fields of those types render as UnknownControl.
+ */
 const legacyTypeRemap: Record<string, string> = {
 	disabled: 'checkbox',
 	'internal-name': 'input'
