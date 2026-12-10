@@ -27,6 +27,9 @@
 //
 // Icons are not Map entries, so `keys()`, `entries()`, `forEach()` and `size` no longer list them. Nothing in this
 // repository enumerates the registry (checked for craftersoftware/craftercms#9658).
+//
+// The ten icons that the global menu renders on every page are the exception: they are registered as entries, so the
+// table is not loaded for them (env/globalMenuIcons.ts, W11, ledger L180).
 
 import { lazy, type ComponentType } from 'react';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
