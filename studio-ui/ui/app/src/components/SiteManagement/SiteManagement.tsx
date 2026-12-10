@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import AddIcon from '@mui/icons-material/Add';
 import SkeletonSitesGrid from '../SitesGrid/SitesGridSkeleton';
@@ -100,6 +100,8 @@ export function SiteManagement() {
 	const [isDuplicateDialogFromCreateDialog, setIsDuplicateDialogFromCreateDialog] = useState(false);
 	const [disabledSitesLookup, setDisabledSitesLookup] = useSpreadState({});
 	const [confirmDeleteState, setConfirmDeleteState] = useSpreadState(confirmDeleteInitialState);
+	// Project whose Configuration dialog opens as soon as it becomes the active project.
+	const configurationSiteIdRef = useRef<string>(null);
 
 	useEffect(() => {
 		const subscription = hasGlobalPermissions('create_site', 'edit_site', 'delete_site', 'duplicate_site').subscribe(
@@ -170,10 +172,7 @@ export function SiteManagement() {
 		publishingStatusDialogState.onOpen();
 	};
 
-	const onConfigurationClick = (site: Site) => {
-		if (site.id !== active) {
-			dispatch(changeSite(site.id));
-		}
+	const openConfigurationDialog = () => {
 		dispatch(
 			pushDialog({
 				component: createComponentId('WidgetDialog'),
@@ -190,6 +189,26 @@ export function SiteManagement() {
 				}
 			})
 		);
+	};
+
+	// The Configuration tool reads and writes the active project. For another project, the dialog opens once that
+	// project is active. When the switch fails, the active project does not change and no dialog opens.
+	useEffect(() => {
+		if (configurationSiteIdRef.current !== null && configurationSiteIdRef.current === active) {
+			configurationSiteIdRef.current = null;
+			openConfigurationDialog();
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [active]);
+
+	const onConfigurationClick = (site: Site) => {
+		if (site.id === active) {
+			configurationSiteIdRef.current = null;
+			openConfigurationDialog();
+		} else {
+			configurationSiteIdRef.current = site.id;
+			dispatch(changeSite(site.id));
+		}
 	};
 
 	const onDuplicateSiteClick = (siteId: string) => {
