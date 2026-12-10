@@ -169,5 +169,7 @@ describe('ListItemValidity accessible cue', () => {
 		const tooltip = document.body.querySelector('[role="tooltip"]');
 		assert.ok(tooltip);
 		assert.match(tooltip.textContent ?? '', /Invalid item\nInternal Name: exceeds max length/);
+		// The visually hidden cue is already in the row's accessible name, so the tooltip must not duplicate it via aria-describedby.
+		assert.equal(row.hasAttribute('aria-describedby'), false);
 	});
 });

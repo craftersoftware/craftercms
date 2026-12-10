@@ -89,7 +89,7 @@ export function ListItemValidity({
 				) : null
 			}
 		>
-			<ListItemButton component="div" {...buttonProps}>
+			<ListItemButton component="div" {...buttonProps} aria-describedby={buttonProps?.['aria-describedby']}>
 				{invalid && (
 					<Box
 						component="span"
