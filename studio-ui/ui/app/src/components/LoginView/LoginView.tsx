@@ -54,6 +54,7 @@ import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
 import { loginDialogPaperProps } from './loginDialogPaper';
+import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
 
 export interface SystemLang {
 	id: string;
@@ -586,6 +587,18 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 				startIcon={<LanguageRounded />}
 			>
 				{formatMessage(translations.languageDropDownLabel)}
+				{/* The ring is an outline, so it does not grow the scroll height. This box does. */}
+				<Box
+					aria-hidden
+					sx={{
+						position: 'absolute',
+						left: 0,
+						width: '100%',
+						pointerEvents: 'none',
+						bottom: `-${focusRingWidth + focusRingOffset}px`,
+						height: `${focusRingWidth + focusRingOffset}px`
+					}}
+				/>
 			</Button>
 			<Menu
 				anchorEl={buttonRef.current}
@@ -696,6 +709,10 @@ export function LoginViewContainer(props: LoginViewProps) {
 				fullWidth
 				open={true}
 				maxWidth="xs"
+				// Scroll the dialog, not the paper. The paper stays overflow:visible so the language
+				// control under it is not clipped. `safe center` keeps today's centering when the
+				// panel fits, and pins it to the start when it does not, so the top stays reachable.
+				scroll="body"
 				sx={(theme) => ({
 					transition: 'all 600ms ease',
 					'& .MuiInput-input': { backgroundColor: theme.palette.background.paper },
@@ -705,7 +722,21 @@ export function LoginViewContainer(props: LoginViewProps) {
 					},
 					opacity: isFetching ? 0.2 : 1
 				})}
-				slotProps={{ paper: loginDialogPaperProps }}
+				slotProps={{
+					paper: loginDialogPaperProps,
+					container: {
+						sx: {
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'center',
+							justifyContent: 'center',
+							'@supports (justify-content: safe center)': {
+								justifyContent: 'safe center'
+							},
+							'&::after': { display: 'none' }
+						}
+					}
+				}}
 				aria-labelledby="loginDialog"
 			>
 				<Box component="main" id={STUDIO_MAIN_CONTENT_ID} tabIndex={-1} sx={mainLandmarkSx}>

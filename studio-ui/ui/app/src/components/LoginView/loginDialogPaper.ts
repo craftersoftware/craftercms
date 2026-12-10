@@ -24,7 +24,9 @@ import type { PaperProps } from '@mui/material/Paper';
  */
 export const loginDialogPaperProps: Pick<PaperProps, 'sx' | 'style'> = {
 	sx: {
-		minWidth: 300,
+		// 300px only while the viewport can hold the panel and MUI's 32px dialog margins.
+		// Below that (320 CSS px) the floor would force horizontal overflow.
+		minWidth: 'min(300px, calc(100% - 64px))',
 		overflow: 'visible',
 		backgroundColor: (theme) => theme.palette.background.paper,
 		backgroundImage: 'none'
