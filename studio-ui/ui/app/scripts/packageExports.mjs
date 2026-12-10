@@ -27,16 +27,19 @@
  *   that a reader needs no knowledge of the package layout.
  * - `notProvided`: the shared-library subpaths `craftercms.modules` does not serve (`unprovidedSubpaths` in the contract
  *   file, D-56), which the preset turns into a build error instead of a plugin that fails at load.
- * @param {{ contract: ReadonlyArray<{ path: string, since: string, exports: ReadonlyArray<string> }>, unprovidedSubpaths: ReadonlyArray<string>, packageName: string, version: string }} options
+ * - `bundled`: the shared-library subpaths the preset bundles into the plugin instead of reading them from Studio
+ *   (`bundledSubpaths` in the contract file, D-58).
+ * @param {{ contract: ReadonlyArray<{ path: string, since: string, exports: ReadonlyArray<string> }>, unprovidedSubpaths: ReadonlyArray<string>, bundledSubpaths: ReadonlyArray<string>, packageName: string, version: string }} options
  */
-export function contractJsonOf({ contract, unprovidedSubpaths, packageName, version }) {
+export function contractJsonOf({ contract, unprovidedSubpaths, bundledSubpaths, packageName, version }) {
 	return {
 		name: packageName,
 		version,
 		modules: Object.fromEntries(
 			contract.map(({ path, since, exports }) => [`${packageName}/${path}`, { since, exports: [...exports] }])
 		),
-		notProvided: [...unprovidedSubpaths]
+		notProvided: [...unprovidedSubpaths],
+		bundled: [...bundledSubpaths]
 	};
 }
 

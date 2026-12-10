@@ -93,6 +93,13 @@ export default function studioPlugin(options = {}) {
 	let contractExports = options.contractExports ?? (() => undefined);
 	// Shared-library subpaths Studio does not serve, from the same contract.json (D-56); importing one fails the build.
 	let notProvided = new Set();
+	// Shared-library subpaths that are pure data and so are bundled into the plugin instead of being read from Studio
+	// (D-58), from the same contract.json. Studio owns the list: there is no option for an author to add to it, because
+	// whether a subpath is safe to bundle depends on the library version Studio ships, and the check in generateBundle
+	// for a bundled copy of a shared library is what catches a stateful one.
+	let bundled = new Set();
+	const isBundledSubpath = (specifier) =>
+		[...bundled].some((subpath) => specifier === subpath || specifier.startsWith(`${subpath}/`));
 	// Outside the contract, a studio-ui import is bundled like any other dependency.
 	const isShared = (specifier) =>
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
@@ -259,6 +266,7 @@ export default function studioPlugin(options = {}) {
 			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
 			if (!options.contractExports) contractExports = contract.exportsOf;
 			notProvided = contract.notProvided;
+			bundled = contract.bundled;
 			warned.clear();
 			foreignWidgetIds.clear();
 		},
@@ -298,6 +306,8 @@ export default function studioPlugin(options = {}) {
 				}
 				return null;
 			}
+			// Left to the other resolvers: the plugin carries it, and Rollup keeps only the names that are used.
+			if (bundled.has(source)) return null;
 			if (notProvided.has(source)) {
 				// It can't be read from Studio (the registry would throw when the plugin loads) nor bundled (a second copy
 				// of the library's internals, which generateBundle rejects), so the build stops here, at the import.
@@ -339,9 +349,12 @@ export default function studioPlugin(options = {}) {
 				for (const id of Object.keys(chunk.modules)) {
 					const specifier = specifierOfInstalledModule(id);
 					// Which studio-ui paths may be bundled is for the contract to say (#9655, spec W4), not this check.
+					// A subpath the contract has Studio's plugins bundle (D-58) is the one exception: its files are in the
+					// shared library's package, and only those are let through.
 					if (
 						specifier &&
 						!studioUiSpecifier.test(specifier) &&
+						!isBundledSubpath(specifier) &&
 						(isShared(specifier) || isShared(packageName(specifier)))
 					) {
 						bundled.push(`${chunk.fileName} bundles ${id}.`);

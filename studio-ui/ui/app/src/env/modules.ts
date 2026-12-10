@@ -79,7 +79,7 @@ import * as useSiteList from '../hooks/useSiteList';
 import * as subjects from '../utils/subjects';
 import * as dialogs from '../utils/dialogs';
 import * as definePlugin from '../utils/definePlugin';
-import { contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
+import { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
 
 /** A module namespace object: what `import * as x from '...'` gives, or an object shaped like one. */
 export type PluginModule = Record<string, unknown>;
@@ -162,10 +162,11 @@ const barrels = new Map<string, PluginModule>([
 
 // Deep imports the barrel can't answer: their default export, or (for a path that is not a barrel member) their named
 // exports, are not in it. Answering them with the barrel would hand the plugin the barrel as the default, or `undefined`
-// members; they are not provided, so a plugin fails at load by name instead (and the preset fails its build first, as
-// the list is in `contract.json`). The list lives in the contract file, which explains it (D-56); env/modules.test.ts
-// keeps it complete by checking every subpath in the packages' `exports`.
-const notInBarrel = new Set(unprovidedSubpaths);
+// members; they are not provided, so a plugin fails at load by name instead. The preset keeps a plugin from getting
+// there: it fails the build at an unprovided subpath and bundles a bundled one (`contract.json`, D-56 and D-58). Both
+// lists live in the contract file, which explains them; env/modules.test.ts keeps them complete by checking every
+// subpath in the packages' `exports`.
+const notInBarrel = new Set([...unprovidedSubpaths, ...bundledSubpaths]);
 
 // `@scope/package/path` or `package/path`: the package, then the path inside it.
 const deepImport = /^((?:@[^/]+\/)?[^/]+)\/(.+)$/;

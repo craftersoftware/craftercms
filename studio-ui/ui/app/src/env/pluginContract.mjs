@@ -106,22 +106,22 @@ export const contract = Object.freeze([
  * package with its subpaths (#9655, spec W4; decision D-56). Studio answers a deep `@mui/*` import from the package's
  * barrel (`fromBarrel` in env/modules.ts), which is only right when the barrel has what the file exports: these files
  * have a default export the barrel lacks under any name `fromBarrel` tries, or (answered with the barrel itself) named
- * exports it lacks, such as the 59 translations of `@mui/material/locale`. Answering them would hand a plugin the
- * barrel, or `undefined` members, with no error.
+ * exports it lacks. Answering them would hand a plugin the barrel, or `undefined` members, with no error.
  *
- * `contract.json` lists them, so the preset fails the build of a plugin that imports one, naming it; at runtime the
- * registry returns `undefined` for them, so a plugin built without that check fails at load by name too. They are not
- * imported one by one to serve them because the registry is synchronous: everything it serves is in Studio's startup
- * bundle (`@mui/material/locale` alone is about 130 kB of source), and none is needed by Studio itself. Serving any of
- * them later is an addition, not a breaking change.
+ * `contract.json` lists them (as `notProvided`), so the preset fails the build of a plugin that imports one, naming it;
+ * at runtime the registry returns `undefined` for them, so a plugin built without that check fails at load by name too.
+ * They are not imported one by one to serve them because the registry is synchronous: everything it serves is in
+ * Studio's startup bundle, and none of these is needed by Studio itself. Serving any of them later is an addition, not
+ * a breaking change. A subpath that is safe to bundle goes in {@link bundledSubpaths} instead, so that a plugin can use
+ * it.
  *
- * Kept complete for the installed MUI by env/modules.test.ts, which checks every subpath in the packages' `exports`.
+ * Kept complete for the installed MUI by env/modules.test.ts, which checks every subpath in the packages' `exports`
+ * against this list and {@link bundledSubpaths}.
  * @type {ReadonlyArray<string>}
  */
 export const unprovidedSubpaths = Object.freeze([
 	'@mui/material/ButtonBase/TouchRipple',
 	'@mui/material/DefaultPropsProvider',
-	'@mui/material/locale',
 	'@mui/material/useLazyRipple',
 	'@mui/material/zero-styled',
 	'@mui/system/DefaultPropsProvider',
@@ -138,3 +138,27 @@ export const unprovidedSubpaths = Object.freeze([
 	'@mui/utils/useLocalStorageState',
 	'@mui/utils/useRovingTabIndex'
 ]);
+
+/**
+ * Subpaths of the shared libraries that the preset bundles into the plugin, although their package is shared (#9655,
+ * spec W4; decision D-58, which supersedes the locale part of D-56). `contract.json` lists them (as `bundled`): the
+ * preset resolves an import of one like any other dependency, and its build check for a bundled copy of a shared
+ * library exempts the files under them, and only those.
+ *
+ * Only a subpath that is pure data, with no React context and no module-level state that must be one per page, belongs
+ * here, because a second copy of such a module is harmless. `@mui/material/locale` is that: 59 translation objects and
+ * `buildFormatNumber` (`Intl.NumberFormat`). It is bundled instead of served because the registry is synchronous (see
+ * {@link unprovidedSubpaths}: its ~130 kB of source would sit in Studio's startup bundle), and a plugin that
+ * imports `{ esES }` ends up with about 2 kB of it after tree-shaking.
+ *
+ * Why Studio owns this list and a plugin author can't extend it (no preset option in 5.0): whether a subpath is safe
+ * to bundle depends on the library version Studio ships, which a plugin's author doesn't see. A stateful subpath that
+ * was bundled would duplicate the library's context or singletons next to Studio's, and an author option would turn off
+ * the build check that catches exactly that. Adding a subpath later is an addition, not a breaking change. It must not
+ * also be in {@link unprovidedSubpaths}.
+ *
+ * Serving these on demand through a Studio loader was considered and rejected for now: it needs an async registry API
+ * to save a few kB per plugin (D-58).
+ * @type {ReadonlyArray<string>}
+ */
+export const bundledSubpaths = Object.freeze(['@mui/material/locale']);

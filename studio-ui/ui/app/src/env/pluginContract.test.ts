@@ -23,7 +23,8 @@
  *   the legacy namespaces join it in W8). The preset declares these names on Studio's module, so a name missing from
  *   the list is missing in plugins built with Rolldown, and an extra one is a name plugins cannot get.
  * - Each path is a module of the package, under the package name the contract uses, and `contract.json` lists the
- *   same specifiers with the same names, and the shared-library subpaths the registry does not serve (D-56).
+ *   same specifiers with the same names, the shared-library subpaths the registry does not serve (D-56) and the ones the
+ *   preset bundles instead (D-58).
  * The `exports` map and its resolution by real tools are covered in env/packageExports.test.ts.
  */
 
@@ -33,7 +34,7 @@ import { describe, it } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 // The registry reaches the Redux store through the hooks, which reads `window` when it loads.
 import '../../test/stringListDomSetup.mjs';
-import { contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
+import { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
 import { contractJsonOf } from '../../scripts/packageExports.mjs';
 
 const { modules, contractModules } = await import('./modules.ts');
@@ -90,6 +91,7 @@ describe('contract.json', () => {
 		} = contractJsonOf({
 			contract,
 			unprovidedSubpaths,
+			bundledSubpaths,
 			packageName: studioUiPackageName,
 			version: '6.0.0'
 		});
@@ -105,10 +107,28 @@ describe('contract.json', () => {
 		const { notProvided } = contractJsonOf({
 			contract,
 			unprovidedSubpaths,
+			bundledSubpaths,
 			packageName: studioUiPackageName,
 			version: '6.0.0'
 		});
 		assert.deepEqual(notProvided, [...unprovidedSubpaths]);
 		for (const specifier of notProvided) assert.equal(modules.has(specifier), false, specifier);
+	});
+
+	it('lists the subpaths the preset bundles into a plugin; the registry serves none of them (D-58)', () => {
+		const { bundled, notProvided } = contractJsonOf({
+			contract,
+			unprovidedSubpaths,
+			bundledSubpaths,
+			packageName: studioUiPackageName,
+			version: '6.0.0'
+		});
+		assert.deepEqual(bundled, [...bundledSubpaths]);
+		assert.ok(bundled.includes('@mui/material/locale'));
+		for (const specifier of bundled) {
+			assert.equal(modules.has(specifier), false, `${specifier} is not served`);
+			// One or the other: a path that is bundled can't also be an error to import.
+			assert.equal(notProvided.includes(specifier), false, `${specifier} is also listed as not provided`);
+		}
 	});
 });

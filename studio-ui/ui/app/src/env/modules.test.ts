@@ -102,9 +102,10 @@ describe('craftercms.modules: shared libraries', () => {
 		}
 	});
 
-	it('answers a file only when the barrel has its named exports, else does not provide it (D-56)', () => {
+	it('answers a file only when the barrel has its named exports, else does not provide it (D-56, D-58)', () => {
 		// A path that is not a barrel member is answered with the barrel itself, which is only right when the barrel has
-		// every name the file exports: `@mui/material/locale` (59 translations) would otherwise give plugins `undefined`.
+		// every name the file exports: `@mui/material/locale` (59 translations) would otherwise give plugins `undefined`. It is
+		// not served: the preset bundles it into the plugin instead (D-58).
 		const require = createRequire(import.meta.url);
 		for (const packageName of ['@mui/material', '@mui/system', '@mui/utils']) {
 			const barrel = require(packageName);

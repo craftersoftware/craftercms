@@ -34,26 +34,42 @@ import { studioUiSpecifier } from './shared.mjs';
  *   contract) leaves every studio-ui import read from Studio and nothing reported, as before the map existed.
  *
  * `notProvided`: the subpaths of shared libraries that Studio's `craftercms.modules` does not serve (the file's
- * `notProvided`, D-56), such as `@mui/material/locale`. They can't be bundled either (the plugin would carry a second
- * copy of the library's internals), so importing one is a build error. Empty without a map, or for a `contract.json`
- * written before the list existed.
+ * `notProvided`, D-56), such as `@mui/material/zero-styled`. They can't be bundled either (the plugin would carry a
+ * second copy of the library's internals), so importing one is a build error. Empty without a map, or for a
+ * `contract.json` written before the list existed.
+ *
+ * `bundled`: the subpaths of shared libraries that are bundled into the plugin instead of being read from Studio (the
+ * file's `bundled`, D-58), such as `@mui/material/locale`: pure data, so a second copy is harmless. Studio owns the
+ * list, which is why it comes from `contract.json` and not from a preset option: whether a subpath is safe to bundle
+ * depends on the library version Studio ships, and an author option would turn off the check for a bundled copy of
+ * the library's internals. Empty without a map, or for a `contract.json` written before the list existed.
  *
  * A `contract.json` that cannot be read is reported through `warn` and treated as no map, so the build goes on.
  * @param {string | null} studioUiFile the installed package.json (`findStudioUi` in src/build-info.mjs), or null.
  * @param {(message: string) => void} warn
- * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, notProvided: ReadonlySet<string> }}
+ * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
  */
 export function contractOf(studioUiFile, warn) {
-	const noMap = { exportsOf: () => undefined, notProvided: new Set() };
+	const noMap = { exportsOf: () => undefined, notProvided: new Set(), bundled: new Set() };
 	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
 	if (!file || !existsSync(file)) return noMap;
 	let exportsBySpecifier;
 	let notProvided;
+	let bundled;
 	try {
-		const { modules, notProvided: unprovided = [] } = JSON.parse(readFileSync(file, 'utf8'));
+		const {
+			modules,
+			notProvided: unprovided = [],
+			bundled: bundledSubpaths = []
+		} = JSON.parse(readFileSync(file, 'utf8'));
 		if (!modules || typeof modules !== 'object') throw new Error('it has no "modules" object');
-		if (!Array.isArray(unprovided) || !unprovided.every((specifier) => typeof specifier === 'string')) {
-			throw new Error('its "notProvided" is not a list of specifiers');
+		for (const [key, list] of [
+			['notProvided', unprovided],
+			['bundled', bundledSubpaths]
+		]) {
+			if (!Array.isArray(list) || !list.every((specifier) => typeof specifier === 'string')) {
+				throw new Error(`its "${key}" is not a list of specifiers`);
+			}
 		}
 		// A Map, so a specifier such as `@craftercms/studio-ui/constructor` is not found on an object's prototype.
 		exportsBySpecifier = new Map(
@@ -66,6 +82,7 @@ export function contractOf(studioUiFile, warn) {
 			})
 		);
 		notProvided = new Set(unprovided);
+		bundled = new Set(bundledSubpaths);
 	} catch (error) {
 		warn(
 			`Could not read ${file}: ${error.message}. Every @craftercms/studio-ui import is read from Studio and none is checked against the contract.`
@@ -78,6 +95,7 @@ export function contractOf(studioUiFile, warn) {
 			const names = exportsBySpecifier.get(specifier);
 			return names ? [...names] : null;
 		},
-		notProvided
+		notProvided,
+		bundled
 	};
 }

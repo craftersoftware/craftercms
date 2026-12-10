@@ -232,8 +232,8 @@ runtime.
 - A shared import is still in the output (for example `external: ['react']` in the Rollup or Vite config). Remove it
   from `external`: the preset reads it from Studio itself.
 - A module of a shared library was bundled anyway (the plugin is not first in line to resolve imports).
-- An import of a shared-library subpath that Studio does not provide (for example `@mui/material/locale` or
-  `@mui/utils/omitEventHandlers`, which MUI's root export can't stand in for). The installed studio-ui's
+- An import of a shared-library subpath that Studio does not provide (for example `@mui/utils/omitEventHandlers`
+  or `@mui/material/zero-styled`, which MUI's root export can't stand in for). The installed studio-ui's
   `contract.json` lists them as `notProvided`.
 - An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
   See "One build per entry".
@@ -270,11 +270,21 @@ own. For a `@craftercms/studio-ui` specifier the map gives:
   reported and every studio-ui import is read from Studio. An unreadable `contract.json` is a warning and counts as
   none.
 
-The file also lists, as `notProvided`, the subpaths of shared libraries that `craftercms.modules` does not serve
-(MUI files whose exports its root barrel lacks, such as `@mui/material/locale`). Importing one fails the build: it
-can't be read from Studio, and bundling it would put a second copy of the library's internals in the plugin.
+The file also lists two kinds of shared-library subpath that `craftercms.modules` does not serve:
 
-The `contractExports` option replaces the map's exported names (not `notProvided`); the tests use it.
+- `notProvided`: MUI files whose exports its root barrel lacks, such as `@mui/material/zero-styled`. Importing one
+  fails the build: it can't be read from Studio, and bundling it would put a second copy of the library's internals in
+  the plugin.
+- `bundled`: subpaths that are pure data, so a second copy is harmless. Today that is `@mui/material/locale`: its
+  translations and `buildFormatNumber` have no React context and no state. The preset bundles them like any other
+  dependency, and tree-shaking keeps what you import (`import { esES } from '@mui/material/locale'` adds about 2 kB).
+  The build check for a bundled shared library lets these files through and nothing else of `@mui/material`.
+
+Studio owns both lists, and there is no option to add to them: whether a subpath is safe to bundle depends on the
+library version Studio ships, and an author option would switch off the check that catches a stateful module bundled
+next to Studio's copy.
+
+The `contractExports` option replaces the map's exported names (not `notProvided` or `bundled`); the tests use it.
 
 ## Dialogs and the message bus
 

@@ -25,7 +25,12 @@ import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
 import { codeOf, createProject, evaluate, markers, tools } from './helpers.mjs';
-import { contract, studioUiPackageName, unprovidedSubpaths } from '../../app/src/env/pluginContract.mjs';
+import {
+	bundledSubpaths,
+	contract,
+	studioUiPackageName,
+	unprovidedSubpaths
+} from '../../app/src/env/pluginContract.mjs';
 import { contractJsonOf } from '../../app/scripts/packageExports.mjs';
 
 const project = createProject({
@@ -104,6 +109,7 @@ for (const [name, build] of Object.entries(tools)) {
 const studioContractJson = contractJsonOf({
 	contract,
 	unprovidedSubpaths,
+	bundledSubpaths,
 	packageName: studioUiPackageName,
 	version: '6.0.0'
 });
@@ -122,8 +128,21 @@ const withMap = installed(studioContractJson);
 const withUnprovidedImport = createProject({
 	'node_modules/@craftercms/studio-ui/contract.json': JSON.stringify(studioContractJson),
 	'src/index.js': `
-		import { zhCN } from '@mui/material/locale';
-		export default { id: 'test', ui: [zhCN] };
+		import { useRovingTabIndex } from '@mui/utils/useRovingTabIndex';
+		export default { id: 'test', ui: [useRovingTabIndex] };
+	`
+});
+const withBundledImport = createProject({
+	'node_modules/@craftercms/studio-ui/contract.json': JSON.stringify(studioContractJson),
+	'src/index.js': `
+		import { Button } from '@mui/material';
+		import { esES } from '@mui/material/locale';
+		export default { id: 'test', ui: [Button, esES] };
+	`,
+	// The same subpath through a plugin that lists the preset after the resolvers (which makes no difference to it).
+	'src/locale-only.js': `
+		import { esES } from '@mui/material/locale';
+		export default { id: 'test', ui: [esES] };
 	`
 });
 const withBrokenMap = installed('{ "name": "@craftercms/studio-ui" }');
@@ -131,6 +150,7 @@ after(() => {
 	withMap.dispose();
 	withBrokenMap.dispose();
 	withUnprovidedImport.dispose();
+	withBundledImport.dispose();
 });
 
 for (const [name, build] of Object.entries(tools)) {
@@ -160,7 +180,51 @@ for (const [name, build] of Object.entries(tools)) {
 		it('fails the build of a plugin importing a subpath Studio does not provide, naming it', async () => {
 			await assert.rejects(
 				build(withUnprovidedImport.root, 'src/index.js', [studioPlugin({ root: withUnprovidedImport.root })]),
-				/Studio does not provide "@mui\/material\/locale"/
+				/Studio does not provide "@mui\/utils\/useRovingTabIndex"/
+			);
+		});
+
+		it('bundles a pure-data subpath the contract lists, with only the names it imports (D-58)', async () => {
+			// `@mui/material` itself stays shared: `Button` is read from Studio, `esES` and its helper are in the plugin.
+			const output = await build(withBundledImport.root, 'src/index.js', [
+				studioPlugin({ root: withBundledImport.root })
+			]);
+			const code = codeOf(output);
+			assert.ok(code.includes(markers.localeEs), 'the esES data is bundled');
+			assert.ok(!code.includes(markers.localeZh), 'a locale the plugin does not import is dropped');
+			assert.ok(!code.includes(markers.mui), 'no other @mui/material file is bundled');
+			assert.ok(code.includes('("@mui/material")'), 'the package itself is still read from Studio');
+			assert.ok(!code.includes('("@mui/material/locale")'), 'the subpath is not read from Studio');
+			const { default: descriptor } = await evaluate(withBundledImport, output, {
+				'@mui/material': { Button: 'studio button' }
+			});
+			assert.equal(descriptor.ui[0], 'studio button');
+			assert.equal(descriptor.ui[1].name, markers.localeEs);
+		});
+
+		it('builds a plugin whose only shared import is the bundled subpath, with no registry reads', async () => {
+			const output = await build(withBundledImport.root, 'src/locale-only.js', [
+				studioPlugin({ root: withBundledImport.root })
+			]);
+			assert.ok(!codeOf(output).includes('readShared("'), 'nothing is read from Studio');
+			const { default: descriptor } = await evaluate(withBundledImport, output, {});
+			assert.equal(descriptor.ui[0].name, markers.localeEs);
+		});
+
+		it('still reports a bundled copy of the shared package itself next to the bundled subpath', async () => {
+			// The exemption is for the contract's subpaths only: a resolver that bundles `@mui/material` is still an error.
+			const resolvesMuiItself = {
+				name: 'resolves-mui-itself',
+				enforce: 'pre',
+				resolveId: (source) =>
+					source === '@mui/material' ? { id: `${withBundledImport.root}/node_modules/@mui/material/index.js` } : null
+			};
+			await assert.rejects(
+				build(withBundledImport.root, 'src/index.js', [
+					resolvesMuiItself,
+					studioPlugin({ root: withBundledImport.root })
+				]),
+				/must not end up in the plugin/
 			);
 		});
 
