@@ -17,9 +17,9 @@
 /**
  * The build manifest (`<file>.stamp.json`) has one runtime purpose: before a plugin is imported, telling whether it is
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
- * session, skipped entirely once the legacy global is loaded, any failure means unknown), and that `registerPlugin`
- * takes the build info only from the plugin's own descriptor: one console notice on a version mismatch, none when the
- * plugin has no build info (unknown), and the plugin is registered either way. `importPlugin` is covered end to end
+ * session, skipped entirely once the legacy global is loaded, any failure or a request that never answers means
+ * unknown), and that `registerPlugin` takes the build info only from the plugin's own descriptor: one console notice
+ * on a version mismatch, none when the plugin has no build info (unknown), and the plugin is registered either way. `importPlugin` is covered end to end
  * with its environment (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is
  * preloaded in parallel with the manifest fetch and imported only after it, and the registration never waits for the
  * running Studio's version (craftersoftware/craftercms#9655).
@@ -30,7 +30,8 @@ import { afterEach, describe, it, mock } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 import type PluginDescriptor from '../models/PluginDescriptor';
 
-const { ensureLegacyGlobalFor, fetchPluginStamp, importPlugin, registerPlugin } = await import('./plugin.ts');
+const { buildFileUrl, ensureLegacyGlobalFor, fetchPluginStamp, importPlugin, registerPlugin } =
+	await import('./plugin.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { plugins } = await import('../utils/constants.ts');
 
@@ -67,19 +68,44 @@ describe('fetchPluginStamp', () => {
 		assert.deepEqual(await fetchPluginStamp(source), stamp);
 		assert.equal(
 			fetchMock.mock.calls[0].arguments[0],
-			`http://studio.test/studio/1/plugin/editorial/file?type=control&name=${source.name}&filename=index.js.stamp.json`
+			`http://studio.test${buildFileUrl({ ...source, file: 'index.js.stamp.json' })}`
 		);
 	});
 
 	it('uses the default file name when the builder has none', async () => {
 		const fetchMock = respondWith(() => Response.json(stamp));
-		await fetchPluginStamp({ site: 'editorial', type: 'control', name: 'default-file' });
-		assert.match(fetchMock.mock.calls[0].arguments[0] as string, /filename=index\.js\.stamp\.json$/);
+		const source = { site: 'editorial', type: 'control', name: 'default-file' };
+		await fetchPluginStamp(source);
+		assert.equal(
+			fetchMock.mock.calls[0].arguments[0],
+			`http://studio.test${buildFileUrl({ ...source, file: 'index.js.stamp.json' })}`
+		);
 	});
 
 	it('is unstamped when Studio answers 404', async () => {
 		respondWith(() => new Response('{"message":"File not found"}', { status: 404 }));
 		assert.equal(await fetchPluginStamp(entry()), undefined);
+	});
+
+	it('is unstamped when Studio never answers, so a plugin waiting on its manifest still loads', async () => {
+		mock.timers.enable({ apis: ['setTimeout'] });
+		// A request that only ever ends by being aborted, as a stalled connection would.
+		const fetchMock = mock.method(
+			globalThis,
+			'fetch',
+			(_url: string, init: RequestInit) =>
+				new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+		);
+		try {
+			const pending = fetchPluginStamp(entry());
+			// Well past the timeout in services/plugin.ts (PLUGIN_STAMP_TIMEOUT_MS, 10 s).
+			mock.timers.tick(60_000);
+			assert.equal(await pending, undefined);
+			assert.equal(fetchMock.mock.callCount(), 1);
+		} finally {
+			// `mock.restoreAll` leaves fake timers on, and the tests after this one wait on real ones.
+			mock.timers.reset();
+		}
 	});
 
 	it('is unstamped when Studio answers 500', async () => {
@@ -313,7 +339,9 @@ describe('importPlugin', () => {
 			assert.ok(!plugins.has(ignored.id));
 			const notices = warn.mock.calls.filter((call) => /different descriptors/.test(String(call.arguments[0])));
 			assert.equal(notices.length, 1);
-			assert.match(String(notices[0].arguments[0]), new RegExp(`name=${source.name}.*Studio loads \`plugin\``));
+			const message = String(notices[0].arguments[0]);
+			assert.ok(message.includes(`"${buildFileUrl(source)}"`), message);
+			assert.match(message, /Studio loads `plugin`/);
 		});
 	});
 

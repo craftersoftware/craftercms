@@ -115,7 +115,10 @@ export interface PluginBuildInfo {
 }
 
 export interface PluginDescriptor {
-	/** Stable plugin identity; used for registry keys and duplicate detection — must be a non-empty string. */
+	/**
+	 * Stable plugin identity, a non-empty string; the registry key. Files whose descriptors share an id merge into one
+	 * record (`registerPlugin` in services/plugin.ts).
+	 */
 	id: string;
 	// name: string;
 	// version: string;

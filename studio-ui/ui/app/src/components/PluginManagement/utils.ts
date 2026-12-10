@@ -22,9 +22,7 @@
 import type { PluginRecord } from '../../models/Plugin';
 import type PluginFileBuilder from '../../models/PluginFileBuilder';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
-
-// Studio's default plugin entry file name (`DEFAULT_FILE_NAME` in services/plugin.ts).
-const DEFAULT_ENTRY_FILE = 'index.js';
+import { DEFAULT_PLUGIN_FILE_NAME } from '../../utils/constants';
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -43,7 +41,7 @@ export function getPluginStampBuilder(site: string, plugin: PluginRecord): Plugi
 		const match = pattern.exec(path);
 		return match ? [{ site, type: match[1], name: match[2], file: match[3], id: plugin.id }] : [];
 	});
-	return builders.find((builder) => builder.file === DEFAULT_ENTRY_FILE) ?? builders[0];
+	return builders.find((builder) => builder.file === DEFAULT_PLUGIN_FILE_NAME) ?? builders[0];
 }
 
 /**

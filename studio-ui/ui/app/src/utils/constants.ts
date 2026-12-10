@@ -116,6 +116,13 @@ export const SITE_COOKIE_NAME = 'crafterSite';
 export const XSRF_TOKEN_HEADER_NAME = 'X-XSRF-TOKEN';
 export const XSRF_TOKEN_COOKIE_NAME = 'XSRF-TOKEN';
 
+/**
+ * The entry file Studio loads when a plugin reference names none (services/plugin.ts). Plugin Management reads that
+ * file's build manifest first when a plugin installed several (components/PluginManagement/utils.ts). Kept here rather
+ * than in services/plugin.ts because every export of a service must be a function (env/codebase-bridge.tsx).
+ */
+export const DEFAULT_PLUGIN_FILE_NAME = 'index.js';
+
 export const plugins = new Map<string, PluginDescriptorWithSource>();
 
 export const components = new Map<string, WidgetRecord>();

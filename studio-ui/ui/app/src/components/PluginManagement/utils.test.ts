@@ -19,9 +19,12 @@
  * plugin was built for without loading the plugin's code (craftersoftware/craftercms#9655): which manifest is used,
  * and which plugins are asked for one at all.
  */
+// utils.ts reads Studio's default entry file name from utils/constants.ts, whose extensionless imports need the loader.
+import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getPluginStampBuilder, loadManifestBuilds } from './utils.ts';
+
+const { getPluginStampBuilder, loadManifestBuilds } = await import('./utils.ts');
 
 const plugin = (...paths: string[]) => pluginWithId('org.example.apod', ...paths);
 const pluginWithId = (id: string, ...paths: string[]) => ({

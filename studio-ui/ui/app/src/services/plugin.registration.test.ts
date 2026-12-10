@@ -15,17 +15,21 @@
  */
 
 /**
- * How `registerPlugin` treats an id it has seen before (craftersoftware/craftercms#9655, repeated plugin ids). The
- * preset stamps the plugin YAML's id on every entry, so one plugin's files all carry the same id, and Studio loads them
- * from three places (Widget, the FE2 control loader, the FE2 data-source loader). The folder (site + plugin id + type +
- * name) decides what a repeat means:
- * - same folder: another file of the same plugin. Contributions merge, the file's own stylesheets and scripts are added
- *   (resolved against its own folder, once per URL), and the version check runs;
- * - different folder: two plugins share an id. The second is skipped with an error and nothing of it is registered;
- *   `importPlugin` rejects so the loader shows its error state;
- * - no folder to compare (no source, or no plugin id in it): merges as in 4.x and warns once per id in development.
+ * How `registerPlugin` treats an id it has seen before (craftersoftware/craftercms#9655, decision D-24). The preset
+ * stamps the plugin YAML's id on every entry (spec W15), so one plugin's files all carry the same id, and Studio loads
+ * them from three places (Widget, the FE2 control loader, the FE2 data-source loader). Every repeat merges, as in 4.x
+ * (#9655 leaves refusing repeated ids out of scope); what differs is what else happens:
+ * - another file or entry of the same plugin install (same normalised `source.id`; site, type, name and file don't
+ *   matter): contributions merge, the file's own stylesheets and scripts are added (resolved against its own folder,
+ *   once per URL), the version check runs, and nothing is reported. This covers a multi-entry plugin such as
+ *   craftercms/authoring-ui-plugin-examples#7 (widget library, form control and data source in three `{type}/{name}`
+ *   folders) and the same plugin loaded again from another site after a site switch;
+ * - two plugin installs that share a descriptor id: merged the same way, with one console warning per id naming both
+ *   folders. `importPlugin` resolves, so the loaders carry on;
+ * - no install identity (no source, or no plugin id in it): merges as in 4.x, silently.
  * It also covers how the loaders' ids compare: the ui.xml `id` and the form definition's `pluginId` name the same
- * folder when they differ only in surrounding spaces or in `/` versus `.`.
+ * install when they differ only in surrounding spaces or in `/` versus `.`. Expected asset URLs come from
+ * `buildFileUrl`, so the tests hold for either plugin file URL form (query string today, path style with #9656).
  */
 
 import assert from 'node:assert/strict';
@@ -36,7 +40,7 @@ import type PluginDescriptor from '../models/PluginDescriptor';
 import type PluginFileBuilder from '../models/PluginFileBuilder';
 import type { ControlProps } from '../components/FormsEngine/types';
 
-const { importPlugin, registerPlugin } = await import('./plugin.ts');
+const { buildFileUrl, importPlugin, registerPlugin } = await import('./plugin.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { components, plugins } = await import('../utils/constants.ts');
 const { getRegisteredControlContribution } = await import('../components/FormsEngine/controls/registry.ts');
@@ -72,8 +76,8 @@ afterEach(() => {
 
 const hrefs = () => appended.map(({ attributes }) => attributes.href ?? attributes.src);
 
-function folder(id: string, name = 'example', file = 'index.js'): PluginFileBuilder {
-	return { site: 'editorial', type: 'apps', name, file, id };
+function folder(id: string, name = 'example', file = 'index.js', type = 'apps', site = 'editorial'): PluginFileBuilder {
+	return { site, type, name, file, id };
 }
 
 function widget(): ComponentType {
@@ -90,7 +94,7 @@ function control(): ComponentType<ControlProps> {
 
 const dataSource = (type: string) => ({ type, interfaces: ['item' as const], capabilities: [], create: () => ({}) });
 
-describe('the same id from the same folder (another file of the same plugin)', () => {
+describe('the same id from the same plugin install (another file or entry of the plugin)', () => {
 	it('merges contributions, adds the second file’s assets from its own source, and keeps the first source', () => {
 		const id = unique('org.example.same');
 		const [first, second] = [unique('org.example.WidgetA'), unique('org.example.WidgetB')];
@@ -109,11 +113,10 @@ describe('the same id from the same folder (another file of the same plugin)', (
 		);
 		assert.ok(components.has(first) && components.has(second));
 		assert.deepEqual(Object.keys(plugins.get(id).widgets), [first, second]);
-		const path = `/studio/1/plugin/editorial/file?type=apps&name=example`;
 		assert.deepEqual(hrefs(), [
-			`${path}&filename=a.css&pluginId=${id}`,
-			`${path}&filename=b.css&pluginId=${id}`,
-			`${path}&filename=b.js&pluginId=${id}`
+			buildFileUrl({ ...firstSource, file: 'a.css' }),
+			buildFileUrl({ ...secondSource, file: 'b.css' }),
+			buildFileUrl({ ...secondSource, file: 'b.js' })
 		]);
 		assert.deepEqual(
 			appended.map(({ tag }) => tag),
@@ -148,8 +151,8 @@ describe('the same id from the same folder (another file of the same plugin)', (
 		assert.equal(hrefs()[1], 'https://cdn.example.com/x.js', 'absolute URLs are used as written');
 	});
 
-	it('treats the ui.xml id and the form definition pluginId as one folder when they differ in spaces or / versus .', () => {
-		const error = mock.method(console, 'error', () => {});
+	it('treats the ui.xml id and the form definition pluginId as one install when they differ in spaces or / versus .', () => {
+		const warn = mock.method(console, 'warn', () => {});
 		const id = unique('org.example.normalised');
 		const [first, second] = [unique('org.example.WidgetA'), unique('org.example.WidgetB')];
 		registerPlugin({ id, widgets: { [first]: widget() } } as PluginDescriptor, folder(id));
@@ -157,82 +160,113 @@ describe('the same id from the same folder (another file of the same plugin)', (
 			...folder(` ${id.replace(/\./g, '/')} `),
 			site: 'editorial '
 		});
-		assert.equal(error.mock.callCount(), 0);
+		assert.equal(warn.mock.callCount(), 0);
 		assert.ok(components.has(second));
+	});
+	it('merges the entries of a multi-entry plugin (examples#7: library, control/apod, datasource/apod-image)', async () => {
+		const warn = mock.method(console, 'warn', () => {});
+		const error = mock.method(console, 'error', () => {});
+		const id = unique('org.example.entries');
+		const widgetId = unique(`${id}.Panel`);
+		const [controlType, dataSourceType] = [unique('org-example-apod'), unique('org-example-apod-image')];
+		const entries = {
+			library: { id, widgets: { [widgetId]: widget() }, stylesheets: ['library.css'] },
+			control: { id, controls: { [controlType]: { Component: control() } }, stylesheets: ['control.css'] },
+			datasource: { id, dataSources: { [dataSourceType]: dataSource(dataSourceType) } }
+		};
+		const sources = {
+			library: folder(id, 'library', 'index.js', 'apps'),
+			control: folder(id, 'apod', 'index.js', 'control'),
+			datasource: folder(id, 'apod-image', 'index.js', 'datasource')
+		};
+		mock.method(pluginLoaderEnv, 'isLegacyGlobalLoaded', () => true);
+		mock.method(pluginLoaderEnv, 'getStudioVersion', () => Promise.resolve(undefined));
+		// Each entry file URL imports its own descriptor, as the three bundles of examples#7 do.
+		const modules = new Map(
+			Object.entries(sources).map(([entry, source]) => [buildFileUrl(source), entries[entry as keyof typeof entries]])
+		);
+		mock.method(pluginLoaderEnv, 'importModule', async (url: string) => ({
+			default: [...modules].find(([path]) => url.endsWith(path))?.[1]
+		}));
+		for (const source of Object.values(sources)) await importPlugin(source);
+		assert.ok(components.has(widgetId));
+		assert.ok(getRegisteredControlContribution(controlType), 'the control entry is registered');
+		assert.ok(dataSourceModuleRegistry.get(dataSourceType), 'the data source entry is registered');
+		assert.deepEqual(hrefs(), [
+			buildFileUrl({ ...sources.library, file: 'library.css' }),
+			buildFileUrl({ ...sources.control, file: 'control.css' })
+		]);
+		assert.equal(warn.mock.callCount(), 0);
+		assert.equal(error.mock.callCount(), 0);
+	});
+
+	it('merges the same plugin loaded again from another site after a site switch, without a notice', () => {
+		const warn = mock.method(console, 'warn', () => {});
+		const error = mock.method(console, 'error', () => {});
+		const id = unique('org.example.sites');
+		const siteB = folder(id, 'example', 'index.js', 'apps', 'siteB');
+		assert.equal(registerPlugin({ id, stylesheets: ['a.css'] } as PluginDescriptor, folder(id)), true);
+		assert.equal(registerPlugin({ id, stylesheets: ['a.css'] } as PluginDescriptor, siteB), false);
+		assert.equal(hrefs()[1], buildFileUrl({ ...siteB, file: 'a.css' }), 'the second site’s own asset URL');
+		assert.equal(warn.mock.callCount(), 0);
+		assert.equal(error.mock.callCount(), 0);
 	});
 });
 
-describe('the same id from a different folder (two plugins share an id)', () => {
-	it('logs an error naming the id and both folders, and registers nothing of the second plugin', () => {
+describe('the same id from two plugin installs (two plugins share a descriptor id)', () => {
+	it('merges both, adds the second plugin’s assets, and warns once per id naming both folders', () => {
+		const warn = mock.method(console, 'warn', () => {});
 		const error = mock.method(console, 'error', () => {});
-		const id = unique('org.example.collision');
-		const kept = unique('org.example.Kept');
-		const skipped = unique('org.example.Skipped');
-		const [controlType, dataSourceType] = [unique('org-example-control'), unique('org-example-ds')];
-		const firstSource = folder(id, 'first');
-		registerPlugin({ id, widgets: { [kept]: widget() }, stylesheets: ['a.css'] } as PluginDescriptor, firstSource);
-		const record = plugins.get(id);
-		appended = [];
+		const id = unique('org.example.shared');
+		const [firstInstall, secondInstall] = [unique('org.example.first'), unique('org.example.second')];
+		const [kept, added] = [unique('org.example.Kept'), unique('org.example.Added')];
+		const controlType = unique('org-example-control');
+		const firstSource = folder(firstInstall, 'one');
+		const secondSource = folder(secondInstall, 'apod', 'index.js', 'control');
+		registerPlugin({ id, widgets: { [kept]: widget() } } as PluginDescriptor, firstSource);
 
 		const result = registerPlugin(
 			{
 				id,
-				widgets: { [skipped]: widget() },
-				locales: { xx: { greeting: 'hi' } },
+				widgets: { [added]: widget() },
 				stylesheets: ['b.css'],
-				scripts: ['b.js'],
-				controls: { [controlType]: { Component: control() } },
-				dataSources: { [dataSourceType]: dataSource(dataSourceType) }
+				controls: { [controlType]: { Component: control() } }
 			} as unknown as PluginDescriptor,
-			folder(id, 'second')
+			secondSource
 		);
+		registerPlugin({ id } as PluginDescriptor, secondSource);
 
 		assert.equal(result, false);
-		assert.equal(error.mock.callCount(), 1);
-		const message = String(error.mock.calls[0].arguments[0]);
-		const path = id.replace(/\./g, '/');
+		assert.equal(error.mock.callCount(), 0);
+		assert.equal(warn.mock.callCount(), 1);
+		const message = String(warn.mock.calls[0].arguments[0]);
 		assert.match(message, new RegExp(`"${id}"`));
-		assert.ok(message.includes(`plugins/${path}/apps/first`), message);
-		assert.ok(message.includes(`plugins/${path}/apps/second`), message);
-		assert.match(message, /Give one of the two plugins its own id/);
-		assert.equal(components.has(skipped), false);
-		assert.equal(getRegisteredControlContribution(controlType), undefined);
-		assert.equal(dataSourceModuleRegistry.get(dataSourceType), undefined);
-		assert.equal(appended.length, 0);
-		assert.equal(plugins.get(id), record, 'the first plugin’s record is untouched');
-		assert.equal(plugins.get(id).locales, undefined);
+		assert.ok(message.includes(`plugins/${firstInstall.replace(/\./g, '/')}/apps/one`), message);
+		assert.ok(message.includes(`plugins/${secondInstall.replace(/\./g, '/')}/control/apod`), message);
+		assert.match(message, /Give each plugin its own id/);
+		assert.ok(components.has(kept) && components.has(added));
+		assert.ok(getRegisteredControlContribution(controlType));
+		assert.deepEqual(hrefs(), [buildFileUrl({ ...secondSource, file: 'b.css' })]);
+		assert.equal(plugins.get(id).source, firstSource, 'the record keeps the first source');
 	});
 
-	it('skips before the FE preflight, so an invalid contribution of the second plugin does not throw', () => {
-		mock.method(console, 'error', () => {});
-		const id = unique('org.example.collision-invalid');
-		registerPlugin({ id } as PluginDescriptor, folder(id, 'first'));
-		assert.doesNotThrow(() =>
-			registerPlugin(
-				{
-					id,
-					controls: { [unique('org-example-bad')]: { Component: 'not a component' } }
-				} as unknown as PluginDescriptor,
-				folder(id, 'second')
-			)
-		);
-	});
-
-	it('makes importPlugin reject with the same message, so the loader shows its error state', async () => {
-		mock.method(console, 'error', () => {});
-		const id = unique('org.example.collision-import');
-		registerPlugin({ id } as PluginDescriptor, folder(id, 'first'));
+	it('lets importPlugin resolve, so the loader that asked carries on', async () => {
+		mock.method(console, 'warn', () => {});
+		const id = unique('org.example.shared-import');
+		registerPlugin({ id } as PluginDescriptor, folder(unique('org.example.first')));
 		const notice = mock.fn();
 		mock.method(pluginLoaderEnv, 'isLegacyGlobalLoaded', () => true);
 		mock.method(pluginLoaderEnv, 'getStudioVersion', () => Promise.resolve('5.0.0').then(notice));
 		mock.method(pluginLoaderEnv, 'importModule', async () => ({ default: { id } }));
-		await assert.rejects(importPlugin(folder(id, 'second')), /already used by the plugin in site "editorial"/);
-		assert.equal(notice.mock.callCount(), 0, 'no version check for a skipped plugin');
+		const plugin = await importPlugin(folder(unique('org.example.second')));
+		assert.equal(plugin.id, id);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(notice.mock.callCount(), 1, 'the version check runs as for any registration');
 	});
 });
 
-describe('no folder to compare (no source, or no plugin id in it)', () => {
-	it('merges as before, adds no assets for the repeat, and warns once per id in development', () => {
+describe('no install identity (no source, or no plugin id in it)', () => {
+	it('merges as before, silently, adding a repeat’s assets against its own legacy folder', () => {
 		const warn = mock.method(console, 'warn', () => {});
 		const id = unique('org.example.unidentified');
 		const [first, second, third] = [1, 2, 3].map(() => unique('org.example.Widget'));
@@ -241,22 +275,19 @@ describe('no folder to compare (no source, or no plugin id in it)', () => {
 		registerPlugin({ id, widgets: { [second]: widget() }, stylesheets: ['b.css'] } as PluginDescriptor, legacy);
 		registerPlugin({ id, widgets: { [third]: widget() } } as PluginDescriptor);
 		assert.ok([first, second, third].every((widgetId) => components.has(widgetId)));
-		assert.equal(appended.length, 0);
-		assert.equal(warn.mock.callCount(), 1);
-		assert.match(String(warn.mock.calls[0].arguments[0]), new RegExp(`"${id}" was registered again`));
+		assert.deepEqual(hrefs(), [buildFileUrl({ ...legacy, file: 'b.css' })]);
+		assert.equal(warn.mock.callCount(), 0);
 	});
 
-	it('does not compare a folder against a record without one', () => {
-		const error = mock.method(console, 'error', () => {});
-		mock.method(console, 'warn', () => {});
+	it('does not compare an install against a record without one', () => {
+		const warn = mock.method(console, 'warn', () => {});
 		const id = unique('org.example.mixed');
 		const second = unique('org.example.Widget');
 		registerPlugin({ id } as PluginDescriptor);
 		registerPlugin({ id, widgets: { [second]: widget() } } as PluginDescriptor, folder(id, 'anywhere'));
-		assert.equal(error.mock.callCount(), 0);
+		assert.equal(warn.mock.callCount(), 0);
 		assert.ok(components.has(second));
 	});
-
 	it('refuses the assets of a descriptor without a source, and says nothing when it has none', () => {
 		const error = mock.method(console, 'error', () => {});
 		registerPlugin({ id: unique('org.example.umd-plain') } as PluginDescriptor);

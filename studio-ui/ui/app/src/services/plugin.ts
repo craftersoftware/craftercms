@@ -20,7 +20,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import LookupTable from '../models/LookupTable';
 import { augmentTranslations } from '../utils/i18n';
 import { hasConflictingPluginExports, pluginExportOf } from '../utils/pluginExport';
-import { components, plugins } from '../utils/constants';
+import { components, DEFAULT_PLUGIN_FILE_NAME as DEFAULT_FILE_NAME, plugins } from '../utils/constants';
 import type PluginDescriptor from '../models/PluginDescriptor';
 import type { PluginBuildInfo } from '../models/PluginDescriptor';
 import PluginFileBuilder from '../models/PluginFileBuilder';
@@ -44,8 +44,6 @@ import { controlMap as descriptorControlMap } from '../components/ContentTypeMan
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
 import { CONTROL_API_VERSION, type AnyValue, type ControlProps } from '../components/FormsEngine/types';
 import type { Validator } from '../components/FormsEngine/lib/validators';
-
-const DEFAULT_FILE_NAME = 'index.js';
 
 type ControlContributionCommit = {
 	typeKey: string;
@@ -150,6 +148,7 @@ function toRequestUrl(url: string): string {
  * bundle twice (plugin files are served with `Cache-Control: no-store`). The build info that registered plugins show
  * comes from the plugin's own code (`descriptor.build`), not from here; Plugin Management only falls back to the
  * manifest for plugins whose code wasn't loaded (craftersoftware/craftercms#9655, spec W2).
+ * @internal Studio's own type; every export of this module also reaches plugins as `craftercms.services.plugin`.
  */
 export interface PluginStamp extends PluginBuildInfo {
 	externals: string[];
@@ -202,24 +201,39 @@ function toPluginStamp(value: unknown): PluginStamp | undefined {
 const stamps = new Map<string, Promise<PluginStamp | undefined>>();
 
 /**
+ * How long a manifest request may take before it counts as missing. `importPlugin` waits for the manifest of a plugin
+ * that may need the legacy global (#9656, W8), so a request that never settles would otherwise hold the plugin, and
+ * the widget, form control or data source waiting on it, forever. Unstamped is the safe answer: the plugin gets the
+ * legacy global and loads as plugins always have. The manifest is a small JSON file served by the same endpoint as
+ * the bundle, so a healthy request takes a fraction of this.
+ */
+const PLUGIN_STAMP_TIMEOUT_MS = 10_000;
+
+/**
  * Reads the stamp of a plugin file. Any failure (404 or 500, which is what Studio answers for a file that does not
- * exist; a network error; a body that is not JSON) means unstamped, which the callers treat as unknown, never as an
- * error.
+ * exist; a network error; a body that is not JSON; no answer within {@link PLUGIN_STAMP_TIMEOUT_MS}) means unstamped,
+ * which the callers treat as unknown, never as an error.
+ * @internal Studio's plugin loader and Plugin Management use it; it is not part of the plugin API.
  */
 export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
 	const url = toRequestUrl(
 		buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` })
 	);
 	if (!stamps.has(url)) {
+		// The timer covers the body too: a response whose body stalls is aborted the same way.
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), PLUGIN_STAMP_TIMEOUT_MS);
 		stamps.set(
 			url,
-			fetch(url).then(
-				async (response) => {
-					if (!response.ok) return undefined;
-					return toPluginStamp(await response.json().catch(() => undefined));
-				},
-				() => undefined
-			)
+			fetch(url, { signal: controller.signal })
+				.then(
+					async (response) => {
+						if (!response.ok) return undefined;
+						return toPluginStamp(await response.json().catch(() => undefined));
+					},
+					() => undefined
+				)
+				.finally(() => clearTimeout(timer))
 		);
 	}
 	return stamps.get(url);
@@ -230,6 +244,7 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
  * what it needs through `craftercms.modules`; one without (old, or the manifest is missing: unknown) is assumed to need
  * the global and gets it before it evaluates, which is how every plugin has worked so far. Once the global is loaded
  * nobody needs to ask, so the manifest isn't fetched at all (#9655, spec W2 and W8).
+ * @internal Used by `importPlugin`; it is not part of the plugin API.
  */
 export async function ensureLegacyGlobalFor(fileBuilder: PluginFileBuilder): Promise<void> {
 	if (pluginLoaderEnv.isLegacyGlobalLoaded()) return;
@@ -326,12 +341,9 @@ export function importPlugin(
 			if (!plugin?.id || typeof plugin.id !== 'string') {
 				throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
 			}
-			// Always register: when the id is already known (e.g. widget host loaded first), the registration still
-			// installs any new FE controls/dataSources contributions. A plugin skipped because another plugin's folder
-			// already uses its id rejects here, so the loader that asked shows its own error state instead of carrying on
-			// as if this file's widgets, controls or data sources existed (the id is the other plugin's).
-			const registration = register(plugin, source);
-			if (registration.outcome === 'skipped') throw new Error(registration.message);
+			// Always register: when the id is already known (the widget host loaded first, or another entry of the same
+			// plugin did), the registration still installs this file's FE controls and data sources, and its assets.
+			registerPlugin(plugin, source);
 			// The build check never holds up the registration: it runs whenever the version is known, if ever.
 			pluginLoaderEnv.getStudioVersion().then(
 				(studioVersion) => notifyBuildMismatch(plugin, studioVersion),
@@ -346,40 +358,48 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
 }
 
 /**
- * Where a plugin's files live, as the identity that tells "another file of the same plugin" from "another plugin with
- * the same id". Studio serves plugin files from `/config/studio/static-assets/plugins/${id}/${type}/${name}/<file>`
- * (`studio.configuration.plugin.base.pattern`), so one folder is site + plugin id + type + name; the file name is not
- * part of it. A source without a plugin id is served from the site's legacy `plugin-folder-pattern` and has no folder
- * identity here.
+ * The plugin install a file belongs to: the normalised plugin id of its source (`source.id`), or `null` when the source
+ * has none (served from the site's legacy `plugin-folder-pattern`, or no source at all: the UMD path, programmatic
+ * calls). Studio installs a plugin under `/config/studio/static-assets/plugins/${id as folders}/`
+ * (`studio.configuration.plugin.base.pattern`) and each of its entries under a `{type}/{name}/` folder there: the
+ * widget library, form control and data source of craftercms/authoring-ui-plugin-examples#7 are `library`,
+ * `control/apod` and `datasource/apod-image` of one plugin, and the preset stamps the YAML id on all three (spec W15).
+ * So type, name and file tell entries apart, not plugins. Nor does the site: the `plugins` registry lives as long as the
+ * page, and switching sites (`changeSite`) doesn't reload it, so the same plugin installed in two sites is one
+ * registration (craftersoftware/craftercms#9655, decision D-24).
+ *
+ * The loaders fill the id from different places: `Widget` passes the ui.xml `<plugin>` record (its `id` attribute),
+ * the FE2 control and data-source loaders pass the form definition's `plugin.pluginId`. Both name the same install, so
+ * the id is trimmed and `/` read as `.`: Studio turns every `.` of the id into a folder (`pluginId.replace('.', '/')` in
+ * `ConfigurationServiceInternalImpl.getPluginFile`), which makes `org/example/x` and `org.example.x` one install.
  */
-interface PluginFolder {
-	key: string;
-	description: string;
+function pluginInstallOf(source: PluginFileBuilder | undefined): string | null {
+	return source?.id == null ? null : String(source.id).trim().replace(/\//g, '.') || null;
 }
+
+/** Where a source's file lives, for notices: `site "editorial", plugins/org/example/x/control/apod`. */
+function describeSource(source: PluginFileBuilder, install: string): string {
+	return `site "${source.site}", plugins/${install.replace(/\./g, '/')}/${source.type}/${source.name}`;
+}
+
+// Descriptor ids already reported as arriving from two plugin installs, so each id is reported once.
+const sharedAcrossInstalls = new Set<string>();
 
 /**
- * The three loaders fill the id from different places: `Widget` passes the ui.xml `<plugin>` record (its `id`
- * attribute; `site` set by the uiConfig reducer), the FE2 control and data-source loaders pass the form definition's
- * `plugin.pluginId`. Both name the same folder, so they are normalised the way Studio resolves them: trimmed, and with
- * `/` read as `.`, because Studio turns every `.` of the id into a folder (`pluginId.replace('.', '/')` in
- * `ConfigurationServiceInternalImpl.getPluginFile`), which makes `org/example/x` and `org.example.x` one folder.
+ * Two plugin installs that give their descriptors the same id (#9655, D-24). Studio merges them, as it always has:
+ * refusing a repeated id is out of scope for #9655, and a skipped plugin would be a harder failure than a mixed record.
+ * The warning names both folders so the author can tell why a widget, control or data source seems to belong to
+ * another plugin. Plugins built with `@craftercms/vite-plugin-studio` can't get here by accident: their descriptor id is
+ * their own YAML id, which is also their install folder.
  */
-function normalizePluginId(id: unknown): string {
-	return id == null ? '' : String(id).trim().replace(/\//g, '.');
+function notifySharedId(id: string, first: string, second: string): void {
+	if (sharedAcrossInstalls.has(id)) return;
+	sharedAcrossInstalls.add(id);
+	console.warn(
+		`Plugin id "${id}" is used by two plugins: ${first} and ${second}. Their widgets, controls, data sources and ` +
+			`locales were merged into one plugin record. Give each plugin its own id.`
+	);
 }
-
-function pluginFolderOf(source: PluginFileBuilder | undefined): PluginFolder | null {
-	const id = normalizePluginId(source?.id);
-	if (!source || !id) return null;
-	const [site, type, name] = [source.site, source.type, source.name].map((part) => String(part ?? '').trim());
-	return {
-		key: [site, id, type, name].join('\n'),
-		description: `site "${site}", plugins/${id.replace(/\./g, '/')}/${type}/${name}`
-	};
-}
-
-// Ids already warned about being registered again without a folder to compare, so each is told once.
-const unidentifiedRepeats = new Set<string>();
 
 // Assets already added to the page. A file imported again (widgets, then the forms engine) registers again, and two
 // files of a plugin may list the same stylesheet; either way the page gets each one once.
@@ -415,26 +435,18 @@ function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder 
 		.forEach((src) => appendScript(src));
 }
 
-type Registration = { outcome: 'registered' } | { outcome: 'merged' } | { outcome: 'skipped'; message: string };
-
 /**
- * Registers a plugin descriptor. One id may arrive several times:
+ * Registers a plugin descriptor. One id may arrive several times: another entry of the same plugin (each entry of a
+ * plugin built with `@craftercms/vite-plugin-studio` carries the YAML id), the same file imported again by another
+ * loader (widgets, then the forms engine), or the same plugin from another site after a site switch.
  *
  * - **First time:** stores the descriptor with its `source`, registers its widgets, locales, FE `dataSources` and
  *   `controls`, adds its stylesheets and scripts, and runs the version check. Returns `true`.
- * - **Same id from the same folder** (another file of the same plugin, or the same file imported again by another
- *   loader; see {@link pluginFolderOf}): merges widgets, locales, utils, dataSources and controls onto the stored
- *   descriptor, adds this file's stylesheets and scripts resolved against its own source, and runs the version check.
- *   Returns `false`. The stored `source` stays the first file's: every file of a folder shares site, id, type and name,
- *   which is what `source` is used for (resolving asset names, the folder identity), so the first one is as good as any
- *   and keeping it means a record never changes folder.
- * - **Same id from a different folder** (two plugins share an id): logs an error naming the id and both folders, and
- *   skips this registration entirely: no FE contributions, widgets, locales or assets. Returns `false`. The folder is
- *   compared before the FE preflight, so nothing was written. In 4.x the two merged silently, and the second plugin's
- *   contributions mixed into the first's record.
- * - **No folder to compare** (no source, or a source without a plugin id: the UMD path, programmatic calls): merges
- *   as above but adds no assets, and in development warns once per id that it can't tell whether this is the same
- *   plugin.
+ * - **Again:** merges widgets, locales, utils, dataSources and controls onto the stored descriptor, adds this file's
+ *   stylesheets and scripts resolved against its own source (each URL once), and runs the version check. Returns
+ *   `false`. The stored `source` stays the first one, so a record never moves. When both sources name a plugin install
+ *   and the two differ, two plugins share the id: they are merged anyway, with one warning per id naming both folders
+ *   (see {@link pluginInstallOf}, {@link notifySharedId}).
  *
  * FE contributions are fully preflighted before any registry write so a mid-flight failure leaves no partial DS/control
  * state. A control or data-source `apiVersion` other than the current contract (a missing value counts as that version)
@@ -449,33 +461,10 @@ export function registerPlugin(
 	source?: PluginFileBuilder,
 	runningStudioVersion?: string
 ): boolean {
-	const registration = register(plugin, source, runningStudioVersion);
-	if (registration.outcome === 'skipped') console.error(registration.message);
-	return registration.outcome === 'registered';
-}
-
-function register(plugin: PluginDescriptor, source?: PluginFileBuilder, runningStudioVersion?: string): Registration {
 	const existing = plugins.get(plugin.id);
 	const alreadyRegistered = plugins.has(plugin.id);
-
-	// --- Identity (before the preflight, so a skipped registration writes nothing) ---
-	const folder = pluginFolderOf(source);
-	const existingFolder = alreadyRegistered ? pluginFolderOf(existing?.source) : null;
-	if (alreadyRegistered && folder && existingFolder && folder.key !== existingFolder.key) {
-		return {
-			outcome: 'skipped',
-			message:
-				`Plugin id "${plugin.id}" is already used by the plugin in ${existingFolder.description}. ` +
-				`The plugin in ${folder.description} was not loaded. Give one of the two plugins its own id.`
-		};
-	}
-	if (alreadyRegistered && (!folder || !existingFolder) && import.meta.env.DEV && !unidentifiedRepeats.has(plugin.id)) {
-		unidentifiedRepeats.add(plugin.id);
-		console.warn(
-			`Plugin "${plugin.id}" was registered again without a plugin folder to compare (no source, or no plugin id in ` +
-				`it), so Studio can't tell whether it is the same plugin. Its contributions were merged.`
-		);
-	}
+	const install = pluginInstallOf(source);
+	const existingInstall = pluginInstallOf(existing?.source);
 
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -613,10 +602,13 @@ function register(plugin: PluginDescriptor, source?: PluginFileBuilder, runningS
 		} as PluginDescriptorWithSource);
 		registerComponents(plugin.widgets);
 		augmentTranslations(plugin.locales);
-		// Only a file known to be of the same plugin adds its assets; without a folder there is nothing to resolve against.
-		if (folder && existingFolder) appendPluginAssets(plugin, source);
+		appendPluginAssets(plugin, source);
+		// Told after the merge, so the warning never claims a merge that an invalid contribution stopped.
+		if (install && existingInstall && install !== existingInstall) {
+			notifySharedId(plugin.id, describeSource(existing.source, existingInstall), describeSource(source, install));
+		}
 		if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
-		return { outcome: 'merged' };
+		return false;
 	}
 
 	plugins.set(plugin.id, { ...plugin, source } as PluginDescriptorWithSource);
@@ -624,7 +616,7 @@ function register(plugin: PluginDescriptor, source?: PluginFileBuilder, runningS
 	registerComponents(plugin.widgets);
 	augmentTranslations(plugin.locales);
 	appendPluginAssets(plugin, source);
-	return { outcome: 'registered' };
+	return true;
 }
 
 export function registerComponents(widgets?: LookupTable<WidgetRecord>): void {
