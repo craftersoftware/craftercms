@@ -870,10 +870,10 @@ function sameInvalidFieldIds(left: readonly string[], right: readonly string[]):
 }
 
 /**
- * Writes one field's membership once its validation has settled on the current run.
- * The read-modify-write after the await is synchronous, so two fields cannot interleave there.
- * A result is written only when its promise is still the atom's current one, in that same turn:
- * a slower, superseded run cannot put the field back after a newer run.
+ * Writes one field's membership once the validation promise current at that moment has settled.
+ * A superseded run follows the newer promise instead of writing. A rejection is logged and leaves the
+ * field's membership unchanged. The check and the write happen with no await between them, so two fields
+ * or two runs cannot interleave there.
  */
 async function recordInvalidField(
 	store: InvalidFieldIdsStore,
@@ -881,21 +881,31 @@ async function recordInvalidField(
 	fieldId: string,
 	validityAtom: Atom<Promise<FieldValidityState>>
 ): Promise<void> {
-	const pending = store.get(validityAtom);
-	let state: FieldValidityState;
-	try {
-		state = await pending;
-	} catch (error) {
-		// A superseded run can reject. Only the current promise is a real failure.
-		if (store.get(validityAtom) !== pending) return;
-		// A plugin validator can reject. Keep this field's last membership.
-		console.error(error);
+	let pending = store.get(validityAtom);
+	// Repeats while the validation atom is replaced during an await, following each newer promise until one settles
+	// still current.
+	for (;;) {
+		let state: FieldValidityState;
+		try {
+			state = await pending;
+		} catch (error) {
+			// A superseded run can reject. Only the current promise is a real failure.
+			if (store.get(validityAtom) !== pending) return;
+			// A plugin validator can reject. Keep this field's last membership.
+			console.error(error);
+			return;
+		}
+		// A newer run replaced this one while it was pending: follow it, so a seed (and `ready`) covers the latest result.
+		const latest = store.get(validityAtom);
+		if (latest !== pending) {
+			pending = latest;
+			continue;
+		}
+		const current = store.get(atoms.invalidFieldIds);
+		const next = withInvalidField(current, fieldId, !state.isValid);
+		if (next !== current) store.set(atoms.invalidFieldIds, next);
 		return;
 	}
-	if (store.get(validityAtom) !== pending) return;
-	const current = store.get(atoms.invalidFieldIds);
-	const next = withInvalidField(current, fieldId, !state.isValid);
-	if (next !== current) store.set(atoms.invalidFieldIds, next);
 }
 
 type InvalidFieldIdsWatcher = {
