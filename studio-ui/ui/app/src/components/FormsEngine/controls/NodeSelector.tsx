@@ -1734,7 +1734,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<SearchRounded fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Search" />} />
+				<ListItemText children={<FormattedMessage id="words.search" defaultMessage="Search" />} />
 			</MenuItem>
 		);
 	}
@@ -1748,7 +1748,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<TravelExploreOutlined fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Browse" />} />
+				<ListItemText children={<FormattedMessage id="words.browse" defaultMessage="Browse" />} />
 			</MenuItem>
 		);
 	}
@@ -1762,7 +1762,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<UploadFileOutlinedIcon fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Upload" />} />
+				<ListItemText children={<FormattedMessage id="words.upload" defaultMessage="Upload" />} />
 			</MenuItem>
 		);
 	}
