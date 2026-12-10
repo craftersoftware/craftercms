@@ -336,6 +336,25 @@ describe('configuration save completion', () => {
 		assert.equal(saveButton(host).disabled, false, 'the newer edit is still unsaved');
 	});
 
+	it('treats a return to the pre-save text as a change when edits were made while the write was pending', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), xmlA);
+
+		await act(async () => editor.setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+		await act(async () => editor.setValue(newerXml));
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+		assert.equal(editors.at(-1)?.getValue(), newerXml);
+
+		// Back to the text from before the save. The server holds `savedXml`, so this is a change to save.
+		await act(async () => editors.at(-1).setValue(xmlA));
+		assert.equal(saveButton(host).disabled, false, 'the pre-save text differs from what the server holds');
+	});
+
 	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {
 		sessionStorage.setItem(
 			sessionKey(SITE_A),
