@@ -31,6 +31,11 @@ export const sessionCleanupGraceMs = 61 * 1000;
  * session) before tabs decide whether to open the warning, which would otherwise open and close right away.
  */
 export const sessionWarningCheckpointLeadMs = 5000;
+/**
+ * The server reports the session's seconds remaining truncated to whole seconds, so re-basing it on the receipt clock
+ * can land up to a second later or earlier than an earlier response for the same session deadline.
+ */
+export const sessionExpiryToleranceMs = 1000;
 
 /**
  * Half of the access token's remaining lifetime. `expiresAt` is a client-local expiry (the server's seconds remaining,
@@ -68,10 +73,14 @@ export function getNextRefreshDelay(
  *
  * The server's session deadline (`token.sessionExpiresAt`, an absolute instant that stays the same across refreshes
  * until the limit actually moves) is the identity of the session limit. `sessionExpiresAt` of the previous client-local
- * token is kept while that deadline is unchanged, however long the response took to arrive, and a newly converted one is
- * adopted when the deadline changes. AuthMonitor and useSessionTimeoutWarning compare that value by equality, so a
- * refresh that did not move the server limit must not look like a new expiry. The countdown and the refresh delay
- * still use the client-local value.
+ * token is kept while that deadline is unchanged, and a newly converted one is adopted when the deadline changes.
+ * AuthMonitor and useSessionTimeoutWarning compare that value by equality, so a refresh that did not move the server
+ * limit must not look like a new expiry. The countdown and the refresh delay still use the client-local value.
+ *
+ * The kept value is only trusted while it is not later than the new one by more than `sessionExpiryToleranceMs`. A
+ * slow response lands its client-local expiry late, and the faster refresh at the warning checkpoint must be able to
+ * correct that, otherwise the countdown would run late for as long as the deadline lasts. A new value that is later
+ * than the kept one is ignored, since that error can only make the warning earlier.
  *
  * The caller keeps `serverSessionExpiresAt` from the result and passes it back with the previous client-local token.
  */
@@ -94,7 +103,9 @@ export function getTokenSchedule(
 	const current =
 		previousSessionExpiresAt != null &&
 		serverSessionExpiresAt != null &&
-		previousServerSessionExpiresAt === serverSessionExpiresAt
+		previousServerSessionExpiresAt === serverSessionExpiresAt &&
+		local.sessionExpiresAt != null &&
+		local.sessionExpiresAt >= previousSessionExpiresAt - sessionExpiryToleranceMs
 			? { ...local, sessionExpiresAt: previousSessionExpiresAt }
 			: local;
 	const refreshInterval = getAccessTokenRefreshInterval(current.expiresAt, receivedAt);
