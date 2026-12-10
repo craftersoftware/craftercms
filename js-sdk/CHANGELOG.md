@@ -7,6 +7,15 @@
 ## @craftercms/content@4.5.1
 - `fetchModelByPath` and `fetchModelByUrl` now return `Observable<ContentInstance | null>` and emit `null` for items without a descriptor
 
+## @craftercms/classes@4.4.2
+- Fix `crafterConf.subscribe`, `Messenger.subscribe` and `Messenger.subscribeTo` throwing `TypeError: Unable to lift unknown Observable type` (`pipe` was called without its `this` binding)
+
+## @craftercms/models@4.3.1
+- `Item.descriptorDom` is now typed `Descriptor | null`
+
+## @craftercms/ice@4.3.2
+- Support React 19 (`react` peer dependency is now `^18.0.0 || ^19.0.0`)
+
 ## 4.5.0
 ## @craftercms/content@4.5.0
 - Deprecated "Get Descriptor" API (use getItem instead)
