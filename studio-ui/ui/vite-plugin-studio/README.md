@@ -232,12 +232,12 @@ runtime.
 - A shared import is still in the output (for example `external: ['react']` in the Rollup or Vite config). Remove it
   from `external`: the preset reads it from Studio itself.
 - A module of a shared library was bundled anyway (the plugin is not first in line to resolve imports).
-- An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
-  See "One build per entry".
-- With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
 - An import of a shared-library subpath that Studio does not provide (for example `@mui/material/locale` or
   `@mui/utils/omitEventHandlers`, which MUI's root export can't stand in for). The installed studio-ui's
   `contract.json` lists them as `notProvided`.
+- An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
+  See "One build per entry".
+- With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
 
 ## Runtime contract
 
