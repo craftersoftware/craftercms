@@ -16,7 +16,7 @@
 
 /**
  * The timezone functions of `utils/datetime` used to be written with moment-timezone and are now written with `Intl`,
- * so that moment is not part of the startup bundle (craftercms/craftercms#9658). This test keeps the old behavior as
+ * so that moment is not part of the startup bundle (craftersoftware/craftercms#9658). This test keeps the old behavior as
  * the reference: `reference` below is the previous moment-based code, and every function is compared against it for
  * several kinds of input, in several process timezones, and across daylight saving changes. moment-timezone stays a
  * dependency for the lazily loaded pickers, so it is available here.
@@ -25,8 +25,13 @@
  * names, the number of declared parameters of each function, and that nothing became asynchronous. Parameter and
  * return types are checked at compile time by `datetime.signature.test.ts`.
  *
- * The comparisons use moment's bundled timezone data against the data of the Node.js version running the test, so the
- * zone sweep is limited to a past year, whose rules no longer change.
+ * The comparisons use moment's bundled timezone data against the data of the Node.js version running the test (ICU),
+ * and the two are released separately, so they can disagree about the current or coming rules of a zone. For example,
+ * moment-timezone's 2026f data has America/Havana on UTC-4 all year while the 2026e data of Node 24 still switches it
+ * to UTC-5 in winter. Every comparison is therefore made on dates of a past year (2025), whose rules no longer change:
+ * the zone sweeps pass those dates, and `convertUtcTimeToTimezone`, which always uses today's date, runs with the
+ * clock set to a day in January and a day in July of 2025 (`onDaysOf2025`), so both halves of the year are covered and
+ * the result does not depend on the day the test runs.
  */
 
 import assert from 'node:assert/strict';
@@ -84,6 +89,18 @@ const hoursOf2025 = Array.from({ length: Math.ceil((365 * 24) / 5) }, (_, i) => 
 // One date per month of 2025 for the sweep over every zone.
 const monthsOf2025 = Array.from({ length: 12 }, (_, month) => Date.UTC(2025, month, 15, 12));
 const originalTimezone = process.env.TZ;
+
+/** Runs `check` with the clock (`Date`) set to noon UTC of a day in January and of a day in July 2025 */
+function onDaysOf2025(check: () => void) {
+	for (const now of [Date.UTC(2025, 0, 15, 12), Date.UTC(2025, 6, 15, 12)]) {
+		mock.timers.enable({ apis: ['Date'], now });
+		try {
+			check();
+		} finally {
+			mock.timers.reset();
+		}
+	}
+}
 
 function inputsFor(time: number) {
 	return [
@@ -210,22 +227,27 @@ describe('datetime without moment', () => {
 
 	it('convertUtcTimeToTimezone matches moment for every supported zone', () => {
 		const times = ['00:00:00', '01:02:03', '1:2:3', '10:30', '12:00:00', '13:45:30', '23:59:59', '10:30:15.5'];
-		for (const zone of getTimezones().map((descriptor) => descriptor.name)) {
-			for (const time of times) {
-				assert.equal(
-					convertUtcTimeToTimezone(time, zone),
-					reference.convertUtcTimeToTimezone(time, zone),
-					`${zone} ${time}`
-				);
+		const zones = getTimezones().map((descriptor) => descriptor.name);
+		onDaysOf2025(() => {
+			for (const zone of zones) {
+				for (const time of times) {
+					assert.equal(
+						convertUtcTimeToTimezone(time, zone),
+						reference.convertUtcTimeToTimezone(time, zone),
+						`${zone} ${time} on ${new Date().toISOString()}`
+					);
+				}
 			}
-		}
+		});
 	});
 
 	it('convertUtcTimeToTimezone defaults to the local zone and handles invalid input as moment did', () => {
-		for (const zone of processZones) {
-			process.env.TZ = zone;
-			assert.equal(convertUtcTimeToTimezone('10:30:00'), reference.convertUtcTimeToTimezone('10:30:00', zone), zone);
-		}
+		onDaysOf2025(() => {
+			for (const zone of processZones) {
+				process.env.TZ = zone;
+				assert.equal(convertUtcTimeToTimezone('10:30:00'), reference.convertUtcTimeToTimezone('10:30:00', zone), zone);
+			}
+		});
 		for (const invalid of ['', 'abc', '25:00:00', '10:60:00', '10:30:61', undefined, null]) {
 			assert.equal(convertUtcTimeToTimezone(invalid, 'Asia/Tokyo'), 'Invalid date', String(invalid));
 			if (typeof invalid === 'string') {
