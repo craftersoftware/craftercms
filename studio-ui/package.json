@@ -85,7 +85,9 @@
 		"upgrade:caniuse": "yarn up -R caniuse-lite",
 		"bom": "mkdir -p target && yarn cyclonedx --output-file target/bom.json",
 		"bom:generate": "yarn workspaces foreach -A run bom",
-		"bom:remove": "rimraf ./target/bom.json ./ui/**/target"
+		"bom:remove": "rimraf ./target/bom.json ./ui/**/target",
+		"release:npm": "node scripts/npm-release.mjs",
+		"test:npm-release": "node --test scripts/npm-release.test.mjs"
 	},
 	"devDependencies": {
 		"@eslint/eslintrc": "^3.3.7",
