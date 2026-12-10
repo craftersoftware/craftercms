@@ -185,7 +185,6 @@ export const components = {
 	LauncherSection: lazy(() => import('../components/LauncherSection')),
 	LauncherSiteCard: lazy(() => import('../components/LauncherSiteCard')),
 	LauncherTile: lazy(() => import('../components/LauncherTile')),
-	LegacyConcierge: lazy(() => import('../components/LegacyConcierge')),
 	LegacyDashboardFrame: lazy(() => import('../components/LegacyDashboardFrame')),
 	LegacyIFrame: lazy(() => import('../components/LegacyIFrame')),
 	LoadingIconButton: lazy(() => import('../components/LoadingIconButton')),

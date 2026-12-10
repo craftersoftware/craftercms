@@ -137,7 +137,6 @@ export * from './LauncherPublishingStatusTile';
 export * from './LauncherSection';
 export * from './LauncherSiteCard';
 export * from './LauncherTile';
-export * from './LegacyConcierge';
 export * from './LegacyDashboardFrame';
 export * from './LegacyIFrame';
 export * from './LoadingIconButton';
