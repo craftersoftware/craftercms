@@ -2,7 +2,7 @@
 	"name": "@craftercms/vite-plugin-studio",
 	"description": "Rollup and Vite plugin that builds CrafterCMS Studio plugins against Studio's shared libraries.",
 	"version": "1.0.0",
-	"license": "GPL-3.0-only",
+	"license": "LGPL-3.0-only",
 	"type": "module",
 	"main": "index.mjs",
 	"types": "index.d.ts",

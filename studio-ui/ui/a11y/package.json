@@ -2,7 +2,7 @@
 	"name": "@craftercms/studio-a11y",
 	"description": "Automated accessibility (axe) checks for Studio screens.",
 	"private": true,
-	"license": "GPL-3.0-only",
+	"license": "LGPL-3.0-only",
 	"scripts": {
 		"test": "playwright test --project=light --project=dark",
 		"test:light": "playwright test --project=light",
