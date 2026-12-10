@@ -80,7 +80,8 @@ export function stampEntry(entry, build) {
  * The properties are set on the author's own object, so its identity, getters and later changes to it are what
  * Studio sees: the descriptor belongs to the plugin, nothing outside it is touched. When the object can't take them
  * (frozen, sealed, a getter / setter for `build`, or, when the id is filled in, a read-only `id` or one with a getter /
- * setter, whose setter may not store the value), a stamped shallow copy is returned and the original is left as it is.
+ * setter, whose setter may not store the value), a stamped shallow copy is returned and the original is left as it is;
+ * an `id` of the author's that the copy's spread would leave out (non-enumerable) is carried over to it.
  * An export that isn't a plain object (a function, a class, an instance) is not a descriptor the build can
  * recognise, so it is returned unchanged and the plugin shows as Unknown in Studio.
  */
@@ -88,6 +89,11 @@ export function applyBuildInfo(descriptor, build) {
 	if (!isPlainObject(descriptor)) return descriptor;
 	const hasId = descriptor.id !== undefined && descriptor.id !== null && descriptor.id !== '';
 	const updates = build.pluginId && !hasId ? { build, id: build.pluginId } : { build };
-	const target = Object.keys(updates).every((key) => canSet(descriptor, key)) ? descriptor : { ...descriptor };
+	const inPlace = Object.keys(updates).every((key) => canSet(descriptor, key));
+	const target = inPlace ? descriptor : { ...descriptor };
+	// The spread copies enumerable properties only, so an `id` the author defined as non-enumerable (a read-only one from
+	// `Object.defineProperty` on a frozen descriptor) would be lost from the copy, and Studio rejects a descriptor without
+	// an id. The id is the author's (D-55), so it is carried over as an ordinary property.
+	if (!inPlace && hasId) target.id = descriptor.id;
 	return Object.assign(target, updates);
 }

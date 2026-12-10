@@ -86,6 +86,17 @@ describe('applyBuildInfo', () => {
 		}
 	});
 
+	it("keeps the author's id on the copy when the id is not enumerable", () => {
+		// A frozen descriptor whose id was defined with Object.defineProperty (non-enumerable by default): the copy's spread
+		// would drop it, and Studio rejects a descriptor without an id.
+		const descriptor = Object.freeze(Object.defineProperty({ widgets: {} }, 'id', { value: 'org.example.other' }));
+		const result = applyBuildInfo(descriptor, build);
+		assert.notEqual(result, descriptor);
+		assert.equal(result.id, 'org.example.other');
+		assert.equal(result.build, build);
+		assert.equal(descriptor.build, undefined);
+	});
+
 	it('stamps a copy when the missing id cannot be filled in, and leaves the object alone', () => {
 		for (const descriptor of [
 			Object.freeze({}),
