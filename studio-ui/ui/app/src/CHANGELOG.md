@@ -109,6 +109,12 @@
 * FE2 TODO: image=>image-picker, text=>input, etc services/contentType typeMap removed
 * Removed WidgetDialogContextType, WidgetDialogContext, useWidgetDialogContext. Use `useEnhancedDialogContext` instead.
 * [services]
+  * [plugin] Plugin build stamp (#9655):
+    * New `utils/definePlugin`, which types a plugin descriptor. New optional `PluginDescriptor.build` (`PluginBuildInfo`): what a plugin was built for. `@craftercms/vite-plugin-studio` attaches it at build time and writes the same object to `<file>.stamp.json`. Plugins built without the preset have none, and Plugin Management shows them as Unknown.
+    * `registerPlugin(plugin, source?, runningStudioVersion?)`: a plugin whose declared CrafterCMS versions don't include the running Studio's release line is registered anyway, with one console warning.
+    * Descriptors that share an id merge into one record: each file adds its widgets, controls, data sources, locales, scripts and stylesheets. If two different plugin installs share an id, Studio logs one console warning and still merges them. Duplicate ids are not refused.
+    * `importPlugin` loads the legacy `craftercms.libs` global only for plugins that need it. Before importing, it reads the plugin's manifest, unless the global is already loaded. A missing, invalid or unanswered manifest (10 s) means the plugin needs it.
+    * `fetchPluginStamp`, `ensureLegacyGlobalFor` and `PluginStamp` are exported for Studio's own use (`@internal`), not as plugin API.
   * Moved Uppy-backed upload helpers out of `content` into `contentUpload` so consumers can import content APIs without pulling Uppy into their module graph.
     * No longer exported from `@craftercms/studio-ui/services/content`: `createFileUpload`, `uploadBlob`, `uploadDataUrl`, `uploadToS3`, `uploadToWebDAV`.
     * Import these from `@craftercms/studio-ui/services/contentUpload` instead. Do not re-export them from `services/content` (that would restore the Uppy dependency path).
