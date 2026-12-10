@@ -87,6 +87,7 @@ import { nanoid } from 'nanoid';
 import { createComponentId, showContentFormAction } from './system';
 import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { ImageRestrictions } from '../components/ImageEditorDialog/types';
+import { isCompanionFieldTag } from './additionalFields';
 
 export function isEditableAsset(path: string) {
 	return (
@@ -293,16 +294,12 @@ export function parseContentXML(
 						);
 					}
 				}
-				const field = contentTypesLookup[sourceContentTypeId ?? contentTypeId]?.fields?.[tagName];
+				const contentTypeFields = contentTypesLookup[sourceContentTypeId ?? contentTypeId]?.fields;
+				const field = contentTypeFields?.[tagName];
 				if (!field) {
-					// date-time control handles the timezone field using {controlName}_tz format. So if the field without `tz` is
-					// found in the content type, we can ignore the `tz` field (and don't log an error).
-					let isTimezoneField = false;
-					if (tagName.endsWith('_tz')) {
-						const withoutTz = tagName.replace(/_tz$/, '');
-						isTimezoneField = Boolean(contentTypesLookup[sourceContentTypeId ?? contentTypeId]?.fields?.[withoutTz]);
-					}
-					if (!isTimezoneField) {
+					// Companions (e.g. `{id}_tz`, `{id}_bk`) are not content-type fields. Ids come from
+					// field.additionalFields (expanded in the store); `{id}_tz` is also accepted as a fallback.
+					if (!isCompanionFieldTag(tagName, contentTypeFields)) {
 						console.error(
 							`[parseContentXML] Field "${tagName}" was not found on "${
 								sourceContentTypeId ?? contentTypeId
@@ -438,7 +435,10 @@ export function parseElementByContentType(
 		case 'numeric-input':
 			return getInnerHtmlNumber(element, parseFloat);
 		default:
-			!['transcoded-video', 'transcoded-video-picker', 'taxonomy-selector', 'video-picker'].includes(type) &&
+			// External plugin controls intentionally fall through to generic deserialize.
+			// Custom typing belongs on FormsEngine's valueRetriever / valueSerializer.
+			!field.properties?.plugin &&
+				!['transcoded-video', 'transcoded-video-picker', 'taxonomy-selector', 'video-picker'].includes(type) &&
 				console.log(
 					`%c[parseElementByContentType] Missing type "${type}" on switch statement for field "${field.id}".`,
 					'color: blue',

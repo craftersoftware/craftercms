@@ -549,8 +549,10 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 
 	/**
 	 * Indicates if the content should be cached in memory.
-	 * Content is cached if path matches the 'cacheAllowedPaths` and
-	 * the content length is not greater than contentMaxLength
+	 * Content is cached if path matches the 'cacheAllowedPaths` or is the deployment events file,
+	 * and the content length is not greater than contentMaxLength. The deployment events file is always read
+	 * in a single request, so it never depends on a conditional second request that can fail when the file
+	 * is replaced in between.
 	 *
 	 * @param context       the S3 context
 	 * @param key           the S3 object key
@@ -560,8 +562,10 @@ public class S3ContentStoreAdapter extends AbstractCachedFileBasedContentStoreAd
 	protected boolean shouldCache(S3Context context, String key, long contentLength) {
 		String folderPrefix = context.getKey();
 		String path = CS.removeStart(stripStart(key, DELIMITER), stripStart(folderPrefix, DELIMITER));
+		// Patterns are relative to the site root and start with a single delimiter, with or without a base key
+		path = CS.prependIfMissing(path, DELIMITER);
 
-		if (!RegexUtils.matchesAny(path, cacheAllowedPaths)) {
+		if (!isDeploymentEventsFile(path) && !RegexUtils.matchesAny(path, cacheAllowedPaths)) {
 			return false;
 		}
 

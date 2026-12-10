@@ -107,7 +107,7 @@ export function RenameItemView(props: RenameItemViewProps) {
 			>
 				<TextField
 					fullWidth
-					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New name" />}
+					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New Name" />}
 					value={name}
 					autoFocus
 					required
@@ -117,6 +117,8 @@ export function RenameItemView(props: RenameItemViewProps) {
 					margin="normal"
 					slotProps={{
 						inputLabel: { shrink: true },
+						// Typing guard only: blocks further input past maxLength. Does not truncate a
+						// controlled value that already exceeds the limit (legacy over-limit names).
 						...(maxLength != null ? { htmlInput: { maxLength } } : {})
 					}}
 					onChange={onInputChanges}

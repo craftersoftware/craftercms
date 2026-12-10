@@ -18,14 +18,15 @@ import ContentType, { type ContentTypeField } from '../../../models/ContentType'
 import type { BuiltInControlType } from './controlMap';
 import LookupTable from '../../../models/LookupTable';
 import { XmlKeys } from './formConsts';
-import { isInternalNameFilled, missingMinimumSaveRequirements } from './minimumSaveRequirements';
-import { defineMessage, defineMessages, type MessageDescriptor } from 'react-intl';
+import { isInternalNameField, missingMinimumSaveRequirements } from './minimumSaveRequirements';
+import { defineMessage, defineMessages, type MessageDescriptor, type MessageValue } from 'react-intl';
 import type { FormatXMLElementFn, PrimitiveType } from 'intl-messageformat';
 import { nnou, nou } from '../../../utils/object';
 import { checkPathExistence } from '../../../services/content';
 import {
 	computePathFromFileName,
 	getBasePath,
+	getNumericValidationValue,
 	getPropertyValue,
 	getValidationValue,
 	processAdditionalFieldMacro,
@@ -421,7 +422,8 @@ export async function validateFieldValue(
 ): Promise<FieldValidityState> {
 	const messages: FieldValidityState['messages'] = [];
 	const isEmpty = isFieldValueEmpty(field, currentValue);
-	const requiredByConstraint = Boolean(field.validations?.required?.value);
+	// Internal Name is always required when the type defines it, whatever its stored `required` constraint says (#9505).
+	const requiredByConstraint = isInternalNameField(field) || Boolean(field.validations?.required?.value);
 	// A positive minCount is reported by the occurrence check. Don't add a second "required" message.
 	const minimum = countLimitValue(field.validations?.minCount?.value);
 	// This control's validator applies required itself, against the value it actually edits.
@@ -454,10 +456,10 @@ export async function validateFieldValue(
 	return Promise.resolve({ isValid, messages });
 }
 
-const minItemsMessage = defineMessage({
+const minItemsMessage = defineMessage<{ readonly minCount: number | bigint }>({
 	defaultMessage: 'At least {minCount, plural, one {# item is} other {# items are}} required.'
 });
-const maxItemsMessage = defineMessage({
+const maxItemsMessage = defineMessage<{ readonly maxCount: number | bigint }>({
 	defaultMessage: 'No more than {maxCount, plural, one {# item is} other {# items are}} allowed.'
 });
 
@@ -542,42 +544,39 @@ export function isFieldValueEmpty(field: ContentTypeField, value: unknown): bool
  *
  */
 export function isFieldRequired(field: ContentTypeField): boolean {
+	// Internal Name is always required when the type defines it, regardless of the stored `required` constraint, so the
+	// asterisk and aria-required match the save rule (#9505).
+	if (isInternalNameField(field)) return true;
 	// The marker is the required constraint, or a positive minimum. See utils/countLimits.ts.
 	return Boolean(field.validations?.required?.value) || countLimitValue(field.validations?.minCount?.value) != null;
 }
 
 /**
  * Checks if the minimum save requirements are fulfilled.
+ * A missing file-name validation (the type has no file-name field) is treated as valid.
+ * Internal name is required only when `hasInternalNameField` is true. Callers must say which.
  *
- * @param {Promise<FieldValidityState>} fileNameValidation - A promise resolving to the validity state of the file name.
+ * @param {Promise<FieldValidityState> | undefined} fileNameValidation - The file-name field's validity, when that field exists.
  * @param {LookupTable<unknown>} values - A lookup table containing field values, including the internal name.
- * @returns {Promise<boolean>} - A promise resolving to `true` if the file name is valid and the internal name requirements are fulfilled; otherwise, `false`.
+ * @param {boolean} hasInternalNameField - Whether the content type defines `internal-name`.
+ * @returns {Promise<boolean>} - A promise resolving to `true` if the requirements that apply are fulfilled; otherwise, `false`.
  *
  */
 export async function checkMinimumSaveRequirementsFulfilled(
-	fileNameValidation: Promise<FieldValidityState>,
-	values: LookupTable<unknown>
+	fileNameValidation: Promise<FieldValidityState> | undefined,
+	values: LookupTable<unknown>,
+	hasInternalNameField: boolean
 ): Promise<boolean> {
-	const { isValid: fileNameValid } = await fileNameValidation;
+	const fileNameValid = fileNameValidation ? (await fileNameValidation).isValid : true;
 	return (
 		missingMinimumSaveRequirements({
 			isRepeatMode: false,
 			isEmbedded: false,
 			fileNameValid,
-			internalName: values[XmlKeys.internalName]
+			internalName: values[XmlKeys.internalName],
+			hasInternalNameField
 		}).length === 0
 	);
-}
-
-/**
- * Checks if the internal name is valid.
- *
- * @param {LookupTable<unknown>} values - A lookup table containing field values, including the internal name.
- * @returns {boolean} - Returns `true` if the internal name is not empty or consists only of whitespace; otherwise, `false`.
- *
- */
-export function isInternalNameValid(values: LookupTable<unknown>): boolean {
-	return isInternalNameFilled(values[XmlKeys.internalName]);
 }
 
 /** How long the file-name uniqueness check waits after the latest value before calling the server. */
@@ -607,7 +606,7 @@ export async function fileNameValidator(currentValue: string, ctx: BuiltInValida
 	}
 	if (blank) return { valid: true };
 
-	const maxLength: number | undefined = getValidationValue(field.validations, 'maxLength');
+	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	const normalizedName = applyContentNameRules(currentValue);
 	if (nnou(maxLength) && normalizedName.length > maxLength) {
 		return {
@@ -738,7 +737,7 @@ export function inputValidator(
 		return { valid: true };
 	}
 	const pattern = field.validations.pattern?.value as string;
-	const maxLength: number | undefined = getValidationValue(field.validations, 'maxLength');
+	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	// If there's a pattern and it doesn't match, it's invalid.
 	if (pattern && !String(currentValue).match(pattern)) {
 		messages.push([
@@ -749,7 +748,9 @@ export function inputValidator(
 
 	if (nnou(maxLength) && currentValue.length > maxLength) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxLength}).` }),
+			defineMessage<{ readonly maxLength: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
+			}),
 			{ maxLength }
 		]);
 	}
@@ -801,14 +802,18 @@ export function numericInputValidator(currentValue: number, ctx: ValidatorContex
 	// If there's a max and the value is greater than the max
 	if (maxValue != null && Number(currentValue) > Number(maxValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxValue}).` }),
+			defineMessage<{ readonly maxValue: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxValue}).`
+			}),
 			{ maxValue }
 		]);
 	}
 	// If there's a min and the value is less than the min
 	if (minValue != null && Number(currentValue) < Number(minValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: 'The value is less than the minimum ({minValue}).' }),
+			defineMessage<{ readonly minValue: MessageValue }>({
+				defaultMessage: 'The value is less than the minimum ({minValue}).'
+			}),
 			{ minValue }
 		]);
 	}
@@ -925,7 +930,7 @@ function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorRes
 	if (nou(field)) return { valid: true };
 	const messages: FieldValidityMessage[] = [];
 	const isRequired = isFieldRequired(field);
-	const maxLength: number | undefined = getValidationValue(field.validations, 'maxLength');
+	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	const trimmedContent = measureRteValue(currentValue); // Get only the text and remove white space
 	const { isValid, requiredFailed, maxLengthExceeded } = evaluateRteConstraints(trimmedContent, isRequired, maxLength);
 
@@ -934,7 +939,7 @@ function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorRes
 	}
 	if (maxLengthExceeded) {
 		messages.push([
-			defineMessage({
+			defineMessage<{ readonly maxLength: MessageValue }>({
 				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
 			}),
 			{ maxLength }
@@ -961,7 +966,9 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 			valid: false,
 			messages: [
 				[
-					defineMessage({ defaultMessage: 'The following are invalid macros: {invalidMacros}.' }),
+					defineMessage<{ readonly invalidMacros: MessageValue }>({
+						defaultMessage: 'The following are invalid macros: {invalidMacros}.'
+					}),
 					{ invalidMacros: invalidMacros.join(', ') }
 				]
 			]
