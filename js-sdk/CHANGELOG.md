@@ -9,6 +9,7 @@
 
 ## @craftercms/classes@4.4.2
 - Fix `crafterConf.subscribe`, `Messenger.subscribe` and `Messenger.subscribeTo` throwing `TypeError: Unable to lift unknown Observable type` (`pipe` was called without its `this` binding)
+- Fix inverted scope check in `Messenger.subscribeTo`: omitting `scope` now receives all scopes for the topic, and passing `scope` now filters by it (previously the logic was reversed)
 
 ## @craftercms/models@4.3.1
 - `Item.descriptorDom` is now typed `Descriptor | null`
