@@ -34,6 +34,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xmlunit.builder.DiffBuilder;
+import org.xmlunit.builder.Input;
 import org.xmlunit.diff.Diff;
 
 import javax.xml.XMLConstants;
@@ -75,12 +76,23 @@ public class ConfigurationUpgradePipelineTest {
 
 	/**
 	 * Headless blueprints use Items (/site/items) where 4.x used Components (/site/components). That is a content
-	 * model change that the upgrade does not make, so their ui.xml is not compared with the shipped default.
+	 * model change that the upgrade does not make, so their upgraded ui.xml may differ from the shipped default
+	 * only in the id, label and rootPath of that one path navigator section.
 	 */
-	private static final String[] UI_BLUEPRINTS = {
-		"1000_website_editorial",
-		"4000_empty"
+	private static final String[] HEADLESS_BLUEPRINTS = {
+		"2000_headless_store",
+		"5000_headless_blog"
 	};
+
+	private static final String PATH_NAVIGATOR_TREE = "craftercms.components.PathNavigatorTree";
+
+	/** id, label id, label defaultMessage and rootPath of the section in the 4.x headless ui.xml */
+	private static final String[] COMPONENTS_SECTION =
+		{"Components", "pathNavigatorTree.components", "Components", "/site/components"};
+
+	/** id, label id, label defaultMessage and rootPath of the section in the shipped headless ui.xml */
+	private static final String[] ITEMS_SECTION =
+		{"Items", "pathNavigatorTree.items", "Items", "/site/items"};
 
 	private static final String CONFIG_LIST = "config-list";
 	private static final String RESOLVER_CONFIG = "resolver-config";
@@ -137,9 +149,60 @@ public class ConfigurationUpgradePipelineTest {
 
 	@Test
 	public void default4xUiUpgradesToTheShippedDefault() throws Exception {
-		for (String blueprint : UI_BLUEPRINTS) {
-			assertUpgradesToShippedDefault(UI, blueprint);
+		for (String blueprint : BLUEPRINTS) {
+			if (!List.of(HEADLESS_BLUEPRINTS).contains(blueprint)) {
+				assertUpgradesToShippedDefault(UI, blueprint);
+			}
 		}
+	}
+
+	/**
+	 * The upgraded headless ui.xml must have the 4.x Components section where the shipped default has the Items
+	 * section. Once that section's id, label and rootPath are set to the Items values, the documents must be equal.
+	 */
+	@Test
+	public void default4xHeadlessUiUpgradesToTheShippedDefaultExceptTheItemsSection() throws Exception {
+		for (String blueprint : HEADLESS_BLUEPRINTS) {
+			Document upgraded = parse(upgrade(UI, blueprint));
+			Document shipped = parse(read(shippedPath(UI, blueprint)));
+			pathNavigatorSection(shipped, ITEMS_SECTION, "shipped " + blueprint);
+			Element section = pathNavigatorSection(upgraded, COMPONENTS_SECTION, "upgraded " + blueprint);
+			children(section, "id").get(0).setTextContent(ITEMS_SECTION[0]);
+			children(section, "label").get(0).setAttribute("id", ITEMS_SECTION[1]);
+			children(section, "label").get(0).setAttribute("defaultMessage", ITEMS_SECTION[2]);
+			children(section, "rootPath").get(0).setTextContent(ITEMS_SECTION[3]);
+			assertNoDifferences(UI + " " + blueprint, Input.fromDocument(shipped), Input.fromDocument(upgraded));
+		}
+	}
+
+	/**
+	 * Returns the only path navigator configuration with the given id, after checking its label and rootPath.
+	 */
+	private static Element pathNavigatorSection(Document document, String[] values, String description) {
+		List<Element> matches = new ArrayList<>();
+		NodeList widgets = document.getElementsByTagName("widget");
+		for (int i = 0; i < widgets.getLength(); i++) {
+			Element widget = (Element) widgets.item(i);
+			if (!PATH_NAVIGATOR_TREE.equals(widget.getAttribute("id"))) {
+				continue;
+			}
+			for (Element configuration : children(widget, "configuration")) {
+				List<Element> ids = children(configuration, "id");
+				if (ids.size() == 1 && values[0].equals(ids.get(0).getTextContent().trim())) {
+					matches.add(configuration);
+				}
+			}
+		}
+		assertEquals(description + ": " + values[0] + " path navigator sections", 1, matches.size());
+		Element section = matches.get(0);
+		List<Element> labels = children(section, "label");
+		List<Element> rootPaths = children(section, "rootPath");
+		assertEquals(description + ": label", 1, labels.size());
+		assertEquals(description + ": label id", values[1], labels.get(0).getAttribute("id"));
+		assertEquals(description + ": label defaultMessage", values[2], labels.get(0).getAttribute("defaultMessage"));
+		assertEquals(description + ": rootPath", 1, rootPaths.size());
+		assertEquals(description + ": rootPath", values[3], rootPaths.get(0).getTextContent().trim());
+		return section;
 	}
 
 	@Test
@@ -153,15 +216,17 @@ public class ConfigurationUpgradePipelineTest {
 	}
 
 	private void assertUpgradesToShippedDefault(String config, String blueprint) throws Exception {
-		String upgraded = upgrade(config, blueprint);
-		String shipped = read(shippedPath(config, blueprint));
-		Diff diff = DiffBuilder.compare(shipped)
-			.withTest(upgraded)
+		assertNoDifferences(config + " " + blueprint, read(shippedPath(config, blueprint)), upgrade(config, blueprint));
+	}
+
+	private static void assertNoDifferences(String description, Object expected, Object actual) {
+		Diff diff = DiffBuilder.compare(expected)
+			.withTest(actual)
 			.normalizeWhitespace()
 			.ignoreComments()
 			.checkForSimilar()
 			.build();
-		assertEquals(config + " " + blueprint + ": " + diff, 0, IterableUtils.size(diff.getDifferences()));
+		assertEquals(description + ": " + diff, 0, IterableUtils.size(diff.getDifferences()));
 	}
 
 	/**
