@@ -40,45 +40,37 @@ const EMPTY_STATE: MinimumSaveState = { missing: EMPTY_MINIMUM_SAVE_REQUIREMENTS
 
 const emptyMinimumSaveStateAtom: Atom<MinimumSaveState> = atom(EMPTY_STATE);
 
-/** Last settled file-name verdict. `known` is false until the first result; a later run keeps `isValid`. */
-type SettledFileNameValidity = { known: boolean; isValid: boolean };
-
-const UNKNOWN_FILE_NAME: SettledFileNameValidity = { known: false, isValid: true };
-
 /** Stable fallback so `unwrap` returns one atom per file-name atom. Pending resolves to the previous verdict. */
 function keepPreviousFileName(prev?: FieldValidityState): FieldValidityState | undefined {
 	return prev;
 }
 
-const fileNameValidityAtoms = new WeakMap<Atom<Promise<FieldValidityState>>, Atom<SettledFileNameValidity>>();
+const fileNameValidityAtoms = new WeakMap<Atom<Promise<FieldValidityState>>, Atom<boolean | undefined>>();
 
 /**
- * File-name validity without awaiting it. A pending check keeps the previous verdict (or "not yet known"),
- * and a rejection keeps the last verdict instead of throwing, so an internal-name edit is not blocked
- * and does not re-render on the rejection itself.
+ * File-name validity without awaiting it (`undefined` until the first result). A pending check keeps
+ * the previous verdict, and a rejection keeps the last verdict instead of throwing, so an internal-name
+ * edit is not blocked and does not re-render on the rejection itself.
  */
-function settledFileNameValidityAtom(fileNameAtom: Atom<Promise<FieldValidityState>>): Atom<SettledFileNameValidity> {
+function settledFileNameValidityAtom(fileNameAtom: Atom<Promise<FieldValidityState>>): Atom<boolean | undefined> {
 	let settled = fileNameValidityAtoms.get(fileNameAtom);
 	if (!settled) {
 		const unwrapped = unwrap(fileNameAtom, keepPreviousFileName);
-		let last = UNKNOWN_FILE_NAME;
+		let last: boolean | undefined;
 		let lastError: unknown;
 		settled = atom((get) => {
 			try {
 				const value = get(unwrapped);
-				if (!value) return last;
-				if (last.known && last.isValid === value.isValid) return last;
-				last = { known: true, isValid: value.isValid };
-				return last;
+				if (value) last = value.isValid;
 			} catch (error) {
 				// A plugin validator can reject. Keep the last verdict; log each failed run once.
 				if (error !== lastError) {
 					lastError = error;
 					console.error(error);
 				}
-				if (!last.known) last = { known: true, isValid: true };
-				return last;
+				last ??= true;
 			}
+			return last;
 		});
 		fileNameValidityAtoms.set(fileNameAtom, settled);
 	}
@@ -111,21 +103,17 @@ export function minimumSaveStateAtom(
 		stateAtom = atom((get) => {
 			const fileNameAtom = flags.isEmbedded ? undefined : atoms.validationByFieldId?.[XmlKeys.fileName];
 			const internalNameAtom = atoms.valueByFieldId?.[XmlKeys.internalName];
-			const fileName = fileNameAtom ? get(settledFileNameValidityAtom(fileNameAtom)) : undefined;
+			const fileName = fileNameAtom ? get(settledFileNameValidityAtom(fileNameAtom)) : true;
 			const internalName = internalNameAtom ? get(internalNameAtom) : undefined;
 			const next = missingMinimumSaveRequirements({
 				isRepeatMode: false,
 				isEmbedded: flags.isEmbedded,
-				fileNameValid: fileName?.isValid ?? true,
+				fileNameValid: fileName ?? true,
 				internalName,
 				hasInternalNameField: flags.hasInternalNameField
 			});
-			const known = fileName ? fileName.known : true;
-			const missing = sameMinimumSaveRequirements(previous.missing, next)
-				? previous.missing
-				: next.length === 0
-					? EMPTY_MINIMUM_SAVE_REQUIREMENTS
-					: next;
+			const known = fileName !== undefined;
+			const missing = sameMinimumSaveRequirements(previous.missing, next) ? previous.missing : next;
 			if (missing === previous.missing && known === previous.known) return previous;
 			previous = { missing, known };
 			return previous;
@@ -180,6 +168,7 @@ export function useMinimumSaveRequirements(
 			return;
 		}
 		const next = requirements;
+		// Updates missing only if the list actually changed.
 		const apply = () => setMissing((current) => (sameMinimumSaveRequirements(current, next) ? current : next));
 		// The first file-name verdict is not a later edit. It applies immediately, including when an
 		// already-resolved promise lands on the microtask after the placeholder read.
