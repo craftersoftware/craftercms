@@ -2,7 +2,7 @@
 
 > Living backbone for TB/FE modernization work. **Read this first** in any new agent/session before changing related code. Keep it current: update _Open decisions_, _Progress_, and _Known pitfalls_ when you learn something durable.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-10
 
 ---
 
@@ -398,7 +398,7 @@ Keep three mechanisms distinct:
 Important findings:
 
 - The public FE control/DS plugin docs still describe the FE1 `CStudioForms`/`CStudioAuthoring.Module.moduleLoaded` contract ([Appendix A.3](#a3-plugin-transport-getplugininfo-and-the-controlpluginname-gotcha)). FE1 itself was removed in [#9197](https://github.com/craftersoftware/craftercms/issues/9197).
-- Existing `form-control` / `form-datasource` package installation still auto-wires `site-config-tools.xml` (the file TB1 read, [Appendix A.1](#a1-tb1-catalog-and-plugin-discovery)), but new TB discovers its catalog from `ui.xml`.
+- `form-control` / `form-datasource` package installation writes the plugin element into the `ui.xml` catalog (`ContentTypeManagement` `controls` / `dataSources`). TB1 read the same kind of element from `site-config-tools.xml` ([Appendix A.1](#a1-tb1-catalog-and-plugin-discovery)).
 - New FE control and DS plugins load through `importPlugin` / `PluginDescriptor.controls` and `.dataSources` (not the widget registry).
 - FE2 control/DS plugins use `PluginDescriptor`; form controllers do **not** (see §5.9).
 - The local `authoring-ui-plugin-examples` `component-library` is the representative modern bundle/build pattern.
@@ -785,7 +785,7 @@ Separate **completed design decisions** (`[x]`) from **remaining implementation 
 - [ ] Reconcile new TB's code-default catalog proposal with current `ui.xml` allow-list behavior.
 - [ ] Implement/clarify descriptor merge precedence and plugin-coordinate propagation from `ui.xml` (and make lookup order consistent across insert/edit/save).
 - [ ] Decide whether `EditTypeView` should consume Redux `uiConfig` instead of fetching `/ui.xml` independently.
-- [ ] Align project-plugin auto-wiring with TB2 catalog discovery (`site-config-tools.xml` vs `ui.xml`) and define FE1 package migration.
+- [ ] Define FE1 package migration: catalog `id` / `<descriptor>`, `<datasource>` vs `dataSource`, and entries already installed only in `site-config-tools.xml`. Auto-wiring for new installs targets the `ui.xml` catalog.
 - [ ] Normalize plugin identity/locator vocabulary and resolve `file` vs `filename` across XML, frontend, docs, and backend.
 - [ ] **S3 / WebDAV capability stubs** — All remote browse and upload modules work via `browseExternalAssets` / `uploadExternalAssets`. Remaining gap: `video-S3-transcoding` still hard-fails via `unsupportedRemoteError` until dedicated transcoding platform support exists.
 - [ ] **FE2 Crafter-specific RTE plugin parity** — audit FE1 TinyMCE/Crafter plugins vs current `rteUtils` externals (`craftercms_paste`, `editform`, …) and implement missing FE2 equivalents.
@@ -909,6 +909,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
+- **2026-12-10** — [#9277](https://github.com/craftersoftware/craftercms/issues/9277): `form-control` and `form-datasource` plugin installs now wire into the `ui.xml` Type Builder catalog (`ContentTypeManagement` `configuration/controls` / `configuration/dataSources`) instead of `site-config-tools.xml`, and fail the install when the catalog parent is missing. Type Builder resolves descriptors code-first through `resolveCatalogDescriptor` (own keys of the built-in table only), so a plugin or site config entry cannot override a built-in control or data source. See [type-builder-forms-engine-plugins.md §2.1](type-builder-forms-engine-plugins.md#21-project-plugin-package).
 - **2026-11-26** — Startup imports (craftersoftware/craftercms-e#1467). `craftercms.formsEngine.controls.useFieldValue` / `FormsEngineField` are lazy stand-ins (`lib/lazyHostMembers.ts`) backed by `lib/hostMembersImpl.ts`, so the FE2 form code and the Type Builder descriptors are no longer part of the startup bundle. Same API; see §5.5.
 - **2026-11-17** — [#9344](https://github.com/craftersoftware/craftercms/issues/9344): corrected stale “Allowed Destinations unavailable until config.xml removed” comments/docs. Post-5.0.0.2 model documented in §3; linked [#9288](https://github.com/craftersoftware/craftercms/issues/9288)/[#9289](https://github.com/craftersoftware/craftercms/issues/9289)/[#9310](https://github.com/craftersoftware/craftercms/pull/9310).
 - **2026-11-10** — FE2 save writes `<file-name>` again, derived from the final save path basename (`index.xml` / `foo.xml`), matching FE1/XB, and `<folder-name>` as the page folder slug (empty for home and non-pages). For non-embeds the form atom stays the path slug and only the XML serialize copy gets those path-derived names. Embeds keep their stored `<file-name>` and get `{objectId}.xml` only when they have none, set on the `values` object parents merge (NodeSelector does not use the XML copy). Path still wins for UI/validation and `originalValues`.
