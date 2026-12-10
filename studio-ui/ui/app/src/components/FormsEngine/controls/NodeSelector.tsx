@@ -155,6 +155,7 @@ import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceAct
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
 import { CloseRounded } from '@mui/icons-material';
+import { getCurrentIntl } from '../../../utils/i18n';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -1914,7 +1915,9 @@ function validateNewItems(
 function showDuplicatesWarning(dispatch: ReduxDispatch, duplicateItems: NodeSelectorItem[]) {
 	if (duplicateItems.length) {
 		showAlert({
-			message: 'The following items are duplicates and were not added:',
+			message: getCurrentIntl().formatMessage({
+				defaultMessage: 'The following items are duplicates and were not added:'
+			}),
 			children: (
 				<List>
 					{duplicateItems.map((item) => (
