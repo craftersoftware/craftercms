@@ -727,7 +727,13 @@ export async function repeatGroupValidator(
 	items.forEach((item, index) => {
 		const key = meta.getListItemKey?.(item, index) ?? String(index);
 		// Sub-fields see their own item, not the page. See ValidatorContext.getValue.
-		const childMeta: ValidatorMetaData = { ...meta, signal: ctx.signal, getValue: scopeGetValue(item), nested: true };
+		const childMeta: ValidatorMetaData = {
+			...meta,
+			signal: ctx.signal,
+			getValue: scopeGetValue(item),
+			getListItemKey: undefined,
+			nested: true
+		};
 		Object.values(fields).forEach((subField) => {
 			if (isFieldPathIrrelevant(meta.irrelevantFieldPaths, subField.id, field.id)) return;
 			const id = subField.id;
@@ -883,6 +889,7 @@ export async function nodeSelectorValidator(
 			irrelevantFieldPaths: denyList,
 			signal: ctx.signal,
 			getValue: scopeGetValue(component),
+			getListItemKey: undefined,
 			nested: true
 		};
 		Object.values(fields).forEach((embeddedField) => {
