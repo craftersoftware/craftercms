@@ -14,6 +14,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+// Covers resolveActionLabel (explicit label, `<Action> - {title}`, bare label) and the
+// transcode label from createExternalUploadAction, so data-source action labels stay i18n'd (#9339).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
