@@ -629,9 +629,15 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 							setSelectedConfigFileXml(content);
 						} else {
 							// Edits made since stay in the editor and stay pending. Going back to the pre-save text is still a
-							// change from what the server holds.
-							if (sameSession) savedXmlRef.current = content;
-							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+							// change from what the server holds. The baseline moves to the saved content, and the editor differs
+							// from it, so the editor is pending even if it matched the previous baseline.
+							if (sameSession) {
+								savedXmlRef.current = content;
+								setDisabledSaveButton(false);
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: true });
+							} else {
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+							}
 						}
 					},
 					error: ({ response: { response } }) => {

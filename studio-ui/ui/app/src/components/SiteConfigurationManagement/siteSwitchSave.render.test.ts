@@ -355,6 +355,32 @@ describe('configuration save completion', () => {
 		assert.equal(saveButton(host).disabled, false, 'the pre-save text differs from what the server holds');
 	});
 
+	it('stays pending when the editor matched the previous baseline while the next write was pending', async () => {
+		const textC = '<site-config><project>A</project><c/></site-config>';
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+
+		// Save B, type D during the write, then B completes: the server holds B.
+		await act(async () => editor.setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		await act(async () => editor.setValue(newerXml));
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		// Save C, go back to B while C is pending (B is the baseline then, so Save turns off), then C completes.
+		await act(async () => editors.at(-1).setValue(textC));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 2);
+		await act(async () => editors.at(-1).setValue(savedXml));
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		// The server holds C and the editor holds B.
+		assert.equal(editors.at(-1)?.getValue(), savedXml);
+		assert.equal(saveButton(host).disabled, false, 'B differs from what the server holds');
+	});
+
 	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {
 		sessionStorage.setItem(
 			sessionKey(SITE_A),
