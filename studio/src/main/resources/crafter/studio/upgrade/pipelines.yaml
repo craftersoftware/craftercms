@@ -1318,7 +1318,7 @@ configurations:
                                     replacement: "reviewer"
                                 # Default the submitter and reviewer names when the template has no default
                                 -   pattern: '\$\{(submitter|reviewer)\.firstName\}'
-                                    replacement: '\$\{$1.firstName!$1.username\}'
+                                    replacement: '\$\{($1.firstName?has_content)?then($1.firstName, $1.username)\}'
                                 -   pattern: '\$\{(submitter|reviewer)\.lastName\}'
                                     replacement: '\$\{$1.lastName!""\}'
                             commitDetails: Update publish and workflow related email templates

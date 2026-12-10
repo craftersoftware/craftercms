@@ -32,7 +32,7 @@
 			<body><![CDATA[
 				<p>${submitter.firstName!"Someone"} ${submitter.lastName!submitter.username} submitted items for your review.</p>
 				<p>Contact: ${(submitter.firstName)!submitter.username}</p>
-				<p>First name: ${submitter.firstName!submitter.username}</p>
+				<p>First name: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="contentRejected">

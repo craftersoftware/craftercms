@@ -54,7 +54,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.displayName;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.USERNAME;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.emailTemplates;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.model;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.normalize;
@@ -251,12 +251,16 @@ public class ConfigurationUpgradePipelineTest {
 			// The 4.x rejection template does not show the reviewer name
 			Map<String, String[]> templates = emailTemplates(upgraded);
 			for (String key : List.of("submittedForReview", "contentApproved", "contentRejected")) {
-				for (String[] name : new String[][]{{"John", "Doe"}, {"John", null}, {null, "Doe"}}) {
+				for (String[] name : new String[][]{{"John", "Doe"}, {"John", null}, {"John", ""}, {null, "Doe"},
+						{"", "Doe"}}) {
 					Map<String, Object> model = withFiles(model(PackageType.ITEM_LIST, name[0], name[1]), key);
 					render(key, templates.get(key)[0], model);
 					String body = normalize(render(key, templates.get(key)[1], model));
 					if (!key.equals("contentRejected")) {
-						String displayName = displayName(name[0], name[1]);
+						// The 4.x templates already default a missing first name to the username, and the upgrade
+						// keeps that default, so an empty first name shows no first name
+						String displayName = ((name[0] == null ? USERNAME : name[0]) + " " +
+							(name[1] == null ? "" : name[1])).trim();
 						assertTrue(description + " " + key + " must show '" + displayName + "': " + body,
 							body.contains(" " + displayName + " ") || body.contains(" " + displayName + ":"));
 					}
