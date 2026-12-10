@@ -583,12 +583,20 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 			<Button
 				ref={buttonRef}
 				onClick={() => setOpenMenu(true)}
-				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
+				style={{
+					position: 'absolute',
+					bottom: -50,
+					width: '100%',
+					color: 'white',
+					// Focus scrolls the border box into view. The ring is an outline, so keep its reach clear.
+					scrollMarginBottom: focusRingWidth + focusRingOffset
+				}}
 				startIcon={<LanguageRounded />}
 			>
 				{formatMessage(translations.languageDropDownLabel)}
 				{/* The ring is an outline, so it does not grow the scroll height. This box does. */}
 				<Box
+					component="span"
 					aria-hidden
 					sx={{
 						position: 'absolute',
