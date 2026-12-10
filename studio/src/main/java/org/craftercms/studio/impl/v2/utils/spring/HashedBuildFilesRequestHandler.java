@@ -29,17 +29,17 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.servlet.HandlerMapping;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Serves Studio's content-hashed UI build files ({@code /static-assets/app/assets/**}), which are cached as immutable
  * (T1, craftersoftware/craftercms#9658, ledger L164). It is Engine's {@link StaticAssetsRequestHandler} with two
  * differences that only matter for a path whose successful responses are cached for a year:
  * <ul>
- *     <li>A 404 is sent with {@code Cache-Control: no-store}. The cache interceptor of rendering-overlay-context.xml
- *     has already set {@code max-age=3600, must-revalidate} for every {@code /static-assets/**} request when the
- *     handler runs, and a 404 keeps it. A browser that asks a node still on the previous build for a new file (e.g.
- *     during a cluster upgrade) would then reuse that 404 for an hour, and Studio would fail to load for that long.</li>
+ *     <li>A failed request (a 404, or a read that fails and becomes a 500) is sent with {@code Cache-Control: no-store}.
+ *     The cache interceptor of rendering-overlay-context.xml has already set the policy for a successful response when
+ *     the handler runs ({@code max-age=31536000, immutable} here), and an error response keeps it. A browser that asks
+ *     a node still on the previous build for a new file (e.g. during a cluster upgrade), or that hits a read failure,
+ *     would then reuse that error for up to a year, and Studio would fail to load for that long.</li>
  *     <li>A request for the folder itself ({@code /static-assets/app/assets} or {@code .../assets/}) is a 404. Its path
  *     within the handler mapping is empty, which {@link StaticAssetsRequestHandler#getPath} rejects with an
  *     {@link IllegalStateException}, so it would otherwise be a 500.</li>
@@ -58,8 +58,12 @@ public class HashedBuildFilesRequestHandler extends StaticAssetsRequestHandler {
 			throws ServletException, IOException {
 		try {
 			super.handleRequest(request, response);
-		} catch (NoResourceFoundException e) {
-			response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+		} catch (ServletException | IOException | RuntimeException e) {
+			// NoResourceFoundException (404) is a ServletException; anything else becomes a 500. Once the response is
+			// committed its headers are sent and can't change.
+			if (!response.isCommitted()) {
+				response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+			}
 			throw e;
 		}
 	}

@@ -60,6 +60,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -81,7 +82,7 @@ import static org.mockito.Mockito.when;
  * cache interceptor and the static asset handlers of extension/rendering-overlay-context.xml. Only the beans these need
  * are created (every other definition of the two files is made lazy, and their post-processors and listeners, which
  * need the rest of Studio, are dropped). The content store is a mock that serves any path except ones containing
- * "missing", and studioConfiguration reads the real studio-config.yaml, with single properties overridden per test.
+ * "missing" (not found) or "unreadable" (a read that fails), and studioConfiguration reads the real studio-config.yaml, with single properties overridden per test.
  * <p>
  * Engine's controller-context.xml builds the handler mapping from crafter.urlMappings; {@link #start} builds the same
  * mapping, since that file needs the rest of Engine.
@@ -107,8 +108,14 @@ public class StaticAssetsCacheControlTest {
 		byte[] body = "test".getBytes(StandardCharsets.UTF_8);
 		when(content.getLength()).thenReturn((long) body.length);
 		when(content.getInputStream()).thenAnswer(invocation -> new ByteArrayInputStream(body));
-		when(contentStoreService.findContent(any(Context.class), anyString())).thenAnswer(invocation ->
-				((String) invocation.getArgument(1)).contains("missing") ? null : content);
+		// A file whose content can't be read: the handler fails with an IOException while writing the body
+		Content unreadable = mock(Content.class);
+		when(unreadable.getLength()).thenReturn((long) body.length);
+		when(unreadable.getInputStream()).thenThrow(new IOException("read failed"));
+		when(contentStoreService.findContent(any(Context.class), anyString())).thenAnswer(invocation -> {
+			String path = invocation.getArgument(1);
+			return path.contains("missing") ? null : path.contains("unreadable") ? unreadable : content;
+		});
 
 		StudioConfigurationImpl yamlConfiguration =
 				new StudioConfigurationImpl(CacheBuilder.newBuilder().build(), "crafter/studio/studio-config.yaml");
@@ -271,6 +278,20 @@ public class StaticAssetsCacheControlTest {
 		start();
 		MockHttpServletResponse response = get("/static-assets/app/assets/missing-AAAAAAAA.js");
 		assertEquals(404, response.getStatus());
+		assertEquals(NO_STORE, response.getHeader("Cache-Control"));
+	}
+
+	@Test
+	public void hashedFileThatFailsToReadIsNotCached() throws Exception {
+		start();
+		String path = "/static-assets/app/assets/unreadable-AAAAAAAA.js";
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", CONTEXT_PATH + path);
+		request.setContextPath(CONTEXT_PATH);
+		request.setServletPath("");
+		request.setPathInfo(path);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		// The failure reaches the servlet container, which sends a 500 with the headers already set
+		assertThrows(IOException.class, () -> dispatch(request, response));
 		assertEquals(NO_STORE, response.getHeader("Cache-Control"));
 	}
 
