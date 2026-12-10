@@ -78,5 +78,30 @@ describe('Messenger', () => {
 			sub.unsubscribe();
 			expect(received?.data).to.equal('hello!');
 		});
+		it('receives every scope when scope is omitted', () => {
+			const messenger = new TestMessenger();
+			const received: MessageScope[] = [];
+			const sub = messenger.subscribeTo(MessageTopic.GUEST_CHECK_IN, (message: Message) =>
+				received.push(message.scope)
+			);
+			messenger.publish(MessageTopic.GUEST_CHECK_IN, 'a', MessageScope.Local);
+			messenger.publish(MessageTopic.GUEST_CHECK_IN, 'b', MessageScope.Broadcast);
+			sub.unsubscribe();
+			expect(received).to.deep.equal([MessageScope.Local, MessageScope.Broadcast]);
+		});
+		it('ignores other scopes when scope is passed', () => {
+			const messenger = new TestMessenger();
+			const received: MessageScope[] = [];
+			const sub = messenger.subscribeTo(
+				MessageTopic.GUEST_CHECK_IN,
+				(message: Message) => received.push(message.scope),
+				MessageScope.Local
+			);
+			messenger.publish(MessageTopic.GUEST_CHECK_IN, 'a', MessageScope.Broadcast);
+			messenger.publish(MessageTopic.GUEST_CHECK_IN, 'b', MessageScope.Local);
+			sub.unsubscribe();
+			expect(received).to.deep.equal([MessageScope.Local]);
+		});
 	});
+
 });
