@@ -157,14 +157,8 @@ describe('ListItemValidity accessible cue', () => {
 			row.focus();
 		});
 		await act(async () => {
-			await new Promise<void>((resolve) => {
-				const deadline = Date.now() + 1000;
-				const tick = () => {
-					if (document.body.querySelector('[role="tooltip"]') || Date.now() > deadline) resolve();
-					else setTimeout(tick, 10);
-				};
-				tick();
-			});
+			// MUI Tooltip defaults to a 100 ms enterDelay on focus.
+			await new Promise((resolve) => setTimeout(resolve, 150));
 		});
 		const tooltip = document.body.querySelector('[role="tooltip"]');
 		assert.ok(tooltip);
