@@ -262,6 +262,11 @@ public class NotificationServiceImpl implements NotificationService {
                 }
                 final String messageBody = processMessage(key, emailTemplate.getMessage(), templateModel);
                 final String subject = processMessage(key, emailTemplate.getSubject(), templateModel);
+                if (messageBody == null || subject == null) {
+                    logger.error("Failed to send notification with key '{}' for site '{}' because the email " +
+                            "template could not be processed", key, site);
+                    return;
+                }
                 sendEmail(messageBody, subject, toUsers);
             } else {
                 logger.error("Failed to find key '{}' in site '{}'", key, site);
