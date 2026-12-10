@@ -26,11 +26,11 @@
     "test": "mocha"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "mocha": "^12.0.3",
-    "rollup": "^4.65.1",
+    "rollup": "^4.70.0",
     "rollup-plugin-sourcemaps": "^0.6.3",
-    "terser": "^5.51.3"
+    "terser": "^5.51.4"
   }
 }
