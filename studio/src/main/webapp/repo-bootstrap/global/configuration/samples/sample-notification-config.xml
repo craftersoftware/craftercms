@@ -103,7 +103,7 @@
                                 <#if scheduleDate??>
                                     The following content has been scheduled for publishing on ${scheduleDate?string["MMM dd, yyyy 'at' hh:mm a"]} Eastern Time.
                                 <#else>
-                                    The following content has been reviewed and approved by ${approver.firstName!approver.username} ${approver.lastName!""}:
+                                    The following content has been reviewed and approved by ${approver.first_name!approver.username} ${approver.last_name!""}:
                                 </#if>
                            <ul>
                               <#list files as file>
@@ -139,7 +139,7 @@
                     </head>
                     <body style=" font-size: 12pt">
                         <p>
-                            ${submitter.first_name!submitter.username} ${submitter.last_name} has submitted items for your review:
+                            ${submitter.first_name!submitter.username} ${submitter.last_name!""} has submitted items for your review:
                           <ul>
                           <#list files as file>
                                 <#if file.page>
