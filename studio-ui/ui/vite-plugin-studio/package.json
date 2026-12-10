@@ -38,7 +38,7 @@
 		"bom": "mkdir -p target && yarn cyclonedx --output-file target/bom.json"
 	},
 	"dependencies": {
-		"js-yaml": "^5.4.2"
+		"js-yaml": "^5.5.0"
 	},
 	"peerDependencies": {
 		"rollup": "^4.0.0",
