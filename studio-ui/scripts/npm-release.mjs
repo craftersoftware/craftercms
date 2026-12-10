@@ -39,7 +39,8 @@
  *   The checks and steps are the same for every package and never branch on a package name.
  * - Dist-tag: a prerelease goes to `next` (where `6.0.0-alpha.0` already is), a stable version to `latest`. A stable
  *   version lower than the current `latest` (a patch on an older line, e.g. 5.0.5 once 6.0.0 is out) is refused
- *   unless `--tag` names a line tag, so `latest` never moves backwards. The strategy suggests `product-<major>.<minor>`
+ *   under `latest` and under `next` (`--tag=next` included) unless `--tag` names a line tag, so neither head moves
+ *   backwards. The strategy suggests `product-<major>.<minor>`
  *   for line tags.
  * - Git tags: the strategy wants a git tag per npm publish. The script prints the tag names (`<name>@<version>`, the
  *   changesets/lerna convention) and leaves creating and pushing them to the maintainer.
@@ -114,6 +115,26 @@ const PACKAGES = [
 
 /** Dependency fields whose `@craftercms/*` entries must resolve on npm once the package is published. */
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
+
+/**
+ * The repository every published package names. npm provenance (and trusted publishing, which adds it on its own) refuses
+ * a package whose `repository.url` is not the repository the publishing workflow runs in, compared case-sensitively;
+ * this monorepo is where the packages are built and released from, not the archived `craftercms/studio-ui` they used to
+ * name. Each package says where in the repository it lives with `repository.directory`.
+ */
+const REPOSITORY_URL = 'https://github.com/craftersoftware/craftercms';
+
+/**
+ * Why a manifest's `repository` isn't the monorepo, or `null` when it is. `repository` may be an object or a string;
+ * npm writes the URL as `git+https://...git`, so that prefix and suffix are not part of the comparison.
+ */
+export function repositoryError(manifest) {
+	const repository = manifest.repository;
+	const url = typeof repository === 'string' ? repository : repository?.url;
+	const normalized = typeof url === 'string' ? url.replace(/^git\+/, '').replace(/\.git$/, '') : url;
+	if (normalized === REPOSITORY_URL) return null;
+	return `The built manifest's repository is ${url ? `"${url}"` : 'missing'}, expected ${REPOSITORY_URL} (npm provenance needs it to match the repository that publishes, case-sensitively).`;
+}
 
 /** Version specifiers that only mean something inside this workspace and break for anyone installing from npm. */
 const LOCAL_SPECIFIER = /^(workspace|link|file|portal):/;
@@ -289,17 +310,21 @@ function isTreeDirty() {
 /**
  * The dist-tag a version is published under (D-46): `requested` (`--tag`) when given, else `next` for a prerelease
  * and `latest` for a stable version. Returns `{ tag, error }`; `error` is set when the result would put a prerelease
- * on `latest`, or move `latest` (currently `currentLatest`) to a lower version, as a patch on an older line would.
+ * on `latest`, or put a stable version lower than the current `latest` (`currentLatest`, a patch on an older line) under
+ * `latest` or `next`. Those two tags are the moving heads of the newest line (the newest stable and the newest
+ * prerelease), so an older stable version needs a line tag of its own, e.g. `product-4.7`.
  */
 export function distTagFor(version, requested, currentLatest) {
 	const prerelease = version.includes('-');
 	const tag = requested ?? (prerelease ? 'next' : 'latest');
 	if (prerelease && tag === 'latest')
 		return { tag, error: `A prerelease (${version}) can't be published as "latest".` };
-	if (tag === 'latest' && currentLatest && SEMVER.test(currentLatest) && compareVersions(version, currentLatest) < 0) {
+	const olderStable =
+		!prerelease && currentLatest && SEMVER.test(currentLatest) && compareVersions(version, currentLatest) < 0;
+	if (olderStable && (tag === 'latest' || tag === 'next')) {
 		return {
 			tag,
-			error: `${version} is lower than the current latest (${currentLatest}). Publish it under a line tag, e.g. --tag=product-<major>.<minor>.`
+			error: `${version} is lower than the current latest (${currentLatest}), so it can't be published as "${tag}". Publish it under a line tag, e.g. --tag=product-<major>.<minor>.`
 		};
 	}
 	return { tag, error: null };
@@ -355,7 +380,7 @@ function preflight(pkg, options, releases) {
 
 /**
  * Checks the manifest npm will publish, after the build: the version is the source version (a stale `build_tsc` from
- * another checkout fails here), it is not private, and every `@craftercms/*` dependency is either released in this run
+ * another checkout fails here), it is not private, it names this repository (see `REPOSITORY_URL`), and every `@craftercms/*` dependency is either released in this run
  * at that version or already on npm (so the published package installs).
  */
 function checkBuiltManifest(pkg, version, releasedInRun) {
@@ -368,6 +393,8 @@ function checkBuiltManifest(pkg, version, releasedInRun) {
 	if (manifest.version !== version)
 		errors.push(`The built manifest says ${manifest.version}, the source says ${version}. Rebuild.`);
 	if (manifest.private) errors.push('The built manifest is private.');
+	const repositoryProblem = repositoryError(manifest);
+	if (repositoryProblem) errors.push(repositoryProblem);
 	for (const file of pkg.requiredFiles ?? []) {
 		if (!existsSync(path.join(path.dirname(manifestPath), file))) errors.push(`The build has no ${file}.`);
 	}

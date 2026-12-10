@@ -10,8 +10,8 @@
 	"private": true,
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/app/src"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/app/src"
 	},
 	"keywords": [
 		"content management",

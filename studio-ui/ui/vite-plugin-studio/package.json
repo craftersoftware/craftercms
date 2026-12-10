@@ -27,8 +27,8 @@
 	"homepage": "https://craftercms.com",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/vite-plugin-studio"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/vite-plugin-studio"
 	},
 	"engines": {
 		"node": ">=22.12"

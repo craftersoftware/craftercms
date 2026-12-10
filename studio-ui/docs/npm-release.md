@@ -22,9 +22,12 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
   the version under a product release; a package that declares `craftercms.productVersions` must declare that
   release's line. Until `versions.json` exists a dry run only warns, and `--publish` needs `--without-versions-file`.
 - **Dist-tags.** A prerelease goes to `next`, a stable version to `latest`. A stable version lower than the current
-  `latest` (a patch on an older line) is refused unless `--tag` names a line tag such as `product-4.7`. A prerelease
+  `latest` (a patch on an older line) is refused under `latest` and under `next` unless `--tag` names a line tag such as
+  `product-4.7`. A prerelease
   is never published as `latest`.
-- **What gets published.** The built manifest must carry the source version, must not be private, and must not use
+- **What gets published.** The built manifest must carry the source version, must not be private, must name this
+  repository (`repository.url` is `https://github.com/craftersoftware/craftercms`, with `directory` the package's folder; npm
+  provenance compares it case-sensitively with the repository that publishes), and must not use
   `workspace:`/`file:` specifiers; a pinned `@craftercms/*` dependency must already be on npm or be released in the
   same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder).
 - **Stops at the first problem.** A package refused by the version or dist-tag checks stops the run before anything
@@ -79,6 +82,9 @@ npm trusted publishing lets a GitHub Actions workflow publish without a stored t
 settings name the repository and workflow file allowed to publish it. A package has to exist on npm before it can be
 configured, so a new package (the preset) is published once by hand first. Trusted publishing needs npm 11.5.1 or
 later; it adds provenance on its own, and `--provenance` makes that explicit.
+Provenance needs each package's `repository.url` to be the repository the workflow runs in, which is
+`craftersoftware/craftercms` (the packages no longer name the archived `craftercms/studio-ui`); the script refuses a
+built manifest that names another.
 
 ```yaml
 # .github/workflows/npm-release.yml (sketch; not added to the repository)
