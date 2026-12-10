@@ -47,6 +47,7 @@ import org.springframework.web.util.UriUtils;
 
 import java.beans.ConstructorProperties;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -193,10 +194,15 @@ public class PluginController {
 		return createResponse(resource, filename);
 	}
 
+	/**
+	 * The content type is looked up from the lower-cased file name: the MIME table only lists lower-case extensions, so
+	 * {@code index.JS} would otherwise be sent as {@code application/octet-stream}, which browsers refuse to run as a
+	 * module script. Only the lookup is lower-cased; the file is read with the name as requested.
+	 */
 	private ResponseEntity<Resource> createResponse(Resource resource, String filename) {
 		return ResponseEntity
 			.ok()
-			.header(HttpHeaders.CONTENT_TYPE, StudioUtils.getMimeType(filename))
+			.header(HttpHeaders.CONTENT_TYPE, StudioUtils.getMimeType(filename.toLowerCase(Locale.ROOT)))
 			.body(resource);
 	}
 

@@ -55,8 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *     root of the plugin, to the configuration service. That includes files at the plugin root (shared chunks), files
  *     in the {@code type}/{@code name} folders and nested files, so the relative imports and CSS assets of a file
  *     resolve against its own folder. {@code _} is mapped to a plugin without an id. Scripts are served as
- *     {@code application/javascript} ({@code .mjs} is mapped in {@code META-INF/mime.types}) while other files keep
- *     their type;</li>
+ *     {@code application/javascript} ({@code .mjs} is mapped in {@code META-INF/mime.types}), whatever the case of
+ *     their extension, while other files keep their type;</li>
  *     <li>paths with traversal sequences (plain, encoded, backslashes), drive letters or control characters are
  *     rejected with a 400 before reaching the configuration service;</li>
  *     <li>the deprecated 4.x query string URL {@code /1/plugin/file?siteId=...} still reads the file with the
@@ -157,7 +157,8 @@ public class PluginControllerTest {
 
 	@Test
 	public void scriptsAreServedAsApplicationJavascript() throws Exception {
-		for (String file : List.of("index.js", "chunk.mjs")) {
+		// Upper-case extensions too: the MIME table only lists lower-case ones
+		for (String file : List.of("index.js", "chunk.mjs", "index.JS", "chunk.MJS")) {
 			givenFile(PLUGIN_ID, ENTRY + file, "");
 			mvc.perform(get(PLUGIN_PATH + file))
 				.andExpect(status().isOk())
