@@ -113,7 +113,11 @@ export function minimumSaveStateAtom(
 				hasInternalNameField: flags.hasInternalNameField
 			});
 			const known = fileName !== undefined;
-			const missing = sameMinimumSaveRequirements(previous.missing, next) ? previous.missing : next;
+			const missing = sameMinimumSaveRequirements(previous.missing, next)
+				? previous.missing
+				: next.length === 0
+					? EMPTY_MINIMUM_SAVE_REQUIREMENTS
+					: next;
 			if (missing === previous.missing && known === previous.known) return previous;
 			previous = { missing, known };
 			return previous;
