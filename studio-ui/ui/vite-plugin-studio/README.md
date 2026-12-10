@@ -269,6 +269,43 @@ own. For a `@craftercms/studio-ui` specifier the map gives:
 
 The `contractExports` option replaces the map; the tests use it.
 
+## Dialogs and the message bus
+
+Two contract modules let a plugin work with Studio without Redux (#9655, spec W5).
+
+`@craftercms/studio-ui/utils/dialogs` opens Studio's dialogs and returns a Promise:
+
+| Helper                                       | Resolves with                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| `openContentForm({ path, readonly? })`       | `{ saved: true, path }` when the form closes after a save, else `undefined` |
+| `openConfirmDialog({ title, body })`         | `true` on OK, `false` otherwise                                             |
+| `openErrorDialog(error)`                     | `undefined`, when the dialog closes                                         |
+| `openCodeEditor({ path, mode?, readonly? })` | `undefined`, when the editor closes                                         |
+| `openWidgetDialog({ title, widget })`        | `undefined`, when the dialog closes                                         |
+| `openPublishDialog({ items })`               | the publish response, or `undefined` on cancel                              |
+| `openHistoryDialog({ item })`                | `undefined`, when the dialog closes                                         |
+| `openDependenciesDialog({ item })`           | `undefined`, when the dialog closes                                         |
+| `openPreviewDialog({ type, title, url })`    | `undefined`, when the dialog closes                                         |
+| `openPathSelector({ rootPath })`             | the selected path, or `undefined` on cancel                                 |
+
+Each Promise resolves exactly once, when the dialog leaves: on its result, cancel, close, or anything else that removes
+it, such as a navigation. It never rejects for a cancel. Studio keeps one content form or code editor per path: when one
+is already open for the path, it comes back up and the call resolves `undefined` at once.
+
+```js
+import { openConfirmDialog } from '@craftercms/studio-ui/utils/dialogs';
+
+if (await openConfirmDialog({ title: 'Delete the report?' })) {
+	// ...
+}
+```
+
+`@craftercms/studio-ui/utils/subjects` has the message bus getters (`getHostToHostBus`, `getHostToGuestBus`,
+`getGuestToHostBus`, `getGuestToGuestBus`). The getters are contract; the types of the actions Studio itself sends on
+the buses are not, and may change. Prefix your own message types with your plugin's name, e.g.
+`yoast/REQUEST_SEO_DATA`, so they can't collide with Studio's or another plugin's (nothing checks this). Replacing a
+bus's `next` is not supported, though it works in 5.x.
+
 ## Tests
 
 ```

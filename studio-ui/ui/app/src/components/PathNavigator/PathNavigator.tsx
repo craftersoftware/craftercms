@@ -48,7 +48,7 @@ import { useItemsByPath } from '../../hooks/useItemsByPath';
 import { useSubject } from '../../hooks/useSubject';
 import { useSiteLocales } from '../../hooks/useSiteLocales';
 import { useMount } from '../../hooks/useMount';
-import { createComponentId, getSystemLink, showContentFormAction } from '../../utils/system';
+import { createComponentId, getSystemLink, showContentForm } from '../../utils/system';
 import { getStoredPathNavigator } from '../../utils/state';
 import { useActiveSite } from '../../hooks/useActiveSite';
 import { useActiveUser } from '../../hooks/useActiveUser';
@@ -253,7 +253,7 @@ export function PathNavigator(props: PathNavigatorProps) {
 
 	const onPreview = (item: ContentItem) => {
 		if (isEditableViaFormEditor(item)) {
-			dispatch(showContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
+			dispatch(showContentForm({ path: item.path, authoringBase, site: siteId, readonly: true }));
 		} else if (isImage(item) || isVideo(item) || isPdfDocument(item.mimeType)) {
 			dispatch(
 				pushDialog({

@@ -36,7 +36,7 @@ import { getPreviewURLFromPath } from '../../utils/path';
 import { IconButtonProps } from '@mui/material/IconButton';
 import useFetchContentItems from '../../hooks/useFetchContentItems';
 import { pushDialog } from '../../state/actions/dialogStack';
-import { createComponentId, showContentFormAction, pushErrorDialog } from '../../utils/system';
+import { createComponentId, showContentForm, pushErrorDialog } from '../../utils/system';
 import { showItemMegaMenu } from '../../state/actions/dialogs';
 
 export const drawerWidth = 300;
@@ -427,7 +427,7 @@ export const useSearchState = ({
 			}
 			case 'Component':
 			case 'Taxonomy': {
-				dispatch(showContentFormAction({ site, path: item.path, authoringBase, readonly: true }));
+				dispatch(showContentForm({ site, path: item.path, authoringBase, readonly: true }));
 				break;
 			}
 			case 'Video':

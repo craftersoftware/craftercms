@@ -30,6 +30,8 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import '../../test/registerTsLoader.mjs';
+// The registry's `utils/dialogs` reaches the Redux store, which reads `window` when it loads.
+import '../../test/stringListDomSetup.mjs';
 // @ts-expect-error: plain JavaScript of the preset package, without types.
 import { defaultShared, sharedLibraries } from '../../../vite-plugin-studio/src/shared.mjs';
 

@@ -97,7 +97,7 @@ import { fetchDependant } from '../services/dependencies';
 import { NewContentDialogProps } from '../components/NewContentDialog/utils';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog, updateDialogState } from '../state/actions/dialogStack';
-import { createComponentId, showContentFormAction, pushConfirmDialog, pushErrorDialog } from './system';
+import { createComponentId, showContentForm, pushConfirmDialog, pushErrorDialog } from './system';
 import { checkAndCancelAffectedPackages } from '../components/ViewPackagesDialog/utils';
 import { fetchAllowedTypes } from '../services/contentTypes';
 import { getNormalizedFolderPathForApi1GetTypes } from './contentType';
@@ -497,7 +497,7 @@ export const itemActionDispatcher = ({
 		switch (option) {
 			case 'view': {
 				const path = item.path;
-				dispatch(showContentFormAction({ site, path, authoringBase, readonly: true }));
+				dispatch(showContentForm({ site, path, authoringBase, readonly: true }));
 				break;
 			}
 			case 'edit': {
@@ -506,7 +506,7 @@ export const itemActionDispatcher = ({
 				// const src = `${defaultSrc}site=${site}&path=${embeddedParentPath}&isHidden=true&modelId=${modelId}&type=form`
 				const path = item.path;
 				dispatch(
-					showContentFormAction({
+					showContentForm({
 						site,
 						path,
 						authoringBase,
@@ -592,7 +592,7 @@ export const itemActionDispatcher = ({
 							dispatch(
 								batchActions([
 									unblockUI(),
-									showContentFormAction({
+									showContentForm({
 										authoringBase,
 										site,
 										path: withoutIndex(item.path),
@@ -613,7 +613,7 @@ export const itemActionDispatcher = ({
 											onContentTypeSelected(response) {
 												dispatch(updateDialogState({ id, props: { open: false } }));
 												dispatch(
-													showContentFormAction({
+													showContentForm({
 														authoringBase,
 														site,
 														path: response.path,

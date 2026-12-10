@@ -78,9 +78,25 @@ export const contract = Object.freeze([
 		since: '6.0.0',
 		exports: ['getGuestToGuestBus', 'getGuestToHostBus', 'getHostToGuestBus', 'getHostToHostBus']
 	},
-	// The dialog helpers; spec W5 adds the Promise-returning ones (`openConfirmDialog` and the rest) to this module and
-	// lists them here.
-	{ path: 'utils/dialogs', since: '6.0.0', exports: ['generateDialogId'] },
+	// The Promise-returning dialog helpers (spec W5). They push on Studio's dialog stack and read Studio's store, so a
+	// bundled copy would open nothing.
+	{
+		path: 'utils/dialogs',
+		since: '6.0.0',
+		exports: [
+			'generateDialogId',
+			'openCodeEditor',
+			'openConfirmDialog',
+			'openContentForm',
+			'openDependenciesDialog',
+			'openErrorDialog',
+			'openHistoryDialog',
+			'openPathSelector',
+			'openPreviewDialog',
+			'openPublishDialog',
+			'openWidgetDialog'
+		]
+	},
 	// The typing helper for plugin descriptors (spec W2).
 	{ path: 'utils/definePlugin', since: '6.0.0', exports: ['default', 'definePlugin'] }
 ]);

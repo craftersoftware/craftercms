@@ -177,7 +177,12 @@ export const snackGuestMessage = /*#__PURE__*/ createAction<ValidationResult>('S
 export const editModeToggleHotkey = /*#__PURE__*/ createAction<{ mode: string }>('EDIT_MODE_TOGGLE_HOTKEY');
 export const hotKey =
 	/*#__PURE__*/ createAction<Pick<KeyboardEvent, 'key' | 'type' | 'shiftKey' | 'ctrlKey' | 'metaKey'>>('HOT_KEY');
-export const showEditDialog = /*#__PURE__*/ createAction('SHOW_EDIT_DIALOG');
+/**
+ * Re-export of `showEditDialog` from `actions/dialogs`, where 4.x plugins also import it from (#9655, spec W13).
+ * @deprecated To be removed in 6.0. Use `openContentForm` from `utils/dialogs`, or dispatch `showContentForm` from
+ * `utils/system`.
+ */
+export { showEditDialog } from './dialogs';
 export const requestWorkflowCancellationDialog = /*#__PURE__*/ createAction<{
 	siteId: string;
 	item: ContentItem;

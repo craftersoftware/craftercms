@@ -4,6 +4,7 @@
 * [package] The npm package now has an `exports` map and ships `contract.json` (#9655). Everything that resolved before still resolves: extensionless module paths (`utils/object`), folders with an `index` (`components/DialogHeader`, `models`), modules by file name (`utils/object.js`) and the other files (`assets/*.svg`, `translations/*.json`, `styles/*.scss`). The plugin contract (`src/env/pluginContract.mjs`: 12 hooks, `utils/subjects`, `utils/dialogs` and `utils/definePlugin`) is listed in the map by name and described in `contract.json`, which `@craftercms/vite-plugin-studio` reads.
 * [package] `@mui/system` and `@emotion/cache` are peer dependencies, like the other `@mui` and `@emotion` packages.
 * [env] New `craftercms.modules` registry on the `craftercms` global (`get(specifier)`, `has(specifier)`): the shared libraries and contract modules that plugins built with `@craftercms/vite-plugin-studio` read from Studio (#9655). It is for that build output, not for plugin code.
+* [utils/dialogs] New Promise-returning dialog helpers for plugins, part of the plugin contract (#9655): `openContentForm`, `openConfirmDialog`, `openErrorDialog`, `openCodeEditor`, `openWidgetDialog`, `openPublishDialog`, `openHistoryDialog`, `openDependenciesDialog`, `openPreviewDialog` and `openPathSelector`. Each opens one of Studio's dialogs without Redux and resolves exactly once, when the dialog leaves: with its result (`{ saved: true, path }` for a saved form, `true` for a confirm, the publish response, the selected path), or `undefined` (`false` for a confirm) on cancel, close or navigation. They never reject for a cancel.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.
@@ -13,7 +14,8 @@
   * Removed `getPasteItemFromPath` and `addToPasteItem`.
   * Removed `getEditFormSrc` and `getCodeEditorSrc`. Both built URLs for the removed `/studio/legacy/form` page.
 * [utils/system]:
-  * Removed `pickShowContentFormAction`. Replaced by `showContentFormAction`, which always opens `craftercms.components.FormsEngineDialog`. The `useLegacyFormEngine` localStorage flag is no longer honored.
+  * Removed `pickShowContentFormAction`. Replaced by `showContentForm`, which always opens `craftercms.components.FormsEngineDialog`. The `useLegacyFormEngine` localStorage flag is no longer honored.
+  * `showContentForm` takes an optional `onClosed`, called once when the form dialog leaves the dialog stack.
 * [components]
   * The shared focus-visible ring (`styles/focusRing.ts`, `ui/scss/src/_focus-ring.scss` and the `CrafterThemeProvider` `focusVisible` patch) is from #9376. This PR applies it to the controls it touches.
   * [SelectionList] `onItemClicked` is now `(event: MouseEvent | null, path: string)`. The event is always `null`; selection comes from the checkbox, which the item text labels.
@@ -83,7 +85,7 @@
   * [RenameContentDialogContainer] Updated `dependantItems` prop to be of type `LightItem[]`.
   * [RenameItemView] Updated `dependantItems` prop to be of type `LightItem[]`.
   * Removed `CopyDialog` component.
-  * Removed `LegacyFormDialog` component (`craftercms.components.LegacyFormDialog`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
+  * Removed `LegacyFormDialog` component (`craftercms.components.LegacyFormDialog`). Use `showContentForm` / `craftercms.components.FormsEngineDialog` instead.
   * [TypeList] Added `disableSelected` prop.
   * [UserManagement] Removed delete user functionality. Only `enable`/`disable` users is allowed.
   * [theme] `MuiTooltip` defaults: removed `disableInteractive: true` (tooltips are now hoverable, WCAG 1.4.13) and added `leaveDelay: 200` so the pointer can move onto them. Applies to every Tooltip that does not override them.
@@ -183,7 +185,7 @@
     * Updated `historyDialogUpdate` action type to `UPDATE_HISTORY_DIALOG`.
     * Removed `fetchDeleteDependencies`, `fetchDeleteDependenciesComplete`, `fetchDeleteDependenciesFailed` actions.
     * Updated `newContentCreationComplete` action payload to be `{ item: ContentItem; redirectUrl: string }`.
-    * Removed `closeEditDialog`, `editDialogClosed` and `updateEditDialogConfig` actions. `showEditDialog` remains exported from `actions/preview` and handles `SHOW_EDIT_DIALOG`; dispatching it opens `craftercms.components.FormsEngineDialog` through `showContentFormAction`.
+    * Removed `closeEditDialog`, `editDialogClosed` and `updateEditDialogConfig` actions. `showEditDialog` (`SHOW_EDIT_DIALOG`) is kept, deprecated for removal in 6.0, and also exported from `actions/preview` (#9655). Dispatching it on Studio's store, or posting it to the preview window, opens `craftercms.components.FormsEngineDialog` for its `path` (read-only with `readonly`) through `showContentForm`. Its `onSaveSuccess` and `onClose` callbacks may be functions or actions; the FE1 dialog fields (`open`, `isMinimized`, `inProgress`, `pendingChanges`, `isSubmitting`, `disableHeader`, `dialogId`, `isHidden`) are ignored. Callbacks are not taken from posted messages. New code should use `openContentForm` from `utils/dialogs`.
     * Updated `fetchRenameAssetDependants` action payload to be `{ path: string; dialogId: string }`.
     * Updated `updateSingleFileUploadDialog` action payload to be `Partial<CreateFileStateProps>`
     * Created `updateLauncher` action.
@@ -216,7 +218,7 @@
   * Updated `Clipboard` interface: removed `paths` property, added `includeChildren` property.
 * [common-api.js]
   * Removed `CStudioAuthoring.Operations.uploadCMISAsset` and `CStudioAuthoring.Operations.openCMISUploadDialog`.
-  * Removed legacy Forms Engine entry points: `CStudioAuthoring.Operations.openContentWebForm`, `openContentWebFormWithPermission`, `openContentWebFormLegacyFormServer`, `performSimpleIceEdit`, `createNewContent`, `createNewContentForType`, `editContent`, `viewContent`, `addMetadata`; `CStudioAuthoring.Service.reorderServiceCreatePanel`; and `CStudioAuthoring.Utils.form` (`getPluginInfo`, `getPluginError`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
+  * Removed legacy Forms Engine entry points: `CStudioAuthoring.Operations.openContentWebForm`, `openContentWebFormWithPermission`, `openContentWebFormLegacyFormServer`, `performSimpleIceEdit`, `createNewContent`, `createNewContentForType`, `editContent`, `viewContent`, `addMetadata`; `CStudioAuthoring.Service.reorderServiceCreatePanel`; and `CStudioAuthoring.Utils.form` (`getPluginInfo`, `getPluginError`). Use `showContentForm` / `craftercms.components.FormsEngineDialog` instead.
   * Removed `CStudioAuthoring.ChildFormManager` and `CStudioAuthoring.InContextEdit`.
   * Removed `CStudioAuthoring.Constants.CONTROL_URL` and `CStudioAuthoring.Constants.DATASOURCE_URL` (legacy FE1 control/datasource script roots).
 * Removed the legacy Forms Engine runtime (`forms-engine.js`, `cstudio-forms` controls/datasources) and Type Builder (`content-types.js`, content-type-propsheet). Custom FE1 controls/datasources and the legacy Type Builder no longer load.

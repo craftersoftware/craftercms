@@ -126,6 +126,7 @@ describe('craftercms.modules: contract modules', () => {
 	it('has the bus getters, the dialog helpers and definePlugin', () => {
 		assert.equal(typeof get('@craftercms/studio-ui/utils/subjects').getHostToGuestBus, 'function');
 		assert.equal(typeof get('@craftercms/studio-ui/utils/dialogs').generateDialogId, 'function');
+		assert.equal(typeof get('@craftercms/studio-ui/utils/dialogs').openConfirmDialog, 'function');
 		const definePlugin = get('@craftercms/studio-ui/utils/definePlugin').definePlugin as (d: object) => object;
 		const descriptor = { id: 'test' };
 		assert.equal(definePlugin(descriptor), descriptor);
@@ -152,7 +153,11 @@ describe('a plugin built with the preset, evaluated against the real registry', 
 			import Box from '@mui/material/Box';
 			import useActiveSiteId from '@craftercms/studio-ui/hooks/useActiveSiteId';
 			import { definePlugin } from '@craftercms/studio-ui/utils/definePlugin';
-			export default definePlugin({ id: 'test', parts: [useState, jsx, useIntl, useDispatch, map, Button, Box, useActiveSiteId] });
+			import { openConfirmDialog } from '@craftercms/studio-ui/utils/dialogs';
+			export default definePlugin({
+				id: 'test',
+				parts: [useState, jsx, useIntl, useDispatch, map, Button, Box, useActiveSiteId, openConfirmDialog]
+			});
 		`
 	});
 
@@ -163,12 +168,14 @@ describe('a plugin built with the preset, evaluated against the real registry', 
 		for (const marker of Object.values(markers))
 			assert.ok(!codeOf(output).includes(marker as string), marker as string);
 		const { default: descriptor } = await evaluate(project, output, modules);
-		const [useState, , useIntl, , map, Button, Box, useActiveSiteId] = descriptor.parts;
+		const [useState, , useIntl, , map, Button, Box, useActiveSiteId, openConfirmDialog] = descriptor.parts;
 		assert.equal(useState, React.useState);
 		assert.equal(useIntl, ReactIntl.useIntl);
 		assert.equal(map, rxjsOperators.map);
 		assert.equal(Button, MuiMaterial.Button);
 		assert.equal(Box, MuiMaterial.Box);
 		assert.equal(typeof useActiveSiteId, 'function');
+		// A plugin opens Studio's dialogs with Studio's own helper, with no Redux import (spec W5).
+		assert.equal(openConfirmDialog, get('@craftercms/studio-ui/utils/dialogs').openConfirmDialog);
 	});
 });
