@@ -226,6 +226,42 @@ describe('repeatGroupValidator', () => {
 			]
 		);
 	});
+
+	// The outer resolver keys the outer rows only. A nested repeat's rows must not reach it, or they would be keyed with the outer resolver.
+	it('does not pass nested repeat rows to the outer getListItemKey resolver', async () => {
+		const field = {
+			...repeatField({}),
+			fields: {
+				inner_o: {
+					id: 'inner_o',
+					name: 'Inner Items',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						label_s: {
+							id: 'label_s',
+							name: 'Label',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		} as ContentTypeField;
+		const items = [{ inner_o: [{ label_s: 'ok' }] }, { inner_o: [{ label_s: '' }] }];
+		const keyedItems: unknown[] = [];
+		await repeatGroupValidator(items, {
+			...ctxFor(field),
+			meta: {
+				...meta,
+				getListItemKey: (item, index) => {
+					keyedItems.push(item);
+					return `outer-${index}`;
+				}
+			}
+		});
+		assert.deepEqual(keyedItems, items);
+	});
 });
 
 // Node selector counts use the same minCount/maxCount messages. 0 is unlimited, the same as a repeat.
@@ -382,6 +418,44 @@ describe('nodeSelectorValidator', () => {
 				}
 			]
 		);
+	});
+
+	it('does not pass rows nested in an embedded item to the outer getListItemKey resolver', async () => {
+		const sectionType = {
+			id: '/component/section',
+			name: 'Section',
+			type: 'component',
+			fields: {
+				rows_o: {
+					id: 'rows_o',
+					name: 'Rows',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						heading_s: {
+							id: 'heading_s',
+							name: 'Heading',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		};
+		const keyedItems: unknown[] = [];
+		await validateFieldValue(
+			selector({}),
+			[{ component: { 'content-type': '/component/section', objectId: 'sec-1', rows_o: [{ heading_s: '' }] } }],
+			{
+				...meta,
+				contentTypesById: { '/component/section': sectionType as never },
+				getListItemKey: (item) => {
+					keyedItems.push(item);
+					return 'outer';
+				}
+			}
+		);
+		assert.deepEqual(keyedItems, []);
 	});
 });
 
