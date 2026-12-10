@@ -21,6 +21,7 @@ import java.io.IOException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import org.apache.commons.lang3.StringUtils;
 import org.craftercms.core.service.ContentStoreService;
@@ -35,11 +36,14 @@ import org.springframework.web.servlet.HandlerMapping;
  * (T1, craftersoftware/craftercms#9658, ledger L164). It is Engine's {@link StaticAssetsRequestHandler} with two
  * differences that only matter for a path whose successful responses are cached for a year:
  * <ul>
- *     <li>A failed request (a 404, or a read that fails and becomes a 500) is sent with {@code Cache-Control: no-store}.
- *     The cache interceptor of rendering-overlay-context.xml has already set the policy for a successful response when
- *     the handler runs ({@code max-age=31536000, immutable} here), and an error response keeps it. A browser that asks
- *     a node still on the previous build for a new file (e.g. during a cluster upgrade), or that hits a read failure,
- *     would then reuse that error for up to a year, and Studio would fail to load for that long.</li>
+ *     <li>A failed request is sent with {@code Cache-Control: no-store}: a 404, a read that fails and becomes a 500,
+ *     and any error status the handler answers itself, such as the 416 of a {@code Range} that can't be satisfied
+ *     ({@link org.springframework.web.servlet.resource.ResourceHttpRequestHandler} sends that one with
+ *     {@code sendError} and returns normally, so no exception reaches {@link #handleRequest}). The cache interceptor of
+ *     rendering-overlay-context.xml has already set the policy for a successful response when the handler runs
+ *     ({@code max-age=31536000, immutable} here), and an error response keeps it. A browser that asks a node still on
+ *     the previous build for a new file (e.g. during a cluster upgrade), or that hits a read failure, would then reuse
+ *     that error for up to a year, and Studio would fail to load for that long.</li>
  *     <li>A request for the folder itself ({@code /static-assets/app/assets} or {@code .../assets/}) is a 404. Its path
  *     within the handler mapping is empty, which {@link StaticAssetsRequestHandler#getPath} rejects with an
  *     {@link IllegalStateException}, so it would otherwise be a 500.</li>
@@ -57,14 +61,51 @@ public class HashedBuildFilesRequestHandler extends StaticAssetsRequestHandler {
 	public void handleRequest(HttpServletRequest request, HttpServletResponse response)
 			throws ServletException, IOException {
 		try {
-			super.handleRequest(request, response);
+			super.handleRequest(request, new NoStoreOnErrorResponse(response));
 		} catch (ServletException | IOException | RuntimeException e) {
 			// NoResourceFoundException (404) is a ServletException; anything else becomes a 500. Once the response is
 			// committed its headers are sent and can't change.
-			if (!response.isCommitted()) {
-				response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-			}
+			noStore(response);
 			throw e;
+		}
+	}
+
+	private static void noStore(HttpServletResponse response) {
+		if (!response.isCommitted()) {
+			response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+		}
+	}
+
+	/**
+	 * Sets {@code no-store} when the handler answers with an error status itself (a 4xx or 5xx through
+	 * {@code setStatus} or {@code sendError}), before the status is written. The check is on the status rather than on
+	 * the cases known today, so a new error answer of the inherited handler is covered too; a 304 and the 206 of a
+	 * satisfiable range keep the immutable policy, as they are answers about a file that doesn't change.
+	 */
+	private static final class NoStoreOnErrorResponse extends HttpServletResponseWrapper {
+
+		NoStoreOnErrorResponse(HttpServletResponse response) {
+			super(response);
+		}
+
+		@Override
+		public void setStatus(int status) {
+			if (status >= HttpServletResponse.SC_BAD_REQUEST) {
+				noStore((HttpServletResponse) getResponse());
+			}
+			super.setStatus(status);
+		}
+
+		@Override
+		public void sendError(int status) throws IOException {
+			noStore((HttpServletResponse) getResponse());
+			super.sendError(status);
+		}
+
+		@Override
+		public void sendError(int status, String message) throws IOException {
+			noStore((HttpServletResponse) getResponse());
+			super.sendError(status, message);
 		}
 	}
 

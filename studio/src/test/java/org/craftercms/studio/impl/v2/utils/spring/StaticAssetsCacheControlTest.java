@@ -190,10 +190,18 @@ public class StaticAssetsCacheControlTest {
 	 * becomes a 404 as DispatcherServlet's default exception resolver makes it, which keeps the headers already set.
 	 */
 	private MockHttpServletResponse get(String path) throws Exception {
+		return get(path, null);
+	}
+
+	/** Same as {@link #get(String)}, with a {@code Range} header when {@code range} isn't null */
+	private MockHttpServletResponse get(String path, String range) throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", CONTEXT_PATH + path);
 		request.setContextPath(CONTEXT_PATH);
 		request.setServletPath("");
 		request.setPathInfo(path);
+		if (range != null) {
+			request.addHeader("Range", range);
+		}
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		HttpServlet dispatcher = new HttpServlet() {
 			@Override
@@ -293,6 +301,29 @@ public class StaticAssetsCacheControlTest {
 		// The failure reaches the servlet container, which sends a 500 with the headers already set
 		assertThrows(IOException.class, () -> dispatch(request, response));
 		assertEquals(NO_STORE, response.getHeader("Cache-Control"));
+	}
+
+	@Test
+	public void unsatisfiableRangeOfHashedFileIsNotCached() throws Exception {
+		start();
+		// ResourceHttpRequestHandler answers a Range that starts past the end of the file (the test file has 4 bytes) with
+		// sendError(416) and returns normally, so no exception reaches the handler's catch: the error status itself must
+		// switch the cache policy, or the 416 would be cached for a year with the immutable policy set before it.
+		String path = "/static-assets/app/assets/main-D9871T5A.js";
+		MockHttpServletResponse response = get(path, "bytes=100-200");
+		assertEquals(416, response.getStatus());
+		assertEquals(NO_STORE, response.getHeader("Cache-Control"));
+		assertNull("Pragma/Expires aren't part of the policy for hashed files", response.getHeader("Pragma"));
+	}
+
+	@Test
+	public void satisfiableRangeOfHashedFileStaysImmutable() throws Exception {
+		start();
+		// A partial answer about a file that never changes keeps the policy of the file
+		String path = "/static-assets/app/assets/main-D9871T5A.js";
+		MockHttpServletResponse response = get(path, "bytes=0-1");
+		assertEquals(206, response.getStatus());
+		assertEquals(IMMUTABLE, response.getHeader("Cache-Control"));
 	}
 
 	@Test
