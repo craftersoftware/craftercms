@@ -16,7 +16,7 @@
 
 import { Facet } from '../../models/Search';
 import { LookupTable } from '../../models/LookupTable';
-import { defineMessages, useIntl } from 'react-intl';
+import { useIntl, type MessageValue, defineMessages } from 'react-intl';
 import { capitalize, formatBytes } from '../../utils/string';
 import RadioGroup from '@mui/material/RadioGroup';
 import { nnou } from '../../utils/object';
@@ -24,7 +24,10 @@ import FormControlLabel, { formControlLabelClasses } from '@mui/material/FormCon
 import Radio from '@mui/material/Radio';
 import React from 'react';
 
-const messages = defineMessages({
+const messages = defineMessages<{
+	under: { unit: MessageValue; value: MessageValue };
+	above: { unit: MessageValue; value: MessageValue };
+}>({
 	under: {
 		id: 'searchFilter.under',
 		defaultMessage: 'Under {value}{unit}'

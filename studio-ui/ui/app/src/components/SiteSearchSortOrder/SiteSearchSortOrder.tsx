@@ -39,7 +39,7 @@ const messages = defineMessages({
 	},
 	sortOrder: {
 		id: 'searchFilter.sortOrder',
-		defaultMessage: 'Sort order'
+		defaultMessage: 'Sort Order'
 	}
 });
 

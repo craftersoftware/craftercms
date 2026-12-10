@@ -1143,6 +1143,8 @@ paths:
                                     url: /style
                                     active: false
                                     subItem: null
+                '403':
+                    $ref: '#/components/responses/NavigationPathForbidden'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -1211,6 +1213,8 @@ paths:
                                         url: /technology
                                         active: false
                                         subItem: [ ]
+                '403':
+                    $ref: '#/components/responses/NavigationPathForbidden'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -1957,6 +1961,10 @@ paths:
                                 </div>
                                 </article>
                                 <!-- /Feature Component -->
+                '403':
+                    description: |
+                        Forbidden. The path is not under the component render allowed paths
+                        (`crafter.engine.componentRender.allowedPaths`, default `/site/components`).
 
 components:
     schemas:
@@ -2040,6 +2048,18 @@ components:
 
 
     responses:
+        NavigationPathForbidden:
+            description: |
+                Forbidden. The path is not under the navigation allowed paths
+                (`crafter.engine.navigation.allowedPaths`, default `/site/website`).
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            message:
+                                type: string
+                                example: Access denied to path /site/items
         NotFound:
             description: Resource not found
             content:

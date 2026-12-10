@@ -29,11 +29,15 @@ import pathNavigatorTree from './pathNavigatorTree';
 import uiConfig from './uiConfig';
 import dashboard from './dashboard';
 import globalNavigation from './globalNavigation';
-import { combineReducers } from 'redux';
+import { AnyAction, combineReducers, Reducer } from 'redux';
 import dialogStack from './dialogStack';
 import publishing from './publishing';
+import GlobalState from '../../models/GlobalState';
+import { fetchContentTypesComplete } from '../actions/preview';
+import { fetchSiteUiConfigComplete } from '../actions/configuration';
+import { applyCompanionFields } from '../../utils/additionalFields';
 
-const reducer = combineReducers({
+const combined = combineReducers({
 	auth,
 	user,
 	sites,
@@ -52,5 +56,16 @@ const reducer = combineReducers({
 	globalNavigation,
 	publishing
 });
+
+/** Companion ids are resolved once both slices are loaded, and again when either is replaced. */
+const reducer: Reducer<GlobalState, AnyAction> = (state, action) => {
+	const next = combined(state, action);
+	if (action.type !== fetchContentTypesComplete.type && action.type !== fetchSiteUiConfigComplete.type) {
+		return next;
+	}
+	const contentTypes = applyCompanionFields(next.contentTypes, next.uiConfig);
+	if (contentTypes === next.contentTypes) return next;
+	return { ...next, contentTypes };
+};
 
 export default reducer;
