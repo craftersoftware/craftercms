@@ -44,8 +44,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Renders every email template of the shipped notification configs with a full name, a missing last name and a
- * missing first name.
+ * Renders every email template of the shipped notification configs with a full name, a missing or empty last name
+ * and a missing or empty first name.
  */
 public class NotificationTemplatesTest {
 
@@ -67,7 +67,9 @@ public class NotificationTemplatesTest {
     private static final String[][] NAMES = {
             {"John", "Doe"},
             {"John", null},
-            {null, "Doe"}
+            {"John", ""},
+            {null, "Doe"},
+            {"", "Doe"}
     };
 
     private static final Configuration CONFIGURATION = NotificationServiceImpl.createTemplateConfiguration("EST");
@@ -94,7 +96,8 @@ public class NotificationTemplatesTest {
                         return;
                     }
                     if (NAME_TEMPLATES.contains(key)) {
-                        String displayName = ((name[0] != null ? name[0] : USERNAME) + " " +
+                        // A blank or missing first name shows the username, a blank or missing last name nothing
+                        String displayName = ((name[0] == null || name[0].isEmpty() ? USERNAME : name[0]) + " " +
                                 (name[1] != null ? name[1] : "")).trim();
                         assertTrue(description + " must show '" + displayName + "': " + body,
                                 body.contains(" " + displayName + " ") || body.contains(" " + displayName + ":"));
