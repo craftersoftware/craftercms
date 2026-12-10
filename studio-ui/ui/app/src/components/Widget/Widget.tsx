@@ -15,6 +15,7 @@
  */
 
 import React, { ComponentType, ElementType, lazy, memo } from 'react';
+import { SuspendUntil } from './SuspendUntil';
 import NonReactWidget from '../NonReactWidget/NonReactWidget';
 import { buildFileUrl, importPlugin } from '../../services/plugin';
 import { components } from '../../utils/constants';
@@ -57,8 +58,20 @@ const cache: Record<string, ComponentType<WidgetProps>> = {};
 
 const Widget = memo<WidgetProps>(function (props) {
 	const { id, plugin, configuration, fallbackTitleComponent } = props;
-	const record = components.get(id);
 	const { formatMessage } = useIntl();
+	// A widget with a plugin descriptor loads the plugin for any id the registry doesn't resolve, including an
+	// icon-shaped id that is not in the icon table; a table icon still wins over the plugin. Without a plugin, `get()`
+	// is used as is, so an unknown icon id renders the missing-icon fallback. Before the icon table has loaded, the
+	// answer for an icon-shaped id is the pending load: wait for it and render again (see ComponentRegistry.resolves).
+	const resolves = plugin ? components.resolves(id) : true;
+	if (resolves instanceof Promise) {
+		return (
+			<SuspendUntil promise={resolves}>
+				<Widget {...props} />
+			</SuspendUntil>
+		);
+	}
+	const record = resolves ? components.get(id) : undefined;
 	if (record) {
 		if (isValidElementType(record)) {
 			const Component = record as ElementType;
@@ -90,7 +103,9 @@ const Widget = memo<WidgetProps>(function (props) {
 				importPlugin(plugin).then(
 					() => ({
 						default: function (props) {
-							if (components.has(id)) {
+							// The plugin is loaded: render what it registered under the id through Widget. An icon-shaped
+							// id that waits on the icon table goes through Widget too, which waits for the table first.
+							if (components.resolves(id) !== false) {
 								return <Widget {...props} />;
 							} else {
 								return (

@@ -15,8 +15,8 @@
  */
 
 // Covers the lazy icon table behind the component registry (craftersoftware/craftercms#9658):
-// ids unchanged from when icons were registered eagerly, one shared table load on the first `get()`, and a warned-once
-// fallback for unknown ids.
+// ids unchanged from when icons were registered eagerly, one shared table load on the first `get()`, a warned-once
+// fallback for unknown ids, and the exact `resolves()` answer that Widget uses to fall back to a widget's plugin.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -186,6 +186,29 @@ describe('ComponentRegistry', () => {
 			renderToStaticMarkup(createElement(Missing)),
 			/aria-label="Icon @mui\/icons-material\/NopeRounded not found. Check config."/
 		);
+	});
+
+	describe('resolves', () => {
+		it('is exact without loading the table for explicit entries and non-icon ids', () => {
+			const { registry, loads } = createRegistry();
+			registry.set('craftercms.components.X', () => null);
+			registry.set('@mui/icons-material/CustomRounded', () => null);
+			assert.equal(registry.resolves('craftercms.components.X'), true);
+			assert.equal(registry.resolves('craftercms.components.Y'), false);
+			assert.equal(registry.resolves('@mui/icons-material/CustomRounded'), true);
+			assert.equal(loads(), 0);
+		});
+
+		it('returns the shared table load for icon ids until it settles, then answers by table membership', async () => {
+			const { registry, loads } = createRegistry();
+			const pending = registry.resolves('@mui/icons-material/AbcRounded');
+			assert.ok(pending instanceof Promise);
+			assert.equal(registry.resolves('@mui/icons-material/NopeRounded'), pending);
+			await pending;
+			assert.equal(registry.resolves('@mui/icons-material/AbcRounded'), true);
+			assert.equal(registry.resolves('@mui/icons-material/NopeRounded'), false);
+			assert.equal(loads(), 1);
+		});
 	});
 
 	describe('explicit registration of an icon id', () => {

@@ -79,6 +79,23 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 	}
 
 	/**
+	 * Whether `get(id)` gives a component of its own, as opposed to nothing or the missing-icon fallback: an entry set
+	 * explicitly, or an icon id that is in the table. Unlike `has()`, it is exact for icon-shaped ids before the table
+	 * has loaded: it then returns the pending table load (one promise shared by all callers), and the answer is a
+	 * boolean once it settles. React callers pass the promise to `use()` to suspend until then.
+	 *
+	 * For callers that have another way to resolve an id when the registry can't. Widget uses it so that a widget with
+	 * a `plugin` descriptor loads its plugin for any id the registry doesn't resolve, including an icon-shaped id that
+	 * is not in the table, while table icons keep taking precedence over the plugin, as they did when they were
+	 * registered eagerly (craftersoftware/craftercms#9658, W11).
+	 */
+	resolves(id: string): boolean | Promise<unknown> {
+		if (super.has(id)) return true;
+		if (!isIconId(id)) return false;
+		return this.iconLoaders ? Object.hasOwn(this.iconLoaders, id) : this.getIconLoaders();
+	}
+
+	/**
 	 * Whether `set()` was called for the id. Unlike `has()` it ignores the icon table, so it is what registration must
 	 * use for duplicate checks: before the table loads `has()` is optimistic for every icon-shaped id, which would make
 	 * a plugin that registers its own component under an icon id look like a duplicate.
