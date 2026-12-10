@@ -225,7 +225,10 @@ studio.configuration.site.contentTypes.configFileName: config.xml
 # File name where definition of content type is stored.
 studio.configuration.site.contentTypes.definitionFileName: form-definition.xml
 # Destroy site context url for preview engine
-studio.configuration.site.preview.destroy.context.url: http://localhost:8080/api/1/site/context/destroy.json?crafterSite={siteName}&token=${studio.configuration.management.previewAuthorizationToken}
+studio.configuration.site.preview.destroy.context.url: http://localhost:8080/api/1/site/context/destroy.json?crafterSite={siteName}
+# Site id suffix appended when listing a site's staging publishing target.
+# Must match the suffix recognized by crafter.engine.site.staging.pattern.
+studio.configuration.site.staging.idSuffix: -staging
 # Location pattern where default dependency resolver specific configuration for is stored
 studio.configuration.default.dependencyResolver.configBasePath: /configuration/dependency
 # File name where default dependency specific configuration is stored
@@ -257,8 +260,13 @@ studio.configuration.site.defaultGraphqlServerUrl: ^https?://localhost:8080/?
 # Path for the translation configuration file
 studio.configuration.site.translation: ${studio.configuration.site.configBasePath}/translation-config.xml
 # Studio management authorization token.
+# Send it in the X-Crafter-Management-Token header. The token query parameter is still accepted.
 # Please update this per installation and provide this token to the status monitors.
 studio.configuration.management.authorizationToken: defaultManagementToken
+# Studio management token for the site management API.
+# Delivery sends this value in the X-Crafter-Management-Token header when listing sites.
+# Please update this per installation and provide this token to delivery.
+studio.configuration.management.siteManagementToken: ${env:STUDIO_SITE_MANAGEMENT_TOKEN}
 # Preview engine management authorization token.
 # Please update this per installation and provide this token to the status monitors.
 studio.configuration.management.previewAuthorizationToken: ${env:ENGINE_MANAGEMENT_TOKEN}
@@ -349,6 +357,12 @@ studio.objectState.bulkOperationsBatchSize: 500
 ##########################################################
 # Time in minutes after which active users will be required to log in again
 studio.security.sessionTimeout: 480
+# Number of times a user can extend the absolute session time limit before having to log in again. An extension is
+# used only when that limit is the one about to expire (Stay signed in). An inactivity prompt never uses an
+# extension: Stay signed in only refreshes the activity time. A limit of 20 hours or more is not shown in the
+# warning (WCAG 2.1 SC 2.2.1), but Stay signed in still extends it when it is the next limit to be reached.
+# The criterion asks for at least 10 extensions.
+studio.security.sessionMaxExtensions: 10
 # Time in minutes after which inactive users will be required to log in again
 studio.security.inactivityTimeout: 30
 # Comma separated list of URLs that should not be tracked as user activity
@@ -359,11 +373,14 @@ studio.security.activity.cache.config: initialCapacity=25,maximumSize=100
 
 # Public URLs, comma separated list of regular expressions.
 # The regex should not include extension and should match the query string too.
+# Plugin reload allows an optional .json suffix: the deployer calls reload.json, and suffix
+# stripping runs after the security filter, so the matcher still sees the suffix.
 studio.security.publicUrls: >
     /api/2/system/available_languages.*,
+    /api/2/management/sites.*,
     /api/2/monitoring/.+,/api/2/users/forgot_password.*,/api/2/users/set_password.*,/static-assets/.+,
     /api/2/users/validate_token.*,/api/2/users/forgot_password.*,
-    /api/2/plugin/.+/script/reload.*
+    /api/2/plugin/[^/?]+/script/reload(\.json)?(\?.*)?
 # Salt for encrypting
 studio.security.cipher.salt: DgGN9xhq3GOn6zxg
 # Key for encrypting
@@ -586,7 +603,11 @@ studio.publishingManager.indexFile: index.xml
 ##################################################
 ##                   Database                   ##
 ##################################################
-# Embedded database configuration
+# Crafter Studio uses its own embedded MariaDB. The studio.db.* connection settings must point to it.
+# External databases are deprecated and unsupported.
+# Allows Studio to start when a connection URL points to an external database.
+# DEPRECATED and unsupported: this setting will be removed in a future release. Migrate to the embedded database.
+studio.db.allowExternal: false
 # JDBC driver and Java class used for accessing crafter database
 studio.db.driver: org.mariadb.jdbc.Driver
 # Database schema name
@@ -595,12 +616,11 @@ studio.db.schema: crafter
 studio.db.user: ${env:MARIADB_USER}
 # Database password:
 studio.db.password: ${env:MARIADB_PASSWD}
-# Connection string used when connecting database with JDBC driver
-# Format:
-# jdbc:DATABASE_PLATFORM;databaseName=DATABASE_NAME;create=true;user=DATABASE_USERNAME;password=DATABASE_USER_PASSWORD
-# Note that a relative path is not suitable for a production deployment
-studio.db.url: jdbc:mariadb://127.0.0.1:33306/crafter?user=crafter&password=crafter&socketTimeout=60000
-studio.db.scriptRunnerUrl: jdbc:mariadb://127.0.0.1:33306/crafter?user=crafter&password=crafter&socketTimeout=60000&allowMultiQueries=true
+# Connection strings for the embedded database
+# sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
+studio.db.url: jdbc:mariadb://127.0.0.1:33306/crafter?user=crafter&password=crafter&socketTimeout=60000&sslMode=disable
+studio.db.scriptRunnerUrl: jdbc:mariadb://127.0.0.1:33306/crafter?user=crafter&password=crafter&socketTimeout=60000&allowMultiQueries=true&sslMode=disable
 # Defines initial number of database connections in database connection pool
 studio.db.pool.initialConnections: 10
 # Defines maximum number of active database connections in database connection pool
@@ -632,7 +652,9 @@ studio.db.pool.timeBetweenEvictionRunsMillis: -1
 # for any reason, initializer needs to be turned on.
 studio.db.initializer.enabled: true
 # Connection string used to initialize database
-studio.db.initializer.url: jdbc:mariadb://127.0.0.1:33306?user=root&password=${env:MARIADB_ROOT_PASSWD}&socketTimeout=60000
+# sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
+studio.db.initializer.url: jdbc:mariadb://127.0.0.1:33306?user=root&password=${env:MARIADB_ROOT_PASSWD}&socketTimeout=60000&sslMode=disable
 # Create schema SQL script location
 studio.db.initializer.createSchemaScriptLocation: crafter/studio/database/createSchema.sql
 # Create database SQL script location

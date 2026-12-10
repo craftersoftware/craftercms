@@ -37,11 +37,12 @@ import java.io.FileNotFoundException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
-import static org.apache.commons.lang3.StringUtils.endsWith;
 import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
 
 /**
@@ -53,6 +54,18 @@ import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
 public class S3SyncProcessor extends AbstractS3Processor {
 
 	public static final String CONFIG_KEY_IGNORE_BLOBS = "ignoreBlobs";
+
+	/**
+	 * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose upload to
+	 * S3 completed successfully during the deployment
+	 */
+	public static final String UPLOADED_FILES_PARAM_NAME = "s3SyncUploadedFiles";
+
+	/**
+	 * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose deletion from
+	 * S3 completed successfully during the deployment
+	 */
+	public static final String DELETED_FILES_PARAM_NAME = "s3SyncDeletedFiles";
 
 	/**
 	 * URL for the local git repository
@@ -85,7 +98,7 @@ public class S3SyncProcessor extends AbstractS3Processor {
 
 	@Override
 	protected boolean shouldIncludeFile(String file) {
-		return super.shouldIncludeFile(file) && !(ignoreBlobs && endsWith(file, blobExtension));
+		return S3PublishedFileSelection.include(file, includeFiles, excludeFiles, ignoreBlobs, blobExtension);
 	}
 
 	/**
@@ -102,20 +115,58 @@ public class S3SyncProcessor extends AbstractS3Processor {
 			List<String> changedFiles =
 				ListUtils.union(filteredChangeSet.getCreatedFiles(), filteredChangeSet.getUpdatedFiles());
 
+			Set<String> uploadedFiles = getFileSet(deployment, UPLOADED_FILES_PARAM_NAME);
+			Set<String> deletedFiles = getFileSet(deployment, DELETED_FILES_PARAM_NAME);
+
+			// The deletes run even if some uploads fail, so a failed upload doesn't leave deleted files in S3
+			DeployerException uploadError = null;
 			if (CollectionUtils.isNotEmpty(changedFiles)) {
-				uploadFiles(asyncClient, changedFiles);
+				try {
+					uploadFiles(asyncClient, changedFiles, uploadedFiles);
+				} catch (DeployerException e) {
+					uploadError = e;
+				}
 			}
 
+			try {
+				S3Client client = buildClient();
+				if (CollectionUtils.isNotEmpty(filteredChangeSet.getDeletedFiles())) {
+					deleteFiles(client, filteredChangeSet.getDeletedFiles(), deletedFiles);
+				}
+			} catch (DeployerException | RuntimeException e) {
+				if (uploadError != null) {
+					uploadError.addSuppressed(e);
+				} else {
+					throw e;
+				}
+			}
 
-			S3Client client = buildClient();
-			if (CollectionUtils.isNotEmpty(filteredChangeSet.getDeletedFiles())) {
-				deleteFiles(client, filteredChangeSet.getDeletedFiles());
+			if (uploadError != null) {
+				throw uploadError;
 			}
 		} catch (S3Exception e) {
 			throw new DeployerException("Error connecting to S3", e);
 		}
 
 		return null;
+	}
+
+	/**
+	 * Returns the set of files stored in the given deployment param, creating it if needed
+	 *
+	 * @param deployment the current deployment
+	 * @param paramName  the name of the param
+	 * @return the concurrent set of paths
+	 */
+	@SuppressWarnings("unchecked")
+	protected Set<String> getFileSet(Deployment deployment, String paramName) {
+		Object param = deployment.getParam(paramName);
+		if (param instanceof Set<?> set) {
+			return (Set<String>) set;
+		}
+		Set<String> files = ConcurrentHashMap.newKeySet();
+		deployment.addParam(paramName, files);
+		return files;
 	}
 
 	/**
@@ -126,6 +177,20 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * @throws DeployerException if there is any error reading or uploading the files
 	 */
 	protected void uploadFiles(S3AsyncClient client, List<String> paths) throws DeployerException {
+		uploadFiles(client, paths, ConcurrentHashMap.newKeySet());
+	}
+
+	/**
+	 * Performs the upload of the given files, adding each path to {@code uploadedFiles} once its upload completes
+	 * successfully.
+	 *
+	 * @param client        AWS S3 async client
+	 * @param paths         list of files to upload
+	 * @param uploadedFiles concurrent set that receives the paths confirmed as uploaded
+	 * @throws DeployerException if there is any error reading or uploading the files
+	 */
+	protected void uploadFiles(S3AsyncClient client, List<String> paths, Set<String> uploadedFiles)
+		throws DeployerException {
 		logger.info("Uploading {} files", paths.size());
 
 		S3TransferManager transferManager = buildTransferManager(client);
@@ -134,19 +199,15 @@ public class S3SyncProcessor extends AbstractS3Processor {
 			List<CompletableFuture<Void>> futures = paths.stream().map(item -> {
 				Path path = Paths.get(localRepoUrl, item);
 				if (path.toFile().exists()) {
-					UploadFileRequest uploadFileRequest = UploadFileRequest.builder()
-						.putObjectRequest(p -> p.bucket(getBucket()).key(getS3Key(item)))
-						.source(path)
-						.build();
-					return CompletableFuture
-						.runAsync(() -> transferManager.uploadFile(uploadFileRequest).completionFuture().join(), threadPoolTaskExecutor)
-						.thenRun(() -> logger.debug("Uploaded file: {}", item))
-						.exceptionally(e -> {
-							logger.error("Error uploading file: {}", item, e);
-							return null;
-						});
+					return scheduleUpload(transferManager, path, item)
+						.thenRun(() -> uploadedFiles.add(item));
 				}
-				if (Paths.get(localRepoUrl, item + blobExtension).toFile().exists()) {
+				String pointerItem = item + blobExtension;
+				Path pointerPath = Paths.get(localRepoUrl, pointerItem);
+				if (pointerPath.toFile().exists()) {
+					if (!ignoreBlobs) {
+						return scheduleUpload(transferManager, pointerPath, pointerItem);
+					}
 					logger.debug("Blob-backed file found, no file to upload: {}", item);
 					return CompletableFuture.<Void>completedFuture(null);
 				}
@@ -163,6 +224,24 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	}
 
 	/**
+	 * Uploads one local file to its S3 key. Failures are logged and complete the returned future exceptionally.
+	 */
+	private CompletableFuture<Void> scheduleUpload(S3TransferManager transferManager, Path path, String item) {
+		UploadFileRequest uploadFileRequest = UploadFileRequest.builder()
+			.putObjectRequest(p -> p.bucket(getBucket()).key(getS3Key(item)))
+			.source(path)
+			.build();
+		return CompletableFuture
+			.runAsync(() -> transferManager.uploadFile(uploadFileRequest).completionFuture().join(), threadPoolTaskExecutor)
+			.thenRun(() -> logger.debug("Uploaded file: {}", item))
+			.whenComplete((ignored, error) -> {
+				if (error != null) {
+					logger.error("Error uploading file: {}", item, error);
+				}
+			});
+	}
+
+	/**
 	 * Performs the delete of the given files.
 	 *
 	 * @param client AWS S3 client
@@ -170,17 +249,28 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * @throws DeployerException if there is any error deleting the files
 	 */
 	protected void deleteFiles(S3Client client, List<String> files) throws DeployerException {
+		deleteFiles(client, files, ConcurrentHashMap.newKeySet());
+	}
+
+	/**
+	 * Performs the delete of the given files, adding each path to {@code deletedFiles} once S3 confirms its deletion.
+	 *
+	 * @param client       AWS S3 client
+	 * @param files        list of files to delete
+	 * @param deletedFiles concurrent set that receives the paths confirmed as deleted
+	 * @throws DeployerException if there is any error deleting the files
+	 */
+	protected void deleteFiles(S3Client client, List<String> files, Set<String> deletedFiles)
+		throws DeployerException {
 		if (CollectionUtils.isNotEmpty(files)) {
 			logger.info("Deleting {} files", files.size());
 			logger.debug("Deleting files: {}", files);
-			List<String> keys =
-				files.stream().map(this::getS3Key).collect(Collectors.toList());
 
 			try {
-				for (List<String> subList : ListUtils.partition(keys, AwsS3Utils.MAX_DELETE_KEYS_PER_REQUEST)) {
-					List<ObjectIdentifier> identifiers = subList.stream().map(s ->
+				for (List<String> subList : ListUtils.partition(files, AwsS3Utils.MAX_DELETE_KEYS_PER_REQUEST)) {
+					List<ObjectIdentifier> identifiers = subList.stream().map(file ->
 							ObjectIdentifier.builder()
-								.key(s)
+								.key(getS3Key(file))
 								.build())
 						.collect(Collectors.toList());
 
@@ -191,6 +281,19 @@ public class S3SyncProcessor extends AbstractS3Processor {
 					DeleteObjectsResponse result = client.deleteObjects(request);
 
 					logger.debug("Deleted files: {}", result.deleted());
+
+					// S3 reports the keys it couldn't delete in the response instead of failing the request
+					Set<String> failedKeys = result.errors().stream()
+						.map(S3Error::key)
+						.collect(Collectors.toSet());
+					for (String file : subList) {
+						if (!failedKeys.contains(getS3Key(file))) {
+							deletedFiles.add(file);
+						}
+					}
+					if (!failedKeys.isEmpty()) {
+						logger.error("S3 couldn't delete the keys {}: {}", failedKeys, result.errors());
+					}
 				}
 			} catch (Exception e) {
 				throw new DeployerException("Error deleting files", e);

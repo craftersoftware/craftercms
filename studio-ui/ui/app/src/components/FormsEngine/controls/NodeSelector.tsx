@@ -14,24 +14,31 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useItemContext, useItemMetaContext, useStableGlobalApiContext } from '../lib/formsEngineContext';
+import {
+	type StableFormContextProps,
+	useItemMetaContext,
+	useStableFormContext,
+	useStableGlobalApiContext,
+	useStableGlobalContext
+} from '../lib/formsEngineContext';
+import { useStore as useJotaiStore } from 'jotai';
+import { useFormItem } from '../lib/formItem';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
+import Button from '@mui/material/Button';
 import AddRounded from '@mui/icons-material/AddRounded';
-import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
-import EditOutlined from '@mui/icons-material/EditOutlined';
 import HelpOutline from '@mui/icons-material/HelpOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
+import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import { FormsEngineField } from '../components/FormsEngineField';
-import { ControlProps } from '../types';
+import { ControlProps, type JotaiStore } from '../types';
 import type { ContentItem, MediaItem, Primitive } from '../../../models';
 import List from '@mui/material/List';
 import ListItemText from '@mui/material/ListItemText';
-import ListItemSecondaryAction from '@mui/material/ListItemSecondaryAction';
 import ListItemButton from '@mui/material/ListItemButton';
 import { FormattedMessage, useIntl } from 'react-intl';
-import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 import Tooltip from '@mui/material/Tooltip';
+import Divider from '@mui/material/Divider';
 import useContentTypes from '../../../hooks/useContentTypes';
 import React, {
 	lazy,
@@ -41,6 +48,7 @@ import React, {
 	Suspense,
 	SyntheticEvent,
 	useEffect,
+	useId,
 	useMemo,
 	useState
 } from 'react';
@@ -73,26 +81,40 @@ import { useDispatch } from 'react-redux';
 import { nanoid } from 'nanoid';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useFetchContentItems from '../../../hooks/useFetchContentItems';
-import useItemsByPath from '../../../hooks/useItemsByPath';
+import useItemsByPaths from '../../../hooks/useItemsByPaths';
 import ItemDisplay from '../../ItemDisplay';
 import useActiveUser from '../../../hooks/useActiveUser';
 import { getFileExtension, processPathMacros } from '../../../utils/path';
 import { ensureSingleSlash, isEmpty } from '../../../utils/string';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import FieldBox from '../components/FieldBox';
-import { isTouchDevice, KeyDownEvent, sortableListKeyDownHandler } from '../lib/sortableListUtil';
+import {
+	destinationIndex,
+	isTouchDevice,
+	KeyDownEvent,
+	sortableListActionProcessor,
+	sortableListKeyDownHandler,
+	useOccurrenceKeys,
+	useReorderFocus,
+	useRestoreFocusWhenEmpty
+} from '../lib/sortableListUtil';
+import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
+import ArrowDownwardRounded from '@mui/icons-material/ArrowDownwardRounded';
+import { ReorderMoveButton } from '../components/ReorderMoveButton';
+import { ReorderAnnouncement } from '../components/ReorderAnnouncement';
+import type { TItem } from '../components/SortableList';
 import SortableListSkeleton from '../components/SortableListSkeleton';
 import { EmptyState } from '../../EmptyState';
-import { XmlKeys } from '../lib/formConsts';
-import { showBrowseFilesDialog, showSearchDialog } from '../lib/controlHelpers';
+import { xmlDataSourceAttribute, XmlKeys } from '../lib/formConsts';
+import { withDataSourceId } from '../lib/withDataSourceId';
+import { showBrowseFilesDialog, showSearchDialog } from '../lib/mediaDialogs';
 import { Dispatch as ReduxDispatch } from 'redux';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import type { FileUploadResult } from '../../SingleFileUpload';
 import type { SingleFileUploadDialogProps } from '../../SingleFileUploadDialog';
 import { showCodeEditorDialog } from '../../../state/actions/dialogs';
 import { getEditorMode, isAudio, isEditableAsset, isPdfDocument, isVideo } from '../../../utils/content';
-import { createComponentId, pickShowContentFormAction } from '../../../utils/system';
-import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import { createComponentId, showContentFormAction } from '../../../utils/system';
 import {
 	getEditorMode as getItemEditorMode,
 	isEditableViaFormEditor,
@@ -100,7 +122,21 @@ import {
 	isMediaContent
 } from '../../PathNavigator/utils';
 import useSelection from '../../../hooks/useSelection';
-import { getValidationValue, isFieldReadOnly, showAlert } from '../lib/formUtils';
+import { getFormContextPath, getValidationValue, isFieldReadOnly, showAlert } from '../lib/formUtils';
+import {
+	documentFormStack,
+	embeddedItemContentTypeId,
+	enumerateNodeSelectorMoveTargets,
+	repeatFormBlocksMove,
+	type NodeSelectorMoveTarget
+} from '../lib/nodeSelectorMoveTargets';
+import { applyNodeSelectorMove, readValuesWithOpenForms, undoNodeSelectorMove } from '../lib/applyNodeSelectorMove';
+import {
+	isNodeSelectorMounted,
+	nodeSelectorFocusRequestAtom,
+	useNodeSelectorFocusRequest
+} from '../lib/nodeSelectorFocusRequest';
+import MoveToFieldDialog from '../components/MoveToFieldDialog';
 import TypeList from '../../ContentTypeManagement/components/TypeList';
 import { SearchBar } from '../../SearchBar';
 import useDebouncedInput from '../../../hooks/useDebouncedInput';
@@ -117,17 +153,63 @@ import type { DataSourceActionChoice, DataSourceSelection, ResolvedDataSourceAct
 import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
+import { useSnackbar } from 'notistack';
+import { CloseRounded } from '@mui/icons-material';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
 
-export interface NodeSelectorProps extends ControlProps {
-	value: NodeSelectorItem[];
+/** Shared so any NodeSelector can dismiss the Move snackbar (item often lands in another field). */
+const MOVE_TO_FIELD_SNACKBAR_KEY = 'formsEngine.moveToField';
+const moveSnackbarOwner: { current: object | null } = { current: null };
+
+/**
+ * A collapsed section keeps its fields mounted (the accordion only hides them), so a row there cannot take focus.
+ * No section, or no expanded-state atom, counts as on screen.
+ */
+function isDestinationSectionCollapsed(
+	store: JotaiStore,
+	form: StableFormContextProps | undefined,
+	fieldId: string
+): boolean {
+	const section = form?.itemMeta?.contentType?.sections?.find((entry) => entry.fields.includes(fieldId));
+	const expanded = section ? form?.atoms?.expandedStateBySectionId?.[section.id] : undefined;
+	return expanded != null && store.get(expanded) === false;
 }
+
+/**
+ * Asks the destination row to take focus after a move. Only a selector mounted on the top form can take it: the forms
+ * below it are covered, an embedded item's fields show only in that item's form, a field left off this form is not
+ * mounted, and a field in a collapsed section is hidden. Returns whether it asked, so the caller can keep focus in
+ * the source field when it did not.
+ */
+function requestMovedRowFocus(
+	store: JotaiStore,
+	formsStackData: StableFormContextProps[],
+	destination: { modelId: string; fieldId: string; index: number },
+	key: string
+): boolean {
+	const top = formsStackData[formsStackData.length - 1];
+	const topModelId = top?.itemMeta?.id ?? top?.props?.update?.modelId;
+	if (
+		topModelId == null ||
+		String(topModelId) !== destination.modelId ||
+		!isNodeSelectorMounted(destination.modelId, destination.fieldId) ||
+		isDestinationSectionCollapsed(store, top, destination.fieldId)
+	) {
+		return false;
+	}
+	store.set(nodeSelectorFocusRequestAtom, { ...destination, key, at: Date.now() });
+	return true;
+}
+
+export type NodeSelectorProps = ControlProps<NodeSelectorItem[]>;
 
 export interface NodeSelectorItem {
 	key: string;
 	value: string;
+	/** The `datasource` attribute: the id of the data source the item was added with. */
+	[xmlDataSourceAttribute]?: string;
 	include?: string;
 	disableFlattening?: boolean;
 	component?: Record<string, Primitive>;
@@ -186,7 +268,8 @@ function getInitialCreatePickerValue(
 }
 
 function NodeSelector(props: NodeSelectorProps) {
-	const { field, value, setValue, readonly: formReadonly, autoFocus, dataSources } = props;
+	const { field, value, setValue, readonly: formReadonly, autoFocus, dataSources, labelId } = props;
+	const { formatMessage } = useIntl();
 
 	// region field properties/validations
 	const readonly: boolean = isFieldReadOnly(field, formReadonly);
@@ -199,12 +282,50 @@ function NodeSelector(props: NodeSelectorProps) {
 	useFetchContentItems(value.flatMap((item) => item.include ?? []));
 	const [sortMode, setSortMode] = useState(false);
 	const useTouchSorting = useMemo(() => isTouchDevice(), []);
+	const { rootRef, remember, announcement } = useReorderFocus(value);
+	const { addButtonRef, fallbackRef, rememberEmpty, focusEmptyField } = useRestoreFocusWhenEmpty(value);
+	const rowKeys = useOccurrenceKeys(value);
+	const { closeSnackbar, enqueueSnackbar } = useSnackbar();
+	const dismissMoveSnackbar = () => closeSnackbar(MOVE_TO_FIELD_SNACKBAR_KEY);
+	const onSortChange = (next: TItem<NodeSelectorItem>[]) => {
+		dismissMoveSnackbar();
+		setValue(next.map((item) => item.data));
+	};
 	const handleCancelReorder = () => setSortMode(false);
 	const onReorder = () => setSortMode(true);
-	const itemsByPath = useItemsByPath();
+	// Only the items this field shows. `value[].key` is looked up on view, and `include` drives the row state and display.
+	const itemsByPath = useItemsByPaths(value.flatMap((item) => [item.key, item.include].filter(Boolean) as string[]));
+	const getItemLabel = (item: NodeSelectorItem) =>
+		(item.component ? item.value : itemsByPath[item.include]?.label || item.value) || item.include || String(item.key);
+	const sortItems = useMemo(
+		() => value.map((item, index) => ({ key: rowKeys[index], value: getItemLabel(item), data: item })),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- getItemLabel only reads itemsByPath.
+		[value, rowKeys, itemsByPath]
+	);
 	const user = useActiveUser();
-	const contextItem = useItemContext();
+	const canEditItem = (item: NodeSelectorItem) => {
+		const isEmbedded = Boolean(item.component);
+		const isComponent = isItemComponent(item);
+		const stored = itemsByPath[item.include];
+		const userCanEditStored =
+			stored?.availableActionsMap.edit && (stored.lockOwner == null || user.username === stored.lockOwner?.username);
+		return (
+			(isComponent && (isEmbedded || userCanEditStored)) ||
+			(!isComponent && isEditableAsset(item.key) && userCanEditStored)
+		);
+	};
+	const stableForm = useStableFormContext();
+	const { formsStackData } = useStableGlobalContext();
+	const store = useJotaiStore();
 	const { id, pathInSite } = useItemMetaContext();
+	useNodeSelectorFocusRequest({ modelId: id, fieldId: field.id, list: value, rootRef });
+	// Create forms have no store item (`getItem()` is null). See getFormContextPath.
+	const getContextItemPath = () =>
+		getFormContextPath({
+			item: stableForm.getItem(),
+			updatePath: stableForm.props?.update?.path,
+			pathInSite
+		});
 	const api = useStableGlobalApiContext();
 	const hasContent = Boolean(value.length);
 	const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -213,6 +334,9 @@ function NodeSelector(props: NodeSelectorProps) {
 	const [createPickerChoice, setCreatePickerChoice] = useState<CreateDataSourcePickerData>(null);
 	const dispatch = useDispatch();
 	const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLButtonElement | null>(null);
+	const [itemMenu, setItemMenu] = useState<{ anchor: HTMLElement; index: number } | null>(null);
+	const itemMenuId = useId();
+	const [moveDialogIndex, setMoveDialogIndex] = useState<number | null>(null);
 	const contentTypes = useContentTypes();
 	const siteId = useActiveSiteId();
 	const authoringBase = useSelection((state) => state.env.authoringBase);
@@ -226,10 +350,17 @@ function NodeSelector(props: NodeSelectorProps) {
 			(dataSources?.actions ?? []).filter((action) => action.kind === 'create' && !action.MenuItem && !action.Dialog),
 		[dataSources?.actions]
 	);
-	const handleRemoveItem = (event: ReactMouseEvent, index: number) => {
-		event.stopPropagation();
+	const closeItemMenu = () => setItemMenu(null);
+	const handleRemoveItem = (index: number) => {
 		const nextValue = value.concat();
 		nextValue.splice(index, 1);
+		if (nextValue.length > 0) {
+			// The following row slides into this index, unless the removed row was last.
+			remember(Math.min(index, value.length - 2), 'row');
+		} else {
+			rememberEmpty();
+		}
+		dismissMoveSnackbar();
 		setValue(nextValue);
 	};
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
@@ -243,7 +374,7 @@ function NodeSelector(props: NodeSelectorProps) {
 
 		if (isEditableViaFormEditor(item)) {
 			// If the item is editable via form editor (page, component or taxonomy), open the form editor in read-only mode
-			dispatch(pickShowContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
+			dispatch(showContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
 		} else {
 			// Otherwise, open the preview dialog, it may be a preview of media (image, video, audio) or document (pdf) or code editor for other text-based files
 			const dialogProps =
@@ -279,7 +410,7 @@ function NodeSelector(props: NodeSelectorProps) {
 			api.pushForm({
 				readonly: !edit,
 				update: {
-					path: item.include ?? contextItem.path,
+					path: item.include ?? getContextItemPath(),
 					// In the case of shared, item.component === undefined.
 					// The form interprets as a shared when modelId and values are not supplied and fetches.
 					modelId: isEmbedded ? (item.key as string | undefined) : undefined,
@@ -298,14 +429,24 @@ function NodeSelector(props: NodeSelectorProps) {
 						}
 					}
 
+					// Read the live field array: a move inside the open form can update this field and shift indices.
+					const fieldAtom = stableForm.atoms?.valueByFieldId?.[field.id];
+					const storedValue = fieldAtom ? store.get(fieldAtom) : null;
+					const currentValue = Array.isArray(storedValue) ? (storedValue as NodeSelectorItem[]) : value;
+					const currentIndex =
+						currentValue[index]?.key === item.key ? index : currentValue.findIndex((entry) => entry.key === item.key);
+					if (currentIndex === -1) return Promise.resolve({ close: true });
+
 					const newItem: NodeSelectorItem = {
+						// Keeps the item's other properties (e.g. `datasource`) from the live item.
+						...currentValue[currentIndex],
 						key,
-						value: values[XmlKeys.internalName] as string,
+						value: (values[XmlKeys.internalName] as string | undefined) ?? '',
 						[isEmbedded ? 'component' : 'include']: isEmbedded ? (values as LookupTable<Primitive>) : key,
 						disableFlattening
 					};
-					const nextValue = value.concat();
-					nextValue.splice(index, 1, newItem);
+					const nextValue = currentValue.concat();
+					nextValue.splice(currentIndex, 1, newItem);
 					setValue(nextValue);
 					return Promise.resolve({ close: true });
 				}
@@ -314,22 +455,36 @@ function NodeSelector(props: NodeSelectorProps) {
 			dispatch(
 				showCodeEditorDialog({
 					path: item.include,
-					mode: getEditorMode(itemsByPath[item.include]?.mimeType ?? 'text/plain')
+					mode: getEditorMode(itemsByPath[item.include]?.mimeType ?? 'text/plain'),
+					readonly: !edit
 				})
 			);
 		}
 	};
-	const handleItemKeyDown = (e: KeyDownEvent, index: number) => {
+	const handleItemKeyDown = (e: KeyDownEvent, index: number, itemLabel: string, canBeEdited: boolean) => {
+		if (readonly && ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)) {
+			return;
+		}
 		sortableListKeyDownHandler(
 			e,
 			value,
 			index,
-			(newList) => setValue(newList),
-			(index, edit) => handleEditItem(e, index, edit && !readonly)
+			(newList) => {
+				if (!readonly) {
+					dismissMoveSnackbar();
+					setValue(newList);
+				}
+			},
+			(itemIndex, edit) =>
+				// Row click, E, and the More menu Edit item all open writable when the item and field allow it.
+				// V always opens read-only. An item that can't be edited opens read-only for every path.
+				canBeEdited ? handleEditItem(e, itemIndex, edit && !readonly) : handleViewItem(e, itemIndex),
+			(nextIndex) => remember(nextIndex, 'row', itemLabel)
 		);
 	};
 	const applyDataSourceSelection = (
 		selection: DataSourceSelection | DataSourceSelection[] | null,
+		dataSourceId: string,
 		createChoice?: CreateDataSourcePickerData
 	) => {
 		const selections = Array.isArray(selection) ? selection : selection ? [selection] : [];
@@ -367,8 +522,15 @@ function NodeSelector(props: NodeSelectorProps) {
 				}
 			];
 		});
-		const { validItems, duplicateItems } = validateNewItems(newItems, value, allowDuplicates);
-		if (newItems.length) setValue(validItems);
+		const { validItems, duplicateItems } = validateNewItems(
+			withDataSourceId(newItems, dataSourceId),
+			value,
+			allowDuplicates
+		);
+		if (newItems.length) {
+			dismissMoveSnackbar();
+			setValue(validItems);
+		}
 		if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 	};
 	const executeDataSourceOption = (
@@ -376,13 +538,13 @@ function NodeSelector(props: NodeSelectorProps) {
 		choice: AllowedPathsData | CreateDataSourcePickerData
 	) => {
 		const processPath = (path: string) =>
-			processPathMacros({ path, objectId: id, fullParentPath: contextItem?.path ?? pathInSite });
+			processPathMacros({ path, objectId: id, fullParentPath: getContextItemPath() });
 		switch (optionType) {
 			case 'browse': {
 				const pickerChoice = choice as AllowedPathsData;
 				if (pickerChoice.actionChoice && dataSources?.context) {
 					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then(applyDataSourceSelection)
+						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
 						.catch(console.error);
 					break;
 				}
@@ -408,7 +570,12 @@ function NodeSelector(props: NodeSelectorProps) {
 								...(fileType ? getFileMetaData({ fileType, useSingleValueFilename, useMVS }) : {})
 							});
 						});
-						const { validItems, duplicateItems } = validateNewItems(newNodeSelectorItems, value, allowDuplicates);
+						const { validItems, duplicateItems } = validateNewItems(
+							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
+							value,
+							allowDuplicates
+						);
+						dismissMoveSnackbar();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -419,7 +586,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				const pickerChoice = choice as AllowedPathsData;
 				if (pickerChoice.actionChoice && dataSources?.context) {
 					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then(applyDataSourceSelection)
+						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
 						.catch(console.error);
 					break;
 				}
@@ -443,7 +610,12 @@ function NodeSelector(props: NodeSelectorProps) {
 								disableFlattening
 							});
 						});
-						const { validItems, duplicateItems } = validateNewItems(newNodeSelectorItems, value, allowDuplicates);
+						const { validItems, duplicateItems } = validateNewItems(
+							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
+							value,
+							allowDuplicates
+						);
+						dismissMoveSnackbar();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -458,10 +630,10 @@ function NodeSelector(props: NodeSelectorProps) {
 					invokeResolvedAction(owner, dataSources.context, {
 						type: 'create',
 						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? contextItem.path : pickerChoice.path,
+						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : pickerChoice.path,
 						strategy: pickerChoice.strategy
 					})
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice))
+						.then((selection) => applyDataSourceSelection(selection, owner.dataSourceId, pickerChoice))
 						.catch(console.error);
 					break;
 				}
@@ -470,18 +642,23 @@ function NodeSelector(props: NodeSelectorProps) {
 				api.pushForm({
 					create: {
 						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? contextItem.path : processPath(pickerChoice.path),
+						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : processPath(pickerChoice.path),
 						embedded: isEmbedded
 					},
 					onSave(result) {
 						const key = isEmbedded ? (result.values.objectId as string) : result.path;
 						const newItem: NodeSelectorItem = {
 							key,
-							value: result.values[XmlKeys.internalName] as string,
+							value: (result.values[XmlKeys.internalName] as string | undefined) ?? '',
 							[isEmbedded ? 'component' : 'include']: isEmbedded ? (result.values as LookupTable<Primitive>) : key,
 							disableFlattening
 						};
-						const { validItems, duplicateItems } = validateNewItems([newItem], value, allowDuplicates);
+						const { validItems, duplicateItems } = validateNewItems(
+							withDataSourceId([newItem], owner?.dataSourceId),
+							value,
+							allowDuplicates
+						);
+						dismissMoveSnackbar();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						return Promise.resolve({ close: true });
@@ -493,7 +670,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				const pickerChoice = choice as AllowedPathsData;
 				if (pickerChoice.actionChoice && dataSources?.context) {
 					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then(applyDataSourceSelection)
+						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
 						.catch(console.error);
 					break;
 				}
@@ -517,7 +694,12 @@ function NodeSelector(props: NodeSelectorProps) {
 									...(fileType ? getFileMetaData({ fileType, fileSize, useSingleValueFilename, useMVS }) : {})
 								});
 							});
-							const { validItems, duplicateItems } = validateNewItems(newNodeSelectorItems, value, allowDuplicates);
+							const { validItems, duplicateItems } = validateNewItems(
+								withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
+								value,
+								allowDuplicates
+							);
+							dismissMoveSnackbar();
 							setValue(validItems);
 							if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						}
@@ -625,7 +807,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				actions={customActions}
 				context={dataSources.context}
 				disabled={readonly}
-				onResult={applyDataSourceSelection}
+				onResult={(selection, action) => applyDataSourceSelection(selection, action.dataSourceId)}
 				onError={console.error}
 				onMenuClose={() => setAddMenuOpen(false)}
 			/>
@@ -634,6 +816,179 @@ function NodeSelector(props: NodeSelectorProps) {
 	const maxCount = countLimitValue(field.validations?.maxCount?.value);
 	const maxLimitReached = maxCount != null && value.length >= maxCount;
 	const isAddDisabled = readonly || maxLimitReached || (!menuOptions.length && !customActions.length);
+	const addItemsLabel =
+		isAddDisabled && maxLimitReached
+			? formatMessage({ defaultMessage: 'Maximum amount of items reached for {fieldName}' }, { fieldName: field.name })
+			: formatMessage({ defaultMessage: 'Add items to {fieldName}' }, { fieldName: field.name });
+	const itemMenuEntry = itemMenu != null ? value[itemMenu.index] : null;
+	const itemMenuCanEdit = itemMenuEntry ? canEditItem(itemMenuEntry) : false;
+	const itemMenuOpensForEdit = itemMenuCanEdit && !readonly;
+	const itemMenuLabel = itemMenuEntry ? getItemLabel(itemMenuEntry) : '';
+	const moveDialogItem = moveDialogIndex != null ? value[moveDialogIndex] : null;
+	/** List of possible destinations for the move dialog. Calculated when moveDialogItem and index are present. */
+	const moveDialogTargets = useMemo(() => {
+		if (moveDialogItem == null || moveDialogIndex == null) return [];
+		const documentStack = documentFormStack(formsStackData, stableForm);
+		const rootForm = documentStack[0];
+		const rootAtoms = rootForm?.atoms?.valueByFieldId;
+		const rootContentType = rootForm?.itemMeta?.contentType;
+		const rootModelId = rootForm?.itemMeta?.id;
+		if (!rootAtoms || !rootContentType || !rootModelId || !contentTypes) return [];
+		const itemContentTypeId =
+			embeddedItemContentTypeId(moveDialogItem) ?? itemsByPath[moveDialogItem.include]?.contentTypeId;
+		if (!itemContentTypeId) return [];
+		return enumerateNodeSelectorMoveTargets({
+			item: moveDialogItem,
+			itemContentTypeId,
+			source: { modelId: id, fieldId: field.id, index: moveDialogIndex },
+			rootModelId,
+			rootValues: readValuesWithOpenForms(store, documentStack, rootContentType, contentTypes),
+			rootContentType,
+			contentTypesById: contentTypes,
+			formReadonly: readonly
+		});
+	}, [
+		moveDialogItem,
+		moveDialogIndex,
+		formsStackData,
+		stableForm,
+		itemsByPath,
+		id,
+		field.id,
+		store,
+		contentTypes,
+		readonly
+	]);
+	const closeMoveDialog = () => setMoveDialogIndex(null);
+	const moveUndoRefs = useUpdateRefs({ formsStackData, contentTypes, store, closeSnackbar });
+	// Undo runs against the form the move came from. Drop the snackbar only when the field that showed it unmounts.
+	const [moveSnackbarOwnerToken] = useState(() => ({}));
+	useEffect(
+		() => () => {
+			if (moveSnackbarOwner.current !== moveSnackbarOwnerToken) return;
+			moveSnackbarOwner.current = null;
+			moveUndoRefs.current.closeSnackbar(MOVE_TO_FIELD_SNACKBAR_KEY);
+		},
+		[moveUndoRefs, moveSnackbarOwnerToken]
+	);
+	// Hidden on a repeat-item form and on a form opened from one. A node selector inside the repeat is not a destination.
+	const moveToFieldBlocked = repeatFormBlocksMove(formsStackData, stableForm);
+	const handleMoveToField = (target: NodeSelectorMoveTarget, targetIndex: number) => {
+		if (moveDialogIndex == null || !moveDialogItem || !contentTypes) return false;
+		const documentStack = documentFormStack(formsStackData, stableForm);
+		const rootForm = documentStack[0];
+		const rootModelId = rootForm?.itemMeta?.id;
+		const rootContentType = rootForm?.itemMeta?.contentType;
+		if (!rootForm || !rootModelId || !rootContentType) return false;
+		const source = { modelId: id, fieldId: field.id, index: moveDialogIndex };
+		const applied = applyNodeSelectorMove({
+			store,
+			rootForm,
+			item: moveDialogItem,
+			formsStackData: documentStack,
+			rootModelId,
+			rootContentType,
+			contentTypesById: contentTypes,
+			source,
+			target: { modelId: target.modelId, fieldId: target.fieldId },
+			targetIndex
+		});
+		// A move that does not apply leaves the dialog open. Closing it drops focus and reports nothing.
+		if (!applied) return false;
+		const focusRequested = requestMovedRowFocus(
+			store,
+			formsStackData,
+			{ modelId: target.modelId, fieldId: target.fieldId, index: applied.insertedIndex },
+			applied.item.key
+		);
+		if (!focusRequested) {
+			// The destination is not on screen, and the row that opened this dialog is gone. Keep focus in this field: on
+			// the item that holds the destination, else on the row that took the moved item's place.
+			const remaining = applied.sourceItems;
+			if (remaining.length) {
+				const holderIndex = remaining.findIndex((item) => item.key === target.modelId);
+				const index = holderIndex !== -1 ? holderIndex : Math.min(source.index, remaining.length - 1);
+				store.set(nodeSelectorFocusRequestAtom, {
+					modelId: id,
+					fieldId: field.id,
+					index,
+					key: remaining[index].key,
+					at: Date.now()
+				});
+			} else {
+				// Nothing is left to focus here. Wait for the dialog's focus trap to go, as the request does.
+				setTimeout(focusEmptyField, 0);
+			}
+		}
+		const undoSource = {
+			modelId: target.modelId,
+			fieldId: target.fieldId,
+			index: applied.insertedIndex
+		};
+		const undoTarget = { modelId: source.modelId, fieldId: source.fieldId };
+		const undoTargetIndex = source.index;
+		moveSnackbarOwner.current = moveSnackbarOwnerToken;
+		// Only the latest move can be undone: drop the previous Undo before showing a new one.
+		dismissMoveSnackbar();
+		// The Undo button is a function. enqueueSnackbar keeps it out of a Redux action, which cannot hold one.
+		enqueueSnackbar(
+			formatMessage(
+				{ defaultMessage: 'Moved {item} to {target}' },
+				{ item: getItemLabel(moveDialogItem), target: target.labelPath }
+			),
+			{
+				key: MOVE_TO_FIELD_SNACKBAR_KEY,
+				action: (snackbarKey) => (
+					<>
+						<Button
+							size="small"
+							color="inherit"
+							onClick={() => {
+								const {
+									formsStackData: latestStack,
+									contentTypes: latestContentTypes,
+									store: latestStore,
+									closeSnackbar: close
+								} = moveUndoRefs.current;
+								if (latestContentTypes) {
+									const undone = undoNodeSelectorMove({
+										store: latestStore,
+										documentStack: documentFormStack(latestStack, stableForm),
+										contentTypesById: latestContentTypes,
+										applied: { ...undoSource, item: applied.item },
+										source: { ...undoTarget, index: undoTargetIndex }
+									});
+									// The item is back in its original field. Focus its row there.
+									if (undone) {
+										requestMovedRowFocus(
+											latestStore,
+											latestStack,
+											{ ...undoTarget, index: undone.insertedIndex },
+											undone.item.key
+										);
+									}
+								}
+								close(snackbarKey);
+							}}
+						>
+							<FormattedMessage defaultMessage="Undo" />
+						</Button>
+						<IconButton
+							size="small"
+							color="inherit"
+							aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
+							onClick={() => {
+								const { closeSnackbar } = moveUndoRefs.current;
+								closeSnackbar(snackbarKey);
+							}}
+						>
+							<CloseRounded />
+						</IconButton>
+					</>
+				)
+			}
+		);
+	};
 	return (
 		<>
 			<Menu
@@ -647,6 +1002,87 @@ function NodeSelector(props: NodeSelectorProps) {
 				{menuOptions}
 				{customActionItems}
 			</Menu>
+			<Menu
+				anchorEl={itemMenu?.anchor}
+				open={Boolean(itemMenuEntry)}
+				onClose={closeItemMenu}
+				slotProps={{
+					list: {
+						id: itemMenuId,
+						'aria-label': formatMessage({ defaultMessage: 'Options for {item}' }, { item: itemMenuLabel })
+					}
+				}}
+			>
+				{itemMenuOpensForEdit ? (
+					<MenuItem
+						onClick={(e) => {
+							const index = itemMenu!.index;
+							closeItemMenu();
+							handleEditItem(e, index, true);
+						}}
+					>
+						<ListItemText>
+							<FormattedMessage defaultMessage="Edit" />
+						</ListItemText>
+					</MenuItem>
+				) : (
+					<MenuItem
+						onClick={(e) => {
+							const index = itemMenu!.index;
+							closeItemMenu();
+							if (itemMenuCanEdit) {
+								handleEditItem(e, index, false);
+							} else {
+								handleViewItem(e, index);
+							}
+						}}
+					>
+						<ListItemText>
+							<FormattedMessage defaultMessage="View" />
+						</ListItemText>
+					</MenuItem>
+				)}
+				{!readonly && !moveToFieldBlocked && (
+					<MenuItem
+						onClick={() => {
+							const index = itemMenu!.index;
+							closeItemMenu();
+							setMoveDialogIndex(index);
+						}}
+					>
+						<ListItemText>
+							<FormattedMessage defaultMessage="Move to field…" />
+						</ListItemText>
+					</MenuItem>
+				)}
+				{!readonly && [
+					<Divider key="remove-divider" />,
+					<MenuItem
+						key="remove-action"
+						onClick={() => {
+							const index = itemMenu!.index;
+							closeItemMenu();
+							handleRemoveItem(index);
+						}}
+						sx={{ color: 'error.main' }}
+					>
+						<ListItemText>
+							{itemMenuEntry?.component ? (
+								<FormattedMessage defaultMessage="Delete" />
+							) : (
+								<FormattedMessage defaultMessage="Unlink" />
+							)}
+						</ListItemText>
+					</MenuItem>
+				]}
+			</Menu>
+			<MoveToFieldDialog
+				open={moveDialogItem != null}
+				itemLabel={moveDialogItem ? getItemLabel(moveDialogItem) : ''}
+				targets={moveDialogTargets}
+				onClose={closeMoveDialog}
+				onAccept={handleMoveToField}
+			/>
 			<Dialog
 				open={pickerDialogOpen}
 				onClose={handleCloseDataSourcePickerDialog}
@@ -705,21 +1141,23 @@ function NodeSelector(props: NodeSelectorProps) {
 					rightActions={[{ text: <FormattedMessage defaultMessage="Done" />, onClick: handleCancelReorder }]}
 				/>
 				{useTouchSorting ? (
-					<TouchSortableList items={value} onChange={setValue} />
+					<TouchSortableList items={sortItems} onChange={onSortChange} />
 				) : (
 					<Suspense
-						fallback={<SortableListSkeleton items={value} />}
-						children={<SortableList items={value} onChange={setValue} />}
+						fallback={<SortableListSkeleton items={sortItems} />}
+						children={<SortableList items={sortItems} onChange={onSortChange} />}
 					/>
 				)}
 			</Dialog>
 			<FormsEngineField
 				field={field}
+				labelId={labelId}
 				min={countLimitValue(field.validations?.minCount?.value)}
 				max={maxCount}
 				length={value.length}
 				action={
 					<Tooltip
+						describeChild
 						title={
 							isAddDisabled ? (
 								maxLimitReached ? (
@@ -734,10 +1172,12 @@ function NodeSelector(props: NodeSelectorProps) {
 					>
 						<span>
 							<IconButton
+								ref={addButtonRef}
 								autoFocus={autoFocus}
 								disabled={isAddDisabled}
 								size="small"
 								color="primary"
+								aria-label={addItemsLabel}
 								onClick={(event) => {
 									setAddMenuAnchor(event.currentTarget);
 									if (availableOptions.length === 1 && customActions.length === 0) {
@@ -765,89 +1205,114 @@ function NodeSelector(props: NodeSelectorProps) {
 						{error.message}
 					</Alert>
 				))}
-				<FieldBox dashed={!hasContent}>
+				<FieldBox ref={fallbackRef} tabIndex={-1} dashed={!hasContent}>
 					{hasContent ? (
-						<List dense>
+						<List dense ref={rootRef}>
 							{value.map((item, index) => {
 								const isEmbedded = Boolean(item.component);
-								const Icon = isEmbedded ? DeleteOutlined : LinkOffRoundedIcon;
-								const iconTooltip = isEmbedded ? (
-									<FormattedMessage defaultMessage="Delete" />
-								) : (
-									<FormattedMessage defaultMessage="Unlink" />
-								);
-								const isComponent = isItemComponent(item);
-								const canBeEdited =
-									// Is a component and is embedded or is shared, and user can edit it (has edit action and is not locked)
-									(isComponent &&
-										(isEmbedded ||
-											(itemsByPath[item.include]?.availableActionsMap.edit &&
-												(itemsByPath[item.include]?.lockOwner == null ||
-													user.username === itemsByPath[item.include]?.lockOwner?.username)))) ||
-									// is an editable asset, and the user can edit it (has edit action and is not locked)
-									(!isComponent &&
-										isEditableAsset(item.key) &&
-										itemsByPath[item.include]?.availableActionsMap.edit &&
-										(itemsByPath[item.include]?.lockOwner == null ||
-											user.username === itemsByPath[item.include]?.lockOwner?.username));
+								const canBeEdited = canEditItem(item);
+								const itemLabel = getItemLabel(item);
+								const optionsLabel = formatMessage({ defaultMessage: 'Options for {item}' }, { item: itemLabel });
 								return (
-									<ListItemButton
-										key={`${item.key}-${index}`} // Including index in the key because there can be duplicate items (same item included more than once)
-										divider={index !== value.length - 1}
-										onClick={(e) => (canBeEdited ? handleEditItem(e, index, false) : handleViewItem(e, index))}
-										onKeyDown={(e) => handleItemKeyDown(e, index)}
+									<Box
+										component="li"
+										key={rowKeys[index]}
+										sx={{
+											display: 'flex',
+											alignItems: 'center',
+											borderBottom: index !== value.length - 1 ? 1 : 0,
+											borderColor: 'divider'
+										}}
 									>
-										<ListItemText
-											primary={
-												isEmbedded ? (
-													<ItemDisplay
-														item={{
-															...contextItem,
-															label: item.value,
-															systemType: 'component'
+										<ListItemButton
+											component="div"
+											data-reorder-index={index}
+											data-reorder-control="row"
+											sx={{ flex: 1, minWidth: 0 }}
+											onClick={(e) =>
+												// Row opens for edit when the item is editable and the field is not read-only;
+												// otherwise it opens read-only (View). Matches Repeat.
+												canBeEdited ? handleEditItem(e, index, !readonly) : handleViewItem(e, index)
+											}
+											onKeyDown={(e) => handleItemKeyDown(e, index, itemLabel, canBeEdited)}
+										>
+											<ListItemText
+												primary={
+													isEmbedded ? (
+														<EmbeddedItemDisplay label={item.value} showWorkflowState={!isEmbedded} />
+													) : itemsByPath[item.include] ? (
+														<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
+													) : (
+														item.value
+													)
+												}
+												secondary={
+													isEmbedded ? (
+														<em>
+															<FormattedMessage defaultMessage="Embedded" />
+														</em>
+													) : (
+														(item.include ?? item.key)
+													)
+												}
+											/>
+										</ListItemButton>
+										<Box sx={{ display: 'flex', flexShrink: 0 }}>
+											{!readonly && value.length > 1 && (
+												<>
+													<ReorderMoveButton
+														name={itemLabel}
+														control="up"
+														index={index}
+														disabled={index === 0}
+														onClick={() => {
+															const next = destinationIndex('up', false, index, value.length);
+															if (next == null) {
+																return;
+															}
+															dismissMoveSnackbar();
+															remember(next, 'up', itemLabel);
+															sortableListActionProcessor('up', false, value, index, setValue);
 														}}
-														showWorkflowState={!isEmbedded}
-														showNavigableAsLinks={false}
-													/>
-												) : itemsByPath[item.include] ? (
-													<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
-												) : (
-													item.value
-												)
-											}
-											secondary={
-												isEmbedded ? (
-													<em>
-														<FormattedMessage defaultMessage="Embedded" />
-													</em>
-												) : (
-													(item.include ?? item.key)
-												)
-											}
-										/>
-										<ListItemSecondaryAction sx={{ position: 'static', display: 'flex', transform: 'none' }}>
-											{canBeEdited ? (
-												<Tooltip title="Edit">
-													<IconButton size="small" onClick={(e) => handleEditItem(e, index, !readonly)}>
-														<EditOutlined fontSize="small" />
-													</IconButton>
-												</Tooltip>
-											) : (
-												<Tooltip title="View">
-													<IconButton size="small" onClick={(e) => handleViewItem(e, index)}>
-														<VisibilityOutlinedIcon fontSize="small" />
-													</IconButton>
-												</Tooltip>
+													>
+														<ArrowUpwardRounded fontSize="small" />
+													</ReorderMoveButton>
+													<ReorderMoveButton
+														name={itemLabel}
+														control="down"
+														index={index}
+														disabled={index === value.length - 1}
+														onClick={() => {
+															const next = destinationIndex('down', false, index, value.length);
+															if (next == null) {
+																return;
+															}
+															dismissMoveSnackbar();
+															remember(next, 'down', itemLabel);
+															sortableListActionProcessor('down', false, value, index, setValue);
+														}}
+													>
+														<ArrowDownwardRounded fontSize="small" />
+													</ReorderMoveButton>
+												</>
 											)}
-											{!readonly && (
-												<Tooltip title={iconTooltip}>
-													<IconButton size="small" onClick={(e) => handleRemoveItem(e, index)}>
-														<Icon fontSize="small" />
-													</IconButton>
-												</Tooltip>
-											)}
-										</ListItemSecondaryAction>
-									</ListItemButton>
+											<Tooltip describeChild title={<FormattedMessage defaultMessage="Options" />}>
+												<IconButton
+													size="small"
+													aria-label={optionsLabel}
+													aria-haspopup="menu"
+													aria-expanded={itemMenu?.index === index}
+													aria-controls={itemMenu?.index === index ? itemMenuId : undefined}
+													onClick={(e) => {
+														e.stopPropagation();
+														setItemMenu({ anchor: e.currentTarget, index });
+													}}
+												>
+													<MoreVertRounded fontSize="small" />
+												</IconButton>
+											</Tooltip>
+										</Box>
+									</Box>
 								);
 							})}
 						</List>
@@ -892,6 +1357,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							}}
 						/>
 					)}
+					<ReorderAnnouncement message={announcement} />
 				</FieldBox>
 			</FormsEngineField>
 		</>
@@ -1037,7 +1503,11 @@ function CreateDataSourcePicker(props: {
 						<FormLabel id="creationStrategyLabel">
 							<FormattedMessage defaultMessage="Creation Strategy" />
 						</FormLabel>
-						<Tooltip title={<FormattedMessage defaultMessage="Learn more about shared vs embedded components" />}>
+						<Tooltip
+							title={formatMessage({
+								defaultMessage: 'Learn more about shared vs embedded components'
+							})}
+						>
 							<IconButton
 								size="small"
 								sx={{ ml: 1 }}
@@ -1466,3 +1936,27 @@ function showDuplicatesWarning(dispatch: ReduxDispatch, duplicateItems: NodeSele
 }
 
 export default NodeSelector;
+
+/**
+ * An embedded component has no ContentItem of its own. When the parent form has one (edit of a saved
+ * item), workflow/publishing chrome can borrow it; create forms have no store item, so only the label
+ * and type icon are shown.
+ */
+function EmbeddedItemDisplay({ label, showWorkflowState }: { label: string; showWorkflowState: boolean }) {
+	const contextItem = useFormItem();
+	const showState = Boolean(showWorkflowState && contextItem?.stateMap);
+	return (
+		<ItemDisplay
+			// Create forms have no store item; ItemDisplay returns null for a nullish `item`, so fall
+			// back to a minimal stub. State icons stay off via `showState` when there is no stateMap.
+			item={{
+				...(contextItem ?? { path: '', mimeType: 'application/xml' }),
+				label,
+				systemType: 'component'
+			}}
+			showWorkflowState={showState}
+			showPublishingTarget={showState}
+			showNavigableAsLinks={false}
+		/>
+	);
+}

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2022 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import Avatar from '@mui/material/Avatar';
 import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
@@ -48,29 +48,37 @@ import {
 } from '../UserManagement/utils';
 import Box from '@mui/material/Box';
 
-const translations = defineMessages({
-	externallyManaged: {
-		id: 'userInfoDialog.externallyManaged',
-		defaultMessage: 'Managed externally'
-	},
-	siteName: {
-		id: 'userInfoDialog.siteName',
-		defaultMessage: 'Project name'
-	},
-	roles: {
-		id: 'words.roles',
-		defaultMessage: 'Roles'
-	},
-	invalidMinLength: {
-		id: 'userInfoDialog.invalidMinLength',
-		defaultMessage: 'Min {length} characters'
-	}
-});
+const translations = {
+	...defineMessages({
+		externallyManaged: {
+			id: 'userInfoDialog.externallyManaged',
+			defaultMessage: 'Managed externally'
+		},
+		siteName: {
+			id: 'userInfoDialog.siteName',
+			defaultMessage: 'Project Name'
+		},
+		roles: {
+			id: 'words.roles',
+			defaultMessage: 'Roles'
+		}
+	}),
+	...defineMessages<{
+		invalidMinLength: { length: MessageValue };
+	}>({
+		invalidMinLength: {
+			id: 'userInfoDialog.invalidMinLength',
+			defaultMessage: 'Min {length} characters'
+		}
+	})
+};
 
 export function EditUserDialogUI(props: EditUserDialogUIProps) {
 	const { formatMessage } = useIntl();
+	const enabledLabelId = React.useId();
 	const managedInStudio = !props.user.externallyManaged;
 	const {
+		titleId,
 		user,
 		inProgress,
 		submitOk,
@@ -96,7 +104,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 					{user.lastName?.charAt(0) ?? ''}
 				</Avatar>
 				<Box component="section" sx={{ maxWidth: '70%' }}>
-					<Typography variant="h6" component="h2">
+					<Typography id={titleId} variant="h6" component="h2">
 						{user.firstName} {user.lastName}
 					</Typography>
 					<Typography variant="subtitle1" noWrap title={user.username}>
@@ -106,7 +114,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 				<Box component="section" sx={{ marginLeft: 'auto' }}>
 					{managedInStudio ? (
 						<>
-							<Tooltip title={<FormattedMessage id="userInfoDialog.resetPassword" defaultMessage="Reset password" />}>
+							<Tooltip title={formatMessage({ id: 'userInfoDialog.resetPassword', defaultMessage: 'Reset password' })}>
 								<IconButton
 									onClick={() => onResetPassword(true)}
 									size="large"
@@ -127,7 +135,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 							})}
 						/>
 					)}
-					<Tooltip title={<FormattedMessage id="userInfoDialog.close" defaultMessage="Close" />}>
+					<Tooltip title={formatMessage({ id: 'userInfoDialog.close', defaultMessage: 'Close' })}>
 						<IconButton
 							edge="end"
 							onClick={onCloseButtonClick}
@@ -170,7 +178,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 								}}
 							>
 								<div className="row">
-									<Typography color="textSecondary" className="section-label">
+									<Typography color="textSecondary" className="section-label" id={enabledLabelId}>
 										<FormattedMessage id="words.enabled" defaultMessage="Enabled" />
 									</Typography>
 									<Box sx={{ width: '100%', marginLeft: '-12px' }}>
@@ -182,7 +190,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 											name="enabled"
 											slotProps={{
 												input: {
-													'aria-label': 'enabled checkbox'
+													'aria-labelledby': enabledLabelId
 												}
 											}}
 										/>
@@ -202,7 +210,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 								<div className="row">
 									<InputLabel htmlFor="firstName" className="section-label">
 										<Typography color="textSecondary">
-											<FormattedMessage id="words.firstName" defaultMessage="First name" />
+											<FormattedMessage id="words.firstName" defaultMessage="First Name" />
 										</Typography>
 									</InputLabel>
 									{managedInStudio ? (
@@ -235,7 +243,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 								<div className="row">
 									<InputLabel htmlFor="lastName" className="section-label">
 										<Typography color="textSecondary">
-											<FormattedMessage id="words.lastName" defaultMessage="Last name" />
+											<FormattedMessage id="words.lastName" defaultMessage="Last Name" />
 										</Typography>
 									</InputLabel>
 									{managedInStudio ? (
@@ -322,7 +330,7 @@ export function EditUserDialogUI(props: EditUserDialogUIProps) {
 				<Divider />
 				<Box component="section" sx={{ padding: '30px 40px' }}>
 					<Typography variant="subtitle1" sx={{ textTransform: 'uppercase', marginBottom: '10px' }}>
-						<FormattedMessage id="userInfoDialog.siteRoles" defaultMessage="Roles per project" />
+						<FormattedMessage id="userInfoDialog.siteRoles" defaultMessage="Roles per Project" />
 					</Typography>
 					<Grid container spacing={2}>
 						<Grid size={4}>

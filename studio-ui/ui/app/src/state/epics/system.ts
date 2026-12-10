@@ -76,7 +76,7 @@ import { getStoredShowToolsPanel } from '../../utils/state';
 import { closeToolsPanel, openToolsPanel } from '../actions/preview';
 import { getXSRFToken, removeSiteCookie, setSiteCookie } from '../../utils/auth';
 import { changeSiteComplete, fetchSites, popSite } from '../actions/sites';
-import { defineMessages } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 import { batchActions } from '../actions/misc';
 import StandardAction from '../../models/StandardAction';
 import { ProjectLifecycleEvent } from '../../models/ProjectLifecycleEvent';
@@ -87,7 +87,11 @@ import { getPublishingStatusState } from '../../components/PublishingStatusDispl
 import { nanoid } from 'nanoid';
 import { popDialog } from '../actions/dialogStack';
 
-const msgs = defineMessages({
+const msgs = defineMessages<{
+	siteSwitchedOnAnotherTab: { currentProject: MessageValue; newProject: MessageValue };
+	siteSwitchedOnAnotherTabPrimaryAction: { currentProject: MessageValue };
+	siteSwitchedOnAnotherTabSecondaryAction: { newProject: MessageValue };
+}>({
 	siteSwitchedOnAnotherTab: {
 		defaultMessage: 'The active project was changed from "{currentProject}" to "{newProject}" on another tab.'
 	},
@@ -98,6 +102,14 @@ const msgs = defineMessages({
 		defaultMessage: 'Switch to {newProject}'
 	}
 });
+
+/** Forwards SYSTEM_EVENT payloads onto the host-to-host bus (one next per emit). */
+export const emitSystemEventEpic: CrafterCMSEpic = (action$) =>
+	action$.pipe(
+		ofType(emitSystemEvent.type),
+		tap(({ payload }) => getHostToHostBus().next(payload)),
+		map(({ payload: action }) => action)
+	);
 
 const systemEpics: CrafterCMSEpic[] = [
 	// region storeInitialized
@@ -142,12 +154,7 @@ const systemEpics: CrafterCMSEpic[] = [
 		),
 	// endregion
 	// region emitSystemEvent
-	(action$) =>
-		action$.pipe(
-			ofType(emitSystemEvent.type),
-			tap(({ payload }) => getHostToHostBus().next(payload)),
-			map(({ payload: action }) => action)
-		),
+	emitSystemEventEpic,
 	// endregion
 	// region emitSystemEvents
 	(action$: Observable<StandardAction<ReturnType<typeof emitSystemEvents>['payload']>>) =>
@@ -516,12 +523,10 @@ const systemEpics: CrafterCMSEpic[] = [
 							currentProject
 						}),
 						okButtonText: getIntl().formatMessage(msgs.siteSwitchedOnAnotherTabPrimaryAction, {
-							newProject,
 							currentProject
 						}),
 						cancelButtonText: getIntl().formatMessage(msgs.siteSwitchedOnAnotherTabSecondaryAction, {
-							newProject,
-							currentProject
+							newProject
 						}),
 						onOk: () => {
 							// Continue on current site (since it was changed on another tab we need to call previewSwitch, to re-set the

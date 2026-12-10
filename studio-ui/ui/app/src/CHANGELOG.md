@@ -8,7 +8,17 @@
   * Removed `parseLegacyItemToContentItem` and `getLegacyItemSystemType`.
 * [utils/path]:
   * Removed `getPasteItemFromPath` and `addToPasteItem`.
+  * Removed `getEditFormSrc` and `getCodeEditorSrc`. Both built URLs for the removed `/studio/legacy/form` page.
+* [utils/system]:
+  * Removed `pickShowContentFormAction`. Replaced by `showContentFormAction`, which always opens `craftercms.components.FormsEngineDialog`. The `useLegacyFormEngine` localStorage flag is no longer honored.
 * [components]
+  * The shared focus-visible ring (`styles/focusRing.ts`, `ui/scss/src/_focus-ring.scss` and the `CrafterThemeProvider` `focusVisible` patch) is from #9376. This PR applies it to the controls it touches.
+  * [SelectionList] `onItemClicked` is now `(event: MouseEvent | null, path: string)`. The event is always `null`; selection comes from the checkbox, which the item text labels.
+  * [ToolsPanelListItemButton] New optional `secondaryActionLabel`. When `onSecondaryActionClick` is set, the trailing button's default accessible name is `Open {title}`.
+  * [ToolsPanelListItemButton] The row renders as a `div` instead of an `li`, since tools panel widgets are not placed in a list. New optional `listItemComponent` prop sets the row's root element; pass `listItemComponent="li"` when placing the row inside a `List`. (`component` still applies to the inner button.)
+  * [PaddingModeSwitchListItem] New optional `component` prop. It renders as a `div` by default instead of an `li`; pass `component="li"` when placing it inside a `List`.
+  * [PaddingModeSwitchListItem] Helper text renders inside the row. A sibling paragraph under a `List` is not a list item.
+  * [PreviewSettingsPanel] Each setting's helper text is inside its list item, and the section rules are the list item divider. The settings `ul` only contains `li` elements.
   * Removed `pages/QuickCreateMenu` component.
   * Removed `SuspenseWithEmptyState` and `WithEmptyState` components.
   * Removed `resource` prop from StoreProvider
@@ -45,7 +55,9 @@
   * [EnhancedDialog] Removed unused `id` prop.
   * [CompareVersionsDialog] Added `subtitle`, `selectionContent`, and `fields` properties.
   * [ViewVersionDialog] Added `onClose` property.
-  * [ViewVersionDialogContainer] Added `contentTypesBranch`, `showXml` and `data` properties.
+  * [ViewVersionDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [CompareVersionsDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [ViewVersionDialogContainer] Added `showXml` and `data` properties.
   * [DeleteDialog] Removed `childItems` and `dependentItems` props. Dependencies are not in redux state anymore.
   * [RenameAssetDialog] Removed `dependantItems` and `fetchingDependantItems` props. Dependencies are not in redux state anymore.
   * [PublishingStatusTile] Removed `enabled` and `status` properties. Replaced with `publishingStatus` (type `PublishingStatus`).
@@ -68,8 +80,12 @@
   * [RenameContentDialogContainer] Updated `dependantItems` prop to be of type `LightItem[]`.
   * [RenameItemView] Updated `dependantItems` prop to be of type `LightItem[]`.
   * Removed `CopyDialog` component.
+  * Removed `LegacyFormDialog` component (`craftercms.components.LegacyFormDialog`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
   * [TypeList] Added `disableSelected` prop.
   * [UserManagement] Removed delete user functionality. Only `enable`/`disable` users is allowed.
+  * [theme] `MuiTooltip` defaults: removed `disableInteractive: true` (tooltips are now hoverable, WCAG 1.4.13) and added `leaveDelay: 200` so the pointer can move onto them. Applies to every Tooltip that does not override them.
+  * [NotistackVariant] Error and warning snackbars use `role="alert"`; success, info and default snackbars use `role="status"`. The `default` variant now renders `NotistackDefaultVariant` (registered via the provider's `Components` prop) instead of notistack's `MaterialDesignContent`.
+  * [SiteSearchFilters] New optional `embedded` prop (default `true`). When `false`, the accordion titles are h2 instead of h3.
 * [hooks]
   * Removed `useLogicResource` hook.
   * Removed `useSelectorResource` hook.
@@ -157,8 +173,8 @@
   * `actions/dialogs`:
     * Updated `historyDialogUpdate` action type to `UPDATE_HISTORY_DIALOG`.
     * Removed `fetchDeleteDependencies`, `fetchDeleteDependenciesComplete`, `fetchDeleteDependenciesFailed` actions.
-    * Updated `newContentCreationComplete` action payload to be `{ item: LegacyItem; redirectUrl: string }`.
-    * Updated `updateEditDialogConfig` action type to `UPDATE_EDIT_DIALOG`.
+    * Updated `newContentCreationComplete` action payload to be `{ item: ContentItem; redirectUrl: string }`.
+    * Removed `closeEditDialog`, `editDialogClosed` and `updateEditDialogConfig` actions. `showEditDialog` remains exported from `actions/preview` and handles `SHOW_EDIT_DIALOG`; dispatching it opens `craftercms.components.FormsEngineDialog` through `showContentFormAction`.
     * Updated `fetchRenameAssetDependants` action payload to be `{ path: string; dialogId: string }`.
     * Updated `updateSingleFileUploadDialog` action payload to be `Partial<CreateFileStateProps>`
     * Created `updateLauncher` action.
@@ -166,8 +182,10 @@
   * `actions/system`:
     * `showEditItemSuccessNotification` no longer takes a payload. Draft saves don't dispatch it.
     * Removed `workflowEvent`. Replaced by `workflowEventSubmit`, `workflowEventDirectPublish`, `workflowEventApprove`, `workflowEventReject`, `workflowEventCancel`.
+    * Updated `contentTypeCreated`, `contentTypeUpdated` and `contentTypeDeleted` action payloads to be `{ contentTypeId: string }` (previously dispatched without a payload). Type Builder saves and deletes, and the content type configuration socket events, now include the content type id.
   * `actions/preview`:
     * `requestWorkflowCancellationDialog`: Removed `path`, replaced by `item`.
+    * Removed the `EMBEDDED_LEGACY_*` constants used by the legacy form iframe (`EMBEDDED_LEGACY_FORM_CLOSE`, `EMBEDDED_LEGACY_FORM_SUCCESS`, `EMBEDDED_LEGACY_FORM_RENDERED`, `EMBEDDED_LEGACY_FORM_DISABLE_ON_CLOSE`, `EMBEDDED_LEGACY_FORM_ENABLE_ON_CLOSE`, `EMBEDDED_LEGACY_FORM_ENABLE_HEADER`, `EMBEDDED_LEGACY_FORM_DISABLE_HEADER`, `EMBEDDED_LEGACY_FORM_RENDER_FAILED`, `EMBEDDED_LEGACY_FORM_PENDING_CHANGES`, `EMBEDDED_LEGACY_FORM_SAVE`, `EMBEDDED_LEGACY_FORM_FAILURE`, `EMBEDDED_LEGACY_MINIMIZE_REQUEST`, `EMBEDDED_LEGACY_CHANGE_TO_EDIT_MODE`, `EMBEDDED_LEGACY_FORM_SAVE_START`, `EMBEDDED_LEGACY_FORM_SAVE_END`).
   * `actions/pathNavigator`:
     * Updated `pathNavigatorFetchPathComplete`, `pathNavigatorFetchParentItemsComplete` and `pathNavigatorFetchPathFailed` action payloads to include a `path` property.
     * Updated `pathNavigatorConditionallySetPathFailed` action payload to include a `path` property.
@@ -189,11 +207,29 @@
   * Updated `Clipboard` interface: removed `paths` property, added `includeChildren` property.
 * [common-api.js]
   * Removed `CStudioAuthoring.Operations.uploadCMISAsset` and `CStudioAuthoring.Operations.openCMISUploadDialog`.
+  * Removed legacy Forms Engine entry points: `CStudioAuthoring.Operations.openContentWebForm`, `openContentWebFormWithPermission`, `openContentWebFormLegacyFormServer`, `performSimpleIceEdit`, `createNewContent`, `createNewContentForType`, `editContent`, `viewContent`, `addMetadata`; `CStudioAuthoring.Service.reorderServiceCreatePanel`; and `CStudioAuthoring.Utils.form` (`getPluginInfo`, `getPluginError`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
+  * Removed `CStudioAuthoring.ChildFormManager` and `CStudioAuthoring.InContextEdit`.
+  * Removed `CStudioAuthoring.Constants.CONTROL_URL` and `CStudioAuthoring.Constants.DATASOURCE_URL` (legacy FE1 control/datasource script roots).
+* Removed the legacy Forms Engine runtime (`forms-engine.js`, `cstudio-forms` controls/datasources) and Type Builder (`content-types.js`, content-type-propsheet). Custom FE1 controls/datasources and the legacy Type Builder no longer load.
+* Removed the `/studio/form` and `/studio/legacy/form` routes (and their FTLs).
+* Removed the legacy site-config-tools `content-types` tool from blueprints and the sample config. Use `craftercms.components.ContentTypeManagement` (configured in `ui.xml`) instead.
+* Existing `form-control` and `form-datasource` plugin installations still target `site-config-tools.xml`. The new Type Builder does not read that file, so these entries may not appear until they are migrated. See https://github.com/craftersoftware/craftercms/issues/9277.
 * Removed LegacyVersionDialog and the entire associated `/studio/diff` route
 * [ItemDisplay/utils]
   * Updated `getItemPublishingTargetText` to return a string. It now receives `formatMessage` as a parameter.
   * Updated `getItemStateText` to return a string. It now receives `formatMessage` as a parameter.
 * Removed `react-swipeable-views` packages and replaced it with a new forwardRef `PluginMediaCarousel` component.
+* [VideoPlayer] `video.js` is no longer a published peer dependency of `@craftercms/studio-ui`. `VideoPlayer` is now built on `@videojs/react`. The published package declares these peer dependencies instead, which consumers must install at `10.3.0`:
+  * `@videojs/react`
+  * `@videojs/hlsjs-video` (HLS playback)
+  * `@videojs/dash-video` (DASH playback)
+  * Plugin changes:
+    * Add the three packages above at `10.3.0`. Remove `video.js` and `@types/video.js` from your plugin if they were only there for `VideoPlayer`.
+    * Plugins that import `video.js` or `video.js/dist/video-js.css` directly must declare `video.js` as their own dependency. Studio UI no longer provides it or its CSS.
+    * Styles that target `.video-js` or `.vjs-*` classes no longer apply, because the component doesn't render them.
+  * The props are unchanged (`src`, `autoplay`, `controls`, `height`, `width`, `muted`, `poster`, `type`). Behavior differences:
+    * With `controls`, the player fills the container width unless `width` is set, and uses a 16:9 aspect ratio unless `height` is set. Pass them explicitly if your layout depends on sizing.
+    * An explicit `type` still wins. Otherwise the type is inferred from the URL path extension, ignoring any query string or fragment. HLS (`.m3u8`, `application/x-mpegurl`, `application/vnd.apple.mpegurl`) and DASH (`.mpd`, `application/dash+xml`) are played by the HLS and DASH adapters, which load on demand.
 
 ## 4.2.0
 

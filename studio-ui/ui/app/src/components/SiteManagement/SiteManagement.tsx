@@ -14,11 +14,10 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import AddIcon from '@mui/icons-material/Add';
 import SkeletonSitesGrid from '../SitesGrid/SitesGridSkeleton';
-import CreateSiteDialog from '../CreateSiteDialog/CreateSiteDialog';
 import ListViewIcon from '@mui/icons-material/ViewStreamRounded';
 import GridViewIcon from '@mui/icons-material/GridOnRounded';
 import Tooltip from '@mui/material/Tooltip';
@@ -31,10 +30,9 @@ import { setSiteCookie } from '../../utils/auth';
 import { trash } from '../../services/sites';
 import { batchActions } from '../../state/actions/misc';
 import { showSystemNotification } from '../../state/actions/system';
-import { fetchSites, popSite } from '../../state/actions/sites';
+import { changeSite, fetchSites, popSite } from '../../state/actions/sites';
 import { ErrorBoundary } from '../ErrorBoundary/ErrorBoundary';
 import SitesGrid from '../SitesGrid/SitesGrid';
-import PublishingStatusDialog from '../PublishingStatusDialog';
 import GlobalAppToolbar from '../GlobalAppToolbar';
 import Button from '@mui/material/Button';
 import { getStoredGlobalMenuSiteViewPreference, setStoredGlobalMenuSiteViewPreference } from '../../utils/state';
@@ -47,7 +45,6 @@ import { useSitesBranch } from '../../hooks/useSitesBranch';
 import Paper from '@mui/material/Paper';
 import { createComponentId, getSystemLink, pushErrorDialog } from '../../utils/system';
 import { useEnhancedDialogState } from '../../hooks/useEnhancedDialogState';
-import { DuplicateSiteDialog } from '../DuplicateSiteDialog';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
 import CardHeader from '@mui/material/CardHeader';
@@ -55,12 +52,22 @@ import { Typography } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
-import { ConfirmDialog } from '../ConfirmDialog';
 import { previewSwitch } from '../../services/security';
 import { EmptyState } from '../EmptyState';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { ErrorState } from '../ErrorState';
+import { useOpenedOnce } from '../../hooks/useOpenedOnce';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
+import { DialogLoadingIndicator } from '../DialogLoadingIndicator/DialogLoadingIndicator';
+
+// None of these dialogs are on screen when the page loads, so their code loads the first time they open. A failed
+// load is contained by a LoadFailureBoundary and retried the next time the dialog opens.
+const CreateSiteDialog = lazyWithRetry(() => import('../CreateSiteDialog/CreateSiteDialog'));
+const PublishingStatusDialog = lazyWithRetry(() => import('../PublishingStatusDialog/PublishingStatusDialog'));
+const DuplicateSiteDialog = lazyWithRetry(() => import('../DuplicateSiteDialog/DuplicateSiteDialog'));
+const ConfirmDialog = lazyWithRetry(() => import('../ConfirmDialog/ConfirmDialog'));
 
 const translations = defineMessages({
 	siteDeleted: {
@@ -163,6 +170,28 @@ export function SiteManagement() {
 		publishingStatusDialogState.onOpen();
 	};
 
+	const onConfigurationClick = (site: Site) => {
+		if (site.id !== active) {
+			dispatch(changeSite(site.id));
+		}
+		dispatch(
+			pushDialog({
+				component: createComponentId('WidgetDialog'),
+				allowMinimize: true,
+				props: {
+					title: formatMessage({ defaultMessage: 'Configuration' }),
+					widget: {
+						id: createComponentId('SiteConfigurationManagement'),
+						configuration: {
+							embedded: true,
+							selectedConfigFileId: 'studio/site-config.xml'
+						}
+					}
+				}
+			})
+		);
+	};
+
 	const onDuplicateSiteClick = (siteId: string) => {
 		setDuplicateSiteId(siteId);
 		setIsDuplicateDialogFromCreateDialog(false);
@@ -185,6 +214,36 @@ export function SiteManagement() {
 	};
 
 	const publishingStatusDialogState = useEnhancedDialogState();
+	const mountPublishingStatusDialog = useOpenedOnce(publishingStatusDialogState.open);
+	const mountCreateSiteDialog = useOpenedOnce(openCreateSiteDialog);
+	const mountDuplicateSiteDialog = useOpenedOnce(duplicateSiteDialogState.open);
+	const mountConfirmDeleteDialog = useOpenedOnce(confirmDeleteState.open);
+
+	// Close paths used both when a dialog's code fails to load and when the user gives up waiting for it (Escape or a
+	// click on the loading backdrop). Neither has a rendered dialog to run its own onClose/onClosed.
+	const closePublishingStatusDialog = () => {
+		publishingStatusDialogState.onClose();
+		setSelectedSiteStatus(null);
+	};
+	const closeCreateSiteDialog = () => setOpenCreateSiteDialog(false);
+	const closeDuplicateSiteDialog = () => {
+		setDuplicateSiteId(null);
+		duplicateSiteDialogState.onClose();
+	};
+	const closeConfirmDeleteDialog = () => setConfirmDeleteState(confirmDeleteInitialState);
+
+	const onDialogLoadError = (closeDialog: () => void) => (error: unknown) => {
+		console.error(error);
+		closeDialog();
+		dispatch(
+			showSystemNotification({
+				message: formatMessage({
+					defaultMessage: 'This dialog could not be loaded. Check your connection and try again.'
+				}),
+				options: { variant: 'error' }
+			})
+		);
+	};
 
 	const handleCreateSiteClick = () => setOpenCreateSiteDialog(true);
 
@@ -216,7 +275,7 @@ export function SiteManagement() {
 					)
 				}
 				rightContent={
-					<Tooltip title={<FormattedMessage id="sites.ChangeView" defaultMessage="Change view" />}>
+					<Tooltip title={formatMessage({ id: 'sites.ChangeView', defaultMessage: 'Change view' })}>
 						<IconButton
 							onClick={handleChangeView}
 							size="large"
@@ -247,6 +306,7 @@ export function SiteManagement() {
 							currentView={currentView}
 							onPublishButtonClick={onPublishButtonClick}
 							onDuplicateSiteClick={permissionsLookup['duplicate_site'] && onDuplicateSiteClick}
+							onConfigurationClick={permissionsLookup['edit_site'] && onConfigurationClick}
 							disabledSitesLookup={disabledSitesLookup}
 						/>
 					) : (
@@ -288,75 +348,129 @@ export function SiteManagement() {
 					<></>
 				)}
 			</ErrorBoundary>
-			<PublishingStatusDialog
-				open={publishingStatusDialogState.open}
-				onClose={publishingStatusDialogState.onClose}
-				isMinimized={publishingStatusDialogState.isMinimized}
-				hasPendingChanges={publishingStatusDialogState.isMinimized}
-				isSubmitting={publishingStatusDialogState.isSubmitting}
-				onClosed={() => {
-					setSelectedSiteStatus(null);
-				}}
-				isFetching={false}
-				{...selectedSiteStatus}
-			/>
-			<CreateSiteDialog
-				open={openCreateSiteDialog}
-				onClose={() => setOpenCreateSiteDialog(false)}
-				onShowDuplicate={() => {
-					setIsDuplicateDialogFromCreateDialog(true);
-					duplicateSiteDialogState.onOpen();
-				}}
-			/>
-			<DuplicateSiteDialog
-				siteId={duplicateSiteId}
-				open={duplicateSiteDialogState.open}
-				onClose={() => {
-					setDuplicateSiteId(null);
-					duplicateSiteDialogState.onClose();
-				}}
-				onGoBack={isDuplicateDialogFromCreateDialog ? createSiteDialogGoBackFromDuplicate : null}
-				hasPendingChanges={duplicateSiteDialogState.hasPendingChanges}
-				isSubmitting={duplicateSiteDialogState.isSubmitting}
-				updateSubmittingOrHasPendingChanges={duplicateSiteDialogState.onSubmittingAndOrPendingChange}
-			/>
-			<ConfirmDialog
-				open={confirmDeleteState.open}
-				body={
-					<>
-						<Typography>
-							<FormattedMessage
-								defaultMessage="Confirm the permanent deletion of the “{siteId}” project."
-								values={{
-									siteId: confirmDeleteState.site?.id
-								}}
-							/>
-						</Typography>
-						<Alert severity="warning" icon={false} sx={{ mt: 2 }}>
-							<FormControlLabel
-								sx={{ textAlign: 'left' }}
-								control={
-									<Checkbox
-										color="primary"
-										checked={confirmDeleteState.checked}
-										onChange={() => setConfirmDeleteState({ checked: !confirmDeleteState.checked })}
-									/>
-								}
-								label={
-									<FormattedMessage defaultMessage="I understand deleting a project is immediate and irreversible." />
-								}
-							/>
-						</Alert>
-					</>
-				}
-				okButtonText={<FormattedMessage defaultMessage="Delete" />}
-				disableOkButton={!confirmDeleteState.checked}
-				onOk={() => {
-					onConfirmDeleteSite(confirmDeleteState.site);
-					setConfirmDeleteState(confirmDeleteInitialState);
-				}}
-				onCancel={() => setConfirmDeleteState(confirmDeleteInitialState)}
-			/>
+			{mountPublishingStatusDialog && (
+				<LoadFailureBoundary
+					fallback={null}
+					retryWhen={publishingStatusDialogState.open}
+					onError={onDialogLoadError(closePublishingStatusDialog)}
+				>
+					<Suspense
+						fallback={
+							publishingStatusDialogState.open ? (
+								<DialogLoadingIndicator onCancel={closePublishingStatusDialog} />
+							) : null
+						}
+					>
+						<PublishingStatusDialog
+							open={publishingStatusDialogState.open}
+							onClose={publishingStatusDialogState.onClose}
+							isMinimized={publishingStatusDialogState.isMinimized}
+							hasPendingChanges={publishingStatusDialogState.isMinimized}
+							isSubmitting={publishingStatusDialogState.isSubmitting}
+							onClosed={() => {
+								setSelectedSiteStatus(null);
+							}}
+							isFetching={false}
+							{...selectedSiteStatus}
+						/>
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+			{mountCreateSiteDialog && (
+				<LoadFailureBoundary
+					fallback={null}
+					retryWhen={openCreateSiteDialog}
+					onError={onDialogLoadError(closeCreateSiteDialog)}
+				>
+					<Suspense
+						fallback={openCreateSiteDialog ? <DialogLoadingIndicator onCancel={closeCreateSiteDialog} /> : null}
+					>
+						<CreateSiteDialog
+							open={openCreateSiteDialog}
+							onClose={() => setOpenCreateSiteDialog(false)}
+							onShowDuplicate={() => {
+								setIsDuplicateDialogFromCreateDialog(true);
+								duplicateSiteDialogState.onOpen();
+							}}
+						/>
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+			{mountDuplicateSiteDialog && (
+				<LoadFailureBoundary
+					fallback={null}
+					retryWhen={duplicateSiteDialogState.open}
+					onError={onDialogLoadError(closeDuplicateSiteDialog)}
+				>
+					<Suspense
+						fallback={
+							duplicateSiteDialogState.open ? <DialogLoadingIndicator onCancel={closeDuplicateSiteDialog} /> : null
+						}
+					>
+						<DuplicateSiteDialog
+							siteId={duplicateSiteId}
+							open={duplicateSiteDialogState.open}
+							onClose={() => {
+								setDuplicateSiteId(null);
+								duplicateSiteDialogState.onClose();
+							}}
+							onGoBack={isDuplicateDialogFromCreateDialog ? createSiteDialogGoBackFromDuplicate : null}
+							hasPendingChanges={duplicateSiteDialogState.hasPendingChanges}
+							isSubmitting={duplicateSiteDialogState.isSubmitting}
+							updateSubmittingOrHasPendingChanges={duplicateSiteDialogState.onSubmittingAndOrPendingChange}
+						/>
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+			{mountConfirmDeleteDialog && (
+				<LoadFailureBoundary
+					fallback={null}
+					retryWhen={confirmDeleteState.open}
+					onError={onDialogLoadError(closeConfirmDeleteDialog)}
+				>
+					<Suspense
+						fallback={confirmDeleteState.open ? <DialogLoadingIndicator onCancel={closeConfirmDeleteDialog} /> : null}
+					>
+						<ConfirmDialog
+							open={confirmDeleteState.open}
+							body={
+								<>
+									<Typography>
+										<FormattedMessage
+											defaultMessage="Confirm the permanent deletion of the “{siteId}” project."
+											values={{
+												siteId: confirmDeleteState.site?.id
+											}}
+										/>
+									</Typography>
+									<Alert severity="warning" icon={false} sx={{ mt: 2 }}>
+										<FormControlLabel
+											sx={{ textAlign: 'left' }}
+											control={
+												<Checkbox
+													color="primary"
+													checked={confirmDeleteState.checked}
+													onChange={() => setConfirmDeleteState({ checked: !confirmDeleteState.checked })}
+												/>
+											}
+											label={
+												<FormattedMessage defaultMessage="I understand deleting a project is immediate and irreversible." />
+											}
+										/>
+									</Alert>
+								</>
+							}
+							okButtonText={<FormattedMessage defaultMessage="Delete" />}
+							disableOkButton={!confirmDeleteState.checked}
+							onOk={() => {
+								onConfirmDeleteSite(confirmDeleteState.site);
+								setConfirmDeleteState(confirmDeleteInitialState);
+							}}
+							onCancel={() => setConfirmDeleteState(confirmDeleteInitialState)}
+						/>
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
 		</Paper>
 	);
 }

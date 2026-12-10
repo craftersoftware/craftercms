@@ -15,7 +15,7 @@
  */
 
 import React, { forwardRef, useEffect, useMemo, useState } from 'react';
-import { defineMessages, FormattedMessage, IntlShape, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, IntlShape, useIntl, type MessageValue } from 'react-intl';
 import IconButton from '@mui/material/IconButton';
 import AddCircleIcon from '@mui/icons-material/AddRounded';
 import Menu, { menuClasses } from '@mui/material/Menu';
@@ -29,14 +29,13 @@ import CardContent from '@mui/material/CardContent';
 import Button from '@mui/material/Button';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import QuickCreateItem from '../../models/content/QuickCreateItem';
-import palette from '../../styles/palette';
 import Tooltip from '@mui/material/Tooltip';
 import { ContentItem } from '../../models/Item';
 import { useSelection } from '../../hooks/useSelection';
 import { usePreviewState } from '../../hooks/usePreviewState';
 import { useItemsByPath } from '../../hooks/useItemsByPath';
 import { lookupItemByPath } from '../../utils/content';
-import { processPathMacros } from '../../utils/path';
+import { getPreviewURLFromPath, processPathMacros } from '../../utils/path';
 import { fetchQuickCreateList } from '../../state/actions/content';
 import useQuickCreateState from '../../hooks/useQuickCreateState';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
@@ -44,7 +43,7 @@ import useSystemVersion from '../../hooks/useSystemVersion';
 import { ApiResponseErrorState } from '../ApiResponseErrorState';
 import { LoadingState } from '../LoadingState';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
-import { createComponentId, pickShowContentFormAction } from '../../utils/system';
+import { createComponentId, pushErrorDialog, showContentFormAction } from '../../utils/system';
 import useEnv from '../../hooks/useEnv';
 import { nanoid } from 'nanoid';
 import { batchActions } from '../../state/actions/misc';
@@ -53,17 +52,29 @@ import useArchetypes from '../../hooks/useArchetypes';
 import type { ContentType, LookupTable } from '../../models';
 import type { Archetype } from '../ContentTypeManagement/descriptors/archetypes';
 import Box from '@mui/material/Box';
+import { retry } from 'rxjs';
+import { fetchItemByPath } from '../../services/content';
 
-const translations = defineMessages({
-	quickCreateBtnLabel: {
-		id: 'quickCreateBtnLabel.label',
-		defaultMessage: 'Open quick create menu'
-	},
-	quickCreateMenuTooltip: {
-		id: 'previewToolbar.quickCreateMenuTooltip',
-		defaultMessage: 'Quick create menu'
-	}
-});
+const translations = {
+	...defineMessages({
+		quickCreateBtnLabel: {
+			id: 'quickCreateBtnLabel.label',
+			defaultMessage: 'Open quick create menu'
+		},
+		quickCreateMenuTooltip: {
+			id: 'previewToolbar.quickCreateMenuTooltip',
+			defaultMessage: 'Quick create menu'
+		}
+	}),
+	...defineMessages<{
+		itemLookupFailedAfterSave: { path: MessageValue };
+	}>({
+		itemLookupFailedAfterSave: {
+			id: 'quickCreate.itemLookupFailedAfterSave',
+			defaultMessage: 'Content was saved at {path}, but the item could not be loaded.'
+		}
+	})
+};
 
 interface QuickCreateMenuProps {
 	open: boolean;
@@ -231,7 +242,7 @@ function QuickCreateSection(props: QuickCreateSectionProps) {
 							'& .MuiButton-root': {
 								fontSize: '14px',
 								textDecoration: 'underline',
-								color: palette.blue.main
+								color: (theme) => theme.palette.primary.main
 							}
 						}}
 					>
@@ -280,6 +291,7 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 	const items = useItemsByPath();
 	const site = useActiveSiteId();
 	const { authoringBase } = useEnv();
+	const { formatMessage } = useIntl();
 
 	useEffect(() => {
 		site && dispatch(fetchQuickCreateList());
@@ -298,6 +310,33 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 
 	const onMenuClose = () => setAnchorEl(null);
 
+	const onNewContentSaveSuccess = (result?: { path?: string }) => {
+		if (!result?.path) return;
+		// Item may not be immediately available after save; retry before surfacing a soft error.
+		fetchItemByPath(site, result.path)
+			.pipe(retry({ count: 3, delay: 1000 }))
+			.subscribe({
+				next: (item) => {
+					dispatch(
+						newContentCreationComplete({
+							item,
+							redirectUrl: getPreviewURLFromPath(result.path)
+						})
+					);
+				},
+				error: () =>
+					dispatch(
+						pushErrorDialog({
+							props: {
+								error: {
+									message: formatMessage(translations.itemLookupFailedAfterSave, { path: result.path })
+								}
+							}
+						})
+					)
+			});
+	};
+
 	const onNewContentSelected = () => {
 		onMenuClose();
 		const dialogId = nanoid();
@@ -311,11 +350,12 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 						dispatch(
 							batchActions([
 								popDialog({ id: dialogId }),
-								pickShowContentFormAction({
+								showContentFormAction({
 									authoringBase,
 									path,
 									contentTypeId: contentType.id,
-									isNewContent: true
+									isNewContent: true,
+									onSaveSuccess: onNewContentSaveSuccess
 								})
 							])
 						);
@@ -328,10 +368,9 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 	const onQuickCreateItemSelected = (props) => {
 		onMenuClose();
 		dispatch(
-			pickShowContentFormAction({
+			showContentFormAction({
 				...props,
-				inProgress: false,
-				onSaveSuccess: ({ item, redirectUrl }) => dispatch(newContentCreationComplete({ item, redirectUrl }))
+				onSaveSuccess: onNewContentSaveSuccess
 			})
 		);
 	};

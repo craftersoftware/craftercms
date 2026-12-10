@@ -15,7 +15,7 @@
  */
 
 import { CompareVersionsDialogContainerProps, SelectionContentVersion } from './utils';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CompareFieldPanel } from './CompareFieldPanel';
 import DialogBody from '../DialogBody/DialogBody';
 import { LoadingState } from '../LoadingState';
@@ -36,7 +36,6 @@ import useSelection from '../../hooks/useSelection';
 import ListItemText, { listItemTextClasses } from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
 import { ItemTypeIcon } from '../ItemTypeIcon';
-import palette from '../../styles/palette';
 import { ErrorBoundary } from '../ErrorBoundary';
 import Badge, { badgeClasses } from '@mui/material/Badge';
 import Button from '@mui/material/Button';
@@ -51,23 +50,18 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const {
-		selectedA,
-		selectedB,
-		selectionContent: preFetchedContent,
-		fields,
-		versionsBranch,
-		contentTypesBranch,
-		compareXml
-	} = props;
+	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
-	fieldsViewStateRef.current = fieldsViewState;
+	useLayoutEffect(() => {
+		fieldsViewStateRef.current = fieldsViewState;
+	}, [fieldsViewState]);
 	const compareVersionsBranch = versionsBranch?.compareVersionsBranch;
 	const item = versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
+	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
 	const { username } = useActiveUser();
 	const viewModes = getCompareVersionDialogViewModes(username);
@@ -284,7 +278,12 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 									>
 										<ItemTypeIcon
 											item={item}
-											sx={{ fontSize: '1.4rem', marginRight: '5px', color: palette.teal.main }}
+											sx={{
+												fontSize: '1.4rem',
+												marginRight: '5px',
+												// info is teal, tinted in dark mode, so it clears 3:1 on this dialog's #393939 paper.
+												color: 'info.main'
+											}}
 										/>
 										<Typography>{contentType.name}</Typography>
 									</Box>
@@ -331,16 +330,16 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 							>
 								<Button onClick={() => onToggleShowOnlyChanges()}>
 									{showOnlyChanges ? (
-										<FormattedMessage defaultMessage="Entire version" />
+										<FormattedMessage defaultMessage="Entire Version" />
 									) : (
-										<FormattedMessage defaultMessage="Changed fields" />
+										<FormattedMessage defaultMessage="Changed Fields" />
 									)}
 								</Button>
 								<Button onClick={() => onSetAccordionView(!accordionView)}>
 									{accordionView ? (
-										<FormattedMessage defaultMessage="Single field" />
+										<FormattedMessage defaultMessage="Single Field" />
 									) : (
-										<FormattedMessage defaultMessage="All fields" />
+										<FormattedMessage defaultMessage="All Fields" />
 									)}
 								</Button>
 							</Box>

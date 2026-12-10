@@ -96,7 +96,7 @@ import {
 	writeInstance
 } from '../../services/content';
 import { uploadDataUrl } from '../../services/contentUpload';
-import { filter, map, switchMap, take, takeUntil } from 'rxjs/operators';
+import { catchError, filter, map, switchMap, take, takeUntil } from 'rxjs/operators';
 import { BehaviorSubject, forkJoin, Observable, of, Subscription } from 'rxjs';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { getGuestToHostBus, getHostToGuestBus, getHostToHostBus } from '../../utils/subjects';
@@ -197,10 +197,10 @@ import { Dispatch } from 'redux';
 import { ActionCreatorWithOptionalPayload } from '@reduxjs/toolkit';
 import { ItemMegaMenuStateProps } from '../ItemMegaMenu';
 import StandardAction from '../../models/StandardAction';
-import { createComponentId, pickShowContentFormAction } from '../../utils/system';
+import { createComponentId, showContentFormAction } from '../../utils/system';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { ImageRestrictionSubtitle } from '../FormsEngine/lib/controlHelpers';
+import { ImageRestrictionSubtitle } from '../FormsEngine/lib/mediaDialogs';
 import { getCurrentLocale } from '../../utils/i18n';
 import Dialog from '@mui/material/Dialog';
 import MenuList from '@mui/material/MenuList';
@@ -218,6 +218,7 @@ import type {
 	ResolvedDataSourceAction
 } from '../FormsEngine/dataSources/types';
 import { getField } from '../../utils/contentType';
+import { canParseGuestContent } from '../../utils/additionalFields';
 
 const issueDescriptorRequest = (props: {
 	site: string;
@@ -358,7 +359,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const item = useCurrentPreviewItem();
 	const { currentUrlPath } = usePreviewNavigation();
 	const contentTypes = useContentTypes();
-	const contentTypes$Ref = useRef<BehaviorSubject<Record<string, ContentType>>>(undefined);
+	const guestParseReady$Ref = useRef<BehaviorSubject<boolean>>(undefined);
 	const { authoringBase, guestBase, xsrfArgument } = useSelection((state) => state.env);
 	const priorState = useRef({ site: siteId });
 	const { enqueueSnackbar } = useSnackbar();
@@ -404,6 +405,9 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			})
 		);
 	};
+	if (!guestParseReady$Ref.current) {
+		guestParseReady$Ref.current = new BehaviorSubject(canParseGuestContent(contentTypes, uiConfig));
+	}
 	const env = useEnv();
 	const upToDateRefs = useUpdateRefs({
 		store,
@@ -465,7 +469,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				case 'E':
 					upToDateRefs.current.item &&
 						dispatch(
-							pickShowContentFormAction({
+							showContentFormAction({
 								site: upToDateRefs.current.siteId,
 								path: upToDateRefs.current.guest.path,
 								readonly:
@@ -509,7 +513,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		},
 		env,
 		xbCompatConsoleWarningPrinted: false,
-		contentTypes$: contentTypes$Ref.current
+		guestParseReady$: guestParseReady$Ref.current!
 	});
 
 	const onRtePickerResult = (payload?: { path: string; name: string }) => {
@@ -703,9 +707,12 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	// Post content types
 	useEffect(() => {
 		contentTypes && getHostToGuestBus().next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
-		if (!contentTypes$Ref.current) contentTypes$Ref.current = new BehaviorSubject(contentTypes);
-		contentTypes$Ref.current.next(contentTypes);
 	}, [contentTypes]);
+
+	// Descriptor parsing waits until uiConfig has settled, then uses the content types projected from it.
+	useEffect(() => {
+		guestParseReady$Ref.current!.next(canParseGuestContent(contentTypes, uiConfig));
+	}, [contentTypes, uiConfig]);
 
 	// region guestToHost$ subscription
 	useEffect(() => {
@@ -738,10 +745,13 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			// endregion
 			const { type, payload } = action;
 			const permissions = user?.permissionsBySite[siteId];
-			const contentTypes$ = upToDateRefs.current.contentTypes$.pipe(
-				filter((contentTypes) => Boolean(contentTypes)),
-				take(1)
-			);
+			// Do not parse the guest until content types and uiConfig are both in. Replays the latest value,
+			// so a check-in that arrived early parses once uiConfig (and the projected content types) land.
+			const whenGuestParseReady = (run: (contentTypes: Record<string, ContentType>) => void) => {
+				upToDateRefs.current.guestParseReady$.pipe(filter(Boolean), take(1)).subscribe(() => {
+					run(upToDateRefs.current.contentTypes);
+				});
+			};
 			switch (type) {
 				case guestSiteLoad.type:
 				case guestCheckIn.type:
@@ -780,7 +790,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					const { url, location } = payload;
 					const path = getPathFromPreviewURL(url);
 					dispatch(guestCheckIn({ location, site: siteId, path }));
-					contentTypes$.subscribe((contentTypes) => {
+					whenGuestParseReady((contentTypes) => {
 						issueDescriptorRequest({
 							site: siteId,
 							path,
@@ -795,13 +805,11 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case 'ICE_ZONE_ON': {
 					dispatch(
-						pickShowContentFormAction({
+						showContentFormAction({
 							path: payload.itemId,
 							authoringBase,
 							site: siteId,
-							iceGroupId: payload.iceId || UNDEFINED,
 							modelId: payload.embeddedItemId || UNDEFINED,
-							isHidden: Boolean(payload.embeddedItemId),
 							isEmbedded: Boolean(payload.embeddedItemId)
 						})
 					);
@@ -843,7 +851,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					} else {
 						const path = payload.path;
 
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							hostToGuest$.next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
 							issueDescriptorRequest({
 								site: siteId,
@@ -860,7 +868,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case fetchGuestModel.type: {
 					if (payload.path?.startsWith('/')) {
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							issueDescriptorRequest({
 								site: siteId,
 								path: payload.path,
@@ -1058,7 +1066,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 								contentTypes,
 								requestedSourceMapPaths,
 								dispatch,
-								completeActionCreator: fetchPrimaryGuestModelComplete,
+								completeActionCreator: fetchGuestModelsComplete,
 								permissions
 							});
 							hostToGuest$.next(duplicateItemOperationComplete());
@@ -1246,7 +1254,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case showEditDialogAction.type: {
 					dispatch(
-						pickShowContentFormAction({
+						showContentFormAction({
 							authoringBase,
 							path: upToDateRefs.current.guest.path,
 							selectedFields: payload.selectedFields,
@@ -1579,29 +1587,55 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case contentEvent.type: {
 					const { user: person, targetPath } = payload as SocketEventBase;
-					const { theme } = upToDateRefs.current;
+					const { theme, store, contentTypes } = upToDateRefs.current;
+					// Notify for the active page itself, or any item it loaded as a model (shared components, level descriptors, pages it renders, e.g. in navigation).
 					if (
 						person.username !== user.username &&
 						guest &&
 						(guest.path === targetPath || guest.modelIdByPath[targetPath])
 					) {
-						enqueueSnackbar(
-							formatMessage(guestMessages.contentWasChangedByAnotherUser, {
-								name: getPersonFullName(person)
-							}),
-							{
+						const notify = (message: string) =>
+							enqueueSnackbar(message, {
 								action: (
 									<IconButton
 										size="small"
 										onClick={() => hostToGuest$.next(reloadRequest())}
+										aria-label={formatMessage({ id: 'shortcuts.reloadPreview', defaultMessage: 'Reload preview' })}
 										sx={{ color: `common.${theme.palette.mode === 'light' ? 'white' : 'black'}` }}
 									>
 										<RefreshRounded />
 									</IconButton>
 								),
 								autoHideDuration: 10000
-							}
-						);
+							});
+						if (guest.path === targetPath) {
+							notify(
+								formatMessage(guestMessages.currentContentChangedByAnotherUser, { name: getPersonFullName(person) })
+							);
+						} else {
+							const { siteId } = upToDateRefs.current;
+							const cachedItem = store.getState().content.itemsByPath[targetPath];
+							const item$ = cachedItem?.label
+								? of(cachedItem)
+								: fetchContentItemService(siteId, targetPath).pipe(catchError(() => of(null)));
+							hostToHostSubscription.add(
+								item$.pipe(take(1)).subscribe((item) => {
+									// The user may have switched site or navigated to another page while the item was loading.
+									if (upToDateRefs.current.siteId !== siteId || upToDateRefs.current.guest?.path !== guest.path) return;
+									notify(
+										item?.label
+											? formatMessage(guestMessages.contentWasChangedByAnotherUser, {
+													name: getPersonFullName(person),
+													label: item.label,
+													contentType: contentTypes[item.contentTypeId]?.name ?? item.contentTypeId
+												})
+											: formatMessage(guestMessages.contentPathWasChangedByAnotherUser, {
+													name: getPersonFullName(person)
+												})
+									);
+								})
+							);
+						}
 					}
 					break;
 				}
@@ -1628,8 +1662,8 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		if (priorState.current.site !== siteId) {
 			priorState.current.site = siteId;
 			if (guest) {
-				// Changing the site will force-reload the iFrame and 'beforeunload'
-				// event won't trigger withing; guest won't be submitting it's own checkout
+				// Changing the site will force-reload the iFrame and the 'pagehide'
+				// event won't trigger within; guest won't be submitting its own checkout
 				// in such cases. Clear uploads here since guestCheckOut is dispatched to
 				// Redux directly (not via the guest bus), so the bus handler won't run.
 				upToDateRefs.current.cancelActiveRteDataSourcePicker();

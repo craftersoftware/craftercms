@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2023 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -40,7 +40,6 @@ import { extractErrorPayload } from '../../utils/ajax';
 export interface RenameItemViewProps {
 	name: string;
 	disabled: boolean;
-	newNameExists: boolean;
 	dependantItems: LightItem[];
 	isSubmitting: boolean;
 	confirmBrokenReferences: boolean;
@@ -50,6 +49,8 @@ export interface RenameItemViewProps {
 	onRename: () => void;
 	onInputChanges: (event: React.ChangeEvent<HTMLInputElement>) => void;
 	helperText?: ReactNode;
+	maxLength?: number;
+	nameInvalid: boolean;
 	fetchDependant(): void;
 }
 
@@ -58,16 +59,17 @@ export function RenameItemView(props: RenameItemViewProps) {
 		name,
 		disabled,
 		dependantItems,
-		newNameExists,
 		isSubmitting,
 		confirmBrokenReferences,
 		fetchingDependantItems,
 		error,
 		helperText,
+		maxLength,
 		setConfirmBrokenReferences,
 		onRename,
 		onInputChanges,
-		fetchDependant
+		fetchDependant,
+		nameInvalid
 	} = props;
 	const { authoringBase } = useEnv();
 	const siteId = useActiveSiteId();
@@ -105,16 +107,19 @@ export function RenameItemView(props: RenameItemViewProps) {
 			>
 				<TextField
 					fullWidth
-					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New name" />}
+					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New Name" />}
 					value={name}
 					autoFocus
 					required
-					error={newNameExists}
+					error={nameInvalid}
 					helperText={helperText}
 					disabled={isSubmitting}
 					margin="normal"
 					slotProps={{
-						inputLabel: { shrink: true }
+						inputLabel: { shrink: true },
+						// Typing guard only: blocks further input past maxLength. Does not truncate a
+						// controlled value that already exceeds the limit (legacy over-limit names).
+						...(maxLength != null ? { htmlInput: { maxLength } } : {})
 					}}
 					onChange={onInputChanges}
 					autoComplete="off"
@@ -147,11 +152,6 @@ export function RenameItemView(props: RenameItemViewProps) {
 								<Checkbox
 									checked={confirmBrokenReferences}
 									onChange={() => setConfirmBrokenReferences(!confirmBrokenReferences)}
-									slotProps={{
-										input: {
-											'aria-label': 'controlled'
-										}
-									}}
 								/>
 							}
 							label={

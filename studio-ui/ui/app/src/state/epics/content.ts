@@ -79,7 +79,7 @@ import {
 } from '../../utils/path';
 import { getHostToGuestBus, getHostToHostBus } from '../../utils/subjects';
 import { validateActionPolicy } from '../../services/sites';
-import { defineMessages } from 'react-intl';
+import { defineMessages, type MessageValue } from 'react-intl';
 import { CrafterCMSEpic } from '../store';
 import StandardAction from '../../models/StandardAction';
 import { asArray } from '../../utils/array';
@@ -89,29 +89,42 @@ import { isBlank } from '../../utils/string';
 import SocketEvent, { MoveContentEventPayload } from '../../models/SocketEvent';
 import { popDialog, pushDialog } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { createComponentId, pickShowContentFormAction, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
+import { createComponentId, showContentFormAction, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
 import type { ContentItem } from '../../models';
 import { popCodeEditorDialog, showItemMegaMenu } from '../actions/dialogs';
 
-export const sitePolicyMessages = defineMessages({
-	itemPastePolicyConfirm: {
-		id: 'pastePolicy.confirm',
-		defaultMessage:
-			'The selected {action} target goes against project policies for the destination directory ({detail}). • Original path: "{path}", • Suggested path is: "{modifiedPath}". Would you like to use the suggested path?'
-	},
-	itemPastePolicyError: {
-		id: 'pastePolicy.error',
-		defaultMessage: 'The selected {action} target goes against project policies for the destination directory: {detail}'
-	},
-	itemPasteValidating: {
-		id: 'words.validating',
-		defaultMessage: 'Validating'
-	},
-	duplicate: {
-		id: 'words.duplicate',
-		defaultMessage: 'Duplicate'
-	}
-});
+export const sitePolicyMessages = {
+	...defineMessages({
+		itemPasteValidating: {
+			id: 'words.validating',
+			defaultMessage: 'Validating'
+		},
+		duplicate: {
+			id: 'words.duplicate',
+			defaultMessage: 'Duplicate'
+		}
+	}),
+	...defineMessages<{
+		itemPastePolicyConfirm: {
+			action: MessageValue;
+			detail: MessageValue;
+			modifiedPath: MessageValue;
+			path: MessageValue;
+		};
+		itemPastePolicyError: { action: MessageValue; detail: MessageValue };
+	}>({
+		itemPastePolicyConfirm: {
+			id: 'pastePolicy.confirm',
+			defaultMessage:
+				'The selected {action} target goes against project policies for the destination directory ({detail}). • Original path: "{path}", • Suggested path is: "{modifiedPath}". Would you like to use the suggested path?'
+		},
+		itemPastePolicyError: {
+			id: 'pastePolicy.error',
+			defaultMessage:
+				'The selected {action} target goes against project policies for the destination directory: {detail}'
+		}
+	})
+};
 
 export const itemFailureMessages = defineMessages({
 	itemPasteToChildNotAllowed: {
@@ -231,7 +244,7 @@ const content: CrafterCMSEpic[] = [
 					duplicate(state.sites.active, payload.path).pipe(
 						switchMap(({ item: path }) => [
 							unblockUI(),
-							pickShowContentFormAction({
+							showContentFormAction({
 								site: state.sites.active,
 								path,
 								authoringBase: state.env.authoringBase,
@@ -240,13 +253,13 @@ const content: CrafterCMSEpic[] = [
 									if (followUps.length) store.dispatch(batchActions(followUps));
 								}
 							})
-						])
+						]),
+						catchAjaxError(
+							() => unblockUI(),
+							(error) => pushErrorDialog({ props: { error: error.response } })
+						)
 					)
 				)
-			),
-			catchAjaxError(
-				() => unblockUI(),
-				(error) => pushErrorDialog({ props: { error: error.response } })
 			)
 		),
 	// endregion
@@ -408,7 +421,8 @@ const content: CrafterCMSEpic[] = [
 								}
 							});
 						}
-					})
+					}),
+					catchAjaxError((error) => pushErrorDialog({ props: { error: error.response } }))
 				)
 			)
 		),

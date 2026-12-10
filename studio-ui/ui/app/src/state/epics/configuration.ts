@@ -37,19 +37,21 @@ import {
 	emitSystemEvents,
 	showSystemNotification
 } from '../actions/system';
-import { defineMessages } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 import { Observable } from 'rxjs';
 import StandardAction from '../../models/StandardAction';
 import { fetchQuickCreateList } from '../actions/content';
 
-const configurationMessages = defineMessages({
+const configurationMessages = defineMessages<{
+	localeError: { message: MessageValue };
+}>({
 	localeError: {
 		id: 'configurationMessages.localeError',
 		defaultMessage: 'Incorrect locale configuration: {message}. Using browser locale settings. Check site config xml.'
 	}
 });
 
-function handleSystemEvent(action: StandardAction): StandardAction[] {
+export function handleSystemEvent(action: StandardAction): StandardAction[] {
 	if (action.type !== configurationEvent.type) {
 		return [];
 	}
@@ -58,8 +60,9 @@ function handleSystemEvent(action: StandardAction): StandardAction[] {
 		return [fetchSiteUiConfig({ site: action.payload.siteId })];
 	} else if (targetPath === '/config/studio/site-config.xml') {
 		return [fetchSiteConfig()];
-	} else if (/^\/config\/studio\/content-types\/.*\/form-definition\.xml$/.test(targetPath)) {
-		return [contentTypeUpdated(), fetchQuickCreateList()];
+	} else if (/^\/config\/studio\/content-types\/.+\/form-definition\.xml$/.test(targetPath)) {
+		const contentTypeId = targetPath.replace(/^\/config\/studio\/content-types(\/.+)\/form-definition\.xml$/, '$1');
+		return [contentTypeUpdated({ contentTypeId }), fetchQuickCreateList()];
 	}
 	return [];
 }

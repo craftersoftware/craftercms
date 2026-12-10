@@ -96,6 +96,7 @@
 		<property name="studioConfiguration" ref="studioConfiguration"/>
 		<property name="configurationService" ref="configurationServiceInternal"/>
 		<property name="configurationCache" ref="configurationCache"/>
+		<property name="siteDao" ref="siteDao"/>
 	</bean>
 
 	<bean id="cstudioGeneralLockService" class="org.craftercms.studio.impl.v1.service.GeneralLockServiceImpl"/>
@@ -445,6 +446,7 @@
 		<property name="siteDao" ref="siteDao"/>
 		<property name="retryingDatabaseOperationFacade" ref="studio.retryingDatabaseOperationFacade"/>
 		<property name="activityStreamDAO" ref="activityStreamDao"/>
+		<property name="publishPackageAvailableActionResolver" ref="studio.publishPackageAvailableActionResolver"/>
 	</bean>
 
 	<!-- ////////////////////// -->
@@ -540,6 +542,11 @@
 
 	<bean id="publishingQueueProbeTask" class="org.craftercms.studio.impl.v2.publish.PublishingQueueProbeTask">
 		<constructor-arg name="period" value="#{studioConfiguration.getProperty('studio.clockJob.task.publisher.period')}"/>
+	</bean>
+
+	<bean id="processingPackagesReset" class="org.craftercms.studio.impl.v2.publish.ProcessingPackagesReset">
+		<constructor-arg name="publishDao" ref="publishDao"/>
+		<constructor-arg name="retryingDatabaseOperationFacade" ref="studio.retryingDatabaseOperationFacade"/>
 	</bean>
 
 	<bean id="publisher" class="org.craftercms.studio.impl.v2.publish.Publisher">
@@ -1211,6 +1218,8 @@
 				 value="#{studioConfiguration.getProperty('studio.security.sessionTimeout')}"/>
 		<constructor-arg name="inactivityTimeout"
 				 value="#{studioConfiguration.getProperty('studio.security.inactivityTimeout')}"/>
+		<constructor-arg name="sessionMaxExtensions"
+				 value="#{studioConfiguration.getProperty('studio.security.sessionMaxExtensions')}"/>
 		<constructor-arg name="securityMapper" ref="securityDao"/>
 		<constructor-arg name="instanceService" ref="instanceService"/>
 		<constructor-arg name="auditService" ref="auditServiceInternal"/>

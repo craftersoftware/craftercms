@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import '../../../test/registerTsLoader.mjs';
+import { messageSource } from '../../../test/messageSource.mjs';
 
 const { parseLegacyFormDefinition } = await import('../../services/contentTypes.ts');
 const {
@@ -36,7 +37,7 @@ const { countLimitStorage, getCountLimitStorage } = await import('../../utils/co
  * countLimitStorage in utils/countLimits.ts is the contract: one entry per control, read with getCountLimitStorage.
  * Each entry is round-tripped through parse, the editor and XML below.
  * A repeat writes the element and the property (min as int, max as string) and strips required, minCount and maxCount.
- * A checkbox group writes the minSize constraint only for a positive minimum. A stored 0 loads blank and is omitted.
+ * A checkbox group writes the minSize constraint for a positive minimum. A stored 0 loads blank and is written back unchanged. Clearing a positive minimum omits the constraint.
  * A stored maximum of 0 loads as unlimited: blank for a node selector's int field, '*' for a repeat, so the type can be saved unchanged.
  * Descriptor fields declare the editor rule as itemCount { role, partner }. They do not also set minValue.
  * The table does not name the partner. The descriptor's itemCount validation does.
@@ -99,6 +100,51 @@ describe('repeat count-limit round trip', () => {
 			constraintList.some((item) => item.name === 'required' || item.name === 'minCount' || item.name === 'maxCount'),
 			false
 		);
+	});
+
+	// Given a repeat with a blank or "0" required constraint, save still strips it. The blank-or-0 keep rule is only for count limits (#9318).
+	it('strips a blank or zero required constraint from a repeat', () => {
+		for (const requiredValue of ['', '0'] as const) {
+			const parsed = parseLegacyFormDefinition({
+				'content-type': '/component/social-media-widget',
+				title: 'Social',
+				description: '',
+				objectType: 'component',
+				sections: {
+					section: {
+						title: 'Main',
+						description: '',
+						defaultOpen: 'true',
+						fields: {
+							field: {
+								id: 'accounts_o',
+								title: 'Accounts',
+								description: '',
+								type: 'repeat',
+								minOccurs: '0',
+								maxOccurs: '*',
+								constraints: { constraint: { name: 'required', value: requiredValue, type: 'boolean' } },
+								properties: {
+									property: [property('minOccurs', '0'), property('maxOccurs', '*')]
+								},
+								fields: { field: { id: 'title_s', title: 'Title', description: '', type: 'input' } }
+							}
+						}
+					}
+				}
+			} as never);
+
+			const xml = prepareSerializeToXmlTypeObject(parsed);
+			const section = Array.isArray(xml.sections.section) ? xml.sections.section[0] : xml.sections.section;
+			const field = Array.isArray(section.fields.field) ? section.fields.field[0] : section.fields.field;
+			const constraints = field.constraints?.constraint;
+			const constraintList = constraints == null ? [] : Array.isArray(constraints) ? constraints : [constraints];
+			assert.equal(
+				constraintList.some((item) => item.name === 'required'),
+				false,
+				`required=${JSON.stringify(requiredValue)} should be stripped`
+			);
+		}
 	});
 
 	// Given a repeat with no stored limits, save writes the TB1 defaults: min '0' (int) and max '*' (string), as element and property.
@@ -207,6 +253,46 @@ describe('checkbox group minSize round trip', () => {
 		);
 	});
 
+	// Given a legacy TB2 minSize stored as type number, saving the type writes type int, whether minSize was edited or not (#9318 / #9288 AC6).
+	it('heals a legacy number type to int when the type is saved, edited or not', () => {
+		const parsed = parseLegacyFormDefinition({
+			'content-type': '/page/article',
+			title: 'Article',
+			description: '',
+			objectType: 'page',
+			sections: {
+				section: {
+					title: 'Main',
+					description: '',
+					defaultOpen: 'true',
+					fields: {
+						field: {
+							id: 'topics_o',
+							title: 'Topics',
+							description: '',
+							type: 'checkbox-group',
+							constraints: { constraint: { name: 'minSize', value: '2', type: 'number' } }
+						}
+					}
+				}
+			}
+		} as never);
+		assert.equal(parsed.fields.topics_o.rawConstraints?.find((item) => item.name === 'minSize')?.type, 'number');
+
+		for (const [edit, expected] of [
+			[undefined, 2],
+			[5, 5]
+		] as const) {
+			const values = createTypeFieldValuesObject(parsed.fields.topics_o);
+			if (edit !== undefined) values.minSize = edit;
+			const edited = reverseTypeFieldValuesObject(parsed.fields.topics_o, values, checkboxGroupDescriptor);
+			const type = { ...parsed, fields: { ...parsed.fields, topics_o: edited } };
+			const written = savedConstraint(type).constraintList.find((item) => item.name === 'minSize');
+			assert.equal(written?.value, expected);
+			assert.equal(written?.type, 'int', `minSize edit=${String(edit)} should save type int`);
+		}
+	});
+
 	// Given a stored 2 edited to 5, reopening shows 5. Clearing it to blank reopens blank and save omits minSize.
 	it('keeps an edited or cleared minimum when the field is opened again', () => {
 		const parsed = checkboxField('2');
@@ -231,16 +317,19 @@ describe('checkbox group minSize round trip', () => {
 		);
 	});
 
-	// Given a legacy minSize of 0, the editor is blank and save writes neither minSize nor minCount. 0 is the same as no minimum.
-	it('loads a stored minimum of 0 as blank and saves without the constraint', () => {
+	// Given a legacy minSize of 0, the editor is blank and a no-edit save writes that 0 back. 0 is no minimum, but the stored constraint stays.
+	it('loads a stored minimum of 0 as blank and writes the constraint back', () => {
 		const parsed = checkboxField('0');
 		const loaded = parsed.fields.topics_o;
 		assert.equal(loaded.validations.minCount, undefined);
 		assert.equal(createTypeFieldValuesObject(loaded).minSize, '');
 
 		const saved = savedConstraint(parsed);
+		const minSize = saved.constraintList.find((item) => item.name === 'minSize');
+		assert.equal(String(minSize?.value), '0');
+		assert.equal(minSize?.type, 'int');
 		assert.equal(
-			saved.constraintList.some((item) => item.name === 'minSize' || item.name === 'minCount'),
+			saved.constraintList.some((item) => item.name === 'minCount'),
 			false
 		);
 	});
@@ -318,9 +407,10 @@ describe('item count editor rules', () => {
 	it('explains an unlimited repeat maximum and requires an integer of at least 1', () => {
 		const field = repeatDescriptor.fields.maxOccurs;
 		const description = field.description as { defaultMessage?: string };
-		assert.match(description.defaultMessage ?? '', /\*/);
-		assert.match(description.defaultMessage ?? '', /blank/i);
-		assert.match(description.defaultMessage ?? '', /1 or more/);
+		const text = messageSource(description.defaultMessage);
+		assert.match(text, /\*/);
+		assert.match(text, /blank/i);
+		assert.match(text, /1 or more/);
 		assert.deepEqual(field.validations.itemCount?.value, { role: 'max', partner: 'minOccurs' });
 		assert.deepEqual(repeatDescriptor.fields.minOccurs.validations.itemCount?.value, {
 			role: 'min',
@@ -529,7 +619,7 @@ describe('count-limit storage table', () => {
 		assert.equal(createTypeFieldValuesObject(again).maxSize, 8);
 	});
 
-	// Given topics_o with a minSize constraint of 2 and no maximum, the checkbox-group entry loads minCount 2 and a blank-able editor. Editing the editor to 6 writes the minSize constraint (type number) and not minCount. Parsing that XML again shows 6, and a cleared editor writes no constraint.
+	// Given topics_o with a minSize constraint of 2 and no maximum, the checkbox-group entry loads minCount 2 and a blank-able editor. Editing the editor to 6 writes the minSize constraint (type int) and not minCount. Parsing that XML again shows 6, and a cleared editor writes no constraint.
 	it('round-trips the checkbox-group entry through parse, the editor and XML', () => {
 		assert.deepEqual(getCountLimitStorage('checkbox-group'), {
 			type: 'checkbox-group',
@@ -541,7 +631,7 @@ describe('count-limit storage table', () => {
 				editorFromVirtual: true,
 				editorUnset: '',
 				writeConstraintWhenPositive: true,
-				constraintType: 'number'
+				constraintType: 'int'
 			}
 		});
 
@@ -559,7 +649,7 @@ describe('count-limit storage table', () => {
 		const saved = savedField(editedType, 'topics_o');
 		const written = namedList(saved.constraints?.constraint).find((item) => item.name === 'minSize');
 		assert.equal(written?.value, 6);
-		assert.equal(written?.type, 'number');
+		assert.equal(written?.type, 'int');
 		assert.equal(
 			namedList(saved.constraints?.constraint).some((item) => item.name === 'minCount' || item.name === 'maxCount'),
 			false

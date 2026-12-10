@@ -17,7 +17,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Uppy, XHRUpload, Form } from 'uppy';
 import ProgressBar from '@uppy/progress-bar';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, useIntl, type MessageValue } from 'react-intl';
 import 'uppy/dist/uppy.css';
 import '@uppy/progress-bar/dist/style.css';
 import { getGlobalHeaders } from '../../utils/ajax';
@@ -38,35 +38,42 @@ import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import Box from '@mui/material/Box';
 import { pushErrorDialog } from '../../utils/system';
 
-const messages = defineMessages({
-	chooseFile: {
-		id: 'fileUpload.chooseFile',
-		defaultMessage: 'Choose File'
-	},
-	validatingFile: {
-		id: 'fileUpload.validatingFile',
-		defaultMessage: 'Validating File'
-	},
-	uploadingFile: {
-		id: 'fileUpload.uploadingFile',
-		defaultMessage: 'Uploading File'
-	},
-	uploadedFile: {
-		id: 'fileUpload.uploadedFile',
-		defaultMessage: 'Uploaded File'
-	},
-	selectFileMessage: {
-		id: 'fileUpload.selectFileMessage',
-		defaultMessage: 'Please select a file to upload'
-	},
-	policyError: {
-		defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
-	},
-	overwriteConfirm: {
-		id: 'fileUpload.overwriteConfirm',
-		defaultMessage: 'A file named "{fileName}" already exists at this location. Do you want to overwrite it?'
-	}
-});
+const messages = {
+	...defineMessages({
+		chooseFile: {
+			id: 'fileUpload.chooseFile',
+			defaultMessage: 'Choose File'
+		},
+		validatingFile: {
+			id: 'fileUpload.validatingFile',
+			defaultMessage: 'Validating File'
+		},
+		uploadingFile: {
+			id: 'fileUpload.uploadingFile',
+			defaultMessage: 'Uploading File'
+		},
+		uploadedFile: {
+			id: 'fileUpload.uploadedFile',
+			defaultMessage: 'Uploaded File'
+		},
+		selectFileMessage: {
+			id: 'fileUpload.selectFileMessage',
+			defaultMessage: 'Please select a file to upload'
+		}
+	}),
+	...defineMessages<{
+		policyError: { detail: MessageValue; fileName: MessageValue };
+		overwriteConfirm: { fileName: MessageValue };
+	}>({
+		policyError: {
+			defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
+		},
+		overwriteConfirm: {
+			id: 'fileUpload.overwriteConfirm',
+			defaultMessage: 'A file named "{fileName}" already exists at this location. Do you want to overwrite it?'
+		}
+	})
+};
 
 export interface FileUpload {
 	data: File;
@@ -426,7 +433,7 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 						icon={false}
 						severity="error"
 						action={
-							<Tooltip title={<FormattedMessage defaultMessage="Retry" />}>
+							<Tooltip title={formatMessage({ defaultMessage: 'Retry' })}>
 								<IconButton
 									onClick={() => retryUpload()}
 									size="small"

@@ -21,7 +21,6 @@ import useActiveSiteId from '../../../hooks/useActiveSiteId';
 import React, { useContext } from 'react';
 import {
 	FormsEngineFormContextApi,
-	ItemContext,
 	ItemMetaContext,
 	RenamedPathContext,
 	StableFormContext,
@@ -29,18 +28,23 @@ import {
 } from './formsEngineContext';
 import {
 	commitFormVisibility,
+	complementValuesWithSystemProps,
 	composePathForType,
-	createObjectWithSystemProps,
+	embeddedFileName,
+	EMPTY_CHANGED_FIELD_IDS,
 	extractAtomValues,
 	getBasePath,
 	getFileNameValueFromPath,
 	readInvalidFieldIds,
-	showAlert
+	showAlert,
+	xmlFileNamesForPath
 } from './formUtils';
+import { buildContentXml } from './valueSerializers';
 import { FormSavePromiseResult, FormsEngineProps } from '../FormsEngine';
 import { contentFormSaveAction } from '../../../utils/contentFormLaunch';
-import { applySaveGate, childFields, repositorySaveFollowUp, saveAsDraftFlag } from './formVisibility';
+import { applySaveGate, childFields, draftFlagAfterBeforeSave, repositorySaveFollowUp } from './formVisibility';
 import { clearStackPendingFlags, repeatItemInValues } from './repeatItemForm';
+import { repeatItemKeysFor } from './repeatItemKeys';
 import { XmlKeys } from './formConsts';
 import { fromString } from '../../../utils/xml';
 import {
@@ -52,17 +56,22 @@ import {
 import { AjaxError, AjaxResponse } from 'rxjs/ajax';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { buildContentXml } from './valueSerializers';
 import { flushSync } from 'react-dom';
 import LookupTable from '../../../models/LookupTable';
-import { checkMinimumSaveRequirementsFulfilled, isInternalNameValid } from './validators';
-import ContentType from '../../../models/ContentType';
-import { cancelPackages } from '../../../services/workflow';
+import { checkMinimumSaveRequirementsFulfilled } from './validators';
+import {
+	contentTypeDefinesInternalName,
+	embeddedMinimumSaveAlert,
+	fullFormMinimumSaveAlert,
+	isBlankCreateFileName
+} from './minimumSaveRequirements';
+import { cancelPackages, fetchAffectedPackages } from '../../../services/workflow';
 import { switchMap } from 'rxjs';
 import { validateActionPolicy } from '../../../services/sites';
 import { createComponentId, pushConfirmDialog } from '../../../utils/system';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
+import { reloadContentItem } from '../../../state/actions/content';
 import { useAtomValue, useSetAtom, useStore as useJotaiStore } from 'jotai';
 import { showSystemNotification } from '../../../state/actions/system';
 import {
@@ -72,6 +81,7 @@ import {
 } from './controlPluginLoader';
 import { runFormControllerBeforeSave } from '../formControllers/runtime';
 import { rememberCommittedRelevance } from '../formControllers/relevance';
+import { applySavedRenameToLock } from './unlockOnClose';
 export interface UseSaveFormProps {
 	createPath?: string;
 	isRepeatMode: boolean;
@@ -91,10 +101,21 @@ const wrapOnSaveProp: (onSaveProp: FormsEngineProps['onSave']) => FormsEnginePro
 /** What `save` tells the Save card. A plugin or policy block returns void instead. */
 export type SaveFormResult = 'revealed' | 'invalid' | 'saved';
 
+/**
+ * The form's save flow: validation, the save request, and what follows (checkpoint, clearing the changed ids, and the
+ * pending state of stacked selected-fields item forms). Returns `{ save }`.
+ */
 export function useSaveForm(props: UseSaveFormProps) {
 	const jotai = useJotaiStore();
 	const store = useReduxStore<GlobalState>();
 	const dispatch = useDispatch();
+	// A connected socket delivers this user's contentEvent (or moveContentEvent). Those epics
+	// refetch an item already in the store, which is the address-bar item. When the socket is
+	// down the event never arrives, so reload once. Skip it while connected to avoid a second fetch.
+	const refreshSavedItem = (savedPath: string) => {
+		if (!savedPath || store.getState().env.socketConnected) return;
+		dispatch(reloadContentItem({ path: savedPath }));
+	};
 	const { formatMessage } = useIntl();
 	const siteId = useActiveSiteId();
 	const { isEmbedded, isStackedForm = false, isRepeatMode, isCreateMode, onClose, onMinimize, createPath } = props;
@@ -110,7 +131,6 @@ export function useSaveForm(props: UseSaveFormProps) {
 	const onSave = wrapOnSaveProp(props.onSave);
 	const { setRenamedPath, triggerReload, setSavedCreatePath } = useContext(RenamedPathContext);
 	const initialFileName = itemPath ? getFileNameValueFromPath(itemPath, isPage) : '';
-	const item = useContext(ItemContext);
 	const repeatFieldId = isRepeatMode ? stableFormContext.props?.repeat?.fieldId : undefined;
 	const readCurrentValidity = async () => {
 		// Out-of-scope fields stay in this list. Only controller-irrelevant fields are skipped.
@@ -122,10 +142,9 @@ export function useSaveForm(props: UseSaveFormProps) {
 		);
 		return { isFormInvalid: invalidFieldIds.length > 0, invalidFieldIds };
 	};
-	const save = async (draft?: boolean): Promise<SaveFormResult | void> => {
-		// Two guards. SaveCard's ref returns before setSaveAsDraft, so an ignored click
-		// cannot flip the draft flag while this read is in flight. isSubmitting is the
-		// write lock: it stays set through preload, onBeforeSave, and the repository write.
+	const save = async (draft?: boolean | 'auto'): Promise<SaveFormResult | void> => {
+		// isSubmitting stays set through preload, onBeforeSave, and the repository write.
+		// SaveCard ignores a dropdown pick while this flag, or its in-flight ref, is set.
 		if (jotai.get(stableFormContext.atoms.isSubmitting)) {
 			return;
 		}
@@ -227,11 +246,24 @@ export function useSaveForm(props: UseSaveFormProps) {
 					if (!isRepeatMode) {
 						const entries = formsStackData.map((entry) => {
 							const repeat = entry.props?.repeat;
+							const repeatAtom = repeat?.fieldId ? stableFormContext.atoms.valueByFieldId[repeat.fieldId] : undefined;
+							// The index at launch can be behind the saved array, so find the item by its row key.
+							const saved = repeatItemInValues(
+								values,
+								repeat?.fieldId,
+								repeat?.index,
+								repeat?.values,
+								repeatAtom ? repeatItemKeysFor<unknown>(repeatAtom) : undefined
+							);
 							return {
 								selected: entry.itemFormMode ? jotai.get(entry.itemFormMode) === 'selected' : false,
-								changedFieldIds: entry.changedFieldIds,
+								changedFieldIds: jotai.get(entry.changedFieldIds),
+								setChangedFieldIds(next: ReadonlySet<string>) {
+									jotai.set(entry.changedFieldIds, next.size === 0 ? EMPTY_CHANGED_FIELD_IDS : next);
+								},
 								fieldId: repeat?.fieldId,
-								savedItem: repeatItemInValues(values, repeat?.fieldId, repeat?.index),
+								savedItem: saved.item,
+								itemGone: saved.gone,
 								currentItem: entry.atoms ? extractAtomValues(jotai, entry.atoms.valueByFieldId) : undefined,
 								setCheckpoint(next: Record<string, unknown>) {
 									entry.originalValues = next;
@@ -241,8 +273,13 @@ export function useSaveForm(props: UseSaveFormProps) {
 								}
 							};
 						});
-						clearStackPendingFlags(entries, stableFormContext.changedFieldIds);
-						if (entries.some((entry) => entry.selected && entry.changedFieldIds.size > 0)) {
+						clearStackPendingFlags(entries, {
+							changedFieldIds: jotai.get(stableFormContext.changedFieldIds),
+							setChangedFieldIds: (next) =>
+								jotai.set(stableFormContext.changedFieldIds, next.size === 0 ? EMPTY_CHANGED_FIELD_IDS : next)
+						});
+						// The sets were replaced, so read them again.
+						if (formsStackData.some((entry, i) => entries[i].selected && jotai.get(entry.changedFieldIds).size > 0)) {
 							setHasPendingChanges(true);
 						}
 					}
@@ -326,7 +363,11 @@ export function useSaveForm(props: UseSaveFormProps) {
 					}
 					// Re-read only to refresh the draft flag. Do not reveal or block again.
 					const afterHook = await readCurrentValidity();
-					saveAsDraft = saveAsDraftFlag(draft === true, afterHook.isFormInvalid);
+					saveAsDraft = draftFlagAfterBeforeSave(
+						draft ?? false,
+						afterHook.isFormInvalid,
+						jotai.get(stableFormContext.atoms.saveAsDraft) === true
+					);
 				}
 
 				// `onBeforeSave` may have changed `file-name`; the render-time snapshot is stale from here on.
@@ -353,22 +394,29 @@ export function useSaveForm(props: UseSaveFormProps) {
 				});
 
 				complementValuesWithSystemProps(id, values, contentObject, contentType, saveAsDraft);
-				const { [XmlKeys.fileName]: _, ...valuesWithoutFileName } = values;
-				const xml = buildContentXml(valuesWithoutFileName, contentTypesById);
+				const hasInternalNameField = contentTypeDefinesInternalName(contentType);
 				// Embedded handled here. If true, execution ends inside if statement.
 				if (isEmbedded) {
 					// Validate minimum embedded requirements to save as draft. Execution stops if minimum reqs aren't fulfilled.
-					if (!isInternalNameValid(values)) {
+					// Same safety net as the full form below, for a stacked embedded form too.
+					// Internal name is required only when this type defines the field.
+					const embeddedAlert = embeddedMinimumSaveAlert(
+						formatMessage,
+						contentType.fields,
+						values[XmlKeys.internalName],
+						hasInternalNameField
+					);
+					if (embeddedAlert) {
 						setIsSubmitting(false);
-						return showAlert({
-							dispatch,
-							message: formatMessage(
-								{ defaultMessage: 'You need an {internalName} at a minimum to save content.' },
-								{ internalName: contentType.fields[XmlKeys.internalName].name }
-							)
-						});
+						return showAlert({ dispatch, message: embeddedAlert });
 					}
 
+					// Parents (e.g. NodeSelector) merge `values` into the in-memory component, not `xml`/`dom`.
+					// Mutate in place so relevance WeakMap association is kept for stacked commits.
+					// Do not read `file-name` from form values: stacked embeds delete it at bootstrap, and a
+					// top-level embed may seed a path-derived slug. Use the component's stored element.
+					values[XmlKeys.fileName] = embeddedFileName(id, contentObject?.[XmlKeys.fileName] as string);
+					const xml = buildContentXml(values, contentTypesById);
 					const dom = fromString(xml);
 
 					// Stacked embedded: hand values back to the parent form (e.g. NodeSelector merges in memory).
@@ -393,16 +441,23 @@ export function useSaveForm(props: UseSaveFormProps) {
 					const saveEmbeddedContent = (cancelPackagesComment: string = '') => {
 						const writeService$ = updateEmbeddedComponent(siteId, path, id, xml, { comment: versionComment });
 						const saveOrCancel$ = affectedPackages?.length
-							? cancelPackages(siteId, {
-									packageIds: affectedPackages.map((pkg) => pkg.id),
-									comment: cancelPackagesComment
-								}).pipe(switchMap(() => writeService$))
+							? fetchAffectedPackages(siteId, path).pipe(
+									switchMap((pkgs) =>
+										pkgs?.length
+											? cancelPackages(siteId, {
+													packageIds: pkgs.map((pkg) => pkg.id),
+													comment: cancelPackagesComment
+												}).pipe(switchMap(() => writeService$))
+											: writeService$
+									)
+								)
 							: writeService$;
 
 						saveOrCancel$.subscribe({
 							async next(ajaxResponse: AjaxResponse<WriteContentResponse>) {
 								try {
 									const isAmended = ajaxResponse.response?.items?.[0]?.amended;
+									refreshSavedItem(path);
 									const result = ((await onSave?.(repositorySaveArgs(path, dom, xml))) ?? {
 										close: false
 									}) as FormSavePromiseResult;
@@ -428,7 +483,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 								id: dialogId,
 								component: createComponentId('ViewPackagesDialog'),
 								props: {
-									item,
+									item: stableFormContext.getItem(),
 									cancelPackagesInitialComment: formatMessage(
 										{ defaultMessage: 'Cancel packages to write on "{path}"' },
 										{ path }
@@ -449,6 +504,18 @@ export function useSaveForm(props: UseSaveFormProps) {
 					}
 					return 'saved';
 				}
+				// A type with no file-name field has no validity atom, so the check below treats the name as
+				// valid. A blank name would compose `<folder>/index.xml` or `<folder>/.xml`. Refuse it first.
+				if (isBlankCreateFileName({ isCreateMode, isEmbedded, fileName: currentFileName })) {
+					setIsSubmitting(false);
+					const msg = fullFormMinimumSaveAlert(formatMessage, contentType.fields, {
+						fileNameValid: false,
+						internalName: values[XmlKeys.internalName],
+						hasInternalNameField
+					});
+					if (msg) showAlert({ dispatch, message: msg });
+					return;
+				}
 				let path: string;
 				let renamePath: string;
 				const isRename = !isCreateMode && currentFileName !== initialFileName;
@@ -464,11 +531,22 @@ export function useSaveForm(props: UseSaveFormProps) {
 					}
 				}
 
+				// Keep `values` as the UI slug; only the XML copy gets the path basename (`index.xml`, `foo.xml`).
+				const xml = buildContentXml({ ...values, ...xmlFileNamesForPath(path) }, contentTypesById);
+
 				const saveActionCallbacks = {
 					async next(ajaxResponse: AjaxResponse<WriteContentResponse>) {
 						try {
+							// The move carries the lock. Record the new path before close so unmount unlocks that path.
+							if (isRename && renamePath) {
+								const lockAtom = stableFormContext.atoms.lockResult;
+								const currentLock = jotai.get(lockAtom);
+								const followed = applySavedRenameToLock(currentLock, renamePath);
+								if (followed) jotai.set(lockAtom, { ...currentLock, ...followed });
+							}
 							const isAmended = ajaxResponse.response?.items?.[0]?.amended;
 							const dom = fromString(xml);
+							refreshSavedItem(path);
 							const result = ((await onSave?.(repositorySaveArgs(path, dom, xml))) ?? {
 								close: false
 							}) as FormSavePromiseResult;
@@ -492,22 +570,26 @@ export function useSaveForm(props: UseSaveFormProps) {
 				};
 
 				// Validate minimum requirements to save as draft. Execution stops if minimum reqs aren't fulfilled.
+				// The Save card disables itself on the same rule (minimumSaveRequirements). This stays for a read that is
+				// a moment behind, and for a value `onBeforeSave` changed.
+				// A type with no file-name field has no validity atom. Do not read that missing atom.
+				const fileNameValidationAtom = stableFormContext.atoms.validationByFieldId[XmlKeys.fileName];
+				const fileNameValidation = fileNameValidationAtom ? jotai.get(fileNameValidationAtom) : undefined;
 				const minimumRequirementsFullfilled = await checkMinimumSaveRequirementsFulfilled(
-					jotai.get(stableFormContext.atoms.validationByFieldId[XmlKeys['fileName']]),
-					values
+					fileNameValidation,
+					values,
+					hasInternalNameField
 				);
 				if (!minimumRequirementsFullfilled) {
-					setIsSubmitting(false);
-					return showAlert({
-						dispatch,
-						message: formatMessage(
-							{ defaultMessage: 'You need a valid {fileName} and {internalName} at a minimum to save content.' },
-							{
-								fileName: contentType.fields[XmlKeys.fileName].name,
-								internalName: contentType.fields[XmlKeys.internalName].name
-							}
-						)
+					const fileNameValid = fileNameValidation ? (await fileNameValidation).isValid : true;
+					const msg = fullFormMinimumSaveAlert(formatMessage, contentType.fields, {
+						fileNameValid,
+						internalName: values[XmlKeys.internalName],
+						hasInternalNameField
 					});
+					setIsSubmitting(false);
+					if (msg) showAlert({ dispatch, message: msg });
+					return;
 				}
 
 				// TODO: write-content url on FE1 sends phase, path, fileName, contentType QSAs. Important?
@@ -516,13 +598,15 @@ export function useSaveForm(props: UseSaveFormProps) {
 						? moveAndUpdateContent(siteId, itemPath, path, xml)
 						: writeContent(siteId, path, xml, { comment: versionComment });
 					const saveOrCancel$ = affectedPackages?.length
-						? cancelPackages(siteId, {
-								packageIds: affectedPackages.map((pkg) => pkg.id),
-								comment: cancelPackagesComment
-							}).pipe(
-								switchMap(() => {
-									return saveOrMoveService$;
-								})
+						? fetchAffectedPackages(siteId, itemPath).pipe(
+								switchMap((pkgs) =>
+									pkgs?.length
+										? cancelPackages(siteId, {
+												packageIds: pkgs.map((pkg) => pkg.id),
+												comment: cancelPackagesComment
+											}).pipe(switchMap(() => saveOrMoveService$))
+										: saveOrMoveService$
+								)
 							)
 						: saveOrMoveService$;
 
@@ -538,7 +622,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 								id: dialogId,
 								component: createComponentId('ViewPackagesDialog'),
 								props: {
-									item,
+									item: stableFormContext.getItem(),
 									cancelPackagesInitialComment: formatMessage(
 										{ defaultMessage: 'Cancel packages to write on "{path}"' },
 										{ path }
@@ -619,7 +703,8 @@ export function useSaveForm(props: UseSaveFormProps) {
 		};
 		try {
 			const outcome = await applySaveGate({
-				draft: draft === true,
+				draft: draft ?? false,
+				saveAsDraft: jotai.get(stableFormContext.atoms.saveAsDraft) === true,
 				visibility: jotai.get(stableFormContext.atoms.formVisibility),
 				sectionOrder: isRepeatMode
 					? childFields(contentType.fields[repeatFieldId]).map((field) => field.id)
@@ -641,29 +726,6 @@ export function useSaveForm(props: UseSaveFormProps) {
 	};
 
 	return { save };
-}
-
-function complementValuesWithSystemProps(
-	id: string,
-	values: LookupTable<unknown>,
-	contentObject: LookupTable<unknown>,
-	contentType: ContentType,
-	saveAsDraft: boolean
-): void {
-	const systemProps = createObjectWithSystemProps(contentType, {
-		[XmlKeys.modelId]: id,
-		[XmlKeys.internalName]: values[XmlKeys.internalName] as string,
-		[XmlKeys.dateCreated]: contentObject[XmlKeys.dateCreated] as string,
-		[XmlKeys.dateCreatedDt]: contentObject[XmlKeys.dateCreatedDt] as string,
-		[XmlKeys.savedAsDraft]: saveAsDraft
-	});
-
-	// Do not overwrite any existing value.
-	for (const key in systemProps) {
-		if (!(key in values)) {
-			values[key] = systemProps[key];
-		}
-	}
 }
 
 export default useSaveForm;

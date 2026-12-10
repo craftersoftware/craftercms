@@ -15,7 +15,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import { darken, lighten, styled } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutlineOutlined';
@@ -55,48 +55,56 @@ const StyledTableCell = styled(TableCell)(() => ({
 	padding: '5px'
 }));
 
-const translations = defineMessages({
-	tokenCreated: {
-		id: 'tokenManagement.created',
-		defaultMessage: 'Token created and copied to clipboard'
-	},
-	tokenCopied: {
-		id: 'tokenManagement.copied',
-		defaultMessage: 'Token copied to clipboard'
-	},
-	tokenDeleted: {
-		id: 'tokenManagement.deleted',
-		defaultMessage: '{count, plural, one {Token deleted} other {The selected tokens were deleted}}'
-	},
-	tokenUpdated: {
-		id: 'tokenManagement.updated',
-		defaultMessage: 'Token updated'
-	},
-	never: {
-		id: 'words.never',
-		defaultMessage: 'Never'
-	},
-	confirmHelperText: {
-		id: 'tokenManagement.helperText',
-		defaultMessage: 'Delete "{label}" token?'
-	},
-	confirmOk: {
-		id: 'words.yes',
-		defaultMessage: 'Yes'
-	},
-	confirmCancel: {
-		id: 'words.no',
-		defaultMessage: 'No'
-	},
-	deletedSelected: {
-		id: 'tokenManagement.deletedSelected',
-		defaultMessage: 'Delete Selected'
-	},
-	clearSelected: {
-		id: 'tokenManagement.clearSelected',
-		defaultMessage: 'Clear Selected ({count})'
-	}
-});
+const translations = {
+	...defineMessages({
+		tokenCreated: {
+			id: 'tokenManagement.created',
+			defaultMessage: 'Token created and copied to clipboard'
+		},
+		tokenCopied: {
+			id: 'tokenManagement.copied',
+			defaultMessage: 'Token copied to clipboard'
+		},
+		tokenUpdated: {
+			id: 'tokenManagement.updated',
+			defaultMessage: 'Token updated'
+		},
+		never: {
+			id: 'words.never',
+			defaultMessage: 'Never'
+		},
+		confirmOk: {
+			id: 'words.yes',
+			defaultMessage: 'Yes'
+		},
+		confirmCancel: {
+			id: 'words.no',
+			defaultMessage: 'No'
+		},
+		deletedSelected: {
+			id: 'tokenManagement.deletedSelected',
+			defaultMessage: 'Delete Selected'
+		}
+	}),
+	...defineMessages<{
+		tokenDeleted: { count: number | bigint };
+		confirmHelperText: { label: MessageValue };
+		clearSelected: { count: MessageValue };
+	}>({
+		tokenDeleted: {
+			id: 'tokenManagement.deleted',
+			defaultMessage: '{count, plural, one {Token deleted} other {The selected tokens were deleted}}'
+		},
+		confirmHelperText: {
+			id: 'tokenManagement.helperText',
+			defaultMessage: 'Delete "{label}" token?'
+		},
+		clearSelected: {
+			id: 'tokenManagement.clearSelected',
+			defaultMessage: 'Clear Selected ({count})'
+		}
+	})
+};
 
 export function TokenManagement() {
 	const dispatch = useDispatch();
@@ -338,6 +346,10 @@ export function TokenManagement() {
 												disabled={checkedCount > 0}
 												checked={false}
 												color="primary"
+												// The actions bar covers the header while anything is checked and has its own select-all.
+												// Hidden, not removed, so the header keeps its height.
+												sx={checkedCount > 0 ? { visibility: 'hidden' } : undefined}
+												slotProps={{ input: { 'aria-label': formatMessage({ defaultMessage: 'Select all' }) } }}
 												onClick={() => {
 													onToggleSelectAll(true);
 												}}
@@ -373,6 +385,11 @@ export function TokenManagement() {
 												<Checkbox
 													checked={!!checkedLookup[token.id]}
 													color="primary"
+													slotProps={{
+														input: {
+															'aria-label': formatMessage({ defaultMessage: 'Select {name}' }, { name: token.label })
+														}
+													}}
 													onChange={(event, checked) => {
 														onItemChecked(token.id, checked);
 													}}
@@ -429,6 +446,7 @@ export function TokenManagement() {
 											<TableCell align="right" sx={{ width: '150px', padding: '5px 20px' }}>
 												{(token.expiresAt === null || moment(token.expiresAt) > moment()) && (
 													<Tooltip
+														describeChild
 														title={
 															token.enabled ? (
 																<FormattedMessage defaultMessage="Disable" />
@@ -439,6 +457,14 @@ export function TokenManagement() {
 													>
 														<Switch
 															checked={token.enabled}
+															slotProps={{
+																input: {
+																	'aria-label': formatMessage(
+																		{ defaultMessage: 'Enable {name}' },
+																		{ name: token.label }
+																	)
+																}
+															}}
 															onChange={(e, checked) => {
 																onSetEnabled(token.id, checked);
 															}}
@@ -453,7 +479,8 @@ export function TokenManagement() {
 														label: token.label
 													})}
 													icon={DeleteIcon}
-													iconTooltip={<FormattedMessage defaultMessage="Delete" />}
+													iconTooltip={formatMessage({ defaultMessage: 'Delete' })}
+													iconLabel={formatMessage({ defaultMessage: 'Delete {name}' }, { name: token.label })}
 													onConfirm={() => {
 														onDeleteToken(token.id);
 													}}

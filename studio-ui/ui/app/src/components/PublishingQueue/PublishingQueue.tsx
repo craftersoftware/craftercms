@@ -18,18 +18,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import FormGroup from '@mui/material/FormGroup';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type MessageValue } from 'react-intl';
 import PublishingPackage from './PublishingPackage';
 import { fetchPackages, fetchPublishingTargets } from '../../services/publishing';
 import { CurrentFilters, PublishPackage, Selected } from '../../models/Publishing';
+import PagedArray from '../../models/PagedArray';
 import FilterDropdown, { stateMessages } from './FilterDropdown';
 import { setRequestForgeryToken } from '../../utils/auth';
 import TablePagination from '@mui/material/TablePagination';
 import EmptyState from '../EmptyState/EmptyState';
+import PoliteStatus from '../PoliteStatus/PoliteStatus';
 import Typography from '@mui/material/Typography';
 import HighlightOffIcon from '@mui/icons-material/HighlightOffRounded';
 import RefreshIcon from '@mui/icons-material/RefreshRounded';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import ApiResponseErrorState from '../ApiResponseErrorState';
 import { useSpreadState } from '../../hooks/useSpreadState';
 import {
@@ -61,57 +64,64 @@ import { getPackageStateLabel, isReady } from '../PublishPackageReviewDialog/uti
 import { BulkCancelPackageDialog } from '../BulkCancelPackageDialog';
 import useEnhancedDialogState from '../../hooks/useEnhancedDialogState';
 
-const messages = defineMessages({
-	selectAll: {
-		id: 'publishingDashboard.selectAll',
-		defaultMessage: 'Select all on this page'
-	},
-	cancelSelected: {
-		id: 'publishingDashboard.cancelSelected',
-		defaultMessage: 'Cancel Selected'
-	},
-	cancel: {
-		id: 'publishingDashboard.no',
-		defaultMessage: 'No'
-	},
-	confirm: {
-		id: 'publishingDashboard.yes',
-		defaultMessage: 'Yes'
-	},
-	confirmAllHelper: {
-		id: 'publishingDashboard.confirmAllHelper',
-		defaultMessage: 'Set the state for all selected items to "Cancelled"?'
-	},
-	filters: {
-		id: 'publishingDashboard.filters',
-		defaultMessage: 'Filters'
-	},
-	noPackagesTitle: {
-		id: 'publishingDashboard.noPackagesTitle',
-		defaultMessage: 'No packages were found'
-	},
-	noPackagesSubtitle: {
-		id: 'publishingDashboard.noPackagesSubtitle',
-		defaultMessage: 'Try changing your query'
-	},
-	filteredBy: {
-		id: 'publishingDashboard.filteredBy',
-		defaultMessage:
-			'Showing: {state, select, all {} other {Status: {state}.}} {environment, select, all {} other {{environment} target.}}'
-	},
-	packagesSelected: {
-		id: 'publishingDashboard.packagesSelected',
-		defaultMessage: '{count, plural, one {{count} Package selected} other {{count} Packages selected}}'
-	},
-	previous: {
-		id: 'publishingDashboard.previous',
-		defaultMessage: 'Previous page'
-	},
-	next: {
-		id: 'publishingDashboard.next',
-		defaultMessage: 'Next page'
-	}
-});
+const messages = {
+	...defineMessages({
+		selectAll: {
+			id: 'publishingDashboard.selectAll',
+			defaultMessage: 'Select all on this page'
+		},
+		cancelSelected: {
+			id: 'publishingDashboard.cancelSelected',
+			defaultMessage: 'Cancel Selected'
+		},
+		cancel: {
+			id: 'publishingDashboard.no',
+			defaultMessage: 'No'
+		},
+		confirm: {
+			id: 'publishingDashboard.yes',
+			defaultMessage: 'Yes'
+		},
+		confirmAllHelper: {
+			id: 'publishingDashboard.confirmAllHelper',
+			defaultMessage: 'Set the state for all selected items to "Cancelled"?'
+		},
+		filters: {
+			id: 'publishingDashboard.filters',
+			defaultMessage: 'Filters'
+		},
+		noPackagesTitle: {
+			id: 'publishingDashboard.noPackagesTitle',
+			defaultMessage: 'No packages were found'
+		},
+		noPackagesSubtitle: {
+			id: 'publishingDashboard.noPackagesSubtitle',
+			defaultMessage: 'Try changing your query'
+		},
+		previous: {
+			id: 'publishingDashboard.previous',
+			defaultMessage: 'Previous Page'
+		},
+		next: {
+			id: 'publishingDashboard.next',
+			defaultMessage: 'Next Page'
+		}
+	}),
+	...defineMessages<{
+		filteredBy: { environment: MessageValue; state: MessageValue };
+		packagesSelected: { count: number | bigint };
+	}>({
+		filteredBy: {
+			id: 'publishingDashboard.filteredBy',
+			defaultMessage:
+				'Showing: {state, select, all {} other {Status: {state}.}} {environment, select, all {} other {{environment} target.}}'
+		},
+		packagesSelected: {
+			id: 'publishingDashboard.packagesSelected',
+			defaultMessage: '{count, plural, one {{count} Package selected} other {{count} Packages selected}}'
+		}
+	})
+};
 
 export const allFiltersState =
 	READY_MASK +
@@ -167,7 +177,7 @@ function renderCount(selected: Selected) {
 }
 
 function PublishingQueue(props: PublishingQueueProps) {
-	const [packages, setPackages] = useState<PublishPackage[]>(null);
+	const [packages, setPackages] = useState<PagedArray<PublishPackage>>(null);
 	const [isFetchingPackages, setIsFetchingPackages] = useState(false);
 	const [selected, setSelected] = useState<Selected>({});
 	const selectedPackages: PublishPackage[] = packages?.filter((pkg) => selected[pkg.id]) ?? [];
@@ -185,6 +195,17 @@ function PublishingQueue(props: PublishingQueueProps) {
 	const [currentFilters, setCurrentFilters] = useState(currentFiltersInitialState);
 	const page = currentFilters.offset / currentFilters.limit;
 	const { formatMessage } = useIntl();
+	// Announce what the loaded response contains, not the filters requested for a page that is still loading.
+	let queueRange = '';
+	if (packages && !isFetchingPackages) {
+		queueRange =
+			packages.total > 0
+				? formatMessage(
+						{ defaultMessage: '{from}-{to} of {count}' },
+						{ from: packages.offset + 1, to: packages.offset + packages.length, count: packages.total }
+					)
+				: formatMessage(messages.noPackagesTitle);
+	}
 	const { siteId, readOnly } = props;
 	const hasReadyForLivePackages =
 		(packages || []).filter((item: PublishPackage) => isReady(item.packageState)).length > 0;
@@ -378,7 +399,14 @@ function PublishingQueue(props: PublishingQueueProps) {
 						color="textSecondary"
 					>
 						{formatMessage(messages.packagesSelected, { count: count })}
-						<HighlightOffIcon sx={{ marginLeft: '5px', cursor: 'pointer' }} onClick={clearSelected} />
+						<IconButton
+							size="small"
+							aria-label={formatMessage({ defaultMessage: 'Clear selection' })}
+							onClick={clearSelected}
+							sx={{ marginLeft: '5px' }}
+						>
+							<HighlightOffIcon fontSize="small" />
+						</IconButton>
 					</Typography>
 				)}
 				<Button variant="outlined" sx={{ m: 1 }} onClick={() => getPackages(siteId)}>
@@ -456,6 +484,7 @@ function PublishingQueue(props: PublishingQueueProps) {
 					)}
 				</div>
 			)}
+			<PoliteStatus message={queueRange} />
 			<TablePagination
 				rowsPerPageOptions={[3, 5, 10]}
 				component="div"

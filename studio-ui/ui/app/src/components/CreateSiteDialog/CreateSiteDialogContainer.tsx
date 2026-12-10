@@ -30,6 +30,7 @@ import { getSystemLink } from '../../utils/system';
 import Grid from '@mui/material/Grid';
 import PluginCard from '../PluginCard';
 import ConfirmDialog from '../ConfirmDialog';
+import PoliteStatus from '../PoliteStatus/PoliteStatus';
 import LoadingState from '../LoadingState';
 import ApiResponseErrorState from '../ApiResponseErrorState';
 import PluginDetailsView from '../PluginDetailsView';
@@ -384,7 +385,8 @@ export function CreateSiteDialogContainer(props: CreateSiteDialogContainerProps)
 				major: site.blueprint.version.major,
 				minor: site.blueprint.version.minor,
 				patch: site.blueprint.version.patch
-			}
+			},
+			enableStaging: site.enableStaging
 		};
 		if (site.gitBranch) params.sandboxBranch = site.gitBranch as string;
 		if (site.blueprintFields) params.siteParams = site.blueprintFields;
@@ -399,7 +401,8 @@ export function CreateSiteDialogContainer(props: CreateSiteDialogContainerProps)
 				createAsOrphan: site.createAsOrphan,
 				name: site.siteName,
 				sourceType: 'blueprint',
-				authentication: { type: 'none' }
+				authentication: { type: 'none' },
+				enableStaging: site.enableStaging
 			};
 			if (site.blueprint.id !== 'GIT') {
 				params.blueprintId = site.blueprint.id;
@@ -613,8 +616,13 @@ export function CreateSiteDialogContainer(props: CreateSiteDialogContainerProps)
 		};
 	}, [apiState.error, fetchMarketplaceBlueprints, marketplace]);
 
+	const creatingStatus = apiState.creatingSite
+		? `${formatMessage(messages.creatingSite)}. ${formatMessage(messages.pleaseWait)}`
+		: '';
+
 	return (
 		<>
+			<PoliteStatus message={creatingStatus} />
 			<ConfirmDialog
 				open={dialog.inProgress}
 				onOk={onConfirmOk}

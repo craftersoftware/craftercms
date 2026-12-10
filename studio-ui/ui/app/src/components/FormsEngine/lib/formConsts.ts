@@ -14,7 +14,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { atom } from 'jotai';
+import { XML_ATTRIBUTE_PREFIX } from './controlValueTypes';
+
+export { stackFormCountAtom } from './stackFormCount';
 
 export const ItemNotFoundError = Symbol('ItemNotFoundError');
 export const ContentTypeNotFoundError = Symbol('ContentTypeNotFoundError');
@@ -23,11 +25,10 @@ export const NoSiteIdError = Symbol('NoSiteIdError');
 export const UnknownError = Symbol('UnknownError');
 export const PropsChangedError = Symbol('PropsChangedError');
 
-// TODO: should be defined in GlobalFormContext
-export const stackFormCountAtom = atom(0);
-
 export enum XmlKeys {
 	modelId = 'objectId',
+	groupId = 'objectGroupId',
+	orderDefault = 'orderDefault_f',
 	contentTypeId = 'content-type',
 	displayTemplate = 'display-template',
 	mergeStrategy = 'merge-strategy',
@@ -60,3 +61,16 @@ export const systemFieldsNotInType = [
 	XmlKeys.dateModified,
 	`${XmlKeys.dateModified}_dt`
 ];
+
+/**
+ * Elements a content object may hold without a field for them in its type. They are kept on save
+ * when the form doesn't produce them. Unknown elements are still dropped (at the content root; repeat items keep theirs),
+ * as they are fields removed from the type.
+ */
+export const preservedElements: string[] = [XmlKeys.groupId, XmlKeys.orderDefault, XmlKeys.placeInNav];
+
+/** Prefix of item attributes in the values object, as read by `deserializeContentDoc` and written by `buildContentXml`. */
+export const xmlAttributePrefix = XML_ATTRIBUTE_PREFIX;
+
+/** The node-selector item `datasource` attribute key in the values object. */
+export const xmlDataSourceAttribute = `${xmlAttributePrefix}datasource` as const;

@@ -38,11 +38,13 @@ import { EnhancedDialogProps } from '../EnhancedDialog';
 import { DialogStackItem } from '../../models/GlobalState';
 import DialogStackItemContainer from './DialogStackItemContainer';
 import { createCallback } from './createCallback';
+import { MountOnFirstOpen } from './MountOnFirstOpen';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 // region const ... = lazy(() => import('...'));
-const ViewVersionDialog = lazy(() => import('../ViewVersionDialog'));
-const CompareVersionsDialog = lazy(() => import('../CompareVersionsDialog'));
-const HistoryDialog = lazy(() => import('../HistoryDialog'));
+const ViewVersionDialog = lazyWithRetry(() => import('../ViewVersionDialog'));
+const CompareVersionsDialog = lazyWithRetry(() => import('../CompareVersionsDialog'));
+const HistoryDialog = lazyWithRetry(() => import('../HistoryDialog'));
 const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
 const AuthMonitor = lazy(() => import('../AuthMonitor'));
@@ -52,7 +54,6 @@ const UIBlocker = lazy(() => import('../UIBlocker'));
 function GlobalDialogManager() {
 	const state = useSelection((state) => state.dialogs);
 	const stack = useSelection((state) => state.dialogStack);
-	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const versionsBranch = useSelection((state) => state.versions);
 	const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 	const dispatch = useDispatch();
@@ -120,6 +121,7 @@ function GlobalDialogManager() {
 		const isIframe = window.location !== window.parent.location;
 		if (!isIframe && authActive && !socketConnected && activeSiteId !== null) {
 			let key: SnackbarKey;
+			let cancelled = false;
 			const timeout = setTimeout(() => {
 				fetch(`${authoringBase}/help/socket-connection-error`)
 					.then((r) => {
@@ -130,6 +132,7 @@ function GlobalDialogManager() {
 						}
 					})
 					.then(() => {
+						if (cancelled) return;
 						key = enqueueSnackbar(<FormattedMessage defaultMessage="Studio will continue to retry the connection." />, {
 							variant: 'warning',
 							persist: true,
@@ -140,12 +143,18 @@ function GlobalDialogManager() {
 									<Button
 										href={`${authoringBase}/help/socket-connection-error`}
 										target="_blank"
+										rel="noopener noreferrer"
 										size="small"
 										color="inherit"
 									>
 										<FormattedMessage defaultMessage="Learn more" />
 									</Button>
-									<IconButton size="small" color="inherit" onClick={() => closeSnackbar(key)}>
+									<IconButton
+										size="small"
+										color="inherit"
+										aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
+										onClick={() => closeSnackbar(key)}
+									>
 										<CloseRounded />
 									</IconButton>
 								</>
@@ -153,6 +162,7 @@ function GlobalDialogManager() {
 						});
 					})
 					.catch(() => {
+						if (cancelled) return;
 						dispatch(
 							blockUI({
 								title: formatMessage({ defaultMessage: 'Connection with the server interrupted' }),
@@ -165,6 +175,7 @@ function GlobalDialogManager() {
 					});
 			}, 5000);
 			return () => {
+				cancelled = true;
 				clearTimeout(timeout);
 				if (key) {
 					closeSnackbar(key);
@@ -193,49 +204,65 @@ function GlobalDialogManager() {
 			))}
 			<Suspense fallback="">
 				{/* region History */}
-				<HistoryDialog
-					{...state.history}
-					versionsBranch={versionsBranch}
+				<MountOnFirstOpen
+					open={state.history.open}
 					onClose={createCallback(state.history.onClose, dispatch)}
 					onClosed={createCallback(state.history.onClosed, dispatch)}
-				/>
+				>
+					<HistoryDialog
+						{...state.history}
+						versionsBranch={versionsBranch}
+						onClose={createCallback(state.history.onClose, dispatch)}
+						onClosed={createCallback(state.history.onClosed, dispatch)}
+					/>
+				</MountOnFirstOpen>
 				{/* endregion */}
 
 				{/* region View Versions */}
-				<ViewVersionDialog
-					{...state.viewVersion}
-					rightActions={state.viewVersion.rightActions?.map((action) => ({
-						...action,
-						onClick: createCallback(action.onClick, dispatch)
-					}))}
-					leftActions={state.viewVersion.leftActions?.map((action) => ({
-						...action,
-						onClick: createCallback(action.onClick, dispatch)
-					}))}
-					contentTypesBranch={contentTypesBranch}
+				<MountOnFirstOpen
+					open={state.viewVersion.open}
 					onClose={createCallback(state.viewVersion.onClose, dispatch)}
 					onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
-				/>
+				>
+					<ViewVersionDialog
+						{...state.viewVersion}
+						rightActions={state.viewVersion.rightActions?.map((action) => ({
+							...action,
+							onClick: createCallback(action.onClick, dispatch)
+						}))}
+						leftActions={state.viewVersion.leftActions?.map((action) => ({
+							...action,
+							onClick: createCallback(action.onClick, dispatch)
+						}))}
+						onClose={createCallback(state.viewVersion.onClose, dispatch)}
+						onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
+					/>
+				</MountOnFirstOpen>
 				{/* endregion */}
 
 				{/* region Compare Versions */}
-				<CompareVersionsDialog
-					{...state.compareVersions}
-					leftActions={state.compareVersions.leftActions?.map((action) => ({
-						...action,
-						onClick: createCallback(action.onClick, dispatch)
-					}))}
-					rightActions={state.compareVersions.rightActions?.map((action) => ({
-						...action,
-						onClick: createCallback(action.onClick, dispatch)
-					}))}
-					contentTypesBranch={contentTypesBranch}
-					selectedA={versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null}
-					selectedB={versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null}
-					versionsBranch={versionsBranch}
+				<MountOnFirstOpen
+					open={state.compareVersions.open}
 					onClose={createCallback(state.compareVersions.onClose, dispatch)}
 					onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
-				/>
+				>
+					<CompareVersionsDialog
+						{...state.compareVersions}
+						leftActions={state.compareVersions.leftActions?.map((action) => ({
+							...action,
+							onClick: createCallback(action.onClick, dispatch)
+						}))}
+						rightActions={state.compareVersions.rightActions?.map((action) => ({
+							...action,
+							onClick: createCallback(action.onClick, dispatch)
+						}))}
+						selectedA={versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null}
+						selectedB={versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null}
+						versionsBranch={versionsBranch}
+						onClose={createCallback(state.compareVersions.onClose, dispatch)}
+						onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
+					/>
+				</MountOnFirstOpen>
 				{/* endregion */}
 
 				{/* region Auth Monitor */}

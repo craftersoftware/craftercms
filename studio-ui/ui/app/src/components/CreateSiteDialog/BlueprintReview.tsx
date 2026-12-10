@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
@@ -24,7 +24,6 @@ import { MarketplacePlugin, MarketplacePluginParameter } from '../../models/Mark
 import { defineMessages, useIntl } from 'react-intl';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
-import palette from '../../styles/palette';
 import Box from '@mui/material/Box';
 
 interface BlueprintReviewProps {
@@ -75,6 +74,18 @@ const messages = defineMessages({
 		id: 'createSiteDialog.gitBranch',
 		defaultMessage: 'Git Branch'
 	},
+	enableStaging: {
+		id: 'createSiteDialog.enableStaging',
+		defaultMessage: 'Enable Staging'
+	},
+	yes: {
+		id: 'words.yes',
+		defaultMessage: 'Yes'
+	},
+	no: {
+		id: 'words.no',
+		defaultMessage: 'No'
+	},
 	userNameAndPassword: {
 		id: 'createSiteDialog.userNameAndPassword',
 		defaultMessage: 'Username & Password'
@@ -82,6 +93,10 @@ const messages = defineMessages({
 	token: {
 		id: 'createSiteDialog.token',
 		defaultMessage: 'Token'
+	},
+	showPassword: {
+		id: 'passwordTextField.toggleVisibilityButtonText',
+		defaultMessage: 'Show password'
 	},
 	privateKey: {
 		id: 'createSiteDialog.privateKey',
@@ -115,8 +130,10 @@ const messages = defineMessages({
 
 function BlueprintReview(props: BlueprintReviewProps) {
 	const { onGoTo, inputs, blueprint } = props;
-	const [passwordFields, setPasswordFields] = useState(null);
+	const [passwordFields, setPasswordFields] = useState<Record<string, boolean>>({});
 	const { formatMessage } = useIntl();
+	const idPrefix = useId();
+	const getParameterLabelId = (index: number) => `${idPrefix}-parameter-${index}`;
 
 	useEffect(() => {
 		if (blueprint.parameters) {
@@ -144,7 +161,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 		setPasswordFields({ ...passwordFields, [parameter.name]: !passwordFields[parameter.name] });
 	}
 
-	function renderSingleParameter(parameter: MarketplacePluginParameter) {
+	function renderSingleParameter(parameter: MarketplacePluginParameter, index: number) {
 		if (inputs.blueprintFields[parameter.name] && parameter.type === 'STRING') {
 			return inputs.blueprintFields[parameter.name];
 		} else if (parameter.type === 'STRING') {
@@ -152,7 +169,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 		} else if (inputs.blueprintFields[parameter.name] && parameter.type === 'PASSWORD') {
 			return (
 				<span>
-					{passwordFields && passwordFields[parameter.name] ? inputs.blueprintFields[parameter.name] : '********'}
+					{passwordFields[parameter.name] ? inputs.blueprintFields[parameter.name] : '********'}
 					<IconButton
 						edge="end"
 						sx={{
@@ -163,13 +180,15 @@ function BlueprintReview(props: BlueprintReviewProps) {
 								fontSize: '1rem'
 							}
 						}}
-						aria-label="toggle password visibility"
+						aria-label={formatMessage(messages.showPassword)}
+						aria-pressed={Boolean(passwordFields[parameter.name])}
+						aria-describedby={getParameterLabelId(index)}
 						onClick={() => {
 							showPassword(parameter);
 						}}
 						size="large"
 					>
-						{passwordFields && passwordFields[parameter.name] ? <VisibilityOff /> : <Visibility />}
+						{passwordFields[parameter.name] ? <VisibilityOff /> : <Visibility />}
 					</IconButton>
 				</span>
 			);
@@ -182,10 +201,10 @@ function BlueprintReview(props: BlueprintReviewProps) {
 		return blueprint.parameters.map((parameter, index) => {
 			return (
 				<Typography variant="body2" gutterBottom key={index}>
-					<Box component="span" sx={{ fontWeight: 'bold' }}>
+					<Box component="span" id={getParameterLabelId(index)} sx={{ fontWeight: 'bold' }}>
 						{parameter.label}:{' '}
 					</Box>
-					{renderSingleParameter(parameter)}
+					{renderSingleParameter(parameter, index)}
 				</Typography>
 			);
 		});
@@ -224,10 +243,15 @@ function BlueprintReview(props: BlueprintReviewProps) {
 		<Box sx={{ maxWidth: '600px', margin: 'auto' }}>
 			<Grid container spacing={3}>
 				<Grid size={12}>
-					<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
-						{formatMessage(messages.creationStrategy)}
+					<Box sx={{ display: 'flex', alignItems: 'center' }}>
+						<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
+							{formatMessage(messages.creationStrategy)}
+						</Typography>
 						<IconButton
-							aria-label="goto"
+							aria-label={formatMessage(
+								{ defaultMessage: 'Edit {section}' },
+								{ section: formatMessage(messages.creationStrategy) }
+							)}
 							sx={{
 								color: (theme) => theme.palette.primary.main,
 								'& svg': {
@@ -239,7 +263,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 						>
 							<EditIcon />
 						</IconButton>
-					</Typography>
+					</Box>
 					{blueprint.id !== 'GIT' ? (
 						<div>
 							<Typography variant="body2" gutterBottom>
@@ -261,10 +285,15 @@ function BlueprintReview(props: BlueprintReviewProps) {
 					)}
 				</Grid>
 				<Grid size={12}>
-					<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
-						{formatMessage(messages.siteInfo)}
+					<Box sx={{ display: 'flex', alignItems: 'center' }}>
+						<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
+							{formatMessage(messages.siteInfo)}
+						</Typography>
 						<IconButton
-							aria-label="goto"
+							aria-label={formatMessage(
+								{ defaultMessage: 'Edit {section}' },
+								{ section: formatMessage(messages.siteInfo) }
+							)}
 							sx={{
 								color: (theme) => theme.palette.primary.main,
 								'& svg': {
@@ -276,7 +305,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 						>
 							<EditIcon />
 						</IconButton>
-					</Typography>
+					</Box>
 					<Typography variant="body2" gutterBottom noWrap>
 						<Box component="span" sx={{ fontWeight: 'bold' }}>
 							{formatMessage(messages.siteName)}:{' '}
@@ -297,7 +326,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 						{inputs.description ? (
 							inputs.description
 						) : (
-							<Box component="span" sx={{ color: palette.gray.medium2 }}>
+							<Box component="span" sx={{ color: 'text.secondary' }}>
 								({formatMessage(messages.noDescription)})
 							</Box>
 						)}
@@ -308,14 +337,25 @@ function BlueprintReview(props: BlueprintReviewProps) {
 						</Box>
 						{` ${inputs.gitBranch ? inputs.gitBranch : 'master'}`}
 					</Typography>
+					<Typography variant="body2" gutterBottom>
+						<Box component="span" sx={{ fontWeight: 'bold' }}>
+							{formatMessage(messages.enableStaging)}:{' '}
+						</Box>
+						{formatMessage(inputs.enableStaging ? messages.yes : messages.no)}
+					</Typography>
 					{blueprint.source !== 'GIT' && blueprint.id === 'GIT' && renderGitOptions()}
 				</Grid>
 				{blueprint.parameters && !!blueprint.parameters.length && (
 					<Grid size={12}>
-						<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
-							{formatMessage(messages.blueprintParameters)}
+						<Box sx={{ display: 'flex', alignItems: 'center' }}>
+							<Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
+								{formatMessage(messages.blueprintParameters)}
+							</Typography>
 							<IconButton
-								aria-label="goto"
+								aria-label={formatMessage(
+									{ defaultMessage: 'Edit {section}' },
+									{ section: formatMessage(messages.blueprintParameters) }
+								)}
 								sx={{
 									color: (theme) => theme.palette.primary.main,
 									'& svg': {
@@ -327,7 +367,7 @@ function BlueprintReview(props: BlueprintReviewProps) {
 							>
 								<EditIcon />
 							</IconButton>
-						</Typography>
+						</Box>
 						{renderBlueprintParameters()}
 					</Grid>
 				)}

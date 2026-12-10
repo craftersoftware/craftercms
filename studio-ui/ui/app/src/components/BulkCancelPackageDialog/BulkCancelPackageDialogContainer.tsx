@@ -100,8 +100,8 @@ export function BulkCancelPackageDialogContainer(props: BulkCancelPackageDialogC
 										}
 									}}
 								/>
-								<Tooltip title={<FormattedMessage defaultMessage="View package details" />}>
-									<IconButton>
+								<Tooltip title={formatMessage({ defaultMessage: 'View Package Details' })}>
+									<IconButton aria-label={formatMessage({ defaultMessage: 'View Package Details' })}>
 										<ChevronRightRoundedIcon />
 									</IconButton>
 								</Tooltip>
@@ -113,7 +113,7 @@ export function BulkCancelPackageDialogContainer(props: BulkCancelPackageDialogC
 				<Divider />
 				<TextFieldWithMax
 					value={comment}
-					label={<FormattedMessage defaultMessage="Cancellation comment" />}
+					label={<FormattedMessage defaultMessage="Cancellation Comment" />}
 					fullWidth
 					onChange={(e) => setComment(e.target.value)}
 					multiline

@@ -18,7 +18,7 @@
   ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   -->
 
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 	<title>${contentModel['internal-name']} - ${contentModel['common-title']!''}</title>
 
@@ -51,10 +51,7 @@
 	const searchConfig = openerChildSearchMgr.searches[searchId];
 	const callback = searchConfig.saveCallback;
 
-	window.top.postMessage({ type:'EMBEDDED_LEGACY_FORM_DISABLE_HEADER' }, '*');
-
 	const closeSearch = () => {
-		window.top.postMessage({ type:'EMBEDDED_LEGACY_FORM_ENABLE_HEADER' }, '*');
 		window.close();
 		$(window.frameElement.parentElement)
 			.closest('.studio-ice-dialog')

@@ -39,8 +39,8 @@ import {
 	countLimitPropertyWrites,
 	countLimitsFromLegacy,
 	getCountLimitStorage,
-	isCountLimitConstraint,
 	itemCountEditorValue,
+	readNumericLimit,
 	type CountLimits
 } from '../utils/countLimits';
 import { fetchContentItems } from './content';
@@ -53,6 +53,7 @@ import { fromPromise } from 'rxjs/internal/observable/innerFrom';
 import AllowedContentTypesData from '../models/AllowedContentTypesData';
 import {
 	createFormDefinitionPathFromTypeId,
+	normalizeThumbnailFileName,
 	systemValidationsKeysMap,
 	systemValidationsNames
 } from '../utils/contentType';
@@ -134,6 +135,27 @@ export function parseComponentsDataSourceContentTypesProperty(
 		}
 	});
 	return validations;
+}
+
+/**
+ * The id of the field's components data source that allows adding items of the content type the given way.
+ * Undefined when none or more than one does, as the source of the item is then unknown.
+ */
+export function getItemDataSourceId(
+	contentType: ContentType,
+	field: ContentTypeField,
+	itemContentTypeId: string,
+	mode: keyof AllowedContentTypesData
+): string | undefined {
+	const itemManagerIds = (field?.properties?.itemManager?.value as string)?.split(',').map((id) => id.trim()) ?? [];
+	const matches = (contentType.dataSources ?? []).filter(
+		(dataSource) =>
+			dataSource.type === 'components' &&
+			itemManagerIds.includes(dataSource.id) &&
+			parseComponentsDataSourceContentTypesProperty(dataSource, dataSource.properties.contentTypes).allowedContentTypes
+				.value[itemContentTypeId]?.[mode]
+	);
+	return matches.length === 1 ? matches[0].id : undefined;
 }
 
 function getFieldValidations(
@@ -249,6 +271,19 @@ function getFieldDataSourceValidations(
 	return validations;
 }
 
+function parseAllowedRoles(definition: LegacyFormDefinition): string[] {
+	const seen = new Set<string>();
+	const roles: string[] = [];
+	for (const entry of asArray(definition['allowed-roles']?.role)) {
+		if (typeof entry !== 'string') continue;
+		const trimmed = entry.trim();
+		if (!trimmed || seen.has(trimmed)) continue;
+		seen.add(trimmed);
+		roles.push(trimmed);
+	}
+	return roles;
+}
+
 function rawLegacyPropertyValue(legacyField: LegacyFormDefinitionField, name: string): unknown {
 	return asArray(legacyField.properties?.property).find((prop) => prop.name === name)?.value;
 }
@@ -333,6 +368,7 @@ function parseLegacyFormDefinitionFields(
 
 		sectionFieldIds?.push(fieldId);
 
+		const rawConstraints: LegacyFormDefinitionProperty[] = [];
 		const field: ContentTypeField = {
 			id: fieldId,
 			name: legacyField.title,
@@ -342,7 +378,8 @@ function parseLegacyFormDefinitionFields(
 			sortable: type === 'node-selector' || type === 'repeat',
 			validations: {},
 			properties: {},
-			defaultValue: legacyField.defaultValue
+			defaultValue: legacyField.defaultValue,
+			rawConstraints
 		};
 
 		if (legacyField.plugin) {
@@ -368,6 +405,8 @@ function parseLegacyFormDefinitionFields(
 		});
 
 		asArray<LegacyFormDefinitionProperty>(legacyField.constraints?.constraint).forEach((legacyProp) => {
+			if (!legacyProp.name) return;
+			rawConstraints.push({ ...legacyProp });
 			const value = legacyProp.value?.trim();
 			switch (legacyProp.name) {
 				case 'required':
@@ -399,9 +438,7 @@ function parseLegacyFormDefinitionFields(
 					break;
 				default:
 					// Item-count constraints (checkbox minSize) are applied from countLimitStorage, not as runtime validations.
-					if (!isCountLimitConstraint(legacyProp.name)) {
-						console.log(`[parseLegacyFormDef] Unhandled constraint "${legacyProp.name}"`, legacyProp);
-					}
+					break;
 			}
 		});
 
@@ -411,7 +448,7 @@ function parseLegacyFormDefinitionFields(
 				// Nested fields only. Count limits come from countLimitStorage below.
 				field.fields = {};
 				parseLegacyFormDefinitionFields(
-					legacyField.fields.field,
+					legacyField.fields?.field,
 					field.fields,
 					dropTargetsLookup,
 					null,
@@ -432,6 +469,7 @@ function parseLegacyFormDefinitionFields(
 			case 'textarea':
 			case 'numeric-input':
 			case 'image-picker':
+			case 'file-name':
 				field.validations = {
 					...field.validations,
 					...getFieldValidations(propertyProp),
@@ -450,15 +488,44 @@ function parseLegacyFormDefinitionFields(
 		// Item-count limits for every control in countLimitStorage. Other types are unchanged.
 		applyCountLimits(field, legacyField, contentTypeId);
 
+		// Unusable maxlength (non-numeric, negative, or 0) is treated as no limit at runtime.
+		// Warn once at parse time — not in getNumericValidationValue, which controls call every render.
+		const rawMaxLength = field.validations?.maxLength?.value;
+		if (rawMaxLength != null && readNumericLimit(rawMaxLength) == null) {
+			console.warn(
+				`[parseLegacyFormDef] Unusable maxlength "${rawMaxLength}" on content type "${contentTypeId}" field "${field.id}". No length limit is applied.`
+			);
+		}
+
 		currentFieldLookup[fieldId] = field;
+	});
+}
+
+/**
+ * Resolves the id of each section. Saved ids are kept so they stay stable across save and reload. A section with no
+ * saved id, or one that repeats an earlier section's id, gets a positional id that doesn't collide with any other.
+ */
+function resolveLegacySectionIds(legacySections: Array<{ id?: string }>): string[] {
+	const used = new Set<string>();
+	const ids = legacySections.map((legacySection) => {
+		const savedId = legacySection.id == null ? '' : String(legacySection.id).trim();
+		if (!savedId || used.has(savedId)) return null;
+		used.add(savedId);
+		return savedId;
+	});
+	return ids.map((id, index) => {
+		if (id) return id;
+		let candidate = `section-${index}`;
+		for (let suffix = 1; used.has(candidate); suffix++) candidate = `section-${index}-${suffix}`;
+		used.add(candidate);
+		return candidate;
 	});
 }
 
 /** Maps a form-definition document into the Forms Engine content-type model. */
 export function parseLegacyFormDefinition(definition: LegacyFormDefinition): ContentType {
-	if (nou(definition)) {
-		return {} as ContentType;
-	}
+	// A missing document parses as an empty form. `{}` has no sections and must not throw.
+	definition = definition ?? ({} as LegacyFormDefinition);
 
 	const fields: LookupTable<ContentTypeField> = {};
 	const sections: Array<ContentTypeSection> = [];
@@ -500,7 +567,9 @@ export function parseLegacyFormDefinition(definition: LegacyFormDefinition): Con
 	});
 
 	// Parse Sections & Fields
-	asArray<LegacyFormDefinitionSection>(definition.sections?.section).forEach((legacySection, index) => {
+	const legacySections = asArray<LegacyFormDefinitionSection & { id?: string }>(definition.sections?.section);
+	const sectionIds = resolveLegacySectionIds(legacySections);
+	legacySections.forEach((legacySection, index) => {
 		const fieldIds = [];
 		parseLegacyFormDefinitionFields(
 			legacySection.fields?.field,
@@ -512,7 +581,7 @@ export function parseLegacyFormDefinition(definition: LegacyFormDefinition): Con
 		);
 
 		sections.push({
-			id: `section-${index}`,
+			id: sectionIds[index],
 			title: legacySection.title,
 			color: legacySection.color ?? toColor(legacySection.title, 0.7),
 			description: legacySection.description,
@@ -521,10 +590,8 @@ export function parseLegacyFormDefinition(definition: LegacyFormDefinition): Con
 		});
 	});
 
-	const topLevelPropMap: LookupTable<LegacyFormDefinitionProperty> = createLookupTable(
-		asArray(definition.properties?.property) as LegacyFormDefinitionProperty[],
-		'name'
-	);
+	const formProperties = asArray(definition.properties?.property).map((property) => ({ ...property }));
+	const topLevelPropMap: LookupTable<LegacyFormDefinitionProperty> = createLookupTable(formProperties, 'name');
 
 	return {
 		id: definition['content-type'],
@@ -537,12 +604,14 @@ export function parseLegacyFormDefinition(definition: LegacyFormDefinition): Con
 		mergeStrategy: topLevelPropMap[XmlKeys.mergeStrategy]?.value?.trim() || null,
 		// ∨∨∨ Added during TypeBuilder 2 ∨∨∨
 		hasJsController: definition.controller?.trim() === 'true',
-		thumbnailFileName: definition.imageThumbnail,
+		thumbnailFileName: normalizeThumbnailFileName(definition.imageThumbnail),
 		isHeadless: topLevelPropMap[XmlKeys.templateNotRequired]?.value?.trim() === 'true',
 		paths: parseLegacyFormDefinitionPathsProp(definition),
 		'delete-dependencies': parseFormDefinitionDeleteDependencies(definition),
 		'copy-dependencies': parseFormDefinitionCopyDependencies(definition),
 		previewable: definition.previewable?.trim() === 'true',
+		allowedRoles: parseAllowedRoles(definition),
+		formProperties,
 		// ^^^ Added during TypeBuilder 2 ^^^
 		dataSources: Object.values(dataSources),
 		sections,
@@ -706,33 +775,57 @@ export function associateTemplate(site: string, contentTypeId: string, displayTe
 	);
 }
 
+function findDisplayTemplateProperty(doc: ParentNode): Element | undefined {
+	return Array.from(doc.querySelectorAll('properties > property')).find(
+		(node) => node.querySelector('name').textContent.trim() === 'display-template'
+	);
+}
+
+/**
+ * Sets the form-definition's `display-template` property via `textContent` (creates the property if missing).
+ * Paths are stored as literal text; XML escaping is left to `XMLSerializer`.
+ */
+export function setDisplayTemplateOnFormDefinition(doc: XMLDocument, displayTemplate: string): void {
+	const property = findDisplayTemplateProperty(doc);
+	if (property) {
+		property.querySelector('value').textContent = displayTemplate;
+		return;
+	}
+	const created = doc.createElement('property');
+	const name = doc.createElement('name');
+	const label = doc.createElement('label');
+	const value = doc.createElement('value');
+	const type = doc.createElement('type');
+	name.textContent = 'display-template';
+	label.textContent = 'Display Template';
+	value.textContent = displayTemplate;
+	type.textContent = 'template';
+	created.appendChild(name);
+	created.appendChild(label);
+	created.appendChild(value);
+	created.appendChild(type);
+	doc.querySelector('properties').appendChild(created);
+}
+
+/**
+ * Clears the form-definition's `display-template` value via `textContent`.
+ * Returns `false` when the property is absent.
+ */
+export function clearDisplayTemplateOnFormDefinition(doc: XMLDocument): boolean {
+	const property = findDisplayTemplateProperty(doc);
+	if (!property) {
+		return false;
+	}
+	property.querySelector('value').textContent = '';
+	return true;
+}
+
 function associateTemplateNow(site: string, contentTypeId: string, displayTemplate: string): Observable<boolean> {
 	const path = createFormDefinitionPathFromTypeId(contentTypeId);
 	const module = 'studio';
 	return fetchConfigurationDOM(site, path, 'studio').pipe(
 		switchMap((doc) => {
-			const properties = doc.querySelectorAll('properties > property');
-			const property = Array.from(properties).find(
-				(node) => node.querySelector('name').innerHTML.trim() === 'display-template'
-			);
-			if (property) {
-				property.querySelector('value').innerHTML = displayTemplate;
-			} else {
-				const property = document.createElement('property');
-				const name = document.createElement('name');
-				const label = document.createElement('label');
-				const value = document.createElement('value');
-				const type = document.createElement('type');
-				name.innerHTML = 'display-template';
-				label.innerHTML = 'Display Template';
-				value.innerHTML = displayTemplate;
-				type.innerHTML = 'template';
-				property.appendChild(name);
-				property.appendChild(label);
-				property.appendChild(value);
-				property.appendChild(type);
-				doc.querySelector('properties').appendChild(property);
-			}
+			setDisplayTemplateOnFormDefinition(doc, displayTemplate);
 			return fromPromise(beautify(serialize(doc))).pipe(
 				switchMap((xml) => writeConfiguration(site, path, module, xml))
 			);
@@ -807,18 +900,12 @@ function dissociateTemplateNow(site: string, contentTypeId: string): Observable<
 	const module = 'studio';
 	return fetchConfigurationDOM(site, path, 'studio').pipe(
 		switchMap((doc) => {
-			const properties = doc.querySelectorAll('properties > property');
-			const property = Array.from(properties).find(
-				(node) => node.querySelector('name').innerHTML.trim() === 'display-template'
-			);
-			if (property) {
-				property.querySelector('value').innerHTML = '';
-				return fromPromise(beautify(serialize(doc))).pipe(
-					switchMap((xml) => writeConfiguration(site, path, module, xml))
-				);
-			} else {
+			if (!clearDisplayTemplateOnFormDefinition(doc)) {
 				return of(false);
 			}
+			return fromPromise(beautify(serialize(doc))).pipe(
+				switchMap((xml) => writeConfiguration(site, path, module, xml))
+			);
 		})
 	);
 }

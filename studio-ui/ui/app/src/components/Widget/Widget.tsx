@@ -19,7 +19,7 @@ import NonReactWidget from '../NonReactWidget/NonReactWidget';
 import { buildFileUrl, importPlugin } from '../../services/plugin';
 import { components } from '../../utils/constants';
 import EmptyState from '../EmptyState/EmptyState';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, useIntl, type MessageValue } from 'react-intl';
 import ErrorState from '../ErrorState';
 import { isValidElementType } from 'react-is';
 import WidgetDescriptor from '../../models/WidgetDescriptor';
@@ -30,31 +30,40 @@ export interface WidgetProps extends WidgetDescriptor {
 	overrideProps?: object;
 	/** Props applied to all widgets. Widget props supersede defaultProps. */
 	defaultProps?: object;
+	/** Heading element for the not-found and plugin-failed fallbacks. Defaults to the EmptyState/ErrorState h3. */
+	fallbackTitleComponent?: ElementType;
 }
 
-const messages = defineMessages({
-	componentNotFoundTitle: {
-		id: 'widgetComponent.componentNotFoundTitle',
-		defaultMessage: 'Component {id} not found.'
-	},
-	componentNotFoundSubtitle: {
-		id: 'widgetComponent.componentNotFoundSubtitle',
-		defaultMessage: "Check ui config & make sure you've installed the plugins that contain the desired components."
-	},
-	pluginLoadFailedMessageTitle: {
-		id: 'widgetComponent.pluginLoadFailedMessageTitle',
-		defaultMessage: 'Plugin load failed'
-	},
-	pluginLoadFailedMessageBody: {
-		id: 'widgetComponent.pluginLoadFailedMessageBody',
-		defaultMessage: 'With {info} & component id "{id}".'
-	}
-});
+const messages = {
+	...defineMessages({
+		componentNotFoundSubtitle: {
+			id: 'widgetComponent.componentNotFoundSubtitle',
+			defaultMessage: "Check ui config & make sure you've installed the plugins that contain the desired components."
+		},
+		pluginLoadFailedMessageTitle: {
+			id: 'widgetComponent.pluginLoadFailedMessageTitle',
+			defaultMessage: 'Plugin load failed'
+		}
+	}),
+	...defineMessages<{
+		componentNotFoundTitle: { id: MessageValue };
+		pluginLoadFailedMessageBody: { id: MessageValue; info: MessageValue };
+	}>({
+		componentNotFoundTitle: {
+			id: 'widgetComponent.componentNotFoundTitle',
+			defaultMessage: 'Component {id} not found.'
+		},
+		pluginLoadFailedMessageBody: {
+			id: 'widgetComponent.pluginLoadFailedMessageBody',
+			defaultMessage: 'With {info} & component id "{id}".'
+		}
+	})
+};
 
 const cache: Record<string, ComponentType<WidgetProps>> = {};
 
 const Widget = memo<WidgetProps>(function (props) {
-	const { id, plugin, configuration } = props;
+	const { id, plugin, configuration, fallbackTitleComponent } = props;
 	const record = components.get(id);
 	const { formatMessage } = useIntl();
 	if (record) {
@@ -74,6 +83,7 @@ const Widget = memo<WidgetProps>(function (props) {
 			<EmptyState
 				title={formatMessage(messages.componentNotFoundTitle, { id })}
 				subtitle={formatMessage(messages.componentNotFoundSubtitle)}
+				titleComponent={fallbackTitleComponent}
 				sxs={{ image: { width: 100 } }}
 			/>
 		);
@@ -94,6 +104,7 @@ const Widget = memo<WidgetProps>(function (props) {
 									<EmptyState
 										title={formatMessage(messages.componentNotFoundTitle, { id })}
 										subtitle={formatMessage(messages.componentNotFoundSubtitle)}
+										titleComponent={props.fallbackTitleComponent}
 										sxs={{ image: { width: 100 } }}
 									/>
 								);
@@ -103,11 +114,12 @@ const Widget = memo<WidgetProps>(function (props) {
 					(error) => {
 						console.error(error);
 						return {
-							default: function ({ id, plugin }) {
+							default: function ({ id, plugin, fallbackTitleComponent }: WidgetProps) {
 								return (
 									<ErrorState
 										sxs={{ image: { width: 100 } }}
 										title={formatMessage(messages.pluginLoadFailedMessageTitle)}
+										titleComponent={fallbackTitleComponent}
 										message={formatMessage(messages.pluginLoadFailedMessageBody, {
 											id,
 											info: Object.entries(plugin)
