@@ -881,28 +881,21 @@ async function recordInvalidField(
 	fieldId: string,
 	validityAtom: Atom<Promise<FieldValidityState>>
 ): Promise<void> {
-	let pending = store.get(validityAtom);
-	for (;;) {
-		let state: FieldValidityState;
-		try {
-			state = await pending;
-		} catch (error) {
-			// A superseded run can reject. Only the current promise is a real failure.
-			if (store.get(validityAtom) !== pending) return;
-			// A plugin validator can reject. Keep this field's last membership.
-			console.error(error);
-			return;
-		}
-		const latest = store.get(validityAtom);
-		if (latest !== pending) {
-			pending = latest;
-			continue;
-		}
-		const current = store.get(atoms.invalidFieldIds);
-		const next = withInvalidField(current, fieldId, !state.isValid);
-		if (next !== current) store.set(atoms.invalidFieldIds, next);
+	const pending = store.get(validityAtom);
+	let state: FieldValidityState;
+	try {
+		state = await pending;
+	} catch (error) {
+		// A superseded run can reject. Only the current promise is a real failure.
+		if (store.get(validityAtom) !== pending) return;
+		// A plugin validator can reject. Keep this field's last membership.
+		console.error(error);
 		return;
 	}
+	if (store.get(validityAtom) !== pending) return;
+	const current = store.get(atoms.invalidFieldIds);
+	const next = withInvalidField(current, fieldId, !state.isValid);
+	if (next !== current) store.set(atoms.invalidFieldIds, next);
 }
 
 type InvalidFieldIdsWatcher = {
@@ -927,6 +920,7 @@ export function watchInvalidFieldIds(
 	let watcher = invalidFieldIdsWatchers.get(atoms);
 	if (!watcher) {
 		const unsubs: Array<() => void> = [];
+		// Array that collects one promise per field.
 		const seeds: Array<Promise<void>> = [];
 		for (const [fieldId, validityAtom] of Object.entries(atoms.validationByFieldId)) {
 			const apply = () => recordInvalidField(store, atoms, fieldId, validityAtom);
@@ -986,7 +980,9 @@ export function invalidFieldIdsAtom(
 			get(atoms.relevanceVersion);
 			const invalid = get(atoms.invalidFieldIds);
 			const irrelevant = entry.formControllerState?.irrelevantFieldPaths;
+			// Filter out irrelevant fields (e.g. hidden fields). It also filters out fields that are not relevant to the current path.
 			const next = [...invalid].filter((fieldId) => !isFieldPathIrrelevant(irrelevant, fieldId, parentPath));
+			// If the filtered list has the same ids in the same order, it returns the previous array, so subscribers aren't notified.
 			if (sameInvalidFieldIds(previous, next)) return previous;
 			previous = next.length === 0 ? EMPTY_INVALID_FIELD_IDS_LIST : next;
 			return previous;
