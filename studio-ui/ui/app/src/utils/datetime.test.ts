@@ -200,6 +200,17 @@ describe('datetime without moment', () => {
 		}
 	});
 
+	it('get8601Pieces reads date-only strings as local midnight, as moment did', () => {
+		for (const zone of processZones) {
+			process.env.TZ = zone;
+			for (const input of ['2025-06-01', '2025-01-15', '2025-06', '2025']) {
+				assert.deepEqual(get8601Pieces(input), reference.get8601Pieces(input), `${zone} ${input}`);
+			}
+		}
+		process.env.TZ = 'America/New_York';
+		assert.deepEqual(get8601Pieces('2025-06-01'), ['2025-06-01', '00:00:00', '-04:00']);
+	});
+
 	it('get8601Pieces keeps the offset of a moment and still throws on an invalid date', () => {
 		assert.equal(get8601Pieces(moment(0).tz('Asia/Kolkata'))[2], '+05:30');
 		assert.equal(get8601Pieces(moment(0).utcOffset(-90))[2], '-01:30');

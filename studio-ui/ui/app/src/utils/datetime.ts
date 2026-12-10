@@ -168,13 +168,26 @@ export const create8601String = (date: string, time: string, offset: string) => 
  **/
 export const get8601Pieces = (date: string | Date | number | Moment) => {
 	// A Moment keeps the offset it carries (e.g. one set with `tz()`). Anything else is expressed in local time.
-	const format = isMoment(date) ? date.format() : toLocal8601(new Date(date));
+	const format = isMoment(date) ? date.format() : toLocal8601(toDate(date));
 	// Trying to match either:
 	//  - 2024-10-31T10:30:00+01:00
 	//  - 2024-10-31T09:30:00Z
 	const pieces = format.match(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(.{6}|.)/);
 	return [pieces[1], pieces[2], pieces[3]];
 };
+
+// ISO 8601 date-only forms: `2025`, `2025-06`, `2025-06-01`.
+const isoDateOnly = /^\d{4}(?:-\d{2}){0,2}$/;
+
+/**
+ * `new Date(value)`, except that a date-only ISO string is read as local midnight. `Date` reads it as UTC midnight (the
+ * ES date-time string format), which is the day before west of UTC, while moment, which this module used before
+ * (craftersoftware/craftercms#9658), read it as local, as `Date` does for a date-time without an offset. Adding the time
+ * keeps that reading; strings with a time or an offset, numbers and `Date`s are unchanged.
+ */
+function toDate(value: string | Date | number): Date {
+	return typeof value === 'string' && isoDateOnly.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+}
 
 function isMoment(value: unknown): value is Moment {
 	return typeof (value as Moment)?.format === 'function';
