@@ -31,6 +31,20 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
 - **No secrets.** The script never reads a token. npm authenticates as usual: `npm login` by hand, or trusted
   publishing (OIDC) in CI.
 
+## Before the first release
+
+- **`versions.json`** (strategy decision 3) isn't in the repository yet. Until it is, a dry run only warns, and a real
+  publish needs `--without-versions-file`.
+- **`@craftercms/vite-plugin-studio`** has never been published (`npm view` answers 404, which the script reads as
+  "new"). It publishes as `latest` and, being scoped, with `--access public`, which the script passes. Trusted
+  publishing can be configured on npmjs.com only for a package that exists, so its first publish is by hand.
+- **`@craftercms/uppy`**: the source version (`ui/uppy/package.json`, 4.2.0) is behind npm, which has 4.2.1, 4.2.2 and
+  4.3.0. `--all` skips it as "already on npm", and naming it explicitly is refused. `@craftercms/studio-ui`'s build pins
+  uppy to the source version, so a studio-ui published today depends on `@craftercms/uppy@4.2.0`, not 4.3.0. Setting
+  uppy's version is a release decision (the `versions.json` backfill); the script doesn't change versions.
+- **`@craftercms/studio-ui` and `@craftercms/experience-builder`** are at `6.0.0-alpha.0` in source, which is on npm
+  already, so a release starts with bumping them.
+
 ## Releasing by hand
 
 From a clean checkout of the release commit, with the versions bumped and `versions.json` updated and committed:
