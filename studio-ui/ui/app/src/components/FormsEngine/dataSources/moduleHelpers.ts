@@ -31,11 +31,11 @@ import { defineMessages, type MessageDescriptor } from 'react-intl';
 import { getCurrentIntl } from '../../../utils/i18n';
 
 const messages = defineMessages({
-	browse: { defaultMessage: 'Browse' },
+	browse: { id: 'words.browse', defaultMessage: 'Browse' },
 	browseWithTitle: { defaultMessage: 'Browse - {title}' },
-	search: { defaultMessage: 'Search' },
-	searchWithTitle: { defaultMessage: 'Search - {title}' },
-	upload: { defaultMessage: 'Upload' },
+	search: { id: 'words.search', defaultMessage: 'Search' },
+	searchWithTitle: { id: 'words.searchWithTitle', defaultMessage: 'Search - {title}' },
+	upload: { id: 'words.upload', defaultMessage: 'Upload' },
 	uploadWithTitle: { defaultMessage: 'Upload - {title}' },
 	create: { defaultMessage: 'Create' },
 	createWithTitle: { defaultMessage: 'Create - {title}' },
