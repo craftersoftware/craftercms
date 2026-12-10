@@ -15,10 +15,11 @@
  */
 
 import React from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
 import Stack from '@mui/material/Stack';
+import Box from '@mui/material/Box';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { describePluginBuild, getPluginBuildStatus } from '../../utils/pluginBuild';
@@ -34,27 +35,37 @@ export interface PluginBuildProps {
  * not loaded in this session, has no build info: unknown, which is not the same as compatible.
  */
 export function PluginBuild({ build, studioVersion }: PluginBuildProps) {
+	const { formatMessage } = useIntl();
 	const description = build && describePluginBuild(build);
 	if (!description) {
 		return (
 			<Typography variant="body2" color="text.secondary">
-				<FormattedMessage defaultMessage="Unknown" />
+				<FormattedMessage id="words.unknown" defaultMessage="Unknown" />
 			</Typography>
 		);
 	}
+	// A string, not a <FormattedMessage>: MUI's Tooltip copies a string title to the child's aria-label, while an
+	// element title only points aria-labelledby at the tooltip while it is open, which leaves the warning without a
+	// name before then (as in #9465).
+	const mismatch =
+		getPluginBuildStatus(build, studioVersion) === 'mismatch' &&
+		formatMessage(
+			{
+				defaultMessage:
+					"This plugin doesn't list CrafterCMS {studioLine} among the versions it supports, and this Studio runs {studioVersion}. It is loaded anyway, but it may not work."
+			},
+			{ studioVersion, studioLine: studioVersion?.split('.').slice(0, 2).join('.') }
+		);
 	return (
-		<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+		// Wraps under the versions when the column is narrow, so a long list never pushes the warning out of view.
+		<Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
 			<Typography variant="body2">{description}</Typography>
-			{getPluginBuildStatus(build, studioVersion) === 'mismatch' && (
-				<Tooltip
-					title={
-						<FormattedMessage
-							defaultMessage="This plugin doesn't list CrafterCMS {studioLine} among the versions it supports, and this Studio runs {studioVersion}. It is loaded anyway, but it may not work."
-							values={{ studioVersion, studioLine: studioVersion?.split('.').slice(0, 2).join('.') }}
-						/>
-					}
-				>
-					<WarningAmberRoundedIcon color="warning" fontSize="small" tabIndex={0} />
+			{mismatch && (
+				<Tooltip title={mismatch}>
+					{/* The icon itself is aria-hidden (MUI's SvgIcon), so the focusable, named element is this wrapper. */}
+					<Box component="span" role="img" tabIndex={0} sx={{ display: 'inline-flex' }}>
+						<WarningAmberRoundedIcon color="warning" fontSize="small" />
+					</Box>
 				</Tooltip>
 			)}
 		</Stack>
