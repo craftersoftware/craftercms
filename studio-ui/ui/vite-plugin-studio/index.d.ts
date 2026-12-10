@@ -42,7 +42,7 @@ export interface StudioPluginOptions {
 
 /**
  * The plugin object: a Rollup plugin that Vite runs too (`enforce: 'pre'`). Typed only as far as the `plugins` option
- * of Rollup 4, Vite 7 and Vite 8 needs to accept it, which each does as its own `Plugin`; its hooks are not part of the
+ * of Rollup 4, Vite 6, Vite 7 and Vite 8 needs to accept it, which each does as its own `Plugin`; its hooks are not part of the
  * API. Importing Rollup's `Plugin` type instead would make these declarations need the `rollup` package, which a Vite 8
  * project doesn't have (Vite 8 runs on Rolldown). Decision D-43.
  */

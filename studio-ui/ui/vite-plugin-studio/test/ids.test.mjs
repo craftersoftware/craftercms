@@ -19,7 +19,7 @@
 // the ones that don't start with `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
 // or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
-// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 7 and Vite 8; a rebuild from Rollup's
+// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from Rollup's
 // cache, as in watch mode, is checked like a cold build.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

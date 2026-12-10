@@ -16,9 +16,9 @@
 
 // Covers the hand-written declarations (index.d.ts): they import no other package, so a project type-checks them
 // with only what it installed (a Vite 8 project has no `rollup`), and the plugin they declare is accepted by the
-// `plugins` option of Rollup 4, Vite 7 and Vite 8 with `skipLibCheck: false`. Runs the TypeScript compiler of the
-// studio-ui workspace on a throwaway file inside this package, so the package and the three build tools resolve as
-// they do for a consumer.
+// `plugins` option of Rollup 4, Vite 6, Vite 7 and Vite 8 with `skipLibCheck: false`. Runs the TypeScript compiler of the
+// studio-ui workspace on throwaway files inside this package, one program per build tool, so the package and each
+// build tool resolve as they do for a consumer.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -40,37 +40,44 @@ describe('index.d.ts', () => {
 		assert.doesNotMatch(declarations, /\bfrom\s+['"]|\bimport\s*\(/);
 	});
 
-	it('is accepted by the plugins option of Rollup 4, Vite 7 and Vite 8', async () => {
-		writeFileSync(
-			join(fixture, 'check.ts'),
-			[
-				`import studioPlugin from '@craftercms/vite-plugin-studio';`,
-				`import type { RollupOptions } from 'rollup';`,
-				`import type { UserConfig as Vite7Config } from 'vite7';`,
-				`import type { UserConfig as Vite8Config } from 'vite8';`,
-				`export const rollup: RollupOptions = { plugins: [studioPlugin()] };`,
-				`export const vite7: Vite7Config = { plugins: [studioPlugin({ widgetIdPrefix: 'error' })] };`,
-				`export const vite8: Vite8Config = { plugins: [studioPlugin({ root: '.' })] };`
-			].join('\n')
-		);
-		writeFileSync(
-			join(fixture, 'tsconfig.json'),
-			JSON.stringify({
-				compilerOptions: {
-					strict: true,
-					skipLibCheck: false,
-					noEmit: true,
-					module: 'nodenext',
-					moduleResolution: 'nodenext',
-					target: 'es2022',
-					types: ['node']
-				},
-				files: ['check.ts']
-			})
-		);
-		const result = await promisify(execFile)(process.execPath, [tsc, '-p', join(fixture, 'tsconfig.json')]).catch(
-			(error) => error
-		);
-		assert.equal(result.code ?? 0, 0, `${result.stdout}${result.stderr}`);
-	});
+	// One compiler run per build tool, as in a real project, which installs one of them. In one program Vite 6's and
+	// Vite 7's declarations both augment `rollup`'s `PluginContextExtension` and conflict with each other (TS2320),
+	// an error no consumer can get.
+	const configs = {
+		rollup: [`import type { RollupOptions as Config } from 'rollup';`, `studioPlugin()`],
+		vite6: [`import type { UserConfig as Config } from 'vite6';`, `studioPlugin()`],
+		vite7: [`import type { UserConfig as Config } from 'vite7';`, `studioPlugin({ widgetIdPrefix: 'error' })`],
+		vite8: [`import type { UserConfig as Config } from 'vite8';`, `studioPlugin({ root: '.' })`]
+	};
+	for (const [tool, [importConfig, call]] of Object.entries(configs)) {
+		it(`is accepted by the plugins option of ${tool}`, async () => {
+			const file = `check-${tool}.ts`;
+			writeFileSync(
+				join(fixture, file),
+				[
+					`import studioPlugin from '@craftercms/vite-plugin-studio';`,
+					importConfig,
+					`export const config: Config = { plugins: [${call}] };`
+				].join('\n')
+			);
+			const project = join(fixture, `tsconfig-${tool}.json`);
+			writeFileSync(
+				project,
+				JSON.stringify({
+					compilerOptions: {
+						strict: true,
+						skipLibCheck: false,
+						noEmit: true,
+						module: 'nodenext',
+						moduleResolution: 'nodenext',
+						target: 'es2022',
+						types: ['node']
+					},
+					files: [file]
+				})
+			);
+			const result = await promisify(execFile)(process.execPath, [tsc, '-p', project]).catch((error) => error);
+			assert.equal(result.code ?? 0, 0, `${result.stdout}${result.stderr}`);
+		});
+	}
 });

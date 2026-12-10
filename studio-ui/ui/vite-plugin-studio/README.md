@@ -5,7 +5,9 @@ react-intl, rxjs and `@craftercms/studio-ui` are not bundled into the plugin: th
 there is one React in the page and the bundle stays small. The output needs CrafterCMS 5.0 or later (Studio provides
 `craftercms.modules` from 5.0).
 
-It is a plain Rollup plugin (it only uses Rollup hooks), so it works in Vite 7, Vite 8 (Rolldown) and Rollup 4.
+It is a plain Rollup plugin (it only uses Rollup hooks), so it works in Vite 6, Vite 7, Vite 8 (Rolldown) and Rollup 4.
+Vite 6 is accepted for projects that haven't moved yet, but it only gets security fixes now
+([Vite releases](https://vite.dev/releases)); use Vite 7 or later for new plugins.
 
 ## Use it from Vite
 
@@ -27,11 +29,12 @@ export default defineConfig({
 
 | Vite | `@vitejs/plugin-react` |
 | ---- | ---------------------- |
+| 6    | `^5`                   |
 | 7    | `^5`                   |
 | 8    | `^6`                   |
 
-(`yarn add -D vite@^7 @vitejs/plugin-react@^5`. A plain `yarn add @vitejs/plugin-react` on Vite 7 installs 6.x, which
-asks for Vite 8.)
+(`yarn add -D vite@^7 @vitejs/plugin-react@^5`. A plain `yarn add @vitejs/plugin-react` on Vite 6 or 7 installs 6.x,
+which asks for Vite 8.)
 
 The plugin sets `enforce: 'pre'`. Keep it: without it Vite's own resolver runs first and silently bundles React and
 MUI. The build fails if that happens (see "What fails the build").
@@ -269,4 +272,4 @@ use). For a `@craftercms/studio-ui` specifier it returns:
 yarn workspace @craftercms/vite-plugin-studio test
 ```
 
-Every fixture is built with Rollup 4, Vite 7 and Vite 8.
+Every fixture is built with Rollup 4, Vite 6, Vite 7 and Vite 8.

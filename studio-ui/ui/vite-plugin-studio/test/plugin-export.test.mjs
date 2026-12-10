@@ -18,7 +18,7 @@
 // loads, a named `plugin` export when there is one, else the default (`pluginExportOf` in src/runtime.mjs, the same
 // rule as Studio's utils/pluginExport.ts). Both forms are supported; `export default` is the one the examples use. An
 // entry whose two exports are different descriptors gets a build warning, since Studio ignores its default export.
-// Runs on Rollup 4, Vite 7 and Vite 8.
+// Runs on Rollup 4, Vite 6, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';

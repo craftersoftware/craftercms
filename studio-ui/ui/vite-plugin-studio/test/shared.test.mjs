@@ -16,7 +16,7 @@
 
 // Covers: shared imports (React, MUI, emotion, studio-ui) are rewritten to Studio's runtime copy through
 // `craftercms.modules`, nothing of them is bundled, and `@mui/icons-material` stays bundled. Runs the same plugin on
-// Rollup 4, Vite 7 and Vite 8 because the preset must behave identically on all three.
+// Rollup 4, Vite 6, Vite 7 and Vite 8 because the preset must behave identically on all of them.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';

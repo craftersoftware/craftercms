@@ -17,7 +17,7 @@
 // Covers named exports of `@craftercms/studio-ui/...` in a plugin library entry. Rolldown (Vite 8) has no
 // `syntheticNamedExports` and studio-ui cannot be introspected in Node, so the preset declares the names the
 // importing modules use. The generated entry is evaluated against a fake `craftercms.modules` registry to prove the
-// names resolve to the registry's values, on Rollup 4, Vite 7 and Vite 8 alike.
+// names resolve to the registry's values, on Rollup 4, Vite 6, Vite 7 and Vite 8 alike.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';

@@ -20,8 +20,8 @@
  * code runs:
  *
  * - It only uses Rollup hooks (`buildStart`, `resolveId`, `load`, `transform`, `watchChange`, `generateBundle`), so
- *   Rollup 4, Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`, `configResolved`)
- *   are ignored by Rollup.
+ *   Rollup 4, Vite 6 and Vite 7 (both Rollup) and Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`,
+ *   `configResolved`) are ignored by Rollup.
  * - Shared imports become virtual modules (`\0studio-module:<specifier>#<names>`) that read Studio's copy from the
  *   `craftercms.modules` registry, which Studio creates before it imports any plugin (#9655). The names are in the
  *   module id because Rolldown has no `syntheticNamedExports` and `@craftercms/studio-ui/...` can't be introspected in
@@ -73,7 +73,7 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
 
 /**
  * Builds a CrafterCMS Studio plugin against Studio's shared libraries. It only uses Rollup hooks, so Rollup 4,
- * Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged.
+ * Vite 6 and Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged.
  *
  * Shared imports (React, MUI, emotion, `@craftercms/studio-ui`) are not bundled: each becomes a small module that
  * reads Studio's copy from `globalThis.craftercms.modules` when the plugin file evaluates.

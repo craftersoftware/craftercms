@@ -15,7 +15,9 @@
  */
 
 // Test harness: writes a throwaway plugin project (with tiny fake packages standing in for React, MUI and
-// studio-ui, each carrying a marker string) and builds it with Rollup 4, Vite 7 and Vite 8.
+// studio-ui, each carrying a marker string) and builds it with Rollup 4, Vite 6, Vite 7 and Vite 8. Vite 6 is in the
+// matrix because the peer range includes it (#9655 asks for Vite 6 and 7, and existing plugin builds such as Encoura's
+// are on Vite 6); like Vite 7 it bundles with Rollup 4.
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { transform } from 'esbuild';
@@ -23,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { rollup } from 'rollup';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
+import { build as vite6Build } from 'vite6';
 import { build as viteBuild } from 'vite7';
 import { build as rolldownViteBuild } from 'vite8';
 
@@ -99,6 +102,7 @@ export const tools = {
 		await bundle.close();
 		return output;
 	},
+	vite6: (root, entry, plugins, options) => viteBuildTool(vite6Build, root, entry, plugins, options),
 	vite7: (root, entry, plugins, options) => viteBuildTool(viteBuild, root, entry, plugins, options),
 	vite8: (root, entry, plugins, options) => viteBuildTool(rolldownViteBuild, root, entry, plugins, options)
 };
