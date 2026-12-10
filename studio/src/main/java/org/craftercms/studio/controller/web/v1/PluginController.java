@@ -68,7 +68,10 @@ import static org.craftercms.studio.controller.rest.ValidationUtils.validateValu
  *
  * <p>The file path is relative to the root folder of the plugin, not to a {@code type}/{@code name} folder (for example
  * {@code control/my-control/index.js}): entries import by relative path chunks that are shared between them or loaded
- * lazily, and those live outside of the entry folders (#9656).</p>
+ * lazily, and those live outside of the entry folders (#9656). A plugin has a root folder only when the plugin folder
+ * pattern ({@code studio.configuration.plugin.base.pattern}) ends in {@code /${type}/${name}}, as the default does; with
+ * another pattern only paths that start with the {@code type} and the {@code name} can be read, also for plugins with
+ * an id.</p>
  *
  * <p>Plugin file URLs are listed in {@code crafter.engine.header.etag.include.urls} (see
  * {@code overlay-config.properties}) so they are served with an ETag and revalidated by the browser. Authentication is
