@@ -19,7 +19,7 @@
  * built with `@craftercms/vite-plugin-studio` read Studio's shared libraries and contract modules from. It checks what
  * the registry guarantees to those plugins:
  * - a plugin gets Studio's own members (one `useState`, one MUI `Button`), including through deep MUI imports derived
- *   from the barrel;
+ *   from the barrel, and a deep MUI import whose default the barrel lacks is not provided rather than answered wrongly;
  * - every contract module is there, and anything else (the legacy namespaces until W8, private paths, names that
  *   merely look like keys of an object) is not, so the preset reports it by name instead of getting a wrong module;
  * - the registry is a member of the `craftercms` global that Studio publishes;
@@ -28,6 +28,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { after, describe, it } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 // The `craftercms` global reaches the Redux store, which reads `window` when it loads.
@@ -71,7 +72,33 @@ describe('craftercms.modules: shared libraries', () => {
 		assert.equal(button.default, MuiMaterial.Button);
 		assert.equal(button.buttonClasses, MuiMaterial.buttonClasses);
 		assert.equal(get('@mui/material/styles/styled').default, MuiMaterial.styled);
-		assert.equal(get('@mui/utils/useId').default, MuiUtils.useId);
+		// MUI exports some hooks from the root only with a prefix.
+		assert.equal(get('@mui/utils/useId').default, MuiUtils.unstable_useId);
+		assert.equal(typeof MuiUtils.unstable_useId, 'function');
+	});
+
+	it('gives every MUI file that has a default export that default, or does not provide it', () => {
+		// Every file path in the packages' `exports`; the ones whose default the barrel lacks must be left out.
+		const require = createRequire(import.meta.url);
+		for (const packageName of ['@mui/material', '@mui/system', '@mui/utils']) {
+			const exportsMap = require(`${packageName}/package.json`).exports as Record<string, unknown>;
+			for (const key of Object.keys(exportsMap).filter(
+				(key) => key.startsWith('./') && !/[*]|package\.json/.test(key)
+			)) {
+				const specifier = `${packageName}/${key.slice(2)}`;
+				let file: { default?: unknown };
+				try {
+					file = require(specifier);
+				} catch {
+					continue;
+				}
+				if (file.default === undefined) continue;
+				const module = modules.get(specifier);
+				if (module) assert.equal(typeof module.default, typeof file.default, specifier);
+				else assert.ok(!modules.has(specifier), specifier);
+				assert.notEqual(module?.default, get(packageName), specifier);
+			}
+		}
 	});
 
 	it('answers a path that is not a barrel member with the barrel itself', () => {

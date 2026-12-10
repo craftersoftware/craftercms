@@ -60,6 +60,7 @@ import * as emotionReact from '@emotion/react';
 import * as emotionReactJsxRuntime from '@emotion/react/jsx-runtime';
 import * as emotionReactJsxDevRuntime from '@emotion/react/jsx-dev-runtime';
 import * as emotionStyled from '@emotion/styled';
+import * as emotionStyledBase from '@emotion/styled/base';
 import * as emotionCss from '@emotion/css';
 import * as emotionCssCreateInstance from '@emotion/css/create-instance';
 import * as emotionCache from '@emotion/cache';
@@ -139,6 +140,8 @@ const provided = new Map<string, PluginModule>([
 		'@emotion/react/jsx-runtime': emotionReactJsxRuntime,
 		'@emotion/react/jsx-dev-runtime': emotionReactJsxDevRuntime,
 		'@emotion/styled': emotionStyled,
+		// The file `@emotion/styled` itself is built on, so this adds nothing to Studio's bundle.
+		'@emotion/styled/base': emotionStyledBase,
 		'@emotion/css': emotionCss,
 		'@emotion/css/create-instance': emotionCssCreateInstance,
 		'@emotion/cache': emotionCache
@@ -157,6 +160,28 @@ const barrels = new Map<string, PluginModule>([
 	['@mui/utils', MuiUtils]
 ]);
 
+// Deep imports whose default export the barrel doesn't have under any name `fromBarrel` tries (MUI keeps them out of
+// the root). Answering them with the barrel would hand the plugin the barrel as the default; they are not provided, so a
+// plugin fails at load by name instead. Kept complete by env/modules.test.ts, which checks every subpath in the
+// packages' `exports`.
+const notInBarrel = new Set([
+	'@mui/material/ButtonBase/TouchRipple',
+	'@mui/material/DefaultPropsProvider',
+	'@mui/material/useLazyRipple',
+	'@mui/system/DefaultPropsProvider',
+	'@mui/system/InitColorSchemeScript',
+	'@mui/system/cssGrid',
+	'@mui/system/cssVars',
+	'@mui/system/memoize',
+	'@mui/system/merge',
+	'@mui/system/propsToClassKey',
+	'@mui/utils/appendOwnerState',
+	'@mui/utils/isHostComponent',
+	'@mui/utils/mergeSlotProps',
+	'@mui/utils/omitEventHandlers',
+	'@mui/utils/useLocalStorageState'
+]);
+
 // `@scope/package/path` or `package/path`: the package, then the path inside it.
 const deepImport = /^((?:@[^/]+\/)?[^/]+)\/(.+)$/;
 
@@ -165,20 +190,22 @@ const derived = new Map<string, PluginModule | undefined>();
 /**
  * Answers a deep import from its package's barrel. The barrel has the named exports of every file, and what the file
  * exports as default (`Button` for `@mui/material/Button`, `styled` for `@mui/material/styles/styled`) is the barrel's
- * member of the same name as the last path segment. Paths whose name is not a barrel member (`@mui/material/styles`)
- * are the barrel itself. One module per specifier, so repeated imports see the same object.
+ * member of the same name as the last path segment, or, for what MUI marks unstable or internal, that name with the
+ * `unstable_` or `internal_` prefix (`@mui/utils/useId` is `unstable_useId`). Paths whose name is not a barrel member
+ * (`@mui/material/styles`) are the barrel itself. One module per specifier, so repeated imports see the same object.
  */
 function fromBarrel(specifier: string): PluginModule | undefined {
 	if (!derived.has(specifier)) {
 		const [, packageName, path] = deepImport.exec(specifier) ?? [];
-		const barrel = barrels.get(packageName);
+		const barrel = notInBarrel.has(specifier) ? undefined : barrels.get(packageName);
 		const name = path?.split('/').pop();
+		const member = barrel && name && [name, `unstable_${name}`, `internal_${name}`].find((key) => key in barrel);
 		derived.set(
 			specifier,
 			barrel && name
-				? name in barrel
+				? member
 					? // The barrel stays the prototype: no copy of its hundreds of members per import.
-						Object.create(barrel, { default: { value: barrel[name], enumerable: true } })
+						Object.create(barrel, { default: { value: barrel[member], enumerable: true } })
 					: barrel
 				: undefined
 		);

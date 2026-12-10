@@ -23,11 +23,11 @@
  * - the 25 deep imports in the JavaScript of @craftercms/experience-builder 5.0.3 (ledger L113, L114);
  * - imports plugins use: the contract paths, a component folder, action creators, the package root, files with an
  *   extension (an svg, a translation, a stylesheet);
- * - type-only imports of models (TypeScript only).
+ * - type-only imports of models (TypeScript only), and their declaration files by full name.
  * Resolvers: Node (`require.resolve` and `import.meta.resolve`), TypeScript (`moduleResolution` bundler and node16),
  * webpack's resolver (enhanced-resolve, with webpack's ESM conditions), and Rollup with node-resolve, Vite 7 and
  * Vite 8 building an entry that imports every runtime path. It also checks the map's rules on their own: the contract
- * entries, folder indexes, a file beating a folder of the same name, the one suffix pattern (Vite 7 misreads the others),
+ * entries, folder indexes, a file beating a folder of the same name, the two suffix patterns (Vite 7 misreads others),
  * and a contract path with no module failing.
  */
 
@@ -133,11 +133,12 @@ describe('the exports map', () => {
 		assert.deepEqual(exportsMap['./*'], { types: './*.d.ts', default: './*.js' });
 		assert.equal(exportsMap['./assets/crafter-icon.svg'], './assets/crafter-icon.svg');
 		assert.equal(exportsMap['./*.js'], './*.js');
+		assert.equal(exportsMap['./*.d.ts'], './*.d.ts');
 		// Vite 7 reads pattern keys as unescaped regular expressions, so a suffix pattern such as `./*.ts` would take
-		// `utils/constants`; the only suffix pattern is `./*.js`.
+		// `utils/constants`; the only suffix patterns are `./*.js` and `./*.d.ts`, whose lookalikes get exact entries.
 		assert.deepEqual(
 			Object.keys(exportsMap).filter((key) => key.includes('*')),
-			['./*', './*.js']
+			['./*', './*.js', './*.d.ts']
 		);
 		assert.equal(exportsMap['./contract.json'], './contract.json');
 	});
@@ -148,10 +149,15 @@ describe('the exports map', () => {
 		assert.deepEqual(map['./b'], { default: './b/index.js' });
 	});
 
-	it('gives an exact entry to a module path that Vite 7 would match with ./*.js', () => {
-		const map = exportsMapOf({ contract: [], files: ['env/hljs.js', 'env/hljs.d.ts', 'utils/object.js'] });
+	it('gives an exact entry to a module path that Vite 7 would match with ./*.js or ./*.d.ts', () => {
+		const map = exportsMapOf({
+			contract: [],
+			files: ['env/hljs.js', 'env/hljs.d.ts', 'utils/odsts.js', 'utils/object.js', 'models/ContentType.d.ts']
+		});
 		assert.deepEqual(map['./env/hljs'], { types: './env/hljs.d.ts', default: './env/hljs.js' });
+		assert.deepEqual(map['./utils/odsts'], { default: './utils/odsts.js' });
 		assert.ok(!('./utils/object' in map));
+		assert.ok(!('./models/ContentType' in map));
 	});
 
 	it('fails for a contract path with no module, instead of publishing it', () => {
@@ -167,6 +173,13 @@ describe('resolving the published package through its exports map', () => {
 		const resolve = createRequire(consumer).resolve;
 		for (const path of everyImport) {
 			assert.equal(resolve(`${studioUiPackageName}/${path}`), expectedFileOf(path), path);
+		}
+	});
+
+	it('a declaration file by its full name, on Node, as plain file lookup did', () => {
+		const resolve = createRequire(consumer).resolve;
+		for (const path of typeOnlyImports) {
+			assert.equal(resolve(`${studioUiPackageName}/${path}.d.ts`), installed(`${path}.d.ts`), path);
 		}
 	});
 

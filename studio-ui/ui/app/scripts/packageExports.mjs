@@ -56,15 +56,17 @@ const moduleFile = /\.(?:js|mjs|d\.ts|d\.mts|map)$/;
  * - every file that is not a module (`assets/x.svg`, `translations/de.json`, `styles/index.scss`), as is;
  * - the `./*` wildcard for extensionless paths (`utils/object` is `utils/object.js`, typed by `utils/object.d.ts`), the
  *   D15 bucket of everything outside the contract, which stays importable for all of 5.x, and `./*.js` for a module
- *   imported by its file name (`utils/object.js`). Exact keys win over patterns, and of two matching patterns the
- *   longer key wins, so `./*.js` takes `utils/object.js` from `./*`.
+ *   imported by its file name (`utils/object.js`), and `./*.d.ts` for a declaration file imported by its file name
+ *   (`models/ContentType.d.ts`, types only). Exact keys win over patterns, and of two matching patterns the longer key
+ *   wins, so `./*.js` takes `utils/object.js` from `./*`.
  * `types` comes first in each entry, as TypeScript requires; a module with only a `.d.ts` (most of `models/`) gets only
  * `types`, so a runtime import of it still fails as it did.
  *
  * No other pattern has a suffix, because Vite 7 (resolve.exports 2.0.3) matches pattern keys as regular expressions
  * without escaping them: `./*.ts` would also match `utils/constants` ("consta" + any character + "ts") and win over `./*`,
  * so XB's import of it would fail. For the same reason `./*.js` would take an extensionless path that ends in any character
- * plus `js` (`env/hljs` as `env/h.js`), so those modules get exact entries, which every resolver checks before patterns.
+ * plus `js` (`env/hljs` as `env/h.js`), and `./*.d.ts` one that ends in any character, `d`, any character and `ts`, so
+ * those modules get exact entries, which every resolver checks before patterns.
  * @param {{ contract: ReadonlyArray<{ path: string }>, files: ReadonlyArray<string> }} options
  * @returns {Record<string, string | Record<string, string>>}
  */
@@ -89,10 +91,13 @@ export function exportsMapOf({ contract, files }) {
 		)
 	].sort();
 	const otherFiles = files.filter((file) => !moduleFile.test(file) && file !== 'package.json').sort();
-	// Extensionless module paths that Vite 7 would match with `./*.js` (`env/hljs`), given exact entries (see above).
+	// Extensionless module paths that Vite 7 would match with `./*.js` (`env/hljs`) or `./*.d.ts`, given exact entries
+	// (see above). The dots in `.js` and `d.ts` are any character, as Vite 7 reads them.
 	const lookalikes = [
 		...new Set(
-			files.map((file) => /^(.+js)\.(?:js|d\.ts)$/.exec(file)?.[1]).filter((base) => base && !folders.includes(base))
+			files
+				.map((file) => /^(.+js|.*.d.ts)\.(?:js|d\.ts)$/.exec(file)?.[1])
+				.filter((base) => base && !folders.includes(base))
 		)
 	].sort();
 
@@ -105,6 +110,7 @@ export function exportsMapOf({ contract, files }) {
 		...lookalikes.map((base) => [`./${base}`, entryOf(base)]),
 		...otherFiles.map((file) => [`./${file}`, `./${file}`]),
 		['./*', { types: './*.d.ts', default: './*.js' }],
-		['./*.js', './*.js']
+		['./*.js', './*.js'],
+		['./*.d.ts', './*.d.ts']
 	]);
 }

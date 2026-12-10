@@ -22,11 +22,13 @@
  * This test is what keeps the two from drifting apart.
  *
  * What the preset's output reads is the `craftercms.modules` registry (`env/modules.ts`, spec W4), so that registry is
- * the source of truth for "Studio provides it". `craftercms.libs` (`env/craftercms.ts`) is the 4.x plugin global: every
+ * the source of truth for "Studio provides it", for each library and for each runtime subpath of a library the preset
+ * shares with its subpaths (`@emotion/styled/base`). `craftercms.libs` (`env/craftercms.ts`) is the 4.x plugin global: every
  * library it holds must also be shared by the preset, or be listed below as bundled on purpose.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import '../../test/registerTsLoader.mjs';
@@ -52,6 +54,18 @@ function legacyLibSpecifiers(): Set<string> {
 // so a plugin using `createSlice` has to bundle its own.
 const providedButBundled = new Set(['@reduxjs/toolkit']);
 
+// Subpaths of shared packages that are not runtime modules a plugin imports: Babel macros (replaced at build time),
+// Emotion's internal `_isolated-hnrs`, type-only entries, and `rxjs/testing`, test code kept out of Studio's startup
+// bundle (a plugin that imports it fails at load, naming it).
+const notRuntimeModules = new Set([
+	'@emotion/react/macro',
+	'@emotion/react/_isolated-hnrs',
+	'@emotion/react/types/css-prop',
+	'@emotion/styled/macro',
+	'@emotion/css/macro',
+	'rxjs/testing'
+]);
+
 const { modules } = await import('../env/modules.ts');
 
 const matchesPreset = (specifier: string) => defaultShared.some((matcher: RegExp) => matcher.test(specifier));
@@ -69,6 +83,21 @@ describe('the preset shared library list and what Studio provides', () => {
 	it('is provided by Studio: the registry has every shared library', () => {
 		for (const { specifier } of sharedLibraries as Array<{ specifier: string }>) {
 			assert.ok(modules.has(specifier), `${specifier} is on the preset's shared list but craftercms.modules lacks it`);
+		}
+	});
+
+	it('is provided by Studio: the registry has every runtime subpath the preset shares', () => {
+		// The subpaths in each shared package's `exports`. MUI's are answered from its barrel (env/modules.test.ts checks
+		// them file by file), so they are left out here.
+		const require = createRequire(import.meta.url);
+		for (const { specifier, subpaths } of sharedLibraries as Array<{ specifier: string; subpaths?: boolean }>) {
+			if (!subpaths || specifier.startsWith('@mui/')) continue;
+			const exportsMap = require(`${specifier}/package.json`).exports as Record<string, unknown>;
+			for (const key of Object.keys(exportsMap).filter((key) => /^\.\/[^*]+$/.test(key) && key !== './package.json')) {
+				const subpath = `${specifier}/${key.slice(2)}`;
+				if (notRuntimeModules.has(subpath)) continue;
+				assert.ok(modules.has(subpath), `the preset shares ${subpath} but craftercms.modules lacks it`);
+			}
 		}
 	});
 
