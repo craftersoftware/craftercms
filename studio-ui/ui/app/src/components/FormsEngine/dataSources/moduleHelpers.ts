@@ -34,7 +34,7 @@ const messages = defineMessages({
 	browse: { id: 'words.browse', defaultMessage: 'Browse' },
 	browseWithTitle: { defaultMessage: 'Browse - {title}' },
 	search: { id: 'words.search', defaultMessage: 'Search' },
-	searchWithTitle: { id: 'words.searchWithTitle', defaultMessage: 'Search - {title}' },
+	searchWithTitle: { defaultMessage: 'Search - {title}' },
 	upload: { id: 'words.upload', defaultMessage: 'Upload' },
 	uploadWithTitle: { defaultMessage: 'Upload - {title}' },
 	create: { defaultMessage: 'Create' },
