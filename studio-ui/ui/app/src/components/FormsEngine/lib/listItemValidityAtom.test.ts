@@ -238,7 +238,11 @@ describe('createFieldAtoms + Repeat rowKeys wiring', () => {
 		// Reorder: move bad item to index 0. Its rowKey stays badKey and validity follows it.
 		const reordered = [bad, extra, good];
 		store.set(valueAtom, reordered);
-		await store.get(validationAtom);
+		const afterReorderValidity = await store.get(validationAtom);
+		assert.deepEqual(
+			afterReorderValidity.invalidItems?.map((i) => i.key),
+			[badKey]
+		);
 		assert.deepEqual(repeatOccurrenceKeys(reordered, itemKeys), [badKey, extraKey, goodKey]);
 		assert.equal(store.get(badAtom).length, 1);
 		assert.equal(store.get(goodAtom).length, 0);
@@ -247,7 +251,11 @@ describe('createFieldAtoms + Repeat rowKeys wiring', () => {
 		// Delete: remove extra (index 1). Remaining rows keep their keys and validity.
 		const afterDelete = removeRepeatItem(reordered, 1);
 		store.set(valueAtom, afterDelete);
-		await store.get(validationAtom);
+		const afterDeleteValidity = await store.get(validationAtom);
+		assert.deepEqual(
+			afterDeleteValidity.invalidItems?.map((i) => i.key),
+			[badKey]
+		);
 		assert.deepEqual(repeatOccurrenceKeys(afterDelete, itemKeys), [badKey, goodKey]);
 		assert.equal(store.get(badAtom).length, 1);
 		assert.equal(store.get(goodAtom).length, 0);
@@ -257,7 +265,8 @@ describe('createFieldAtoms + Repeat rowKeys wiring', () => {
 		const afterEdit = [fixed, ...afterDelete.slice(1)];
 		carryReplacedItem(itemKeys, afterDelete, afterEdit, 0);
 		store.set(valueAtom, afterEdit);
-		await store.get(validationAtom);
+		const afterEditValidity = await store.get(validationAtom);
+		assert.equal(afterEditValidity.invalidItems?.length ?? 0, 0);
 		await waitUntilValid(store, badAtom);
 		assert.deepEqual(repeatOccurrenceKeys(afterEdit, itemKeys), [badKey, goodKey]);
 		assert.equal(store.get(badAtom).length, 0);
