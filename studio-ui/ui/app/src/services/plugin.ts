@@ -413,10 +413,10 @@ function notifySharedId(id: string, first: string, second: string): void {
 	);
 }
 
-// Assets added to the page, by key (the URL, or the attributes object as JSON): present while loading and once loaded.
-// A file imported again (widgets, then the forms engine) registers again, and two files of a plugin may list the same
-// stylesheet; either way the page gets each one once. A load that fails is removed (see `appendPluginAssets`), so a
-// later registration of the same asset tries again instead of trusting a request that never produced the file.
+// Assets added to the page, by key (see `assetKey`): present while loading and once loaded. A file imported again
+// (widgets, then the forms engine) registers again, and two files of a plugin may list the same stylesheet; either way
+// the page gets each one once. A load that fails is removed (see `appendPluginAssets`), so a later registration of the
+// same asset tries again instead of trusting a request that never produced the file.
 const appendedAssets = new Set<string>();
 
 /**
@@ -438,14 +438,41 @@ function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder 
 	}
 	const resolve = <T>(asset: string | T): string | T =>
 		typeof asset === 'string' && !hasProtocol(asset) ? buildFileUrl({ ...source, file: asset }) : asset;
-	const addOnce = (asset: string | object, append: (asset: string | object) => Promise<Event>): void => {
-		const key = typeof asset === 'string' ? asset : JSON.stringify(asset);
+	const addOnce = (type: AssetElement, asset: string | object): void => {
+		const attributes = assetAttributes(type, asset);
+		const key = assetKey(type, attributes);
 		if (appendedAssets.has(key)) return;
 		appendedAssets.add(key);
-		append(asset).catch(() => appendedAssets.delete(key));
+		appendLoadable(type, attributes).catch(() => appendedAssets.delete(key));
 	};
-	plugin.stylesheets?.map(resolve).forEach((href) => addOnce(href, appendStylesheet));
-	plugin.scripts?.map(resolve).forEach((src) => addOnce(src, appendScript));
+	plugin.stylesheets?.map(resolve).forEach((href) => addOnce('link', href));
+	plugin.scripts?.map(resolve).forEach((src) => addOnce('script', src));
+}
+
+type AssetElement = 'link' | 'script';
+
+/**
+ * The attributes an asset declaration gives its element: a string is the URL (`href` of a stylesheet's `link`, `src` of
+ * a `script`), an object is the attributes as written, and a stylesheet's `rel` defaults to `stylesheet`. Shared by the
+ * element that is appended ({@link appendStylesheet}, {@link appendScript}) and by the key that deduplicates it, so two
+ * declarations that produce the same element are one asset.
+ */
+function assetAttributes(type: AssetElement, asset: string | object): object {
+	if (type === 'link') return { rel: 'stylesheet', ...(typeof asset === 'string' ? { href: asset } : asset) };
+	return typeof asset === 'string' ? { src: asset } : asset;
+}
+
+/**
+ * Identifies an asset by the element it makes: its type and its attributes, with names lower-cased (HTML attribute names
+ * are case-insensitive, and `setAttribute` lower-cases them), values as the strings `setAttribute` stores, and the
+ * attributes in a fixed order. `'a.js'` and `{ src: 'a.js' }` are one asset; `{ src, async: true }` is another, because
+ * an attribute that differs changes what the element does.
+ */
+function assetKey(type: AssetElement, attributes: object): string {
+	const normalized: Record<string, string> = {};
+	for (const [name, value] of Object.entries(attributes)) normalized[name.toLowerCase()] = String(value);
+	const entries = Object.entries(normalized).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+	return `${type}:${JSON.stringify(entries)}`;
 }
 
 /**
@@ -456,7 +483,8 @@ function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder 
  * - **First time:** stores the descriptor with its `source`, registers its widgets, locales, FE `dataSources` and
  *   `controls`, adds its stylesheets and scripts, and runs the version check. Returns `true`.
  * - **Again:** merges widgets, locales, utils, dataSources and controls onto the stored descriptor, adds this file's
- *   stylesheets and scripts resolved against its own source (each URL once), and runs the version check. Returns
+ *   stylesheets and scripts resolved against its own source (each element once: the same URL as a string or as an
+ *   attributes object is one), and runs the version check. Returns
  *   `false`. The stored `source` stays the first one, so a record never moves. When both sources name a plugin install
  *   and the two differ, two plugins share the id: they are merged anyway, with one warning per id naming both folders
  *   (see {@link pluginInstallOf}, {@link notifySharedId}).
@@ -648,17 +676,17 @@ export function appendStylesheet(href: string): Promise<Event>;
 export function appendStylesheet(attributes: object): Promise<Event>;
 export function appendStylesheet(href: string | object): Promise<Event>;
 export function appendStylesheet(href: string | object): Promise<Event> {
-	return appendLoadable('link', { rel: 'stylesheet', ...(typeof href === 'string' ? { href } : href) });
+	return appendLoadable('link', assetAttributes('link', href));
 }
 
 export function appendScript(src: string): Promise<Event>;
 export function appendScript(attributes: object): Promise<Event>;
 export function appendScript(src: string | object): Promise<Event>;
 export function appendScript(src: string | object): Promise<Event> {
-	return appendLoadable('script', typeof src === 'string' ? { src } : src);
+	return appendLoadable('script', assetAttributes('script', src));
 }
 
-function appendLoadable(type: 'link' | 'script', attributes: object): Promise<Event> {
+function appendLoadable(type: AssetElement, attributes: object): Promise<Event> {
 	return new Promise((resolve, reject) => {
 		const element = document.createElement(type);
 		for (let attr in attributes) {

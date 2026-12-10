@@ -21,7 +21,7 @@
  * (#9655 leaves refusing repeated ids out of scope); what differs is what else happens:
  * - another file or entry of the same plugin install (same normalised `source.id`; site, type, name and file don't
  *   matter): contributions merge, the file's own stylesheets and scripts are added (resolved against its own folder,
- *   once per URL), the version check runs, and nothing is reported. This covers a multi-entry plugin such as
+ *   once per element they make: the same URL as a string or as an attributes object is one), the version check runs, and nothing is reported. This covers a multi-entry plugin such as
  *   craftercms/authoring-ui-plugin-examples#7 (widget library, form control and data source in three `{type}/{name}`
  *   folders) and the same plugin loaded again from another site after a site switch;
  * - two plugin installs that share a descriptor id: merged the same way, with one console warning per id naming both
@@ -158,6 +158,45 @@ describe('the same id from the same plugin install (another file or entry of the
 		registerPlugin(plugin, folder(id));
 		assert.equal(appended.length, 2);
 		assert.equal(hrefs()[1], 'https://cdn.example.com/x.js', 'absolute URLs are used as written');
+	});
+
+	it('adds one element for declarations that produce the same element, and one for each that differs', () => {
+		// The page keeps one asset per element it would make: a URL string and the same URL as an attributes object are one,
+		// whatever the order or case of the attributes, while an attribute that differs (async) or a different kind of
+		// element (a stylesheet is a link, a script is a script) is another asset.
+		const [a, b] = [unique('org.example.sameA'), unique('org.example.sameB')];
+		const url = `https://cdn.example.com/${a}`;
+		registerPlugin(
+			{ id: a, scripts: [url, { src: url }, { SRC: url }], stylesheets: [`${url}.css`] } as PluginDescriptor,
+			folder(a)
+		);
+		registerPlugin(
+			{
+				id: b,
+				scripts: [
+					{ src: url, async: true },
+					{ async: 'true', src: url },
+					{ src: url, defer: true }
+				],
+				stylesheets: [
+					{ href: `${url}.css` },
+					{ rel: 'stylesheet', href: `${url}.css` },
+					{ href: `${url}.css`, media: 'print' }
+				]
+			} as PluginDescriptor,
+			folder(b)
+		);
+		// Stylesheets are appended before scripts within a descriptor.
+		assert.deepEqual(
+			appended.map(({ tag, attributes }) => [tag, attributes]),
+			[
+				['link', { rel: 'stylesheet', href: `${url}.css` }],
+				['script', { src: url }],
+				['link', { rel: 'stylesheet', href: `${url}.css`, media: 'print' }],
+				['script', { src: url, async: true }],
+				['script', { src: url, defer: true }]
+			]
+		);
 	});
 
 	it('adds an asset again after its first request failed, and keeps one that loaded deduplicated', async () => {
