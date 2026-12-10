@@ -75,7 +75,7 @@ export abstract class Messenger {
 		...operations: OperatorFunction<Message, Message>[]
 	): Subscription {
 		const ops: OperatorFunction<Message, Message>[] = [];
-		if (!notNullOrUndefined(scope)) {
+		if (notNullOrUndefined(scope)) {
 			ops.push(filter((message: Message) => message.scope === scope && message.topic === topic));
 		} else {
 			ops.push(filter((message: Message) => message.topic === topic));
