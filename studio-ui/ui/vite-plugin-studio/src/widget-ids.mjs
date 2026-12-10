@@ -157,7 +157,7 @@ const OBJECT_IDENTITIES = new Set(['freeze', 'seal', 'preventExtensions']);
 
 /**
  * Whether a callee returns the object it is given: `definePlugin` imported from `@craftercms/studio-ui` (named or
- * default, under any local name), or `Object.freeze`, `Object.seal` and `Object.preventExtensions`.
+ * default, under any local name), or `Object.freeze`, `Object.seal` and `Object.preventExtensions` (D-43).
  */
 function returnsItsArgument(module, callee) {
 	if (callee.type === 'MemberExpression') {

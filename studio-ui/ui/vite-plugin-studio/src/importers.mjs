@@ -56,7 +56,7 @@ function walkScoped(node, visit, shadowed = new Set()) {
  * The scope a part of a node is read in, where it is not the whole node's (`inner`). A function's parameters, and the
  * default values among them, see the parameters and the function's own name but not the `var`s of its body
  * (`function f(value = rx.of(1)) { var rx; }` reads the imported `rx`). A switch's discriminant sees none of the
- * `let`s of its cases (`switch (rx.of) { default: let rx; }` too).
+ * `let`s of its cases (`switch (rx.of) { default: let rx; }` too). Decision D-43.
  */
 function childScope(node, key, shadowed, inner) {
 	if (key === 'discriminant' && node.type === 'SwitchStatement') return shadowed;

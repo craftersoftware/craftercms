@@ -244,7 +244,7 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
  * Forgets every manifest read so far, so the next {@link fetchPluginStamp} asks the server again. A reinstall serves a
  * new build at the same entry path, and Plugin Management, which can install and uninstall without a page reload,
  * would otherwise show the previous build's version and compatibility. Plugin code already imported keeps running as
- * it is (the browser keeps an imported module for the page), so only manifests are affected.
+ * it is (the browser keeps an imported module for the page), so only manifests are affected (#9655, spec W2; D-42).
  * @internal Plugin Management calls it after an install or uninstall; it is not part of the plugin API.
  */
 export function forgetPluginStamps(): void {

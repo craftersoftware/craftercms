@@ -103,7 +103,8 @@ export default function studioPlugin(options = {}) {
 	// Each module's code after every other transform: plain JavaScript, whatever the author wrote (TypeScript, JSX).
 	// Kept across the builds of a watch session: a module Rollup takes from its cache isn't transformed again, and its
 	// code would otherwise be missing from the analyses (`findWidgetIds` would say unknown, and `importedNames` find no
-	// names). A changed module is transformed again, which replaces its entry; a deleted one is dropped in `watchChange`.
+	// names). A changed module is transformed again, which replaces its entry; a deleted one is dropped in `watchChange`
+	// (D-43).
 	const transformed = new Map();
 	// Per entry file, the widget ids that don't start with the plugin id; reported together in generateBundle.
 	const foreignWidgetIds = new Map();
