@@ -23,8 +23,8 @@
  *
  * The descriptor is found statically: the export Studio loads (`plugin` when the entry has one, else the default; see
  * `pluginExportOf` in src/runtime.mjs), through the calls known to return the object they are given (Studio's
- * `definePlugin`, `Object.freeze`, `Object.seal`, `Object.preventExtensions`), a top-level `const`, and imports of
- * other modules of the plugin. Anything else (another call, which may return something else; a computed key or a
+ * `definePlugin`, `Object.freeze`, `Object.seal`, `Object.preventExtensions`), a top-level `const`, and imports and
+ * `export *` re-exports of other modules of the plugin. Anything else (another call, which may return something else; a computed key or a
  * spread that may override `widgets`; a value built at runtime) makes the ids unknown, and the caller says it couldn't
  * check them. So does a binding the module writes to after its declaration (`let widgets = {...}; widgets = {...}`,
  * `widgets.Panel = ...`, `Object.assign(widgets, ...)`): the initializer is then not what Studio receives, and judging
@@ -97,8 +97,19 @@ async function moduleOf(context, moduleId, codeOf) {
 	return { id: moduleId, body: context.parse(code).body };
 }
 
-// The expression a module exports as `name`, followed through re-exports and imports of other plugin modules.
+// What `lookupExport` returns for a name the module does not export at all, as opposed to `unknown` (exported, but its
+// value can't be told statically). The difference matters for `export *`: a module that leaves a name out lets the next
+// `export *` supply it.
+const notExported = { status: 'not-exported' };
+
+// The expression a module exports as `name`, followed through re-exports and imports of other plugin modules. A name the
+// module doesn't export is `unknown`, like any value the build can't tell.
 async function exportedValue(context, moduleId, name, codeOf, hops) {
+	const value = await lookupExport(context, moduleId, name, codeOf, hops);
+	return value === notExported ? unknown : value;
+}
+
+async function lookupExport(context, moduleId, name, codeOf, hops) {
 	if (hops > MAX_HOPS) return unknown;
 	const module = await moduleOf(context, moduleId, codeOf);
 	if (!module) return unknown;
@@ -117,7 +128,29 @@ async function exportedValue(context, moduleId, name, codeOf, hops) {
 			if (declarator) return bindingValue(context, module, declarator, codeOf, hops);
 		}
 	}
-	return unknown;
+	return lookupThroughStars(context, module, name, codeOf, hops);
+}
+
+// A name the module doesn't declare itself may come from one of its `export * from` declarations, as in ES: a module's
+// own exports win over a star's, `default` never comes through a star, and a name two stars both supply is ambiguous
+// (ES leaves it out of the module's exports), so it can't be told. The entry the preset stamps is often only a barrel
+// of this kind (`export * from './plugin.js'`); without this, the widget ids of its `plugin` export would go unchecked,
+// and a `plugin` that is `null` there would not hand the check over to the default export Studio then loads.
+async function lookupThroughStars(context, module, name, codeOf, hops) {
+	if (name === 'default') return notExported;
+	const found = [];
+	for (const node of module.body) {
+		if (node.type !== 'ExportAllDeclaration' || node.exported) continue;
+		const resolved = await context.resolve(node.source.value, module.id);
+		// A shared (`\0` id) or external module is not where a descriptor comes from, so it supplies nothing the build
+		// can read; counting it would also make every name look ambiguous.
+		if (!resolved || resolved.external || resolved.id.startsWith('\0')) continue;
+		await context.load({ id: resolved.id });
+		const value = await lookupExport(context, resolved.id, name, codeOf, hops + 1);
+		if (value !== notExported) found.push(value);
+	}
+	if (!found.length) return notExported;
+	return found.length === 1 ? found[0] : unknown;
 }
 
 async function followImport(context, importerId, source, name, codeOf, hops) {

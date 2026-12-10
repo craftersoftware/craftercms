@@ -190,6 +190,25 @@ const project = createProject({
 	'src/star-nested.js': `export * from './star.js';`,
 	'src/star-library.js': `export * from './star-helpers.js';`,
 	'src/star-helpers.js': `export const helper = { widgets: {} };`,
+	// The descriptor Studio loads behind an \`export *\` is the one checked (widget-ids.mjs follows the star as ES does): a
+	// \`plugin\` that is null there hands the check over to the default export, a name the entry declares itself wins over
+	// the star's, and a name two stars both supply is ambiguous, so it can't be told.
+	'src/star-foreign.js': `export * from './star-foreign-descriptor.js';`,
+	'src/star-foreign-descriptor.js': `export const plugin = { widgets: { Panel: 'panel' } };`,
+	'src/star-nullish.js': `
+		export * from './star-nullish-plugin.js';
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	'src/star-nullish-plugin.js': `export const plugin = null;`,
+	'src/star-own.js': `
+		export * from './star-foreign-descriptor.js';
+		export const plugin = { id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': 'panel' } };
+	`,
+	'src/star-ambiguous.js': `
+		export * from './star-foreign-descriptor.js';
+		export * from './star-other-descriptor.js';
+	`,
+	'src/star-other-descriptor.js': `export const plugin = { widgets: { Other: 'other' } };`,
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
@@ -306,6 +325,37 @@ for (const [name, run] of Object.entries(tools)) {
 				assert.equal(plugin.build.pluginId, 'org.example.plugin');
 			});
 		}
+
+		it('checks the widget ids of a plugin that comes through export *', async () => {
+			const { warnings } = await build('src/star-foreign.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-foreign\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-foreign.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-foreign\.js: Panel/
+			);
+		});
+
+		it('checks the default descriptor when the plugin export behind export * is null', async () => {
+			const { warnings } = await build('src/star-nullish.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-nullish\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-nullish.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-nullish\.js: Panel/
+			);
+		});
+
+		it('prefers the entry\'s own plugin export to the one behind export *', async () => {
+			const { warnings } = await build('src/star-own.js', { widgetIdPrefix: 'error' });
+			assert.deepEqual(warnings, []);
+		});
+
+		it('cannot check a plugin export that two export * declarations both supply', async () => {
+			const { warnings } = await build('src/star-ambiguous.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
+		});
 
 		it('passes through an entry whose export * brings no descriptor', async () => {
 			const { output } = await build('src/star-library.js');
