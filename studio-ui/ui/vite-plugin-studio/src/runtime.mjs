@@ -28,10 +28,13 @@ function isPlainObject(value) {
 	return prototype === Object.prototype || prototype === null;
 }
 
-// Whether `object[key] = value` would work in strict mode code (which every ES module is) instead of throwing.
+// Whether `object[key] = value` stores `value` in strict mode code (which every ES module is) instead of throwing: a
+// writable data property, or a key the object can still add. An accessor is not trusted even when it has a setter,
+// because nothing says the setter stores what it is given (`set id(value) {}` is accepted and ignored), and the stamp
+// has to land: Studio registers the descriptor under its `id`, and finds the build info in `build`.
 function canSet(object, key) {
 	const property = Object.getOwnPropertyDescriptor(object, key);
-	return property ? Boolean(property.writable || property.set) : Object.isExtensible(object);
+	return property ? Boolean(property.writable) : Object.isExtensible(object);
 }
 
 /**
@@ -72,7 +75,8 @@ export function stampEntry(entry, build) {
  *
  * The properties are set on the author's own object, so its identity, getters and later changes to it are what
  * Studio sees: the descriptor belongs to the plugin, nothing outside it is touched. When the object can't take them
- * (frozen, sealed, or a read-only `id`), a stamped shallow copy is returned and the original is left as it is.
+ * (frozen, sealed, a read-only `id`, or a getter / setter for `id` or `build`, whose setter may not store the value),
+ * a stamped shallow copy is returned and the original is left as it is.
  * An export that isn't a plain object (a function, a class, an instance) is not a descriptor the build can
  * recognise, so it is returned unchanged and the plugin shows as Unknown in Studio.
  */

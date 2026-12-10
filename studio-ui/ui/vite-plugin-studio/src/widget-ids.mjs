@@ -25,7 +25,9 @@
  * `definePlugin`, `Object.freeze`, `Object.seal`, `Object.preventExtensions`), a top-level `const`, and imports of
  * other modules of the plugin. Anything else (another call, which may return something else; a computed key or a
  * spread that may override `widgets`; a value built at runtime) makes the ids unknown, and the caller says it couldn't
- * check them.
+ * check them. So does a binding the module writes to after its declaration (`let widgets = {...}; widgets = {...}`,
+ * `widgets.Panel = ...`, `Object.assign(widgets, ...)`): the initializer is then not what Studio receives, and judging
+ * the build on it could fail a correct plugin (or pass a wrong one) under `widgetIdPrefix: 'error'`.
  */
 
 const MAX_HOPS = 8;
@@ -35,6 +37,9 @@ const nameOf = (node) => (node.type === 'Identifier' ? node.name : String(node.v
 /** @typedef {{ status: 'ids', ids: string[] } | { status: 'unknown' } | { status: 'none' }} WidgetIdsResult */
 const unknown = { status: 'unknown' };
 const none = { status: 'none' };
+// The value is statically `null` or `undefined`. Not a result of the analysis: `findWidgetIds` turns it into the export
+// Studio uses instead (see `pluginExportOf` in src/runtime.mjs), or into `none`.
+const nullish = { status: 'nullish' };
 
 /**
  * @param {object} context Rollup plugin context (`parse`, `resolve`, `load`)
@@ -46,7 +51,13 @@ const none = { status: 'none' };
  */
 export async function findWidgetIds(context, moduleId, codeOf, exportName = 'default') {
 	try {
-		const descriptor = await exportedValue(context, moduleId, exportName, codeOf, 0);
+		let descriptor = await exportedValue(context, moduleId, exportName, codeOf, 0);
+		// Studio loads the default export when `plugin` is null or undefined (`export const plugin = null;`), and the
+		// runtime stamps that one, so the build checks it too. A default that is nullish has no descriptor at all.
+		if (descriptor === nullish && exportName === 'plugin') {
+			descriptor = await exportedValue(context, moduleId, 'default', codeOf, 0);
+		}
+		if (descriptor === nullish) return none;
 		if (descriptor === none || descriptor === unknown) return descriptor;
 		return await widgetIdsOf(descriptor);
 	} catch {
@@ -98,7 +109,9 @@ async function exportedValue(context, moduleId, name, codeOf, hops) {
 				return valueOf(context, module, { type: 'Identifier', name: local }, codeOf, hops);
 			}
 			const declarator = node.declaration?.declarations?.find((item) => item.id.name === name);
-			if (declarator) return valueOf(context, module, declarator.init, codeOf, hops);
+			if (declarator) {
+				return isWritten(module.body, name) ? unknown : valueOf(context, module, declarator.init, codeOf, hops);
+			}
 		}
 	}
 	return unknown;
@@ -128,12 +141,18 @@ async function valueOf(context, module, node, codeOf, hops) {
 		case 'ClassDeclaration':
 		case 'ClassExpression':
 			return none;
+		case 'Literal':
+			return node.value === null && !node.regex ? nullish : unknown;
 		case 'Identifier':
 			for (const statement of module.body) {
 				const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
 				if (declaration?.type === 'VariableDeclaration') {
 					const declarator = declaration.declarations.find((item) => item.id.name === node.name);
-					if (declarator) return valueOf(context, module, declarator.init, codeOf, hops);
+					if (declarator) {
+						return isWritten(module.body, node.name)
+							? unknown
+							: valueOf(context, module, declarator.init, codeOf, hops);
+					}
 				}
 				if (statement.type === 'ImportDeclaration') {
 					const specifier = statement.specifiers.find((item) => item.local.name === node.name);
@@ -146,10 +165,73 @@ async function valueOf(context, module, node, codeOf, hops) {
 					if (specifier) return unknown;
 				}
 			}
-			return unknown;
+			// `undefined` is a global, so a module that declares or imports its own `undefined` has returned above.
+			return node.name === 'undefined' ? nullish : unknown;
 		default:
 			return unknown;
 	}
+}
+
+// The root object of a member chain: `a` for `a.b[c].d`, the node itself when it is not a member expression.
+function rootOf(node) {
+	while (node?.type === 'MemberExpression') node = node.object;
+	return node;
+}
+
+const mentions = (node, name) =>
+	node !== null &&
+	typeof node === 'object' &&
+	(Array.isArray(node)
+		? node.some((item) => mentions(item, name))
+		: (node.type === 'Identifier' && node.name === name) || Object.values(node).some((value) => mentions(value, name)));
+
+const OBJECT_WRITERS = new Set(['assign', 'defineProperty', 'defineProperties', 'setPrototypeOf']);
+
+/**
+ * Whether code in the module writes to the binding `name` after its declaration: an assignment to it or to one of its
+ * members (`name = ...`, `name.a.b = ...`, `[name] = ...`), `++` / `--`, `delete name.a`, a `for (name of ...)` target,
+ * or `Object.assign` / `defineProperty` / `defineProperties` / `setPrototypeOf` called on it. The initializer of a
+ * binding that is written to is not the value Studio receives, so the ids read from it can't be trusted.
+ *
+ * It is deliberately coarse: it ignores scopes, so an unrelated variable of the same name inside a function counts
+ * too, which only costs a "cannot check" warning. A write through another route (the object handed to a function that
+ * mutates it, an alias) is not seen; the check is advisory and `widgetIdPrefix: 'error'` is meant for plugins
+ * that declare their widgets in plain literals.
+ */
+function isWritten(node, name) {
+	if (node === null || typeof node !== 'object') return false;
+	if (Array.isArray(node)) return node.some((item) => isWritten(item, name));
+	switch (node.type) {
+		case 'AssignmentExpression':
+			if (node.left.type === 'Identifier' || node.left.type === 'MemberExpression') {
+				if (rootOf(node.left).name === name) return true;
+			} else if (mentions(node.left, name)) return true; // a destructuring target
+			break;
+		case 'UpdateExpression':
+			if (rootOf(node.argument).name === name) return true;
+			break;
+		case 'UnaryExpression':
+			if (node.operator === 'delete' && rootOf(node.argument).name === name) return true;
+			break;
+		case 'ForInStatement':
+		case 'ForOfStatement':
+			if (node.left.type !== 'VariableDeclaration' && mentions(node.left, name)) return true;
+			break;
+		case 'CallExpression': {
+			const { callee } = node;
+			if (
+				callee.type === 'MemberExpression' &&
+				!callee.computed &&
+				callee.object.name === 'Object' &&
+				OBJECT_WRITERS.has(callee.property.name) &&
+				rootOf(node.arguments[0])?.name === name
+			) {
+				return true;
+			}
+			break;
+		}
+	}
+	return Object.values(node).some((value) => isWritten(value, name));
 }
 
 const DEFINE_PLUGIN = /^@craftercms\/studio-ui\/utils\/definePlugin(\.js)?$/;
@@ -194,7 +276,7 @@ async function widgetIdsOf(descriptor) {
 	if (properties.slice(index + 1).some(mayOverride)) return unknown;
 	if (index === -1) return { status: 'ids', ids: [] };
 	const map = await descriptor.resolve(properties[index].value);
-	if (map === none || map === unknown) return unknown;
+	if (map === none || map === unknown || map === nullish) return unknown;
 	const ids = [];
 	for (const property of map.node.properties) {
 		if (property.type !== 'Property' || property.computed) return unknown;

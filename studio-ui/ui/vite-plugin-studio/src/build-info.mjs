@@ -48,6 +48,14 @@ function findUp(start, relativePath) {
 	}
 }
 
+/**
+ * The `craftercms-plugin.yaml` the build reads for `root`, or `null`. The preset registers it with the bundler as a
+ * watch dependency (it is read here, not imported, so Rollup's module graph doesn't know it), so that editing only the
+ * YAML (a new `version`, an added CrafterCMS release) rebuilds the stamp in watch mode.
+ * @param {string} root
+ */
+export const findPluginYaml = (root) => findUp(root, 'craftercms-plugin.yaml');
+
 const formatVersion = (version) => [version.major, version.minor ?? 0, version.patch ?? 0].join('.');
 
 /**
@@ -67,7 +75,7 @@ const formatVersion = (version) => [version.major, version.minor ?? 0, version.p
  */
 export function createBuildInfo(root, warn, studioUiFrom = root) {
 	const build = { pluginId: null, pluginVersion: null, crafterCmsVersions: [], studioUi: null, productVersions: [] };
-	const yamlFile = findUp(root, 'craftercms-plugin.yaml');
+	const yamlFile = findPluginYaml(root);
 	if (!yamlFile) {
 		warn(
 			`craftercms-plugin.yaml not found above ${root}; the plugin id, version and supported CrafterCMS versions are unknown.`
@@ -80,8 +88,18 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 			const versions = plugin.crafterCmsVersions ?? [];
 			// The list feeds the coverage check below and Studio's compatibility check; a malformed one is reported
 			// and left empty rather than stamped as is.
-			if (!Array.isArray(versions) || !versions.every((version) => Number.isInteger(version?.major))) {
-				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions');
+			// The same shape Studio accepts when it reads the manifest (`toPluginStamp` in services/plugin.ts): an integer
+			// `major`, and `minor` / `patch` either omitted or integers. A bad one stamped as is would make Studio report
+			// a mismatch with every release, or drop the manifest, for a typo in the YAML.
+			const isOptionalInteger = (value) => value === undefined || Number.isInteger(value);
+			if (
+				!Array.isArray(versions) ||
+				!versions.every(
+					(version) =>
+						Number.isInteger(version?.major) && isOptionalInteger(version.minor) && isOptionalInteger(version.patch)
+				)
+			) {
+				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions, each a whole number');
 			}
 			build.crafterCmsVersions = versions;
 			// What the preset writes reads Studio's libraries from `craftercms.modules`, which Studio has from 5.0 (4.5

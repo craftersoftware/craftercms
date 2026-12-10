@@ -27,6 +27,7 @@
  * - two plugin installs that share a descriptor id: merged the same way, with one console warning per id naming both
  *   folders. `importPlugin` resolves, so the loaders carry on;
  * - no install identity (no source, or no plugin id in it): merges as in 4.x, silently.
+ * - an asset whose request fails is dropped from the page's dedupe record, so a later registration asks for it again.
  * It also covers how the loaders' ids compare: the ui.xml `id` and the form definition's `pluginId` name the same
  * install when they differ only in surrounding spaces or in `/` versus `.`. Expected asset URLs come from
  * `buildFileUrl`, so the tests hold for either plugin file URL form (query string today, path style with #9656).
@@ -55,17 +56,25 @@ const unique = (prefix: string) => `${prefix}-${counter++}`;
 
 type Element = { tag: string; attributes: Record<string, string> };
 let appended: Element[];
+// The nodes `appendChild` received, so a test can settle their load (`onload`) or fail it (`onerror`).
+let appendedNodes: { onload?: (event: unknown) => void; onerror?: (event: unknown) => void }[];
 const globals = globalThis as { document?: unknown };
 
 // A fake document that records what appendStylesheet/appendScript add to <head>.
 beforeEach(() => {
 	appended = [];
+	appendedNodes = [];
 	globals.document = {
 		createElement: (tag: string) => {
 			const element = { tag, attributes: {} as Record<string, string> };
 			return { ...element, setAttribute: (name: string, value: string) => (element.attributes[name] = value), element };
 		},
-		head: { appendChild: (node: { element: Element }) => appended.push(node.element) }
+		head: {
+			appendChild: (node: { element: Element }) => {
+				appendedNodes.push(node);
+				appended.push(node.element);
+			}
+		}
 	};
 });
 
@@ -149,6 +158,19 @@ describe('the same id from the same plugin install (another file or entry of the
 		registerPlugin(plugin, folder(id));
 		assert.equal(appended.length, 2);
 		assert.equal(hrefs()[1], 'https://cdn.example.com/x.js', 'absolute URLs are used as written');
+	});
+
+	it('adds an asset again after its first request failed, and keeps one that loaded deduplicated', async () => {
+		const [failing, loading] = ['https://cdn.example.com/down.js', 'https://cdn.example.com/up.js'];
+		const [a, b, c] = [unique('org.example.assetsA'), unique('org.example.assetsB'), unique('org.example.assetsC')];
+		registerPlugin({ id: a, scripts: [failing, loading] } as PluginDescriptor, folder(a));
+		appendedNodes[0].onerror?.(new Event('error'));
+		appendedNodes[1].onload?.(new Event('load'));
+		await Promise.resolve(); // the rejection handler that drops the failed key runs in a microtask
+		registerPlugin({ id: b, scripts: [failing, loading] } as PluginDescriptor, folder(b));
+		assert.deepEqual(hrefs(), [failing, loading, failing], 'only the failed one is requested again');
+		registerPlugin({ id: c, scripts: [failing] } as PluginDescriptor, folder(c));
+		assert.equal(appended.length, 3, 'a request still in flight is not repeated');
 	});
 
 	it('treats the ui.xml id and the form definition pluginId as one install when they differ in spaces or / versus .', () => {

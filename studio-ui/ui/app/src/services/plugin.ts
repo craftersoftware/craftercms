@@ -413,13 +413,20 @@ function notifySharedId(id: string, first: string, second: string): void {
 	);
 }
 
-// Assets already added to the page. A file imported again (widgets, then the forms engine) registers again, and two
-// files of a plugin may list the same stylesheet; either way the page gets each one once.
+// Assets added to the page, by key (the URL, or the attributes object as JSON): present while loading and once loaded.
+// A file imported again (widgets, then the forms engine) registers again, and two files of a plugin may list the same
+// stylesheet; either way the page gets each one once. A load that fails is removed (see `appendPluginAssets`), so a
+// later registration of the same asset tries again instead of trusting a request that never produced the file.
 const appendedAssets = new Set<string>();
 
 /**
  * Adds a plugin file's `stylesheets` and `scripts` to the page, resolving relative names against that file's own
  * folder. Absolute (http/https) URLs and attribute objects are used as written.
+ *
+ * Registration never waits for assets, so the append promises are not returned. A rejected one (the request failed,
+ * e.g. a server that was briefly down) drops its key from `appendedAssets`: plugin B declaring the asset that plugin A's
+ * failed load left behind would otherwise never request it. Successful loads stay deduplicated. The failed element
+ * stays in the document (it is inert), and the browser has already reported the failed request in the console.
  */
 function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder | undefined): void {
 	if (!plugin.stylesheets?.length && !plugin.scripts?.length) return;
@@ -431,20 +438,14 @@ function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder 
 	}
 	const resolve = <T>(asset: string | T): string | T =>
 		typeof asset === 'string' && !hasProtocol(asset) ? buildFileUrl({ ...source, file: asset }) : asset;
-	const once = (asset: unknown): boolean => {
+	const addOnce = (asset: string | object, append: (asset: string | object) => Promise<Event>): void => {
 		const key = typeof asset === 'string' ? asset : JSON.stringify(asset);
-		if (appendedAssets.has(key)) return false;
+		if (appendedAssets.has(key)) return;
 		appendedAssets.add(key);
-		return true;
+		append(asset).catch(() => appendedAssets.delete(key));
 	};
-	plugin.stylesheets
-		?.map(resolve)
-		.filter(once)
-		.forEach((href) => appendStylesheet(href));
-	plugin.scripts
-		?.map(resolve)
-		.filter(once)
-		.forEach((src) => appendScript(src));
+	plugin.stylesheets?.map(resolve).forEach((href) => addOnce(href, appendStylesheet));
+	plugin.scripts?.map(resolve).forEach((src) => addOnce(src, appendScript));
 }
 
 /**

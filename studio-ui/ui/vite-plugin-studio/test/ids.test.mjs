@@ -59,13 +59,28 @@ describe('applyBuildInfo', () => {
 		for (const descriptor of [
 			Object.freeze({ id: 'x' }),
 			Object.seal({ id: 'x' }),
-			Object.defineProperty({}, 'id', { value: 'x', enumerable: true })
+			Object.defineProperty({}, 'id', { value: 'x', enumerable: true }),
+			// A setter is no promise that the value is stored (here it is dropped), so these get a copy too.
+			{
+				get id() {
+					return 'old';
+				},
+				set id(value) {}
+			},
+			{
+				id: 'x',
+				get build() {
+					return undefined;
+				},
+				set build(value) {}
+			}
 		]) {
 			const result = applyBuildInfo(descriptor, build);
 			assert.notEqual(result, descriptor);
 			assert.equal(result.build, build);
 			assert.equal(result.id, 'org.example.plugin');
 			assert.equal(descriptor.build, undefined);
+			assert.equal(Object.getOwnPropertyDescriptor(result, 'id').value, 'org.example.plugin', 'a plain data property');
 		}
 	});
 
@@ -138,6 +153,32 @@ const project = createProject({
 	// A later spread replaces \`widgets\`; a spread before it, or a key written twice, does not change the reading.
 	'src/overridden.js': `
 		export default { widgets: { Panel: 'panel' }, ...{ widgets: { 'org.example.plugin.Panel': 'panel' } } };
+	`,
+	// Studio loads the default export when \`plugin\` is null, so that is the descriptor to check.
+	'src/nullish.js': `
+		export const plugin = null;
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// Writes after the declaration: the first map is not what Studio receives.
+	'src/reassigned.js': `
+		let widgets = { Panel: 'panel' };
+		widgets = { 'org.example.plugin.Panel': 'panel' };
+		export default { id: 'org.example.plugin', widgets };
+	`,
+	'src/mutated.js': `
+		const widgets = { 'org.example.plugin.Panel': 'panel' };
+		widgets.Other = 'other';
+		export default { id: 'org.example.plugin', widgets };
+	`,
+	'src/assigned.js': `
+		const widgets = { 'org.example.plugin.Panel': 'panel' };
+		Object.assign(widgets, { Other: 'other' });
+		export default { id: 'org.example.plugin', widgets };
+	`,
+	// A \`let\` nothing writes to keeps its literal reading.
+	'src/unchanged-let.js': `
+		let widgets = { Panel: 'panel' };
+		export default { id: 'org.example.plugin', widgets };
 	`,
 	'src/last-wins.js': `
 		const base = { id: 'org.example.plugin' };
@@ -214,6 +255,27 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/overridden.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]overridden\.js/);
+		});
+
+		it('checks the default descriptor when the plugin export is null', async () => {
+			const { warnings } = await build('src/nullish.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]nullish\.js: Panel\n/);
+			await assert.rejects(build('src/nullish.js', { widgetIdPrefix: 'error' }), /src[\\/]nullish\.js: Panel/);
+		});
+
+		for (const file of ['reassigned', 'mutated', 'assigned']) {
+			it(`cannot check widgets whose map the module writes to after declaring it (${file})`, async () => {
+				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], new RegExp(`Cannot check the widget ids of src[\\\\/]${file}\\.js`));
+			});
+		}
+
+		it('still reads a let that nothing writes to', async () => {
+			const { warnings } = await build('src/unchanged-let.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]unchanged-let\.js: Panel\n/);
 		});
 
 		it('reads the last widgets written, each id once', async () => {

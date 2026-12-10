@@ -43,7 +43,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
-import { createBuildInfo } from './src/build-info.mjs';
+import { createBuildInfo, findPluginYaml } from './src/build-info.mjs';
 import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
@@ -247,6 +247,10 @@ export default function studioPlugin(options = {}) {
 		},
 		buildStart() {
 			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(message), buildDir ?? process.cwd());
+			// The stamp is derived from the YAML, which no module imports: without this a watch build wouldn't notice a
+			// change to it. An unreadable one is still watched, so fixing it rebuilds (the warning above says what's wrong).
+			const yamlFile = findPluginYaml(root ?? process.cwd());
+			if (yamlFile) this.addWatchFile(yamlFile);
 			warned.clear();
 			foreignWidgetIds.clear();
 		},

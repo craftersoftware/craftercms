@@ -18,13 +18,17 @@
 // malformed craftercms-plugin.yaml or @craftercms/studio-ui package.json is a warning, and the fields it would have
 // filled stay empty. Also covers the two checks of the preset's inputs: a YAML that lists CrafterCMS releases before 5.0
 // (the output needs Studio 5's craftercms.modules) is a warning, and `root` (where the YAML is searched from) never
-// hides an installed studio-ui.
+// hides an installed studio-ui. A version component that isn't a whole number is rejected as Studio's manifest reader
+// would (`minor` and `patch` may be omitted), and the YAML is registered as a watch file so a change to it alone
+// rebuilds the stamp.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBuildInfo } from '../src/build-info.mjs';
+import { rollup } from 'rollup';
+import { createBuildInfo, findPluginYaml } from '../src/build-info.mjs';
+import studioPlugin from '../index.mjs';
 import { createProject } from './helpers.mjs';
 
 const yaml = `
@@ -84,6 +88,40 @@ describe('createBuildInfo', () => {
 		assert.deepEqual(build.crafterCmsVersions, []);
 		assert.equal(warnings.length, 1);
 		assert.match(warnings[0], /crafterCmsVersions must be a list/);
+	});
+});
+
+describe('the version components of crafterCmsVersions', () => {
+	const yamlWith = (entry) => `plugin:\n    id: x\n    crafterCmsVersions:\n        - ${entry}\n`;
+
+	for (const entry of ['{ major: 5, minor: nope }', '{ major: 5, minor: 0, patch: 1.5 }', '{ major: 5, minor: }']) {
+		it(`rejects ${entry}, as Studio's manifest reader would`, () => {
+			const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': yamlWith(entry) }));
+			assert.deepEqual(build.crafterCmsVersions, []);
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /crafterCmsVersions must be a list/);
+		});
+	}
+
+	it('accepts a version without minor or patch', () => {
+		const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': yamlWith('{ major: 5 }') }));
+		assert.deepEqual(build.crafterCmsVersions, [{ major: 5 }]);
+		assert.deepEqual(warnings, []);
+	});
+});
+
+describe('the YAML as a watch dependency', () => {
+	it('is found above the build root, or is null', () => {
+		const root = projectWith({ 'craftercms-plugin.yaml': yaml, 'src/index.js': 'export default {};' });
+		assert.equal(findPluginYaml(join(root, 'src')), join(root, 'craftercms-plugin.yaml'));
+		assert.equal(findPluginYaml(mkdtempSync(join(tmpdir(), 'vite-plugin-studio-none-'))), null);
+	});
+
+	it('is in the files Rollup watches, so editing only the YAML rebuilds', async () => {
+		const root = projectWith({ 'craftercms-plugin.yaml': yaml, 'src/index.js': 'export default { id: "x" };' });
+		const bundle = await rollup({ input: join(root, 'src/index.js'), plugins: [studioPlugin({ root })] });
+		assert.ok(bundle.watchFiles.includes(join(root, 'craftercms-plugin.yaml')));
+		await bundle.close();
 	});
 });
 
