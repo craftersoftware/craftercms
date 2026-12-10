@@ -57,6 +57,8 @@ let current: ObtainAuthTokenResponse = {
 	token: null
 };
 let refreshInterval;
+// The server's absolute session deadline of the last token, the identity of the session limit (see getTokenSchedule).
+let serverSessionExpiresAt: number | null = null;
 let isProduction = process.env.PRODUCTION !== 'development';
 let siteSocketClient: Client;
 let rootSocketClient: Client;
@@ -145,8 +147,9 @@ const authTokenQueue = createAuthTokenQueue({
 		// Convert on this clock, and keep the previous session expiry when the server limit did not move, before
 		// scheduling the refresh and before tabs store the token.
 		const receivedAt = Date.now();
-		const schedule = getTokenSchedule(token, SESSION_TIMEOUT_WARNING_MS, receivedAt, current);
+		const schedule = getTokenSchedule(token, SESSION_TIMEOUT_WARNING_MS, receivedAt, current, serverSessionExpiresAt);
 		current = schedule.current;
+		serverSessionExpiresAt = schedule.serverSessionExpiresAt;
 		broadcast(sharedWorkerToken(current));
 		refreshInterval = schedule.refreshInterval;
 		if (clients.length) {
@@ -182,6 +185,7 @@ function clearCurrent() {
 	status = '';
 	current.token = null;
 	current.expiresAt = null;
+	serverSessionExpiresAt = null;
 }
 
 function isExpired(time = Date.now()) {
