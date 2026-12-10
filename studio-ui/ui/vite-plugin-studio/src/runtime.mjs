@@ -31,7 +31,8 @@ function isPlainObject(value) {
 // Whether `object[key] = value` stores `value` in strict mode code (which every ES module is) instead of throwing: a
 // writable data property, or a key the object can still add. An accessor is not trusted even when it has a setter,
 // because nothing says the setter stores what it is given (`set id(value) {}` is accepted and ignored), and the stamp
-// has to land: Studio registers the descriptor under its `id`, and finds the build info in `build`.
+// has to land: Studio finds the build info in `build`, and registers the descriptor under its `id` (filled in when the
+// author left it out).
 function canSet(object, key) {
 	const property = Object.getOwnPropertyDescriptor(object, key);
 	return property ? Boolean(property.writable) : Object.isExtensible(object);
@@ -67,22 +68,26 @@ export function stampEntry(entry, build) {
  * spec W2 and W15; see {@link stampEntry}):
  * - `build`: what the plugin was built for, so Studio finds it in the plugin's own code. It is attached whether or not
  *   the author called `definePlugin`, which stays a plain typing helper.
- * - `id`: the plugin id of `craftercms-plugin.yaml`, so the descriptor and the installed plugin always agree. Without
- *   one (no YAML) the id is left alone.
+ * - `id`, only when the descriptor has none (missing, `null` or `''`): the plugin id of `craftercms-plugin.yaml`, so the
+ *   plugin still registers. An id the author wrote is kept (decision D-55, reversing the first half of D12): one
+ *   package may ship several plugins, each bundle under its own id, and `build.pluginId` is what links a bundle to the
+ *   package it was installed with. Without a YAML there is nothing to fill it with.
  *
  * Widget ids are never renamed: the build can't rewrite the site's `ui.xml`, which references them, so the preset
- * only reports ids that don't start with the plugin id (see src/widget-ids.mjs and the `widgetIdPrefix` option).
+ * only reports ids that start with neither the descriptor id nor the plugin id (see src/widget-ids.mjs and the
+ * `widgetIdPrefix` option).
  *
  * The properties are set on the author's own object, so its identity, getters and later changes to it are what
  * Studio sees: the descriptor belongs to the plugin, nothing outside it is touched. When the object can't take them
- * (frozen, sealed, a read-only `id`, or a getter / setter for `id` or `build`, whose setter may not store the value),
- * a stamped shallow copy is returned and the original is left as it is.
+ * (frozen, sealed, a getter / setter for `build`, or, when the id is filled in, a read-only `id` or one with a getter /
+ * setter, whose setter may not store the value), a stamped shallow copy is returned and the original is left as it is.
  * An export that isn't a plain object (a function, a class, an instance) is not a descriptor the build can
  * recognise, so it is returned unchanged and the plugin shows as Unknown in Studio.
  */
 export function applyBuildInfo(descriptor, build) {
 	if (!isPlainObject(descriptor)) return descriptor;
-	const updates = build.pluginId ? { build, id: build.pluginId } : { build };
+	const hasId = descriptor.id !== undefined && descriptor.id !== null && descriptor.id !== '';
+	const updates = build.pluginId && !hasId ? { build, id: build.pluginId } : { build };
 	const target = Object.keys(updates).every((key) => canSet(descriptor, key)) ? descriptor : { ...descriptor };
 	return Object.assign(target, updates);
 }

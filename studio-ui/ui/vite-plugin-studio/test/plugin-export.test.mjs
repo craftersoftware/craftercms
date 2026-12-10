@@ -69,7 +69,7 @@ for (const [name, run] of Object.entries(tools)) {
 			const { module, warnings } = await build('src/named.js');
 			assert.equal(module.default, undefined, 'no default export is added');
 			assert.equal(module.plugin.build.pluginId, 'org.example.plugin');
-			assert.equal(module.plugin.id, 'org.example.plugin');
+			assert.equal(module.plugin.id, 'x', "the author's id is kept (D-55)");
 			assert.deepEqual(exportWarnings(warnings), []);
 		});
 

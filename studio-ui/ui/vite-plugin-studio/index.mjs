@@ -82,9 +82,10 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
  * @returns {import('rollup').Plugin & { enforce: 'pre' }}
  */
 export default function studioPlugin(options = {}) {
-	// What to do with widget ids that don't start with `<pluginId>.` (#9655, spec W15). The build can't rewrite the
-	// site's ui.xml, which references widgets by id, so it never renames them; 'warn' tells the author, and 'error' lets
-	// a team enforce the convention in CI.
+	// What to do with widget ids that start with neither `<descriptor id>.` nor `<pluginId>.` (#9655, spec W15, D-55:
+	// one package may ship several plugins, each with its own id, so either one names the widget's plugin). The build
+	// can't rewrite the site's ui.xml, which references widgets by id, so it never renames them; 'warn' tells the
+	// author, and 'error' lets a team enforce the convention in CI.
 	const widgetIdPrefix = options.widgetIdPrefix ?? 'warn';
 	if (widgetIdPrefix !== 'warn' && widgetIdPrefix !== 'error') {
 		throw new Error(`[studio] widgetIdPrefix must be 'warn' or 'error', not ${JSON.stringify(widgetIdPrefix)}.`);
@@ -106,7 +107,8 @@ export default function studioPlugin(options = {}) {
 	// names). A changed module is transformed again, which replaces its entry; a deleted one is dropped in `watchChange`
 	// (D-43).
 	const transformed = new Map();
-	// Per entry file, the widget ids that don't start with the plugin id; reported together in generateBundle.
+	// Per entry file, the widget ids that start with neither its descriptor id nor the plugin id; reported together in
+	// generateBundle.
 	const foreignWidgetIds = new Map();
 
 	function warnOnce(context, message) {
@@ -177,10 +179,12 @@ export default function studioPlugin(options = {}) {
 		if (result.status === 'unknown') {
 			warnOnce(
 				context,
-				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with "${build.pluginId}.".`
+				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with the descriptor id or "${build.pluginId}.".`
 			);
 		} else if (result.status === 'ids') {
-			const foreign = result.ids.filter((id) => !id.startsWith(`${build.pluginId}.`));
+			// The descriptor id when the build can read it, and always the package's YAML id.
+			const prefixes = [result.descriptorId, build.pluginId].filter(Boolean).map((id) => `${id}.`);
+			const foreign = result.ids.filter((id) => !prefixes.some((prefix) => id.startsWith(prefix)));
 			if (foreign.length) foreignWidgetIds.set(name, foreign);
 		}
 	}
@@ -348,7 +352,7 @@ export default function studioPlugin(options = {}) {
 			}
 			if (foreignWidgetIds.size) {
 				const list = [...foreignWidgetIds].map(([file, ids]) => `${file}: ${ids.join(', ')}`).join('\n');
-				const message = `Widget ids should start with the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
+				const message = `Widget ids should start with their descriptor's id or the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
 				if (widgetIdPrefix === 'error') this.error(message);
 				this.warn(`${message} Set widgetIdPrefix: 'error' to fail the build instead.`);
 			}

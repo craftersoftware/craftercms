@@ -375,8 +375,9 @@ export function isPluginRegistered(plugin: PluginDescriptor): boolean {
  * calls). Studio installs a plugin under `/config/studio/static-assets/plugins/${id as folders}/`
  * (`studio.configuration.plugin.base.pattern`) and each of its entries under a `{type}/{name}/` folder there: the
  * widget library, form control and data source of craftercms/authoring-ui-plugin-examples#7 are `library`,
- * `control/apod` and `datasource/apod-image` of one plugin, and the preset stamps the YAML id on all three (spec W15).
- * So type, name and file tell entries apart, not plugins. Nor does the site: the `plugins` registry lives as long as the
+ * `control/apod` and `datasource/apod-image` of one plugin. So type, name and file tell entries apart, not plugins.
+ * The descriptor id doesn't name the install either: a preset build keeps the id its author wrote (D-55), so one
+ * install may register several ids, and two installs may register the same one. Nor does the site: the `plugins` registry lives as long as the
  * page, and switching sites (`changeSite`) doesn't reload it, so the same plugin installed in two sites is one
  * registration (craftersoftware/craftercms#9655, decision D-24).
  *
@@ -401,8 +402,9 @@ const sharedAcrossInstalls = new Set<string>();
  * Two plugin installs that give their descriptors the same id (#9655, D-24). Studio merges them, as it always has:
  * refusing a repeated id is out of scope for #9655, and a skipped plugin would be a harder failure than a mixed record.
  * The warning names both folders so the author can tell why a widget, control or data source seems to belong to
- * another plugin. Plugins built with `@craftercms/vite-plugin-studio` can't get here by accident: their descriptor id is
- * their own YAML id, which is also their install folder.
+ * another plugin. Preset builds can get here too: `@craftercms/vite-plugin-studio` keeps the descriptor id the author
+ * wrote (D-55), so two packages that pick the same id are merged and warned about like any other plugins. Several
+ * plugins of one package share an install, so they never trigger it.
  */
 function notifySharedId(id: string, first: string, second: string): void {
 	if (sharedAcrossInstalls.has(id)) return;
@@ -449,9 +451,10 @@ function appendPluginAssets(plugin: PluginDescriptor, source: PluginFileBuilder 
 }
 
 /**
- * Registers a plugin descriptor. One id may arrive several times: another entry of the same plugin (each entry of a
- * plugin built with `@craftercms/vite-plugin-studio` carries the YAML id), the same file imported again by another
- * loader (widgets, then the forms engine), or the same plugin from another site after a site switch.
+ * Registers a plugin descriptor. One id may arrive several times: another entry of the same plugin (entries that share
+ * a descriptor id, or that have none and get the YAML id from `@craftercms/vite-plugin-studio`), the same file
+ * imported again by another loader (widgets, then the forms engine), or the same plugin from another site after a site
+ * switch.
  *
  * - **First time:** stores the descriptor with its `source`, registers its widgets, locales, FE `dataSources` and
  *   `controls`, adds its stylesheets and scripts, and runs the version check. Returns `true`.

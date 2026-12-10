@@ -15,8 +15,9 @@
  */
 
 /**
- * Reads the widget ids a plugin declares, at build time, from the JavaScript of its entry file, so the preset can tell
- * the author about ids that don't start with the plugin id (craftersoftware/craftercms#9655, spec W15). The preset
+ * Reads the widget ids a plugin declares, and its descriptor id when it is written as a string, at build time, from the
+ * JavaScript of its entry file, so the preset can tell the author about widget ids that start with neither the
+ * descriptor id nor the plugin id of `craftercms-plugin.yaml` (craftersoftware/craftercms#9655, spec W15, D-55). The preset
  * only reports them: Studio's `ui.xml` references widgets by id, and the build can't rewrite a site's `ui.xml`, so
  * renaming them in the bundle would make the source and the site configuration disagree.
  *
@@ -34,7 +35,11 @@ const MAX_HOPS = 8;
 
 const nameOf = (node) => (node.type === 'Identifier' ? node.name : String(node.value));
 
-/** @typedef {{ status: 'ids', ids: string[] } | { status: 'unknown' } | { status: 'none' }} WidgetIdsResult */
+/**
+ * `descriptorId` is the descriptor's `id` when it is a string the build can read (a literal not overridden by a later
+ * spread or computed key), else `null`, and the caller checks against the YAML id alone.
+ * @typedef {{ status: 'ids', ids: string[], descriptorId: string | null } | { status: 'unknown' } | { status: 'none' }} WidgetIdsResult
+ */
 const unknown = { status: 'unknown' };
 const none = { status: 'none' };
 // The value is statically `null` or `undefined`. Not a result of the analysis: `findWidgetIds` turns it into the export
@@ -269,14 +274,31 @@ function returnsItsArgument(module, callee) {
 const isWidgetsKey = (property) =>
 	property.type === 'Property' && !property.computed && nameOf(property.key) === 'widgets';
 
+const isIdKey = (property) => property.type === 'Property' && !property.computed && nameOf(property.key) === 'id';
+
+// A spread or a computed key may set any key, so a property followed by one (or a key never written, when there is
+// one anywhere) can't be told.
+const mayOverride = (property) => property.type !== 'Property' || property.computed;
+
+// The descriptor's `id` as written: a string literal, or a template without expressions; `null` when it is anything
+// else (a constant, a call), when a later spread or computed key may replace it, or when the author left it out.
+function descriptorIdOf(properties) {
+	const index = properties.findLastIndex(isIdKey);
+	if (index === -1 || properties.slice(index + 1).some(mayOverride)) return null;
+	const value = properties[index].value;
+	if (value.type === 'Literal' && typeof value.value === 'string') return value.value || null;
+	if (value.type === 'TemplateLiteral' && !value.expressions.length) return value.quasis[0].value.cooked || null;
+	return null;
+}
+
 async function widgetIdsOf(descriptor) {
 	const properties = descriptor.node.properties;
+	const descriptorId = descriptorIdOf(properties);
 	// The last `widgets` wins, as at runtime. A spread or a computed key after it (or anywhere, when there is none) may
 	// set `widgets` itself, so the ids are unknown then.
 	const index = properties.findLastIndex(isWidgetsKey);
-	const mayOverride = (property) => property.type !== 'Property' || property.computed;
 	if (properties.slice(index + 1).some(mayOverride)) return unknown;
-	if (index === -1) return { status: 'ids', ids: [] };
+	if (index === -1) return { status: 'ids', ids: [], descriptorId };
 	const map = await descriptor.resolve(properties[index].value);
 	if (map === none || map === unknown || map === nullish) return unknown;
 	const ids = [];
@@ -285,5 +307,5 @@ async function widgetIdsOf(descriptor) {
 		ids.push(nameOf(property.key));
 	}
 	// A key written twice is one widget.
-	return { status: 'ids', ids: [...new Set(ids)] };
+	return { status: 'ids', ids: [...new Set(ids)], descriptorId };
 }

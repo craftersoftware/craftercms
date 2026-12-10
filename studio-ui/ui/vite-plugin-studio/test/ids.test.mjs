@@ -15,8 +15,9 @@
  */
 
 // Covers what src/runtime.mjs does to the descriptor and the plugin and widget ids (craftersoftware/craftercms#9655,
-// spec W15). A built plugin's descriptor id is the plugin id of craftercms-plugin.yaml. Widget ids are never renamed:
-// the ones that don't start with `<pluginId>.` give one build warning listing them, or fail the build with
+// spec W15, D-55). A built plugin keeps the descriptor id its author wrote; one without an id gets the plugin id of
+// craftercms-plugin.yaml, and `build.pluginId` always names the package. Widget ids are never renamed: the ones that
+// start with neither `<descriptor id>.` nor `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
 // or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
 // notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from
@@ -40,11 +41,20 @@ const build = {
 };
 
 describe('applyBuildInfo', () => {
-	it('attaches the build info and sets the plugin id, and leaves the widgets as they are', () => {
+	it("attaches the build info and keeps the author's id and widgets as they are", () => {
 		const widgets = { Panel: () => null };
 		const result = applyBuildInfo({ id: 'something-else', locales: {}, widgets }, build);
-		assert.deepEqual(result, { id: 'org.example.plugin', locales: {}, widgets, build });
+		assert.deepEqual(result, { id: 'something-else', locales: {}, widgets, build });
 		assert.equal(result.widgets, widgets);
+	});
+
+	it('fills in the plugin id when the descriptor has none', () => {
+		for (const descriptor of [{}, { id: undefined }, { id: null }, { id: '' }]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.equal(result, descriptor, 'stamped in place');
+			assert.equal(result.id, 'org.example.plugin');
+			assert.equal(result.build, build);
+		}
 	});
 
 	it('stamps the object it is given, so its identity is kept', () => {
@@ -55,18 +65,11 @@ describe('applyBuildInfo', () => {
 		assert.equal(applyBuildInfo(bare, build), bare);
 	});
 
-	it('stamps a copy of an object that cannot take the properties, and leaves it alone', () => {
+	it('stamps a copy of an object that cannot take the build info, and leaves it alone', () => {
 		for (const descriptor of [
 			Object.freeze({ id: 'x' }),
 			Object.seal({ id: 'x' }),
-			Object.defineProperty({}, 'id', { value: 'x', enumerable: true }),
-			// A setter is no promise that the value is stored (here it is dropped), so these get a copy too.
-			{
-				get id() {
-					return 'old';
-				},
-				set id(value) {}
-			},
+			// A setter is no promise that the value is stored (here it is dropped), so this gets a copy too.
 			{
 				id: 'x',
 				get build() {
@@ -78,9 +81,43 @@ describe('applyBuildInfo', () => {
 			const result = applyBuildInfo(descriptor, build);
 			assert.notEqual(result, descriptor);
 			assert.equal(result.build, build);
-			assert.equal(result.id, 'org.example.plugin');
+			assert.equal(result.id, 'x');
+			assert.equal(descriptor.build, undefined);
+		}
+	});
+
+	it('stamps a copy when the missing id cannot be filled in, and leaves the object alone', () => {
+		for (const descriptor of [
+			Object.freeze({}),
+			Object.defineProperty({}, 'id', { value: '', enumerable: true }),
+			{
+				get id() {
+					return undefined;
+				},
+				set id(value) {}
+			}
+		]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.notEqual(result, descriptor);
+			assert.equal(result.build, build);
 			assert.equal(descriptor.build, undefined);
 			assert.equal(Object.getOwnPropertyDescriptor(result, 'id').value, 'org.example.plugin', 'a plain data property');
+		}
+	});
+
+	it('stamps in place an object whose id it keeps, even when that id is read-only or an accessor', () => {
+		for (const descriptor of [
+			Object.defineProperty({}, 'id', { value: 'x', enumerable: true }),
+			{
+				get id() {
+					return 'x';
+				}
+			}
+		]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.equal(result, descriptor);
+			assert.equal(result.id, 'x');
+			assert.equal(result.build, build);
 		}
 	});
 
@@ -133,6 +170,19 @@ const project = createProject({
 		export default descriptor;
 	`,
 	'src/descriptor.js': `export default { id: 'org.example.plugin', widgets: { Imported: 'imported' } };`,
+	// One package, several plugins (D-55): a bundle with its own id; its widgets may start with it or with the YAML id.
+	'src/own-id.js': `
+		export default {
+			id: 'org.example.other',
+			widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared', 'com.foreign.Panel': 'foreign' }
+		};
+	`,
+	// An id the build can't read as a string: only the YAML id counts.
+	'src/unread-id.js': `
+		const id = 'org.example.other';
+		export default { id, widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared' } };
+	`,
+	'src/no-id.js': `export default { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
@@ -211,10 +261,10 @@ for (const [name, run] of Object.entries(tools)) {
 	};
 
 	describe(`ids in a built plugin on ${name}`, () => {
-		it('gives the descriptor the YAML id and leaves the widget ids as written', async () => {
+		it("keeps the author's descriptor id and the widget ids as written", async () => {
 			const { output } = await build('src/index.js');
 			const { default: descriptor } = await evaluate(project, output, registry);
-			assert.equal(descriptor.id, 'org.example.plugin');
+			assert.equal(descriptor.id, 'Yoast');
 			assert.deepEqual(Object.keys(descriptor.widgets), ['Panel', 'org.example.plugin.Other', 'org.example.pluginX']);
 			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
 		});
@@ -231,6 +281,29 @@ for (const [name, run] of Object.entries(tools)) {
 				build('src/index.js', { widgetIdPrefix: 'error' }),
 				/src[\\/]index\.js: Panel, org\.example\.pluginX/
 			);
+		});
+
+		it('gives a descriptor without an id the YAML id', async () => {
+			const { output, warnings } = await build('src/no-id.js', { widgetIdPrefix: 'error' });
+			const { default: descriptor } = await evaluate(project, output, registry);
+			assert.equal(descriptor.id, 'org.example.plugin');
+			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
+			assert.deepEqual(warnings, []);
+		});
+
+		it('accepts widget ids that start with the descriptor id or the plugin id, and lists the others', async () => {
+			const { output, warnings } = await build('src/own-id.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]own-id\.js: com\.foreign\.Panel\n/);
+			const { default: descriptor } = await evaluate(project, output, registry);
+			assert.equal(descriptor.id, 'org.example.other');
+			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
+		});
+
+		it('checks against the plugin id alone when the descriptor id is not written as a string', async () => {
+			const { warnings } = await build('src/unread-id.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]unread-id\.js: org\.example\.other\.Panel\n/);
 		});
 
 		it('says nothing when every widget id starts with the plugin id', async () => {
