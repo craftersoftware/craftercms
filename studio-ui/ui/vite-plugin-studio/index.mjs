@@ -42,7 +42,7 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
-import { contractExportsOf } from './src/contract.mjs';
+import { contractOf } from './src/contract.mjs';
 import { createBuildInfo, findPluginYaml, findStudioUi } from './src/build-info.mjs';
 import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
@@ -91,6 +91,8 @@ export default function studioPlugin(options = {}) {
 	}
 	// Read from the installed studio-ui's contract.json at buildStart (src/contract.mjs); before that, no map.
 	let contractExports = options.contractExports ?? (() => undefined);
+	// Shared-library subpaths Studio does not serve, from the same contract.json (D-56); importing one fails the build.
+	let notProvided = new Set();
 	// Outside the contract, a studio-ui import is bundled like any other dependency.
 	const isShared = (specifier) =>
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
@@ -254,9 +256,9 @@ export default function studioPlugin(options = {}) {
 			const yamlFile = findPluginYaml(root ?? process.cwd());
 			if (yamlFile) this.addWatchFile(yamlFile);
 			// The same studio-ui the build info describes (#9655, spec W4).
-			if (!options.contractExports) {
-				contractExports = contractExportsOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
-			}
+			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
+			if (!options.contractExports) contractExports = contract.exportsOf;
+			notProvided = contract.notProvided;
 			warned.clear();
 			foreignWidgetIds.clear();
 		},
@@ -295,6 +297,13 @@ export default function studioPlugin(options = {}) {
 					);
 				}
 				return null;
+			}
+			if (notProvided.has(source)) {
+				// It can't be read from Studio (the registry would throw when the plugin loads) nor bundled (a second copy
+				// of the library's internals, which generateBundle rejects), so the build stops here, at the import.
+				this.error(
+					`Studio does not provide "${source}" to plugins (craftercms.modules), so a plugin that imports it fails to load. Import what you need from "${packageName(source)}" itself if it exports it, or write it in the plugin.`
+				);
 			}
 			if (!importer) return null;
 			const names = [...importedNames(this, importer, source)].filter((name) => name !== 'default').sort();

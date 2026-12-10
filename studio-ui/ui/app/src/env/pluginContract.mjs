@@ -100,3 +100,41 @@ export const contract = Object.freeze([
 	// The typing helper for plugin descriptors (spec W2).
 	{ path: 'utils/definePlugin', since: '6.0.0', exports: ['default', 'definePlugin'] }
 ]);
+
+/**
+ * Subpaths of the shared libraries (spec D3) that `craftercms.modules` does not serve, although the preset shares their
+ * package with its subpaths (#9655, spec W4; decision D-56). Studio answers a deep `@mui/*` import from the package's
+ * barrel (`fromBarrel` in env/modules.ts), which is only right when the barrel has what the file exports: these files
+ * have a default export the barrel lacks under any name `fromBarrel` tries, or (answered with the barrel itself) named
+ * exports it lacks, such as the 59 translations of `@mui/material/locale`. Answering them would hand a plugin the
+ * barrel, or `undefined` members, with no error.
+ *
+ * `contract.json` lists them, so the preset fails the build of a plugin that imports one, naming it; at runtime the
+ * registry returns `undefined` for them, so a plugin built without that check fails at load by name too. They are not
+ * imported one by one to serve them because the registry is synchronous: everything it serves is in Studio's startup
+ * bundle (`@mui/material/locale` alone is about 130 kB of source), and none is needed by Studio itself. Serving any of
+ * them later is an addition, not a breaking change.
+ *
+ * Kept complete for the installed MUI by env/modules.test.ts, which checks every subpath in the packages' `exports`.
+ * @type {ReadonlyArray<string>}
+ */
+export const unprovidedSubpaths = Object.freeze([
+	'@mui/material/ButtonBase/TouchRipple',
+	'@mui/material/DefaultPropsProvider',
+	'@mui/material/locale',
+	'@mui/material/useLazyRipple',
+	'@mui/material/zero-styled',
+	'@mui/system/DefaultPropsProvider',
+	'@mui/system/InitColorSchemeScript',
+	'@mui/system/cssGrid',
+	'@mui/system/cssVars',
+	'@mui/system/memoize',
+	'@mui/system/merge',
+	'@mui/system/propsToClassKey',
+	'@mui/utils/appendOwnerState',
+	'@mui/utils/isHostComponent',
+	'@mui/utils/mergeSlotProps',
+	'@mui/utils/omitEventHandlers',
+	'@mui/utils/useLocalStorageState',
+	'@mui/utils/useRovingTabIndex'
+]);

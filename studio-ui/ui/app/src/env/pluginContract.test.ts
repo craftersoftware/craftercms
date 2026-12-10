@@ -23,7 +23,7 @@
  *   the legacy namespaces join it in W8). The preset declares these names on Studio's module, so a name missing from
  *   the list is missing in plugins built with Rolldown, and an extra one is a name plugins cannot get.
  * - Each path is a module of the package, under the package name the contract uses, and `contract.json` lists the
- *   same specifiers with the same names.
+ *   same specifiers with the same names, and the shared-library subpaths the registry does not serve (D-56).
  * The `exports` map and its resolution by real tools are covered in env/packageExports.test.ts.
  */
 
@@ -33,7 +33,7 @@ import { describe, it } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 // The registry reaches the Redux store through the hooks, which reads `window` when it loads.
 import '../../test/stringListDomSetup.mjs';
-import { contract, studioUiPackageName } from './pluginContract.mjs';
+import { contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
 import { contractJsonOf } from '../../scripts/packageExports.mjs';
 
 const { modules, contractModules } = await import('./modules.ts');
@@ -89,6 +89,7 @@ describe('contract.json', () => {
 			modules: listed
 		} = contractJsonOf({
 			contract,
+			unprovidedSubpaths,
 			packageName: studioUiPackageName,
 			version: '6.0.0'
 		});
@@ -98,5 +99,16 @@ describe('contract.json', () => {
 			listed,
 			Object.fromEntries(contract.map(({ path, since, exports }) => [specifierOf(path), { since, exports }]))
 		);
+	});
+
+	it('lists the subpaths the registry does not serve, which the preset rejects at build time', () => {
+		const { notProvided } = contractJsonOf({
+			contract,
+			unprovidedSubpaths,
+			packageName: studioUiPackageName,
+			version: '6.0.0'
+		});
+		assert.deepEqual(notProvided, [...unprovidedSubpaths]);
+		for (const specifier of notProvided) assert.equal(modules.has(specifier), false, specifier);
 	});
 });

@@ -57,7 +57,9 @@ const peerDeps = [
 // depends on the files in the build, so this runs once everything but the worker is copied there (see `run`). The
 // worker (`shared-worker.js`, written by build:worker:npm afterwards) is matched by the map's `./*.js`.
 async function createPackageFile() {
-	const { contract } = await import(pathToFileURL(path.join(srcPath, 'env', 'pluginContract.mjs')).href);
+	const { contract, unprovidedSubpaths } = await import(
+		pathToFileURL(path.join(srcPath, 'env', 'pluginContract.mjs')).href
+	);
 	const { contractJsonOf, exportsMapOf } = await import(pathToFileURL(path.join(__dirname, 'packageExports.mjs')).href);
 	const appPackageContent = await fse.readFile(path.resolve(packagePath, './package.json'), 'utf8');
 	const appPackage = JSON.parse(appPackageContent);
@@ -104,7 +106,7 @@ async function createPackageFile() {
 	await fse.writeFile(targetPath, JSON.stringify(newPackageData, null, 2), { flag: 'w+', encoding: 'utf8' });
 	console.log(`Created package.json`);
 
-	const contractJson = contractJsonOf({ contract, packageName: name, version });
+	const contractJson = contractJsonOf({ contract, unprovidedSubpaths, packageName: name, version });
 	await fse.writeFile(path.resolve(buildPath, './contract.json'), JSON.stringify(contractJson, null, 2), 'utf8');
 	console.log(`Created contract.json`);
 }

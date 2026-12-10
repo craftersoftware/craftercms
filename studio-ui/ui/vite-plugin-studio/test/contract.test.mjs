@@ -19,12 +19,13 @@
 // dependencies and `@mui/icons-material` are never reported. With a map, an import outside it stays bundled and is
 // reported once, and the names the map lists are exported even when no importer mentions them. The map is read from
 // the installed studio-ui's `contract.json`; the last block writes that file with Studio's own packaging code from
-// Studio's contract file, so a change to the file's shape on either side fails here.
+// Studio's contract file, so a change to the file's shape on either side fails here. Its `notProvided` list (D-56) makes
+// an import of a shared-library subpath Studio does not serve a build error.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
 import { codeOf, createProject, evaluate, markers, tools } from './helpers.mjs';
-import { contract, studioUiPackageName } from '../../app/src/env/pluginContract.mjs';
+import { contract, studioUiPackageName, unprovidedSubpaths } from '../../app/src/env/pluginContract.mjs';
 import { contractJsonOf } from '../../app/scripts/packageExports.mjs';
 
 const project = createProject({
@@ -100,7 +101,12 @@ for (const [name, build] of Object.entries(tools)) {
 }
 
 // What Studio's packaging writes (ui/app/scripts/package.js), from Studio's contract file.
-const studioContractJson = contractJsonOf({ contract, packageName: studioUiPackageName, version: '6.0.0' });
+const studioContractJson = contractJsonOf({
+	contract,
+	unprovidedSubpaths,
+	packageName: studioUiPackageName,
+	version: '6.0.0'
+});
 const installed = (contractJson) =>
 	createProject({
 		'node_modules/@craftercms/studio-ui/contract.json':
@@ -113,10 +119,18 @@ const installed = (contractJson) =>
 		`
 	});
 const withMap = installed(studioContractJson);
+const withUnprovidedImport = createProject({
+	'node_modules/@craftercms/studio-ui/contract.json': JSON.stringify(studioContractJson),
+	'src/index.js': `
+		import { zhCN } from '@mui/material/locale';
+		export default { id: 'test', ui: [zhCN] };
+	`
+});
 const withBrokenMap = installed('{ "name": "@craftercms/studio-ui" }');
 after(() => {
 	withMap.dispose();
 	withBrokenMap.dispose();
+	withUnprovidedImport.dispose();
 });
 
 for (const [name, build] of Object.entries(tools)) {
@@ -141,6 +155,13 @@ for (const [name, build] of Object.entries(tools)) {
 				'@craftercms/studio-ui/utils/definePlugin': { definePlugin: (descriptor) => descriptor }
 			});
 			assert.deepEqual(descriptor.ui, ['studio hook', markers.studioUi]);
+		});
+
+		it('fails the build of a plugin importing a subpath Studio does not provide, naming it', async () => {
+			await assert.rejects(
+				build(withUnprovidedImport.root, 'src/index.js', [studioPlugin({ root: withUnprovidedImport.root })]),
+				/Studio does not provide "@mui\/material\/locale"/
+			);
 		});
 
 		it('warns about an unreadable contract.json and reads every studio-ui import from Studio', async () => {

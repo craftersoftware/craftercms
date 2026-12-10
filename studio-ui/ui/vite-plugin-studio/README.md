@@ -235,6 +235,9 @@ runtime.
 - An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
   See "One build per entry".
 - With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
+- An import of a shared-library subpath that Studio does not provide (for example `@mui/material/locale` or
+  `@mui/utils/omitEventHandlers`, which MUI's root export can't stand in for). The installed studio-ui's
+  `contract.json` lists them as `notProvided`.
 
 ## Runtime contract
 
@@ -267,7 +270,11 @@ own. For a `@craftercms/studio-ui` specifier the map gives:
   reported and every studio-ui import is read from Studio. An unreadable `contract.json` is a warning and counts as
   none.
 
-The `contractExports` option replaces the map; the tests use it.
+The file also lists, as `notProvided`, the subpaths of shared libraries that `craftercms.modules` does not serve
+(MUI files whose exports its root barrel lacks, such as `@mui/material/locale`). Importing one fails the build: it
+can't be read from Studio, and bundling it would put a second copy of the library's internals in the plugin.
+
+The `contractExports` option replaces the map's exported names (not `notProvided`); the tests use it.
 
 ## Dialogs and the message bus
 

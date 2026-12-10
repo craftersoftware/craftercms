@@ -19,7 +19,8 @@
  * built with `@craftercms/vite-plugin-studio` read Studio's shared libraries and contract modules from. It checks what
  * the registry guarantees to those plugins:
  * - a plugin gets Studio's own members (one `useState`, one MUI `Button`), including through deep MUI imports derived
- *   from the barrel, and a deep MUI import whose default the barrel lacks is not provided rather than answered wrongly;
+ *   from the barrel, and a deep MUI import whose default or named exports the barrel lacks is not provided rather than
+ *   answered wrongly;
  * - every contract module is there, and anything else (the legacy namespaces until W8, private paths, names that
  *   merely look like keys of an object) is not, so the preset reports it by name instead of getting a wrong module;
  * - the registry is a member of the `craftercms` global that Studio publishes;
@@ -99,6 +100,34 @@ describe('craftercms.modules: shared libraries', () => {
 				assert.notEqual(module?.default, get(packageName), specifier);
 			}
 		}
+	});
+
+	it('answers a file only when the barrel has its named exports, else does not provide it (D-56)', () => {
+		// A path that is not a barrel member is answered with the barrel itself, which is only right when the barrel has
+		// every name the file exports: `@mui/material/locale` (59 translations) would otherwise give plugins `undefined`.
+		const require = createRequire(import.meta.url);
+		for (const packageName of ['@mui/material', '@mui/system', '@mui/utils']) {
+			const barrel = require(packageName);
+			const exportsMap = require(`${packageName}/package.json`).exports as Record<string, unknown>;
+			for (const key of Object.keys(exportsMap).filter(
+				(key) => key.startsWith('./') && !/[*]|package\.json/.test(key)
+			)) {
+				const specifier = `${packageName}/${key.slice(2)}`;
+				let file: Record<string, unknown>;
+				try {
+					file = require(specifier);
+				} catch {
+					continue;
+				}
+				const module = modules.get(specifier);
+				if (module !== get(packageName)) continue;
+				const missing = Object.keys(file).filter(
+					(name) => name !== 'default' && name !== '__esModule' && !(name in barrel)
+				);
+				assert.deepEqual(missing, [], `${specifier} is answered with the barrel, which lacks these names`);
+			}
+		}
+		assert.equal(modules.has('@mui/material/locale'), false);
 	});
 
 	it('answers a path that is not a barrel member with the barrel itself', () => {

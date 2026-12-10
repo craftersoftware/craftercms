@@ -79,7 +79,7 @@ import * as useSiteList from '../hooks/useSiteList';
 import * as subjects from '../utils/subjects';
 import * as dialogs from '../utils/dialogs';
 import * as definePlugin from '../utils/definePlugin';
-import { contract, studioUiPackageName } from './pluginContract.mjs';
+import { contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
 
 /** A module namespace object: what `import * as x from '...'` gives, or an object shaped like one. */
 export type PluginModule = Record<string, unknown>;
@@ -160,27 +160,12 @@ const barrels = new Map<string, PluginModule>([
 	['@mui/utils', MuiUtils]
 ]);
 
-// Deep imports whose default export the barrel doesn't have under any name `fromBarrel` tries (MUI keeps them out of
-// the root). Answering them with the barrel would hand the plugin the barrel as the default; they are not provided, so a
-// plugin fails at load by name instead. Kept complete by env/modules.test.ts, which checks every subpath in the
-// packages' `exports`.
-const notInBarrel = new Set([
-	'@mui/material/ButtonBase/TouchRipple',
-	'@mui/material/DefaultPropsProvider',
-	'@mui/material/useLazyRipple',
-	'@mui/system/DefaultPropsProvider',
-	'@mui/system/InitColorSchemeScript',
-	'@mui/system/cssGrid',
-	'@mui/system/cssVars',
-	'@mui/system/memoize',
-	'@mui/system/merge',
-	'@mui/system/propsToClassKey',
-	'@mui/utils/appendOwnerState',
-	'@mui/utils/isHostComponent',
-	'@mui/utils/mergeSlotProps',
-	'@mui/utils/omitEventHandlers',
-	'@mui/utils/useLocalStorageState'
-]);
+// Deep imports the barrel can't answer: their default export, or (for a path that is not a barrel member) their named
+// exports, are not in it. Answering them with the barrel would hand the plugin the barrel as the default, or `undefined`
+// members; they are not provided, so a plugin fails at load by name instead (and the preset fails its build first, as
+// the list is in `contract.json`). The list lives in the contract file, which explains it (D-56); env/modules.test.ts
+// keeps it complete by checking every subpath in the packages' `exports`.
+const notInBarrel = new Set(unprovidedSubpaths);
 
 // `@scope/package/path` or `package/path`: the package, then the path inside it.
 const deepImport = /^((?:@[^/]+\/)?[^/]+)\/(.+)$/;
