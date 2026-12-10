@@ -196,8 +196,9 @@ function toPluginStamp(value: unknown): PluginStamp | undefined {
 		: undefined;
 }
 
-// One manifest per entry file, kept for the session (also when it is missing): a plugin does not change under a
-// running Studio, and a plugin without a manifest would otherwise cost a failed request per import.
+// One manifest per entry file, kept for the session (also when it is missing), so a plugin without a manifest doesn't
+// cost a failed request per import. Installing or uninstalling a plugin keeps its entry paths but changes what is
+// served there, so Plugin Management empties it then (see forgetPluginStamps).
 const stamps = new Map<string, Promise<PluginStamp | undefined>>();
 
 /**
@@ -237,6 +238,17 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
 		);
 	}
 	return stamps.get(url);
+}
+
+/**
+ * Forgets every manifest read so far, so the next {@link fetchPluginStamp} asks the server again. A reinstall serves a
+ * new build at the same entry path, and Plugin Management, which can install and uninstall without a page reload,
+ * would otherwise show the previous build's version and compatibility. Plugin code already imported keeps running as
+ * it is (the browser keeps an imported module for the page), so only manifests are affected.
+ * @internal Plugin Management calls it after an install or uninstall; it is not part of the plugin API.
+ */
+export function forgetPluginStamps(): void {
+	stamps.clear();
 }
 
 /**

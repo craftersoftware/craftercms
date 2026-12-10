@@ -69,7 +69,7 @@ import { pushErrorDialog } from '../../utils/system';
 import { plugins as loadedPlugins } from '../../utils/constants';
 import { PluginBuild } from './PluginBuild';
 import { loadManifestBuilds } from './utils';
-import { fetchPluginStamp } from '../../services/plugin';
+import { fetchPluginStamp, forgetPluginStamps } from '../../services/plugin';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { useSystemVersion } from '../../hooks/useSystemVersion';
 
@@ -172,6 +172,8 @@ export const PluginManagement = (props: PluginManagementProps) => {
 			])
 		);
 		setInstalledPluginsLookup({ ...installedPluginsLookup, [plugin.id]: true });
+		// A reinstall serves a new build at the same entry path: read its manifest again, not the cached one.
+		forgetPluginStamps();
 		refresh();
 	};
 
@@ -198,6 +200,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 			])
 		);
 		deletePluginDialogState.onResetState();
+		forgetPluginStamps();
 		refresh();
 	};
 

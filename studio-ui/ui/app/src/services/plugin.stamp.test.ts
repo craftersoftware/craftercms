@@ -17,12 +17,13 @@
 /**
  * The build manifest (`<file>.stamp.json`) has one runtime purpose: before a plugin is imported, telling whether it is
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
- * session, skipped entirely once the legacy global is loaded, any failure or a request that never answers means
- * unknown), and that `registerPlugin` takes the build info only from the plugin's own descriptor: one console notice
- * on a version mismatch, none when the plugin has no build info (unknown), and the plugin is registered either way. `importPlugin` is covered end to end
- * with its environment (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is
- * preloaded in parallel with the manifest fetch and imported only after it, and the registration never waits for the
- * running Studio's version (craftersoftware/craftercms#9655).
+ * session or until Plugin Management forgets them after an install, skipped entirely once the legacy global is loaded,
+ * any failure or a request that never answers means unknown), and that `registerPlugin` takes the build info only from
+ * the plugin's own descriptor: one console notice on a version mismatch, none when the plugin has no build info
+ * (unknown), and the plugin is registered either way. `importPlugin` is covered end to end with its environment
+ * (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is preloaded in parallel
+ * with the manifest fetch and imported only after it, and the registration never waits for the running Studio's version
+ * (craftersoftware/craftercms#9655).
  */
 
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ import { afterEach, describe, it, mock } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 import type PluginDescriptor from '../models/PluginDescriptor';
 
-const { buildFileUrl, ensureLegacyGlobalFor, fetchPluginStamp, importPlugin, registerPlugin } =
+const { buildFileUrl, ensureLegacyGlobalFor, fetchPluginStamp, forgetPluginStamps, importPlugin, registerPlugin } =
 	await import('./plugin.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { plugins } = await import('../utils/constants.ts');
@@ -163,6 +164,19 @@ describe('fetchPluginStamp', () => {
 		await fetchPluginStamp(source);
 		await fetchPluginStamp({ ...source });
 		assert.equal(fetchMock.mock.callCount(), 1);
+	});
+
+	// A reinstall serves a new build at the same entry path; Plugin Management forgets the manifests after it, so the
+	// new build's version is shown instead of the previous installation's.
+	it('asks again after forgetPluginStamps, returning the new manifest', async () => {
+		let served: object = stamp;
+		const fetchMock = respondWith(() => Response.json(served));
+		const source = entry();
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		served = { ...stamp, pluginVersion: '2.0.0' };
+		forgetPluginStamps();
+		assert.equal((await fetchPluginStamp(source))?.pluginVersion, '2.0.0');
+		assert.equal(fetchMock.mock.callCount(), 2);
 	});
 });
 
