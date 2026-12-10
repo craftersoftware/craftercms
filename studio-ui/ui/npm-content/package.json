@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"main": "index.js",
 	"author": "Roy Art",
-	"license": "GPL-3.0-only",
+	"license": "LGPL-3.0-only",
 	"private": true,
 	"bic": {
 		"skip": [
