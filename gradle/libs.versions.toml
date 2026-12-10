@@ -284,7 +284,7 @@ commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "common
 ibatis-sqlmap = { module = "org.apache.ibatis:ibatis-sqlmap", version.ref = "ibatis-sqlmap" }
 mybatis-spring = { module = "org.mybatis:mybatis-spring", version.ref = "mybatis-spring" }
 mybatis = { module = "org.mybatis:mybatis", version.ref = "mybatis" }
-mariadb4j = { module = "org.craftercms.mariaDB4j:mariaDB4j", version.ref = "mariadb4j" }
+mariadb4j = { module = "org.craftercms.mariaDB4j:mariadb4j", version.ref = "mariadb4j" }
 mariadb-java-client = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb-java-client" }
 jta = { module = "javax.transaction:jta", version.ref = "jta" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
