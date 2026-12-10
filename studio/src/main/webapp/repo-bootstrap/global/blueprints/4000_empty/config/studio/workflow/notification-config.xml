@@ -102,11 +102,11 @@
                         <body style=" font-size: 12pt;">
                             <p>
                                 <#if publishPackage.packageType == 'INITIAL_PUBLISH'>
-                                    ${reviewer.firstName} ${reviewer.lastName} has approved your initial publish request.
+                                    ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""} has approved your initial publish request.
                                 <#elseif publishPackage.packageType == 'PUBLISH_ALL'>
-                                    ${reviewer.firstName} ${reviewer.lastName} has approved your publish all request.
+                                    ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""} has approved your publish all request.
                                 <#else>
-                                    The following content has been reviewed and approved by ${reviewer.firstName} ${reviewer.lastName!""}:
+                                    The following content has been reviewed and approved by ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""}:
                                 </#if>
                                 <ul>
                                    <#list files as file>
@@ -148,11 +148,11 @@
                     <body style=" font-size: 12pt">
                         <p>
                             <#if publishPackage.packageType == 'PUBLISH_ALL'>
-                                ${submitter.firstName} ${submitter.lastName} has submitted a 'publish all' request for your review.
+                                ${submitter.firstName!submitter.username} ${submitter.lastName!""} has submitted a 'publish all' request for your review.
                             <#elseif publishPackage.packageType == 'INITIAL_PUBLISH'>
-                                ${submitter.firstName} ${submitter.lastName} has submitted an 'initial publish' request for your review.
+                                ${submitter.firstName!submitter.username} ${submitter.lastName!""} has submitted an 'initial publish' request for your review.
                             <#else>
-                                ${submitter.firstName} ${submitter.lastName} has submitted items for your review:
+                                ${submitter.firstName!submitter.username} ${submitter.lastName!""} has submitted items for your review:
                             </#if>
                             <#if files?? &amp;&amp; files?size gt 0>
                                 <ul>
@@ -201,11 +201,11 @@
                         <body style=" font-size: 12pt;">
                             <p>
                                 <#if publishPackage.packageType == 'INITIAL_PUBLISH'>
-                                    ${reviewer.firstName} ${reviewer.lastName} has reviewed your initial publish request and it requires some revision before it can be approved:
+                                    ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""} has reviewed your initial publish request and it requires some revision before it can be approved:
                                 <#elseif publishPackage.packageType == 'PUBLISH_ALL'>
-                                    ${reviewer.firstName} ${reviewer.lastName} has reviewed your publish all request and it requires some revision before it can be approved:
+                                    ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""} has reviewed your publish all request and it requires some revision before it can be approved:
                                 <#else>
-                                    ${reviewer.firstName} ${reviewer.lastName} has reviewed the following content that requires some revision before it can be approved:
+                                    ${reviewer.firstName!reviewer.username} ${reviewer.lastName!""} has reviewed the following content that requires some revision before it can be approved:
                                 </#if>
                                 <#if files?? &amp;&amp; files?size gt 0>
                                     <ul>
