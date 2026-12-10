@@ -21,7 +21,6 @@
 ## @craftercms/content@4.5.0
 - Deprecated "Get Descriptor" API (use getItem instead)
 - `getDescriptor` now calls `getItem` and completes the descriptor from the item response (including `localId`)
-- New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
 
 ## @craftercms/redux@4.5.0
 - Deprecated `getDescriptor` API (use `getItem` instead)
@@ -31,7 +30,7 @@
 - Fix the published README for links to work on npmjs.com
 
 ## @craftercms/classes@4.4.1
-- New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
+- Tighten `Messenger.subscribeTo` `operations` parameter type to `OperatorFunction<Message, Message>[]` and internal code cleanup
 
 ## @craftercms/content@4.4.0
 - "Get Descriptor" API is deprecated and will be removed (use getItem instead)
