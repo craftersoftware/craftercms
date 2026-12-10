@@ -512,6 +512,7 @@
 	      class="org.craftercms.engine.cache.CacheWarmingAwareContentStoreAdapterDecorator" scope="prototype">
 		<constructor-arg name="warmUpEnabled" value="${crafter.engine.site.cache.warmUp.enabled}"/>
 		<constructor-arg name="cacheService" ref="crafter.cacheService"/>
+		<property name="deploymentEventsFileUrl" value="${crafter.engine.store.s3.deploymentEventsFileUrl:deployment-events.properties}"/>
 	</bean>
 
 	<bean id="crafter.contentStoreAdapterPreloadedFoldersBasedCacheWarmer"
@@ -913,6 +914,11 @@
 		<constructor-arg name="siteItemService" ref="crafter.siteItemService"/>
 		<property name="defaultItemConverter" ref="crafter.navItemConverter"/>
 		<property name="processors" ref="crafter.navTreeProcessors"/>
+	</bean>
+
+	<bean id="crafter.contentPathPolicy" class="org.craftercms.engine.service.ContentPathPolicy">
+		<constructor-arg name="navigationAllowedPaths" value="${crafter.engine.navigation.allowedPaths}"/>
+		<constructor-arg name="componentRenderAllowedPaths" value="${crafter.engine.componentRender.allowedPaths}"/>
 	</bean>
 
 

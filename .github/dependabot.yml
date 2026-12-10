@@ -15,9 +15,13 @@ updates:
         ignore:
             -   dependency-name: "commons-codec:commons-codec"
                 versions: [ ">=1.22.1" ]
-            # Connector/J 4.x only. MariaDB4j secure-install init (craftercms-e#1435). 5.x stays eligible.
-            -   dependency-name: "org.mariadb.jdbc:mariadb-java-client"
-                versions: [ ">=4.0.0,<5.0.0" ]
+            # JGit 8 requires Java 25 (we build on 21). Remove once #9644 lands.
+            -   dependency-name: "org.eclipse.jgit:*"
+                versions: [ ">=8" ]
+            # Groovy 6.0.1+ breaks super calls in the groovy-sandbox (https://github.com/craftersoftware/craftercms/issues/9687).
+            # Remove this ignore once that issue is fixed.
+            -   dependency-name: "org.apache.groovy:*"
+                versions: [ ">6.0.0" ]
 
     -   package-ecosystem: "gradle"
         directories:
@@ -42,9 +46,9 @@ updates:
                 versions: [ ">=6.0.0" ]
             -   dependency-name: "commons-codec:commons-codec"
                 versions: [ ">=1.22.1" ]
-            # Connector/J 4.x only. MariaDB4j secure-install init (craftercms-e#1435). 5.x stays eligible.
-            -   dependency-name: "org.mariadb.jdbc:mariadb-java-client"
-                versions: [ ">=4.0.0,<5.0.0" ]
+            # JGit 8 requires Java 25 (we build on 21). Remove once #9644 lands.
+            -   dependency-name: "org.eclipse.jgit:*"
+                versions: [ ">=8" ]
 
     - package-ecosystem: "npm" # See documentation for possible values
       directories: # Location of package manifests

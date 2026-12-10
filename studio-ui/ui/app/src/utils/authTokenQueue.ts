@@ -16,6 +16,7 @@
 
 import type { Observable } from 'rxjs';
 import type { ObtainAuthTokenResponse } from '../services/auth';
+import { applyClientLocalExpiry } from './clientLocalExpiry';
 
 /**
  * Fraction of the token lifetime at which it is refreshed.
@@ -30,11 +31,24 @@ export const sessionCleanupGraceMs = 61 * 1000;
  * session) before tabs decide whether to open the warning, which would otherwise open and close right away.
  */
 export const sessionWarningCheckpointLeadMs = 5000;
+/**
+ * The server reports the session's seconds remaining truncated to whole seconds, so re-basing it on the receipt clock
+ * can land up to a second later or earlier than an earlier response for the same session deadline.
+ */
+export const sessionExpiryToleranceMs = 1000;
+
+/**
+ * Half of the access token's remaining lifetime. `expiresAt` is a client-local expiry (the server's seconds remaining,
+ * added to the clock at receipt), so this does not compare the server's absolute timestamp with the client clock.
+ */
+export function getAccessTokenRefreshInterval(expiresAt: number, now = Date.now()): number {
+	return Math.floor((expiresAt - now) * refreshAtFactor);
+}
 
 /**
  * Delay before the next token refresh: the regular one, or sooner to check the session right before the warning is due
  * (so tabs warn based on up to date information, as the session may have been extended by activity) and right after it
- * should have expired.
+ * should have expired. `sessionExpiresAt` is a client-local expiry derived from the server's seconds remaining.
  */
 export function getNextRefreshDelay(
 	current: Pick<ObtainAuthTokenResponse, 'sessionExpiresAt'>,
@@ -55,6 +69,55 @@ export function getNextRefreshDelay(
 }
 
 /**
+ * The client-local token, the access-token refresh interval, and the delay until the next refresh.
+ *
+ * The server's session deadline (`token.sessionExpiresAt`, an absolute instant that stays the same across refreshes
+ * until the limit actually moves) is the identity of the session limit. `sessionExpiresAt` of the previous client-local
+ * token is kept while that deadline is unchanged, and a newly converted one is adopted when the deadline changes.
+ * AuthMonitor and useSessionTimeoutWarning compare that value by equality, so a refresh that did not move the server
+ * limit must not look like a new expiry. The countdown and the refresh delay still use the client-local value.
+ *
+ * The kept value is only trusted while it is not later than the new one by more than `sessionExpiryToleranceMs`. A
+ * slow response lands its client-local expiry late, and the faster refresh at the warning checkpoint must be able to
+ * correct that, otherwise the countdown would run late for as long as the deadline lasts. A new value that is later
+ * than the kept one is ignored, since that error can only make the warning earlier.
+ *
+ * The caller keeps `serverSessionExpiresAt` from the result and passes it back with the previous client-local token.
+ */
+export function getTokenSchedule(
+	token: ObtainAuthTokenResponse,
+	warningLeadTimeMs: number,
+	receivedAt = Date.now(),
+	previous?: Pick<ObtainAuthTokenResponse, 'sessionExpiresAt'> | null,
+	previousServerSessionExpiresAt?: number | null
+): {
+	current: ObtainAuthTokenResponse;
+	/** The server's absolute session deadline in this response, to pass back on the next call. */
+	serverSessionExpiresAt: number | null;
+	refreshInterval: number;
+	delay: number;
+} {
+	const local = applyClientLocalExpiry(token, receivedAt);
+	const serverSessionExpiresAt = token.sessionExpiresAt ?? null;
+	const previousSessionExpiresAt = previous?.sessionExpiresAt;
+	const current =
+		previousSessionExpiresAt != null &&
+		serverSessionExpiresAt != null &&
+		previousServerSessionExpiresAt === serverSessionExpiresAt &&
+		local.sessionExpiresAt != null &&
+		local.sessionExpiresAt >= previousSessionExpiresAt - sessionExpiryToleranceMs
+			? { ...local, sessionExpiresAt: previousSessionExpiresAt }
+			: local;
+	const refreshInterval = getAccessTokenRefreshInterval(current.expiresAt, receivedAt);
+	return {
+		current,
+		serverSessionExpiresAt,
+		refreshInterval,
+		delay: getNextRefreshDelay(current, refreshInterval, warningLeadTimeMs, receivedAt)
+	};
+}
+
+/**
  * A request for tokens, either a promise or an observable.
  */
 export type TokenRequest = Promise<ObtainAuthTokenResponse> | Pick<Observable<ObtainAuthTokenResponse>, 'subscribe'>;
@@ -62,7 +125,7 @@ export type TokenRequest = Promise<ObtainAuthTokenResponse> | Pick<Observable<Ob
 export interface AuthTokenQueueCallbacks {
 	/** Gets new tokens. */
 	obtain: () => TokenRequest;
-	/** Gets new tokens and restarts the session time limits. */
+	/** Gets new tokens and extends the limit the user is being warned about. */
 	extend: (xsrfToken: string) => TokenRequest;
 	/** Called with each new set of tokens. */
 	onToken: (token: ObtainAuthTokenResponse) => void;

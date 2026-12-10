@@ -61,7 +61,7 @@ export function LogLevelGrid(props: LoggingLevelsGridUIProps) {
 	const { formatMessage } = useIntl();
 	const levelFilterLabel = formatMessage({
 		id: 'loggingLevels.levelFilterLabel',
-		defaultMessage: 'Level filter'
+		defaultMessage: 'Level Filter'
 	});
 	const [displayAll, setDisplayAll] = useState(false);
 	const onShowAllClick = () => setDisplayAll(true);
@@ -94,7 +94,7 @@ export function LogLevelGrid(props: LoggingLevelsGridUIProps) {
 										<TextField
 											autoFocus
 											fullWidth
-											label={<FormattedMessage id="loggingLevels.loggersFilterLabel" defaultMessage="Logger filter" />}
+											label={<FormattedMessage id="loggingLevels.loggersFilterLabel" defaultMessage="Logger Filter" />}
 											size="small"
 											value={loggerFilter}
 											onChange={(e) => onLoggerFilterChange(e.target.value)}
@@ -105,7 +105,7 @@ export function LogLevelGrid(props: LoggingLevelsGridUIProps) {
 									<GlobalAppGridCell>
 										<Select
 											fullWidth
-											label={<FormattedMessage id="loggingLevels.levelFilterLabel" defaultMessage="Level filter" />}
+											label={<FormattedMessage id="loggingLevels.levelFilterLabel" defaultMessage="Level Filter" />}
 											value={levelFilter}
 											size="small"
 											variant="outlined"

@@ -21,15 +21,11 @@ import org.craftercms.studio.api.v1.script.ScriptExecutor;
 import org.craftercms.studio.api.v2.content.ContentLoader;
 import org.craftercms.studio.api.v2.content.LifecycleContent;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
-import org.junit.AfterClass;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.*;
 import org.mockito.junit.MockitoJUnitRunner;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -76,22 +72,6 @@ public class ContentLifecycleImplTest {
 	@InjectMocks
 	@Spy
 	private ContentLifecycleImpl contentLifecycle;
-
-	static Logger mockLogger;
-	static MockedStatic<LoggerFactory> loggerFactoryMockedStatic;
-
-	@BeforeClass
-	public static void setUpClass() {
-		loggerFactoryMockedStatic = mockStatic(LoggerFactory.class);
-		mockLogger = mock(Logger.class);
-		loggerFactoryMockedStatic.when(() -> LoggerFactory.getLogger(ContentLifecycleImpl.class)).thenReturn(mockLogger);
-	}
-
-	@AfterClass
-	public static void tearDownClass() {
-		// Close the static mock
-		loggerFactoryMockedStatic.close();
-	}
 
 	@Before
 	public void setUp() {
@@ -239,7 +219,7 @@ public class ContentLifecycleImplTest {
 	}
 
 	@Test
-	public void testGetScriptPathInvalidContentType() throws ServiceLayerException {
+	public void testGetScriptPathInvalidContentType() throws ServiceLayerException, ScriptException {
 		doCallRealMethod()
 				.when(contentLifecycle)
 				.getScriptPath(any(), any());
@@ -248,7 +228,8 @@ public class ContentLifecycleImplTest {
 
 		contentLifecycle.execute(SITE_ID, lifecycleContent, contentLoader);
 
-		verify(mockLogger).error(argThat(msg -> msg.contains("Invalid script path")));
+		verify(contentLoader, never()).getContentRaw(any(), any());
+		verify(scriptExecutor, never()).executeScriptString(any(), any(), any());
 	}
 }
 

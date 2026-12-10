@@ -55,7 +55,9 @@
   * [EnhancedDialog] Removed unused `id` prop.
   * [CompareVersionsDialog] Added `subtitle`, `selectionContent`, and `fields` properties.
   * [ViewVersionDialog] Added `onClose` property.
-  * [ViewVersionDialogContainer] Added `contentTypesBranch`, `showXml` and `data` properties.
+  * [ViewVersionDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [CompareVersionsDialog] Removed `contentTypesBranch` prop. Content types are read from the store.
+  * [ViewVersionDialogContainer] Added `showXml` and `data` properties.
   * [DeleteDialog] Removed `childItems` and `dependentItems` props. Dependencies are not in redux state anymore.
   * [RenameAssetDialog] Removed `dependantItems` and `fetchingDependantItems` props. Dependencies are not in redux state anymore.
   * [PublishingStatusTile] Removed `enabled` and `status` properties. Replaced with `publishingStatus` (type `PublishingStatus`).
@@ -83,6 +85,7 @@
   * [UserManagement] Removed delete user functionality. Only `enable`/`disable` users is allowed.
   * [theme] `MuiTooltip` defaults: removed `disableInteractive: true` (tooltips are now hoverable, WCAG 1.4.13) and added `leaveDelay: 200` so the pointer can move onto them. Applies to every Tooltip that does not override them.
   * [NotistackVariant] Error and warning snackbars use `role="alert"`; success, info and default snackbars use `role="status"`. The `default` variant now renders `NotistackDefaultVariant` (registered via the provider's `Components` prop) instead of notistack's `MaterialDesignContent`.
+  * [SiteSearchFilters] New optional `embedded` prop (default `true`). When `false`, the accordion titles are h2 instead of h3.
 * [hooks]
   * Removed `useLogicResource` hook.
   * Removed `useSelectorResource` hook.
@@ -216,6 +219,17 @@
   * Updated `getItemPublishingTargetText` to return a string. It now receives `formatMessage` as a parameter.
   * Updated `getItemStateText` to return a string. It now receives `formatMessage` as a parameter.
 * Removed `react-swipeable-views` packages and replaced it with a new forwardRef `PluginMediaCarousel` component.
+* [VideoPlayer] `video.js` is no longer a published peer dependency of `@craftercms/studio-ui`. `VideoPlayer` is now built on `@videojs/react`. The published package declares these peer dependencies instead, which consumers must install at `10.3.0`:
+  * `@videojs/react`
+  * `@videojs/hlsjs-video` (HLS playback)
+  * `@videojs/dash-video` (DASH playback)
+  * Plugin changes:
+    * Add the three packages above at `10.3.0`. Remove `video.js` and `@types/video.js` from your plugin if they were only there for `VideoPlayer`.
+    * Plugins that import `video.js` or `video.js/dist/video-js.css` directly must declare `video.js` as their own dependency. Studio UI no longer provides it or its CSS.
+    * Styles that target `.video-js` or `.vjs-*` classes no longer apply, because the component doesn't render them.
+  * The props are unchanged (`src`, `autoplay`, `controls`, `height`, `width`, `muted`, `poster`, `type`). Behavior differences:
+    * With `controls`, the player fills the container width unless `width` is set, and uses a 16:9 aspect ratio unless `height` is set. Pass them explicitly if your layout depends on sizing.
+    * An explicit `type` still wins. Otherwise the type is inferred from the URL path extension, ignoring any query string or fragment. HLS (`.m3u8`, `application/x-mpegurl`, `application/vnd.apple.mpegurl`) and DASH (`.mpd`, `application/dash+xml`) are played by the HLS and DASH adapters, which load on demand.
 
 ## 4.2.0
 

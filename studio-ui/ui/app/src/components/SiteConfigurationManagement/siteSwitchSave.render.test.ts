@@ -1,0 +1,367 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Saving writes only the XML loaded for the current site, file and environment. When the project changes while
+ * the editor holds another project's XML, Save stays off until the new project's XML loads, and the save command
+ * does not write the previous XML to the new project.
+ */
+
+import '../../../test/stringListDomSetup.mjs';
+import '../../../test/registerTsLoader.mjs';
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+
+type Listener = (event: unknown) => void;
+
+/** XMLHttpRequest double: every request waits until the test answers it. */
+class FakeXHR {
+	static requests: FakeXHR[] = [];
+	method = '';
+	url = '';
+	body: unknown = undefined;
+	readyState = 0;
+	status = 0;
+	response: unknown = null;
+	responseType = '';
+	timeout = 0;
+	withCredentials = false;
+	aborted = false;
+	upload = { addEventListener() {} };
+	private listeners: Record<string, Listener[]> = {};
+	constructor() {
+		FakeXHR.requests.push(this);
+	}
+	open(method: string, url: string) {
+		this.method = method;
+		this.url = url;
+		this.readyState = 1;
+	}
+	setRequestHeader() {}
+	addEventListener(type: string, listener: Listener) {
+		(this.listeners[type] ??= []).push(listener);
+	}
+	send(body?: unknown) {
+		this.body = body;
+	}
+	abort() {
+		this.aborted = true;
+	}
+	getAllResponseHeaders() {
+		return '';
+	}
+	respond(response: unknown) {
+		this.readyState = 4;
+		this.status = 200;
+		this.response = response;
+		for (const listener of this.listeners.load ?? []) listener({ type: 'load' });
+	}
+}
+
+/** Ace double, enough for AceEditor and the configuration tool. */
+class FakeAceEditor {
+	value = '';
+	options: Record<string, unknown> = {};
+	private changeListeners: Listener[] = [];
+	commands = {
+		commandKeyBinding: {},
+		byName: {} as Record<string, { exec(editor: unknown): void }>,
+		addCommand: (command: { name: string; exec(editor: unknown): void }) => {
+			this.commands.byName[command.name] = command;
+		}
+	};
+	renderer = {
+		$cursorLayer: { element: { style: {} as Record<string, string> } },
+		scrollBarV: { isVisible: false, getWidth: () => 0 },
+		on() {}
+	};
+	session = {
+		getUndoManager: () => ({ reset() {} }),
+		on: (type: string, listener: Listener) => type === 'change' && this.changeListeners.push(listener),
+		off: (type: string, listener: Listener) => {
+			this.changeListeners = this.changeListeners.filter((item) => item !== listener);
+		},
+		getAnnotations: () => []
+	};
+	container: HTMLElement;
+	constructor(container: HTMLElement) {
+		this.container = container;
+	}
+	getSession() {
+		return this.session;
+	}
+	setOptions(options: Record<string, unknown>) {
+		Object.assign(this.options, options);
+	}
+	getOption(name: string) {
+		return this.options[name];
+	}
+	focus() {}
+	resize() {}
+	destroy() {}
+	getValue() {
+		return this.value;
+	}
+	setValue(value: string) {
+		this.value = value;
+		for (const listener of [...this.changeListeners]) listener({});
+	}
+}
+
+const editors: FakeAceEditor[] = [];
+const { window: domWindow } = globalThis as unknown as { window: Window & Record<string, unknown> };
+domWindow.ace = {
+	require(_deps: string[], callback: (ace: unknown) => void) {
+		callback({
+			edit(pre: HTMLElement) {
+				const editor = new FakeAceEditor(pre);
+				editors.push(editor);
+				return editor;
+			}
+		});
+	}
+};
+for (const name of ['DOMParser', 'XMLSerializer', 'sessionStorage', 'localStorage', 'XMLDocument', 'Document']) {
+	Object.defineProperty(globalThis, name, { value: domWindow[name], configurable: true, writable: true });
+}
+Object.defineProperty(globalThis, 'XMLHttpRequest', { value: FakeXHR, configurable: true, writable: true });
+domWindow.XMLHttpRequest = FakeXHR as unknown as typeof XMLHttpRequest;
+
+const React = await import('react');
+const { act } = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { RawIntlProvider } = await import('react-intl');
+const { Provider } = await import('react-redux');
+const { configureStore } = await import('@reduxjs/toolkit');
+const { createTestIntl } = await import('../../../test/createTestIntl.mjs');
+const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+const { default: SiteConfigurationManagement } = await import('./SiteConfigurationManagement.tsx');
+
+const SITE_A = 'site-a';
+const SITE_B = 'site-b';
+const ENVIRONMENT = 'preview';
+const siteConfigFile = {
+	id: 'studio/site-config.xml',
+	module: 'studio',
+	path: 'site-config.xml',
+	title: 'Project Configuration',
+	description: 'Configures the project',
+	samplePath: 'sample-site-config.xml'
+};
+const configList = `<config><files><file><module>studio</module><path>site-config.xml</path><title>Project Configuration</title><description>Configures the project</description><samplePath>sample-site-config.xml</samplePath></file></files></config>`;
+const xmlA = '<site-config><project>A</project><unsaved/></site-config>';
+const xmlB = '<site-config><project>B</project></site-config>';
+const editedXmlB = '<site-config><project>B</project><edited/></site-config>';
+
+const intl = createTestIntl();
+const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
+afterEach(async () => {
+	for (const { unmount, host } of mounted.splice(0)) {
+		await act(async () => unmount());
+		host.remove();
+	}
+	FakeXHR.requests.length = 0;
+	editors.length = 0;
+	sessionStorage.clear();
+});
+
+function createStore() {
+	return configureStore({
+		reducer: {
+			sites: (
+				state = { active: SITE_A, byId: { [SITE_A]: { id: SITE_A }, [SITE_B]: { id: SITE_B } } },
+				action: { type: string; payload?: string }
+			) => (action.type === 'test/changeSite' ? { ...state, active: action.payload } : state),
+			env: (state = { authoringBase: '/studio' }) => state,
+			user: (state = { username: 'ann' }) => state,
+			uiConfig: (state = { locale: { localeCode: 'en-US' } }) => state
+		},
+		middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false })
+	});
+}
+
+const pending = (predicate: (request: FakeXHR) => boolean) =>
+	FakeXHR.requests.filter((request) => request.readyState !== 4 && !request.aborted && predicate(request));
+const isConfigRead = (site: string, path: string) => (request: FakeXHR) =>
+	request.url.includes(`/configuration/${site}/get_configuration`) && request.url.includes(encodeURIComponent(path));
+const writes = () => FakeXHR.requests.filter((request) => request.url.includes('/write_configuration'));
+
+async function answer(predicate: (request: FakeXHR) => boolean, response: unknown) {
+	const requests = pending(predicate);
+	assert.ok(requests.length > 0, 'expected a pending request');
+	await act(async () => requests.forEach((request) => request.respond(response)));
+}
+
+function saveButton(host: HTMLElement) {
+	return [...host.querySelectorAll('button')].find((button) => button.textContent === 'Save') as HTMLButtonElement;
+}
+
+async function flush() {
+	await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+describe('configuration save after the project changes', () => {
+	it('does not write the previous project XML while the new project loads, then saves the new project XML', async () => {
+		// Unsaved project A changes restored from the session, as when coming back to the tool.
+		sessionStorage.setItem(
+			`craftercms.ann.projectToolsConfigurationData.${SITE_A}`,
+			JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile })
+		);
+		const store = createStore();
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(
+				React.createElement(
+					Provider,
+					{ store },
+					React.createElement(
+						RawIntlProvider,
+						{ value: intl },
+						React.createElement(
+							ThemeProvider,
+							{ theme: createTheme() },
+							React.createElement(SiteConfigurationManagement, { embedded: true })
+						)
+					)
+				)
+			);
+		});
+		mounted.push({ unmount: () => root.unmount(), host });
+
+		await answer((request) => request.url.includes('active_environment'), { environment: ENVIRONMENT });
+		await answer(isConfigRead(SITE_A, '/administration/config-list.xml'), { content: configList });
+		await flush();
+		assert.equal(editors.at(-1)?.getValue(), xmlA);
+		assert.equal(saveButton(host)?.disabled, false, 'restored changes can be saved to project A');
+
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_B }));
+		await flush();
+		assert.equal(pending(isConfigRead(SITE_B, 'site-config.xml')).length, 1, 'project B XML is loading');
+
+		// Save while project B loads: the button is off and the Ace save command writes nothing.
+		assert.ok(!saveButton(host) || saveButton(host).disabled, 'Save is off while project B loads');
+		const previousEditor = editors.at(-1);
+		await act(async () => previousEditor.commands.byName.saveToCrafter.exec(previousEditor));
+		assert.deepEqual(writes(), [], 'nothing is written while project B loads');
+
+		await answer(isConfigRead(SITE_B, 'site-config.xml'), { content: xmlB });
+		await flush();
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), xmlB);
+		assert.equal(saveButton(host).disabled, true, 'project B XML has no changes yet');
+		assert.deepEqual(writes(), []);
+
+		await act(async () => editor.setValue(editedXmlB));
+		assert.equal(saveButton(host).disabled, false);
+		await act(async () => saveButton(host).click());
+
+		assert.equal(writes().length, 1);
+		const [write] = writes();
+		assert.ok(write.url.includes(`/configuration/${SITE_B}/write_configuration`), write.url);
+		assert.deepEqual(JSON.parse(String(write.body)), {
+			module: 'studio',
+			path: 'site-config.xml',
+			content: editedXmlB,
+			environment: ENVIRONMENT
+		});
+	});
+});
+
+describe('configuration save completion', () => {
+	async function mountTool(store: ReturnType<typeof createStore>) {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(
+				React.createElement(
+					Provider,
+					{ store },
+					React.createElement(
+						RawIntlProvider,
+						{ value: intl },
+						React.createElement(
+							ThemeProvider,
+							{ theme: createTheme() },
+							React.createElement(SiteConfigurationManagement, { embedded: true })
+						)
+					)
+				)
+			);
+		});
+		mounted.push({ unmount: () => root.unmount(), host });
+		await answer((request) => request.url.includes('active_environment'), { environment: ENVIRONMENT });
+		await answer(isConfigRead(SITE_A, '/administration/config-list.xml'), { content: configList });
+		await flush();
+		return host;
+	}
+
+	const sessionKey = (site: string) => `craftercms.ann.projectToolsConfigurationData.${site}`;
+	const savedXml = '<site-config><project>A</project><saved/></site-config>';
+	const newerXml = '<site-config><project>A</project><newer/></site-config>';
+
+	it('keeps edits made while the write is pending, and keeps them pending', async () => {
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: savedXml, selectedConfigFile: siteConfigFile })
+		);
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), savedXml);
+
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// The author keeps typing while the write is in flight.
+		await act(async () => editor.setValue(newerXml));
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		assert.equal(editors.at(-1)?.getValue(), newerXml, 'the newer edit is not replaced by the saved content');
+		assert.equal(saveButton(host).disabled, false, 'the newer edit is still unsaved');
+	});
+
+	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: savedXml, selectedConfigFile: siteConfigFile })
+		);
+		const store = createStore();
+		const host = await mountTool(store);
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// Away to project B and back to project A before the write completes.
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_B }));
+		await flush();
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_A }));
+		await flush();
+		await answer(isConfigRead(SITE_A, 'site-config.xml'), { content: xmlA });
+		await flush();
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), xmlA);
+		await act(async () => editor.setValue(newerXml));
+		assert.equal(saveButton(host).disabled, false);
+
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		assert.equal(editors.at(-1)?.getValue(), newerXml, 'the newer edit is not replaced by the earlier save');
+		assert.equal(saveButton(host).disabled, false, 'the newer edit is still unsaved');
+	});
+});

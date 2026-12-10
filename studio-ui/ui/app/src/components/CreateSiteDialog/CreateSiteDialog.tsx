@@ -20,6 +20,7 @@ import { SiteState } from '../../models/Site';
 import { nnou } from '../../utils/object';
 import { useSpreadState } from '../../hooks/useSpreadState';
 import CreateSiteDialogContainer from './CreateSiteDialogContainer';
+import { isSiteFormInProgress } from './utils';
 
 const siteInitialState: SiteState = {
 	blueprint: null,
@@ -52,7 +53,8 @@ const siteInitialState: SiteState = {
 	},
 	showIncompatible: true,
 	gitBranch: '',
-	singleBranch: true
+	singleBranch: true,
+	enableStaging: false
 };
 
 const searchInitialState = {
@@ -117,34 +119,7 @@ function CreateSiteDialog(props: CreateSiteDialogProps) {
 	}
 
 	function isFormInProgress() {
-		let inProgress = false;
-		const keys = [
-			'siteId',
-			'description',
-			'repoUrl',
-			'repoAuthentication',
-			'repoRemoteBranch',
-			'sandboxBranch',
-			'repoRemoteName',
-			'repoPassword',
-			'repoUsername',
-			'repoToken',
-			'repoKey'
-		];
-
-		keys.forEach((key: string) => {
-			if (site[key] !== siteInitialState[key]) {
-				inProgress = true;
-			}
-		});
-
-		Object.keys(site.blueprintFields).forEach((key: string) => {
-			if (site.blueprintFields[key] !== '') {
-				inProgress = true;
-			}
-		});
-
-		return inProgress;
+		return isSiteFormInProgress(site, siteInitialState);
 	}
 
 	return (
