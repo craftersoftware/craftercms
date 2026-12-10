@@ -41,12 +41,23 @@ const item = (key: string, message = 'required') => ({
 	fields: [{ fieldId: 'title_s', fieldName: 'Title', messages: [message] }] as InvalidListItemField[]
 });
 
+const WAIT_TIMEOUT_MS = 2000;
+
 /** Waits until the sync derived atom has failing fields (unwrap has settled on an invalid item). */
 function waitUntilInvalid(store: ReturnType<typeof createStore>, itemAtom: ReturnType<typeof listItemValidityAtom>) {
 	if (store.get(itemAtom).length > 0) return Promise.resolve();
-	return new Promise<void>((resolve) => {
+	return new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => {
+			unsub();
+			reject(
+				new Error(
+					`Timed out after ${WAIT_TIMEOUT_MS}ms waiting for item validity to become invalid (current length: ${store.get(itemAtom).length})`
+				)
+			);
+		}, WAIT_TIMEOUT_MS);
 		const unsub = store.sub(itemAtom, () => {
 			if (store.get(itemAtom).length > 0) {
+				clearTimeout(timer);
 				unsub();
 				resolve();
 			}
@@ -203,9 +214,18 @@ describe('createFieldAtoms + Repeat rowKeys wiring', () => {
 
 	function waitUntilValid(store: ReturnType<typeof createStore>, itemAtom: ReturnType<typeof listItemValidityAtom>) {
 		if (store.get(itemAtom).length === 0) return Promise.resolve();
-		return new Promise<void>((resolve) => {
+		return new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				unsub();
+				reject(
+					new Error(
+						`Timed out after ${WAIT_TIMEOUT_MS}ms waiting for item validity to become valid (current length: ${store.get(itemAtom).length})`
+					)
+				);
+			}, WAIT_TIMEOUT_MS);
 			const unsub = store.sub(itemAtom, () => {
 				if (store.get(itemAtom).length === 0) {
+					clearTimeout(timer);
 					unsub();
 					resolve();
 				}
