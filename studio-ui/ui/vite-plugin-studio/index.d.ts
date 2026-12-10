@@ -23,8 +23,6 @@
  * export, and the build stamps that same export. Exporting two different descriptors under the two names gives a build
  * warning and a runtime one, because the default export is then ignored.
  */
-import type { Plugin } from 'rollup';
-
 export interface StudioPluginOptions {
 	/** Where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory. */
 	root?: string;
@@ -42,5 +40,15 @@ export interface StudioPluginOptions {
 	widgetIdPrefix?: 'warn' | 'error';
 }
 
-/** Rollup plugin; Vite runs it too (`enforce: 'pre'`). */
-export default function studioPlugin(options?: StudioPluginOptions): Plugin & { enforce: 'pre' };
+/**
+ * The plugin object: a Rollup plugin that Vite runs too (`enforce: 'pre'`). Typed only as far as the `plugins` option
+ * of Rollup 4, Vite 7 and Vite 8 needs to accept it, which each does as its own `Plugin`; its hooks are not part of the
+ * API. Importing Rollup's `Plugin` type instead would make these declarations need the `rollup` package, which a Vite 8
+ * project doesn't have (Vite 8 runs on Rolldown).
+ */
+export interface StudioPlugin {
+	name: string;
+	enforce: 'pre';
+}
+
+export default function studioPlugin(options?: StudioPluginOptions): StudioPlugin;

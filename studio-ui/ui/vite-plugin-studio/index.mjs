@@ -19,8 +19,9 @@
  * (craftersoftware/craftercms#9655; spec W6 for the preset, W2 for the build stamp). Design notes, in the order the
  * code runs:
  *
- * - It only uses Rollup hooks (`resolveId`, `load`, `transform`, `generateBundle`), so Rollup 4, Vite 7 (Rollup) and
- *   Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`, `configResolved`) are ignored by Rollup.
+ * - It only uses Rollup hooks (`buildStart`, `resolveId`, `load`, `transform`, `watchChange`, `generateBundle`), so
+ *   Rollup 4, Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`, `configResolved`)
+ *   are ignored by Rollup.
  * - Shared imports become virtual modules (`\0studio-module:<specifier>#<names>`) that read Studio's copy from the
  *   `craftercms.modules` registry, which Studio creates before it imports any plugin (#9655). The names are in the
  *   module id because Rolldown has no `syntheticNamedExports` and `@craftercms/studio-ui/...` can't be introspected in
@@ -100,6 +101,9 @@ export default function studioPlugin(options = {}) {
 	let buildDir;
 	let build;
 	// Each module's code after every other transform: plain JavaScript, whatever the author wrote (TypeScript, JSX).
+	// Kept across the builds of a watch session: a module Rollup takes from its cache isn't transformed again, and its
+	// code would otherwise be missing from the analyses (`findWidgetIds` would say unknown, and `importedNames` find no
+	// names). A changed module is transformed again, which replaces its entry; a deleted one is dropped in `watchChange`.
 	const transformed = new Map();
 	// Per entry file, the widget ids that don't start with the plugin id; reported together in generateBundle.
 	const foreignWidgetIds = new Map();
@@ -243,8 +247,10 @@ export default function studioPlugin(options = {}) {
 		buildStart() {
 			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(message), buildDir ?? process.cwd());
 			warned.clear();
-			transformed.clear();
 			foreignWidgetIds.clear();
+		},
+		watchChange(id, change) {
+			if (change.event === 'delete') transformed.delete(id);
 		},
 		transform: {
 			// The importers approach needs each importer's final JavaScript while its imports are resolved. Rolldown gives

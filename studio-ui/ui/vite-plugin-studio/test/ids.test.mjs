@@ -17,12 +17,18 @@
 // Covers what src/runtime.mjs does to the descriptor and the plugin and widget ids (craftersoftware/craftercms#9655,
 // spec W15). A built plugin's descriptor id is the plugin id of craftercms-plugin.yaml. Widget ids are never renamed:
 // the ones that don't start with `<pluginId>.` give one build warning listing them, or fail the build with
-// `widgetIdPrefix: 'error'`. A descriptor the build can't read statically gives a "cannot check" warning instead.
-// Studio-side notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 7 and Vite 8.
+// `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
+// or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
+// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 7 and Vite 8; a rebuild from Rollup's
+// cache, as in watch mode, is checked like a cold build.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
 import { applyBuildInfo } from '../src/runtime.mjs';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { rollup } from 'rollup';
+import { nodeResolve } from '@rollup/plugin-node-resolve';
 import { createProject, evaluate, tools } from './helpers.mjs';
 
 const build = {
@@ -115,6 +121,27 @@ const project = createProject({
 	'src/computed.js': `
 		const key = 'Panel';
 		export default { id: 'org.example.plugin', widgets: { [key]: 'panel' } };
+	`,
+	// A factory of the plugin's own may return another object than it is given: here it prefixes the ids.
+	'src/factory.js': `
+		const makePlugin = ({ widgets }) => ({
+			id: 'org.example.plugin',
+			widgets: Object.fromEntries(Object.entries(widgets).map(([key, value]) => ['org.example.plugin.' + key, value]))
+		});
+		export default makePlugin({ widgets: { Panel: 'panel' } });
+	`,
+	// Calls known to return their argument: definePlugin under another name, and Object.freeze.
+	'src/identity.js': `
+		import typed from '@craftercms/studio-ui/utils/definePlugin';
+		export default Object.freeze(typed({ id: 'org.example.plugin', widgets: { Frozen: 'frozen' } }));
+	`,
+	// A later spread replaces \`widgets\`; a spread before it, or a key written twice, does not change the reading.
+	'src/overridden.js': `
+		export default { widgets: { Panel: 'panel' }, ...{ widgets: { 'org.example.plugin.Panel': 'panel' } } };
+	`,
+	'src/last-wins.js': `
+		const base = { id: 'org.example.plugin' };
+		export default { ...base, widgets: { Early: 'early' }, widgets: { Late: 'late', Late: 'again' } };
 	`
 });
 after(() => project.dispose());
@@ -170,5 +197,59 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]computed\.js/);
 		});
+
+		it('cannot check a descriptor returned by a call other than definePlugin or Object.freeze', async () => {
+			const { warnings } = await build('src/factory.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]factory\.js/);
+		});
+
+		it('reads through definePlugin under any local name and Object.freeze', async () => {
+			const { warnings } = await build('src/identity.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]identity\.js: Frozen\n/);
+		});
+
+		it('cannot check widgets that a later spread may replace', async () => {
+			const { warnings } = await build('src/overridden.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]overridden\.js/);
+		});
+
+		it('reads the last widgets written, each id once', async () => {
+			const { warnings } = await build('src/last-wins.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]last-wins\.js: Late\n/);
+		});
 	});
 }
+
+// Rollup's watch mode rebuilds with the previous build's cache, and takes a module that didn't change from it without
+// transforming it again. The entry here is such a module, while the descriptor it re-exports changes to an id without
+// the prefix: the rebuild must still read the entry and fail, as a cold build would.
+describe('ids in a plugin rebuilt from the Rollup cache', () => {
+	const cached = createProject({
+		'craftercms-plugin.yaml': yaml,
+		'src/index.js': `export { default } from './descriptor.js';`,
+		'src/descriptor.js': `export default { id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': 'panel' } };`
+	});
+	after(() => cached.dispose());
+
+	it('reads an unchanged entry and fails on the changed descriptor', async () => {
+		const plugin = studioPlugin({ root: cached.root, widgetIdPrefix: 'error' });
+		const options = { input: join(cached.root, 'src/index.js'), plugins: [plugin, nodeResolve()], onwarn() {} };
+		// The foreign ids are reported when the output is generated.
+		const build = async (cache) => {
+			const bundle = await rollup({ ...options, cache });
+			try {
+				await bundle.generate({ format: 'es' });
+				return bundle.cache;
+			} finally {
+				await bundle.close();
+			}
+		};
+		const cache = await build();
+		writeFileSync(join(cached.root, 'src/descriptor.js'), `export default { id: 'x', widgets: { Panel: 'panel' } };`);
+		await assert.rejects(build(cache), /src[\\/]index\.js: Panel/);
+	});
+});

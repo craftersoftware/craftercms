@@ -21,9 +21,11 @@
  * renaming them in the bundle would make the source and the site configuration disagree.
  *
  * The descriptor is found statically: the export Studio loads (`plugin` when the entry has one, else the default; see
- * `pluginExportOf` in src/runtime.mjs), through `definePlugin(...)` or any other call that wraps it,
- * a top-level `const`, and imports of other modules of the plugin. Anything else (a computed key, a spread, a value
- * built at runtime) makes the ids unknown, and the caller says it couldn't check them.
+ * `pluginExportOf` in src/runtime.mjs), through the calls known to return the object they are given (Studio's
+ * `definePlugin`, `Object.freeze`, `Object.seal`, `Object.preventExtensions`), a top-level `const`, and imports of
+ * other modules of the plugin. Anything else (another call, which may return something else; a computed key or a
+ * spread that may override `widgets`; a value built at runtime) makes the ids unknown, and the caller says it couldn't
+ * check them.
  */
 
 const MAX_HOPS = 8;
@@ -116,8 +118,10 @@ async function valueOf(context, module, node, codeOf, hops) {
 		case 'ObjectExpression':
 			return { module, node, resolve: (value) => valueOf(context, module, value, codeOf, hops) };
 		case 'CallExpression':
-			// `definePlugin({...})`, `Object.freeze({...})` and the like return the descriptor they are given.
-			return node.arguments.length ? valueOf(context, module, node.arguments[0], codeOf, hops) : unknown;
+			// Only calls known to return their first argument stand for it: a plugin's own factory may build another object.
+			return node.arguments.length && returnsItsArgument(module, node.callee)
+				? valueOf(context, module, node.arguments[0], codeOf, hops)
+				: unknown;
 		case 'FunctionDeclaration':
 		case 'FunctionExpression':
 		case 'ArrowFunctionExpression':
@@ -148,19 +152,54 @@ async function valueOf(context, module, node, codeOf, hops) {
 	}
 }
 
+const DEFINE_PLUGIN = /^@craftercms\/studio-ui\/utils\/definePlugin(\.js)?$/;
+const OBJECT_IDENTITIES = new Set(['freeze', 'seal', 'preventExtensions']);
+
+/**
+ * Whether a callee returns the object it is given: `definePlugin` imported from `@craftercms/studio-ui` (named or
+ * default, under any local name), or `Object.freeze`, `Object.seal` and `Object.preventExtensions`.
+ */
+function returnsItsArgument(module, callee) {
+	if (callee.type === 'MemberExpression') {
+		return (
+			!callee.computed &&
+			callee.object.type === 'Identifier' &&
+			callee.object.name === 'Object' &&
+			OBJECT_IDENTITIES.has(callee.property.name)
+		);
+	}
+	if (callee.type !== 'Identifier') return false;
+	return module.body.some(
+		(statement) =>
+			statement.type === 'ImportDeclaration' &&
+			DEFINE_PLUGIN.test(statement.source.value) &&
+			statement.specifiers.some(
+				(item) =>
+					item.local.name === callee.name &&
+					(item.type === 'ImportDefaultSpecifier' ||
+						(item.type === 'ImportSpecifier' && nameOf(item.imported) === 'definePlugin'))
+			)
+	);
+}
+
+const isWidgetsKey = (property) =>
+	property.type === 'Property' && !property.computed && nameOf(property.key) === 'widgets';
+
 async function widgetIdsOf(descriptor) {
 	const properties = descriptor.node.properties;
-	const widgets = properties.find(
-		(property) => property.type === 'Property' && !property.computed && nameOf(property.key) === 'widgets'
-	);
-	if (!widgets)
-		return properties.some((property) => property.type !== 'Property') ? unknown : { status: 'ids', ids: [] };
-	const map = await descriptor.resolve(widgets.value);
+	// The last `widgets` wins, as at runtime. A spread or a computed key after it (or anywhere, when there is none) may
+	// set `widgets` itself, so the ids are unknown then.
+	const index = properties.findLastIndex(isWidgetsKey);
+	const mayOverride = (property) => property.type !== 'Property' || property.computed;
+	if (properties.slice(index + 1).some(mayOverride)) return unknown;
+	if (index === -1) return { status: 'ids', ids: [] };
+	const map = await descriptor.resolve(properties[index].value);
 	if (map === none || map === unknown) return unknown;
 	const ids = [];
 	for (const property of map.node.properties) {
 		if (property.type !== 'Property' || property.computed) return unknown;
 		ids.push(nameOf(property.key));
 	}
-	return { status: 'ids', ids };
+	// A key written twice is one widget.
+	return { status: 'ids', ids: [...new Set(ids)] };
 }

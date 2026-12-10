@@ -72,6 +72,23 @@ describe('collectImportedNames', () => {
 		});
 	});
 
+	// The parts of a function or switch that its own declarations don't reach still read the import.
+	for (const [part, code] of Object.entries({
+		'a parameter default, beside a var of the body with its name': `export function f(value = content.fetchAll) { var content; return value; }`,
+		'a switch discriminant, beside a let of a case with its name': `switch (content.fetchAll) { default: let content; }`
+	})) {
+		it(`reads ${part}`, () => {
+			assert.deepEqual(namesIn(header + code), { names: ['fetchAll'], complete: true });
+		});
+	}
+
+	it('still lets a parameter shadow the namespace in a later parameter default', () => {
+		assert.deepEqual(namesIn(header + `export function f(content, value = content.delete) { return value; }`), {
+			names: [],
+			complete: true
+		});
+	});
+
 	it('is incomplete when the namespace itself is passed around', () => {
 		assert.equal(namesIn(header + `export default Object.keys(content);`).complete, false);
 		assert.equal(namesIn(header + `function f(content) { return content; }\nf(1);`).complete, true);

@@ -46,9 +46,26 @@ function walkScoped(node, visit, shadowed = new Set()) {
 	visit(node, inner);
 	for (const key of Object.keys(node)) {
 		const child = node[key];
-		if (Array.isArray(child)) child.forEach((item) => walkScoped(item, visit, inner));
-		else walkScoped(child, visit, inner);
+		const scope = childScope(node, key, shadowed, inner);
+		if (Array.isArray(child)) child.forEach((item) => walkScoped(item, visit, scope));
+		else walkScoped(child, visit, scope);
 	}
+}
+
+/**
+ * The scope a part of a node is read in, where it is not the whole node's (`inner`). A function's parameters, and the
+ * default values among them, see the parameters and the function's own name but not the `var`s of its body
+ * (`function f(value = rx.of(1)) { var rx; }` reads the imported `rx`). A switch's discriminant sees none of the
+ * `let`s of its cases (`switch (rx.of) { default: let rx; }` too).
+ */
+function childScope(node, key, shadowed, inner) {
+	if (key === 'discriminant' && node.type === 'SwitchStatement') return shadowed;
+	if (key === 'params' && /Function/.test(node.type)) {
+		const names = node.params.flatMap((param) => patternNames(param));
+		if (node.type === 'FunctionExpression' && node.id) names.push(node.id.name);
+		return names.length ? new Set([...shadowed, ...names]) : shadowed;
+	}
+	return inner;
 }
 
 /** The names a pattern (`a`, `{ a, b: [c] }`, `a = 1`, `...a`) binds. */
