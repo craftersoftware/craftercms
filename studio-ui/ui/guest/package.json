@@ -4,8 +4,8 @@
 	"version": "6.0.0-alpha.0",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/guest/src"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/guest/src"
 	},
 	"private": true,
 	"main": "build_tsc/node/index.js",

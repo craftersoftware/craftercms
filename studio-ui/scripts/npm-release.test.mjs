@@ -15,14 +15,15 @@
  */
 
 /**
- * Tests for the pure parts of `npm-release.mjs`: semver precedence and the dist-tag rule (D-46). They are what decides
+ * Tests for the pure parts of `npm-release.mjs`: semver precedence, the dist-tag rule (D-46) and the repository check
+ * that npm provenance needs. The first two decide
  * whether a release moves `latest`, so a wrong answer publishes under the wrong tag; the rest of the script (npm,
  * git, Yarn calls) is exercised by its dry run. Run with `node --test scripts/npm-release.test.mjs` from `studio-ui/`.
  */
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareVersions, distTagFor } from './npm-release.mjs';
+import { compareVersions, distTagFor, repositoryError } from './npm-release.mjs';
 
 test('compareVersions orders by semver precedence, prereleases before their release', () => {
 	const ordered = [
@@ -49,11 +50,35 @@ test('distTagFor: prerelease goes to next, stable to latest', () => {
 	assert.deepEqual(distTagFor('1.0.0', null, undefined), { tag: 'latest', error: null }); // first publish
 });
 
-test('distTagFor refuses to move latest backwards unless a line tag is given', () => {
+test('distTagFor refuses an older stable version under latest or next unless a line tag is given', () => {
 	assert.match(distTagFor('5.0.5', null, '6.0.0').error, /lower than the current latest/);
 	assert.deepEqual(distTagFor('5.0.5', 'product-4.7', '6.0.0'), { tag: 'product-4.7', error: null });
+	// \`next\` is the head of the prereleases, so an older stable version doesn't belong there either, whatever the tag was
+	// asked for by hand.
+	assert.match(distTagFor('5.0.5', 'next', '6.0.0').error, /lower than the current latest \(6\.0\.0\).*"next"/);
+	// A stable version at or above latest may still be published under another tag by hand.
+	assert.deepEqual(distTagFor('6.0.1', 'next', '6.0.0'), { tag: 'next', error: null });
 });
 
 test('distTagFor never puts a prerelease on latest', () => {
 	assert.match(distTagFor('6.0.0-rc.1', 'latest', '5.0.4').error, /can't be published as "latest"/);
+});
+
+test('repositoryError accepts the monorepo as npm writes it, and nothing else', () => {
+	const url = 'https://github.com/craftersoftware/craftercms';
+	for (const repository of [
+		{ type: 'git', url: `git+${url}.git`, directory: 'studio-ui/ui/app/src' },
+		{ type: 'git', url: `${url}.git` },
+		{ url },
+		url
+	])
+		assert.equal(repositoryError({ repository }), null);
+	// The archived repository the packages used to name, a case difference (provenance compares case-sensitively), and
+	// a missing field.
+	for (const repository of [
+		{ type: 'git', url: 'git+https://github.com/craftercms/studio-ui.git' },
+		{ type: 'git', url: 'https://github.com/CrafterSoftware/craftercms.git' },
+		undefined
+	])
+		assert.match(repositoryError({ repository }), /expected https:\/\/github\.com\/craftersoftware\/craftercms/);
 });
