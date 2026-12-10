@@ -245,10 +245,6 @@ export const contentTypesMessages = {
 			id: 'contentType.fileManager',
 			defaultMessage: 'File Manager'
 		},
-		siteConfigLandingMessage: {
-			id: 'siteConfig.landingMessage',
-			defaultMessage: 'Please choose a tool from the left.'
-		},
 		insertExpressionMessage: {
 			id: 'siteConfig.insertExpressionMessage',
 			defaultMessage: 'Insert Expression'
@@ -309,8 +305,6 @@ export const contentTypesMessages = {
 	...defineMessages<{
 		switchToMessage: { type: MessageValue };
 		invalidNumber: { value: MessageValue };
-		loadModuleError: { tool: MessageValue };
-		toolNotFound: { tool: MessageValue };
 		dependsOn: { dependency: MessageValue };
 		invalidMacros: { macros: MessageValue };
 	}>({
@@ -321,14 +315,6 @@ export const contentTypesMessages = {
 		invalidNumber: {
 			id: 'siteConfig.invalidNumber',
 			defaultMessage: '"{value}" is not a valid number.'
-		},
-		loadModuleError: {
-			id: 'siteConfig.loadModuleError',
-			defaultMessage: 'Unable to load "{tool}". Check project tools configuration.'
-		},
-		toolNotFound: {
-			id: 'siteConfig.toolNotFound',
-			defaultMessage: '"{tool}" tool not found.'
 		},
 		dependsOn: {
 			defaultMessage: 'This property references "{dependency}"'
