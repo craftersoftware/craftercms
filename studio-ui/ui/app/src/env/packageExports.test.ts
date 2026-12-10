@@ -25,8 +25,8 @@
  *   extension (an svg, a translation, a stylesheet);
  * - type-only imports of models (TypeScript only), and their declaration files by full name.
  * Resolvers: Node (`require.resolve` and `import.meta.resolve`), TypeScript (`moduleResolution` bundler and node16),
- * webpack's resolver (enhanced-resolve, with webpack's ESM conditions), and Rollup with node-resolve, Vite 7 and
- * Vite 8 building an entry that imports every runtime path. It also checks the map's rules on their own: the contract
+ * webpack's resolver (enhanced-resolve, with webpack's ESM conditions), and every build tool of the preset's test
+ * helpers (Rollup with node-resolve, and each Vite they build with) building an entry that imports every runtime path. It also checks the map's rules on their own: the contract
  * entries, folder indexes, a file beating a folder of the same name, the two suffix patterns (Vite 7 misreads others),
  * and a contract path with no module failing.
  */
