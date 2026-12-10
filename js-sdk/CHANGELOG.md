@@ -29,10 +29,17 @@
 ## @craftercms/content@4.4.1
 - Fix the published README for links to work on npmjs.com
 
-## @craftercms/content@4.4.1
-- Fix the published README for links to work on npmjs.com
-
 ## @craftercms/classes@4.4.1
+- New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
+
+## @craftercms/content@4.4.0
+- "Get Descriptor" API is deprecated and will be removed (use getItem instead)
+- New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
+
+## @craftercms/redux@4.4.0
+- "Get Descriptor" API is deprecated (use getItem instead)
+
+## @craftercms/classes@4.4.0
 - New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
 
 ## 4.2.0
