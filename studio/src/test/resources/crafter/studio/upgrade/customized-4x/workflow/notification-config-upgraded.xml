@@ -15,7 +15,9 @@
   ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   -->
 
-<!-- A 4.x notification config with customized templates that already default the user names -->
+<!-- A 4.x notification config with customized templates. The name references that already have a default
+     keep it. The bare submitter first name reference gets the default username, and the reference written
+     with spaces inside the braces is not changed. -->
 <notificationConfig>
 	<version>5.0.0.0</version>
 	<emailTemplates>
@@ -30,12 +32,14 @@
 			<body><![CDATA[
 				<p>${submitter.firstName!"Someone"} ${submitter.lastName!submitter.username} submitted items for your review.</p>
 				<p>Contact: ${(submitter.firstName)!submitter.username}</p>
+				<p>First name: ${submitter.firstName!submitter.username}</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="contentRejected">
 			<subject>Content Requires Revision</subject>
 			<body><![CDATA[
 				<p>Reviewed by ${reviewer.firstName?has_content?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
+				<p>Last name: ${ reviewer.lastName }</p>
 			]]></body>
 		</emailTemplate>
 	</emailTemplates>
