@@ -21,14 +21,16 @@ import type { DescriptorContentType } from './utils';
 
 /**
  * Catalog descriptor lookup. Built-ins win: a plugin or site config entry cannot override a built-in type.
- * The config descriptor is used only when `type` is not a built-in.
+ * The config descriptor is used only when `type` is not a built-in. Only own keys of the built-in table count, so
+ * inherited `Object.prototype` names (e.g. `constructor`) fall through to the config descriptor.
  */
 export function resolveCatalogDescriptor<T extends string>(
 	builtIns: Record<T, DescriptorContentType>,
 	type: string,
 	configDescriptor?: DescriptorContentType | null
 ): DescriptorContentType | undefined {
-	return builtIns[type as T] ?? configDescriptor ?? undefined;
+	const builtIn = Object.hasOwn(builtIns, type) ? builtIns[type as T] : undefined;
+	return builtIn ?? configDescriptor ?? undefined;
 }
 
 export function resolveControlDescriptor(

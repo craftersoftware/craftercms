@@ -2,7 +2,7 @@
 
 > Living backbone for TB/FE modernization work. **Read this first** in any new agent/session before changing related code. Keep it current: update _Open decisions_, _Progress_, and _Known pitfalls_ when you learn something durable.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-10
 
 ---
 
@@ -907,6 +907,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
+- **2026-12-10** — [#9277](https://github.com/craftersoftware/craftercms/issues/9277): `form-control` and `form-datasource` plugin installs now wire into the `ui.xml` Type Builder catalog (`ContentTypeManagement` `configuration/controls` / `configuration/dataSources`) instead of `site-config-tools.xml`, and fail the install when the catalog parent is missing. Type Builder resolves descriptors code-first through `resolveCatalogDescriptor` (own keys of the built-in table only), so a plugin or site config entry cannot override a built-in control or data source. See [type-builder-forms-engine-plugins.md §2.1](type-builder-forms-engine-plugins.md#21-project-plugin-package).
 - **2026-11-17** — [#9344](https://github.com/craftersoftware/craftercms/issues/9344): corrected stale “Allowed Destinations unavailable until config.xml removed” comments/docs. Post-5.0.0.2 model documented in §3; linked [#9288](https://github.com/craftersoftware/craftercms/issues/9288)/[#9289](https://github.com/craftersoftware/craftercms/issues/9289)/[#9310](https://github.com/craftersoftware/craftercms/pull/9310).
 - **2026-11-10** — FE2 save writes `<file-name>` again, derived from the final save path basename (`index.xml` / `foo.xml`), matching FE1/XB, and `<folder-name>` as the page folder slug (empty for home and non-pages). For non-embeds the form atom stays the path slug and only the XML serialize copy gets those path-derived names. Embeds keep their stored `<file-name>` and get `{objectId}.xml` only when they have none, set on the `values` object parents merge (NodeSelector does not use the XML copy). Path still wins for UI/validation and `originalValues`.
 - **2026-11-06** — Documented site-config field-name postfix enforcement in §5.4 next to descriptor `suffixes`: exact ignore match, `endsWith` (not TB1 anywhere-in-name), top-level-only; helper is `ContentTypeManagement/fieldNamePostfix.ts` (#9352).

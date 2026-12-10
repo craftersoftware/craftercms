@@ -317,6 +317,34 @@ public class MarketplaceServiceInternalImplTest {
 	}
 
 	@Test
+	public void wiringIgnoresParentXpathForCatalogTypes() throws Exception {
+		// controls holds exactly one <control>: descending into it would swap the new element for its <plugin> child
+		Path repo = repoWithConfig(new ClassPathResource("crafter/studio/marketplace/wiring-no-parent-control/config.xml"));
+		try {
+			Path uiXml = repo.resolve("config/studio/ui.xml");
+			Plugin plugin;
+			try (InputStream pluginContent =
+				     new ClassPathResource("crafter/studio/marketplace/wiring-parent-xpath-control/plugin.json").getInputStream()) {
+				plugin = MAPPER.readValue(pluginContent, Plugin.class);
+			}
+			List<String> changedFiles = new ArrayList<>();
+			List<ConfigRecord> wiring = new ArrayList<>();
+
+			marketplaceService.performConfigurationWiring(plugin, SITE_ID, changedFiles, wiring);
+
+			Document document = DocumentHelper.parseText(Files.readString(uiXml));
+			assertNotNull(document.selectSingleNode(
+				"//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls/control[@id='myPlugin']/plugin"));
+			assertNotNull(document.selectSingleNode(
+				"//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls/control[@id='input']"));
+			assertEquals(changedFiles, List.of("config/studio/ui.xml"));
+			assertEquals(wiring.size(), 1);
+		} finally {
+			FileUtils.deleteDirectory(repo.toFile());
+		}
+	}
+
+	@Test
 	public void wiringThrowsWhenCatalogParentIsMissing() throws Exception {
 		Resource config = new ClassPathResource("crafter/studio/marketplace/wiring-missing-catalog/config.xml");
 		Path repo = repoWithConfig(config);

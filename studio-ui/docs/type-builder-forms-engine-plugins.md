@@ -47,7 +47,13 @@ The `installation` block performs declarative XML auto-wiring. Important fields:
 - `elementXpath`: identity/removal test for install/uninstall
 - `element`: XML subtree to add
 
-Wiring targets:
+Historically:
+
+- `form-control` adds a `<control>` to `administration/site-config-tools.xml`
+- `form-datasource` adds a `<datasource>` there
+- modern UI widgets add `<widget>` declarations to `ui.xml`
+
+#### Current wiring targets
 
 - `form-control` appends its element under `//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls` in `ui.xml` (`control.xslt`)
 - `form-datasource` appends its element under `.../configuration/dataSources` in `ui.xml` (`datasource.xslt`)

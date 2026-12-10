@@ -69,6 +69,15 @@ describe('catalog descriptor precedence', () => {
 		assert.equal(resolveDataSourceDescriptor('my-plugin-datasource', dataSource), dataSource);
 	});
 
+	it('does not treat inherited Object.prototype names as built-in types', () => {
+		const configDescriptor = descriptor('constructor', 'plugin type named like an inherited member');
+		assert.equal(resolveControlDescriptor('constructor', configDescriptor), configDescriptor);
+		assert.equal(resolveDataSourceDescriptor('toString', configDescriptor), configDescriptor);
+		assert.equal(resolveCatalogDescriptor(dataSourceDescriptors, 'constructor', configDescriptor), configDescriptor);
+		assert.equal(resolveControlDescriptor('constructor', null), undefined);
+		assert.equal(resolveDataSourceDescriptor('hasOwnProperty'), undefined);
+	});
+
 	it('returns undefined when neither a built-in nor a config descriptor exists', () => {
 		assert.equal(resolveControlDescriptor('missing-control', null), undefined);
 		assert.equal(resolveDataSourceDescriptor('missing-datasource'), undefined);

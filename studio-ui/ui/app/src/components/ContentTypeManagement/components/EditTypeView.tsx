@@ -479,9 +479,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 
 		const controlDescriptor = resolveFieldControlDescriptor(
 			fieldForForm,
-			resolveControlDescriptor(
-				fieldForForm.type,
-				config.controls?.[fieldForForm.type]?.descriptor)
+			resolveControlDescriptor(fieldForForm.type, config.controls?.[fieldForForm.type]?.descriptor)
 		);
 		if (!controlDescriptor)
 			return showAlert(

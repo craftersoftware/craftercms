@@ -1029,7 +1029,9 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 					// merge the new XML with the existing configuration (to avoid invalid XML)
 					// get the parent element
 					Node docRoot = document.selectSingleNode(parentXpath);
-					boolean completed = docRoot == null;
+					// The catalog transforms choose their own parent and ignore parentXpath, so do not descend into the
+					// existing catalog: that would replace the new element with one of its children.
+					boolean completed = docRoot == null || CATALOG_WIRING_TYPES.contains(installation.getType());
 					while (!completed) {
 						// if the parent has only one child, go one level down
 						// if there is more than one child just add the new XML as a sibling
