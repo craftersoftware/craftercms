@@ -26,6 +26,7 @@ import type {
 } from '../dataSources/types';
 import { buildActionGroups, invokeActionChoice } from '../dataSources/actionAdapters';
 import { installTinyMceKeyboard } from '../../editorKeyboard/tinyMceKeyboard';
+import { getCurrentIntl } from '../../../utils/i18n';
 
 export type OpenRteDataSourcePicker = (
 	actions: readonly ResolvedDataSourceAction[],
@@ -191,7 +192,10 @@ export function getTinyMceInitOptions(
 						}
 					} else {
 						window.tinymce?.activeEditor?.notificationManager?.open({
-							text: 'No data sources have been configured for this field.',
+							text: getCurrentIntl().formatMessage({
+								id: 'words.noDatasourcesConfigured',
+								defaultMessage: 'No data sources have been configured for this field.'
+							}),
 							timeout: 3000,
 							type: 'error'
 						});
