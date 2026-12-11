@@ -131,6 +131,137 @@ describe('repeatGroupValidator', () => {
 			false
 		);
 	});
+
+	// An invalid sub-field turns the repeat invalid, adds an aggregate message, and lists the item by key.
+	it('reports invalid items with an aggregate message and per-item detail', async () => {
+		const field = {
+			...repeatField({}),
+			fields: {
+				title_s: {
+					id: 'title_s',
+					name: 'Title',
+					type: 'input',
+					validations: { required: validation('required', true) }
+				}
+			}
+		} as ContentTypeField;
+		const items = [{ title_s: 'ok' }, { title_s: '' }];
+		const result = await repeatGroupValidator(items, {
+			...ctxFor(field),
+			meta: {
+				...meta,
+				getListItemKey: (_item, index) => (index === 0 ? 'row-a' : 'row-b')
+			}
+		});
+		assert.equal(result.valid, false);
+		assert.deepEqual(result.messages.map(messageOf), [{ text: 'One or more items are invalid.' }]);
+		assert.deepEqual(
+			result.invalidItems?.map((item) => ({
+				key: item.key,
+				fields: item.fields.map((entry) => ({
+					fieldId: entry.fieldId,
+					fieldName: entry.fieldName,
+					messages: entry.messages.map(messageOf)
+				}))
+			})),
+			[
+				{
+					key: 'row-b',
+					fields: [{ fieldId: 'title_s', fieldName: 'Title', messages: [{ text: 'This field is required.' }] }]
+				}
+			]
+		);
+	});
+
+	it('reports an outer repeat item as invalid when a nested repeat inside it has an invalid item', async () => {
+		const field = {
+			...repeatField({}),
+			fields: {
+				inner_o: {
+					id: 'inner_o',
+					name: 'Inner Items',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						label_s: {
+							id: 'label_s',
+							name: 'Label',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		} as ContentTypeField;
+		const items = [{ inner_o: [{ label_s: 'ok' }] }, { inner_o: [{ label_s: 'ok' }, { label_s: '' }] }];
+		const result = await repeatGroupValidator(items, {
+			...ctxFor(field),
+			meta: {
+				...meta,
+				getListItemKey: (_item, index) => (index === 0 ? 'outer-a' : 'outer-b')
+			}
+		});
+		assert.equal(result.valid, false);
+		assert.deepEqual(result.messages.map(messageOf), [{ text: 'One or more items are invalid.' }]);
+		assert.deepEqual(
+			result.invalidItems?.map((item) => ({
+				key: item.key,
+				fields: item.fields.map((entry) => ({
+					fieldId: entry.fieldId,
+					fieldName: entry.fieldName,
+					messages: entry.messages.map(messageOf)
+				}))
+			})),
+			[
+				{
+					key: 'outer-b',
+					fields: [
+						{
+							fieldId: 'inner_o',
+							fieldName: 'Inner Items',
+							messages: [{ text: 'One or more items are invalid.' }]
+						}
+					]
+				}
+			]
+		);
+	});
+
+	// The outer resolver keys the outer rows only. A nested repeat's rows must not reach it, or they would be keyed with the outer resolver.
+	it('does not pass nested repeat rows to the outer getListItemKey resolver', async () => {
+		const field = {
+			...repeatField({}),
+			fields: {
+				inner_o: {
+					id: 'inner_o',
+					name: 'Inner Items',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						label_s: {
+							id: 'label_s',
+							name: 'Label',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		} as ContentTypeField;
+		const items = [{ inner_o: [{ label_s: 'ok' }] }, { inner_o: [{ label_s: '' }] }];
+		const keyedItems: unknown[] = [];
+		await repeatGroupValidator(items, {
+			...ctxFor(field),
+			meta: {
+				...meta,
+				getListItemKey: (item, index) => {
+					keyedItems.push(item);
+					return `outer-${index}`;
+				}
+			}
+		});
+		assert.deepEqual(keyedItems, items);
+	});
 });
 
 // Node selector counts use the same minCount/maxCount messages. 0 is unlimited, the same as a repeat.
@@ -177,6 +308,154 @@ describe('nodeSelectorValidator', () => {
 		assert.deepEqual(empty.messages.map(messageOf), [
 			{ text: 'At least {minCount, plural, one {# item is} other {# items are}} required.', values: { minCount: 1 } }
 		]);
+	});
+
+	it('reports only the invalid embedded items by objectId when several embedded items are present', async () => {
+		const cardType = {
+			id: '/component/card',
+			name: 'Card',
+			type: 'component',
+			fields: {
+				title_s: {
+					id: 'title_s',
+					name: 'Title',
+					type: 'input',
+					validations: { required: validation('required', true) }
+				},
+				summary_s: {
+					id: 'summary_s',
+					name: 'Summary',
+					type: 'input',
+					validations: { required: validation('required', true) }
+				}
+			}
+		};
+		const result = await validateFieldValue(
+			selector({}),
+			[
+				{ key: '/site/components/linked.xml', value: 'Linked' },
+				{ component: { 'content-type': '/component/card', objectId: 'emb-1', title_s: 'Valid', summary_s: 'Ok' } },
+				{ component: { 'content-type': '/component/card', objectId: 'emb-2', title_s: '', summary_s: 'Ok' } },
+				{ component: { 'content-type': '/component/card', objectId: 'emb-3', title_s: 'Has title', summary_s: '' } }
+			],
+			{ ...meta, contentTypesById: { '/component/card': cardType as never } }
+		);
+		assert.equal(result.isValid, false);
+		assert.deepEqual(result.messages.map(messageOf), [{ text: 'One or more embedded content items are invalid.' }]);
+		assert.deepEqual(
+			result.invalidItems?.map((item) => ({
+				key: item.key,
+				fields: item.fields.map((entry) => ({
+					fieldId: entry.fieldId,
+					fieldName: entry.fieldName,
+					messages: entry.messages.map(messageOf)
+				}))
+			})),
+			[
+				{
+					key: 'emb-2',
+					fields: [{ fieldId: 'title_s', fieldName: 'Title', messages: [{ text: 'This field is required.' }] }]
+				},
+				{
+					key: 'emb-3',
+					fields: [{ fieldId: 'summary_s', fieldName: 'Summary', messages: [{ text: 'This field is required.' }] }]
+				}
+			]
+		);
+	});
+
+	it('reports an embedded item as invalid when a nested repeat inside it has an invalid item', async () => {
+		const sectionType = {
+			id: '/component/section',
+			name: 'Section',
+			type: 'component',
+			fields: {
+				rows_o: {
+					id: 'rows_o',
+					name: 'Rows',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						heading_s: {
+							id: 'heading_s',
+							name: 'Heading',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		};
+		const result = await validateFieldValue(
+			selector({}),
+			[
+				{ component: { 'content-type': '/component/section', objectId: 'sec-1', rows_o: [{ heading_s: 'Ok' }] } },
+				{ component: { 'content-type': '/component/section', objectId: 'sec-2', rows_o: [{ heading_s: '' }] } }
+			],
+			{ ...meta, contentTypesById: { '/component/section': sectionType as never } }
+		);
+		assert.equal(result.isValid, false);
+		assert.deepEqual(result.messages.map(messageOf), [{ text: 'One or more embedded content items are invalid.' }]);
+		assert.deepEqual(
+			result.invalidItems?.map((item) => ({
+				key: item.key,
+				fields: item.fields.map((entry) => ({
+					fieldId: entry.fieldId,
+					fieldName: entry.fieldName,
+					messages: entry.messages.map(messageOf)
+				}))
+			})),
+			[
+				{
+					key: 'sec-2',
+					fields: [
+						{
+							fieldId: 'rows_o',
+							fieldName: 'Rows',
+							messages: [{ text: 'One or more items are invalid.' }]
+						}
+					]
+				}
+			]
+		);
+	});
+
+	it('does not pass rows nested in an embedded item to the outer getListItemKey resolver', async () => {
+		const sectionType = {
+			id: '/component/section',
+			name: 'Section',
+			type: 'component',
+			fields: {
+				rows_o: {
+					id: 'rows_o',
+					name: 'Rows',
+					type: 'repeat',
+					validations: {},
+					fields: {
+						heading_s: {
+							id: 'heading_s',
+							name: 'Heading',
+							type: 'input',
+							validations: { required: validation('required', true) }
+						}
+					}
+				}
+			}
+		};
+		const keyedItems: unknown[] = [];
+		await validateFieldValue(
+			selector({}),
+			[{ component: { 'content-type': '/component/section', objectId: 'sec-1', rows_o: [{ heading_s: '' }] } }],
+			{
+				...meta,
+				contentTypesById: { '/component/section': sectionType as never },
+				getListItemKey: (item) => {
+					keyedItems.push(item);
+					return 'outer';
+				}
+			}
+		);
+		assert.deepEqual(keyedItems, []);
 	});
 });
 
