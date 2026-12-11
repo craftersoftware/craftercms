@@ -78,7 +78,7 @@ interface CodebaseBridge {
 		props: object,
 		isLegacy: boolean
 	) => Promise<any>;
-	renderBackgroundUI: (options: Record<string, any>) => Promise<any>;
+	renderBackgroundUI: () => Promise<any>;
 	createLegacyCallbackListener: (id: string, listener: <Detail = any>(detail: Detail) => void) => () => void;
 	rxjs: object;
 	i18n: {
@@ -233,8 +233,7 @@ export function createCodebaseBridge() {
 			});
 		},
 
-		renderBackgroundUI(options) {
-			const { mountLegacyConcierge = false } = options ?? {};
+		renderBackgroundUI() {
 			const element = document.createElement('div');
 			const root = createRoot(element);
 			element.setAttribute('class', 'craftercms-background-ui');
@@ -245,13 +244,7 @@ export function createCodebaseBridge() {
 						root.unmount();
 						document.body.removeChild(element);
 					};
-					root.render(
-						<CrafterCMSNextBridge
-							mountCssBaseline={false}
-							mountLegacyConcierge={mountLegacyConcierge}
-							suspenseFallback=""
-						/>
-					);
+					root.render(<CrafterCMSNextBridge mountCssBaseline={false} suspenseFallback="" />);
 					resolve({
 						unmount: (options) => {
 							options = Object.assign({ delay: false }, options || {});
