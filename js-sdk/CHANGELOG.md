@@ -1,7 +1,36 @@
 # SDK Changelog
 
+## 5.0.0
+## @craftercms/redux@5.0.0
+- **Breaking:** `getItem` action payload is now an object with `url` and optional `config` properties (previously a string URL)
+
+## @craftercms/content@4.5.1
+- `fetchModelByPath` and `fetchModelByUrl` now return `Observable<ContentInstance | null>` and emit `null` for items without a descriptor
+
+## @craftercms/classes@4.4.2
+- Fix `crafterConf.subscribe`, `Messenger.subscribe` and `Messenger.subscribeTo` throwing `TypeError: Unable to lift unknown Observable type` (`pipe` was called without its `this` binding)
+- Fix inverted scope check in `Messenger.subscribeTo`: omitting `scope` now receives all scopes for the topic, and passing `scope` now filters by it (previously the logic was reversed)
+- `httpGet` no longer appends a trailing `?` when there are no params, and appends params with `&` when the URL already has a query string
+
+## @craftercms/models@4.3.1
+- `Item.descriptorDom` is now typed `Descriptor | null`
+
+## @craftercms/ice@4.3.2
+- Support React 19 (`react` peer dependency is now `^18.0.0 || ^19.0.0`)
+
+## @craftercms/content@4.5.0
+- Deprecated "Get Descriptor" API (use getItem instead)
+- `getDescriptor` now calls `getItem` and completes the descriptor from the item response (including `localId`)
+
+## @craftercms/redux@4.5.0
+- Deprecated `getDescriptor` API (use `getItem` instead)
+- **Breaking:** `getItem` action payload changed to `{ url, config? }` in this release; 5.0.0 carries the change under a major version
+
 ## @craftercms/content@4.4.1
 - Fix the published README for links to work on npmjs.com
+
+## @craftercms/classes@4.4.1
+- Tighten `Messenger.subscribeTo` `operations` parameter type to `OperatorFunction<Message, Message>[]` and internal code cleanup
 
 ## @craftercms/content@4.4.0
 - "Get Descriptor" API is deprecated and will be removed (use getItem instead)
