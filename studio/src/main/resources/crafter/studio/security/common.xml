@@ -223,7 +223,31 @@
 		<constructor-arg name="enabled" value="#{studioConfiguration.getProperty('studio.security.headers.enabled')}"/>
 		<constructor-arg name="headerWriters">
 			<list>
-				<bean class="org.springframework.security.web.header.writers.CacheControlHeadersWriter"/>
+				<!--
+				No-cache headers for every response except Studio's content-hashed build files (T1,
+				craftersoftware/craftercms#9658, ledger L164). This filter writes eagerly, before the request is handled
+				(ConditionalHeaderWriterFilter), so the writer can't see the Cache-Control the static assets handler sets
+				later. The handler replaces Cache-Control but leaves the Pragma: no-cache and Expires: 0 written here,
+				and Chrome then revalidates the hashed files on every load despite their max-age=31536000, immutable.
+				The excluded path is the one mapped to studio.hashedBuildFilesRequestHandler in
+				extension/rendering-overlay-context.xml; keep the two in sync. Other /static-assets/** files keep these
+				headers. The regex is matched against servletPath + pathInfo, which is the path within the Studio webapp
+				since the dispatcher servlet is mapped to /*. The other writers below still apply to these files.
+				-->
+				<bean class="org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter">
+					<constructor-arg index="0">
+						<bean class="org.springframework.security.web.util.matcher.NegatedRequestMatcher">
+							<constructor-arg>
+								<bean class="org.craftercms.studio.impl.v2.utils.spring.security.OrRegexRequestMatcher">
+									<constructor-arg name="patterns" value="/static-assets/app/assets/.+"/>
+								</bean>
+							</constructor-arg>
+						</bean>
+					</constructor-arg>
+					<constructor-arg index="1">
+						<bean class="org.springframework.security.web.header.writers.CacheControlHeadersWriter"/>
+					</constructor-arg>
+				</bean>
 				<bean class="org.springframework.security.web.header.writers.HstsHeaderWriter"/>
 				<bean class="org.springframework.security.web.header.writers.XXssProtectionHeaderWriter"/>
 				<bean class="org.springframework.security.web.header.writers.frameoptions.XFrameOptionsHeaderWriter">

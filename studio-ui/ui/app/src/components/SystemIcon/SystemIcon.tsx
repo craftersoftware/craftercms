@@ -18,7 +18,8 @@ import React, { Suspense } from 'react';
 import MuiIcon, { IconProps } from '@mui/material/Icon';
 import ErrorRounded from '@mui/icons-material/ErrorRounded';
 import { components } from '../../utils/constants';
-import { SvgIconProps, Tooltip } from '@mui/material';
+import { SvgIconProps } from '@mui/material';
+import MissingIcon from './MissingIcon';
 import clsx from 'clsx';
 import { Skeleton } from '@mui/material';
 import { SxProps } from '@mui/system';
@@ -47,9 +48,7 @@ export function SystemIcon(props: SystemIconProps) {
 				<IconComponent {...props.svgIconProps} sx={combinedSx} className={iconClassName} />
 			</Suspense>
 		) : (
-			<Tooltip title={`Icon ${icon.id} not found. Check config.`}>
-				<ErrorRounded sx={combinedSx} className={iconClassName} />
-			</Tooltip>
+			<MissingIcon id={icon.id} sx={combinedSx} className={iconClassName} />
 		);
 	} else {
 		return <MuiIcon className={icon.class} children={icon.content} {...props.fontIconProps} sx={combinedSx} />;

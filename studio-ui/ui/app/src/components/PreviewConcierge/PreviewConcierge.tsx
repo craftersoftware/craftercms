@@ -132,7 +132,6 @@ import {
 	normalizeModelsLookup,
 	parseContentXML
 } from '../../utils/content';
-import moment from 'moment-timezone';
 import ContentInstance from '../../models/ContentInstance';
 import IconButton from '@mui/material/IconButton';
 import { useSelection } from '../../hooks/useSelection';
@@ -689,7 +688,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	useEffect(() => {
 		const localClipboard = getStoredClipboard(uuid, username);
 		if (localClipboard) {
-			let hours = moment().diff(moment(localClipboard.timestamp), 'hours');
+			const hours = (Date.now() - new Date(localClipboard.timestamp).getTime()) / 3.6e6;
 			if (hours >= 24) {
 				removeStoredClipboard(uuid, username);
 			} else {

@@ -26,6 +26,7 @@ import {
 	setPassword as setPasswordService,
 	validatePasswordResetToken
 } from '../../services/auth';
+import { asRelativeTime } from '../../utils/datetime';
 import { isBlank, unescapeHTML } from '../../utils/string';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
@@ -50,7 +51,6 @@ import { PasswordStrengthDisplayPopper } from '../PasswordStrengthDisplayPopper'
 import { USER_PASSWORD_MAX_LENGTH, USER_USERNAME_MAX_LENGTH } from '../UserManagement/utils';
 import useTimer from '../../hooks/useTimer';
 import { nnou } from '../../utils/object';
-import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
 
@@ -208,7 +208,7 @@ function LoginView(props: SubViewProps) {
 					const seconds = lockedTimeSeconds;
 					initialLockAnnouncement.current = formatMessage(translations.lockedAccountTryAgain, {
 						fullTime: seconds > 60,
-						time: seconds > 60 ? moment().add(seconds, 'seconds').fromNow() : seconds
+						time: seconds > 60 ? asRelativeTime(Date.now() + seconds * 1000) : seconds
 					});
 					setError(`${unescapeHTML(lockedErrorMessage)}.`);
 					setErrorAnnouncement(initialLockAnnouncement.current);
@@ -216,7 +216,7 @@ function LoginView(props: SubViewProps) {
 				setErrorDetail(
 					formatMessage(translations.lockedAccountTryAgain, {
 						fullTime: lockedTimer > 60,
-						time: lockedTimer > 60 ? moment().add(lockedTimer, 'seconds').fromNow() : lockedTimer
+						time: lockedTimer > 60 ? asRelativeTime(Date.now() + lockedTimer * 1000) : lockedTimer
 					})
 				);
 				setCredentialsFailed(false);

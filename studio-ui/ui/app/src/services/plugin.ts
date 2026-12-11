@@ -348,8 +348,9 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 export function registerComponents(widgets?: LookupTable<WidgetRecord>): void {
 	if (!widgets) return;
 	Object.entries(widgets).forEach(([id, widget]) => {
-		// Skip registration if component with same id already exists
-		if (!components.has(id)) {
+		// Skip registration if component with same id already exists. `isRegistered`, not `has`: `has` also answers
+		// for the lazy icon table, so a plugin could not register a component under an `@mui/icons-material/...` id.
+		if (!components.isRegistered(id)) {
 			components.set(id, widget);
 		} else {
 			console.error(`Attempt to register a duplicate component id "${id}" skipped.`);

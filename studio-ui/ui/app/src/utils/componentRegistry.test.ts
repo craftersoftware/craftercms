@@ -1,0 +1,255 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Covers the lazy icon table behind the component registry (craftersoftware/craftercms#9658):
+// ids unchanged from when icons were registered eagerly, one shared table load on the first `get()`, a warned-once
+// fallback for unknown ids, and the exact `resolves()` answer that Widget uses to fall back to a widget's plugin.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import '../../test/registerTsLoader.mjs';
+
+const { ComponentRegistry } = await import('./componentRegistry.ts');
+const { default: iconLoaders } = await import('../env/iconLoaders.ts');
+
+// Ids registered by registerRoundedIcons.ts and registerOutlinedIcons.ts at e03b2fc47 (develop), sorted.
+const baselineIconIds: string[] = JSON.parse(
+	readFileSync(new URL('./componentRegistry.baselineIconIds.json', import.meta.url), 'utf8')
+);
+
+const MissingIcon = () => null;
+const createMissingIcon = () => MissingIcon;
+const AbcIcon = () => null;
+const loaders = { '@mui/icons-material/AbcRounded': async () => ({ default: AbcIcon }) };
+
+// React.lazy has no public way to await it outside a renderer. Reading it the way React does suspends with a thenable.
+async function settle(component: { _init: (payload: unknown) => unknown; _payload: unknown }) {
+	for (;;) {
+		try {
+			return component._init(component._payload);
+		} catch (thrown) {
+			if (typeof thrown?.then !== 'function') throw thrown;
+			await thrown;
+		}
+	}
+}
+
+function createRegistry() {
+	let loads = 0;
+	const registry = new ComponentRegistry({
+		createMissingIcon,
+		loadIconLoaders: async () => {
+			loads++;
+			return { default: loaders };
+		}
+	});
+	return { registry, loads: () => loads };
+}
+
+describe('iconLoaders', () => {
+	it('keeps every icon id that was registered eagerly', () => {
+		const ids = new Set(Object.keys(iconLoaders));
+		const missing = baselineIconIds.filter((id) => !ids.has(id));
+		assert.deepEqual(missing, []);
+		assert.ok(baselineIconIds.length > 4000);
+	});
+
+	it('only has Rounded and Outlined icon ids', () => {
+		const unexpected = Object.keys(iconLoaders).filter(
+			(id) => !id.startsWith('@mui/icons-material/') || !/Rounded|Outlined/.test(id)
+		);
+		assert.deepEqual(unexpected, []);
+	});
+});
+
+describe('ComponentRegistry', () => {
+	let warn: ReturnType<typeof mock.method>;
+	beforeEach(() => {
+		warn = mock.method(console, 'warn', () => {});
+	});
+	afterEach(() => mock.restoreAll());
+
+	it('behaves like a Map for non-icon ids and does not load the table', () => {
+		const { registry, loads } = createRegistry();
+		const widget = () => null;
+		assert.equal(registry.get('craftercms.components.X'), undefined);
+		assert.equal(registry.has('craftercms.components.X'), false);
+		registry.set('craftercms.components.X', widget);
+		assert.equal(registry.get('craftercms.components.X'), widget);
+		assert.equal(registry.has('craftercms.components.X'), true);
+		assert.deepEqual([...registry.keys()], ['craftercms.components.X']);
+		assert.equal(loads(), 0);
+	});
+
+	it('does not load the table until an icon id is read', async () => {
+		const { registry, loads } = createRegistry();
+		registry.get('@mui/icons-material/AbcRounded');
+		assert.equal(loads(), 0);
+	});
+
+	it('loads the table once and resolves the icon on the first get', async () => {
+		const { registry, loads } = createRegistry();
+		const component = registry.get('@mui/icons-material/AbcRounded');
+		assert.equal(await settle(component), AbcIcon);
+		assert.equal(loads(), 1);
+		assert.equal(registry.get('@mui/icons-material/AbcRounded'), component);
+	});
+
+	it('shares one table load between concurrent first gets', async () => {
+		const { registry, loads } = createRegistry();
+		const a = registry.get('@mui/icons-material/AbcRounded');
+		const b = registry.get('@mui/icons-material/AbcRounded');
+		const c = registry.get('@mui/icons-material/NopeRounded');
+		await Promise.all([settle(a), settle(b), settle(c)]);
+		assert.equal(loads(), 1);
+	});
+
+	it('warns once and resolves a missing-icon component for an unknown id', async () => {
+		const { registry } = createRegistry();
+		const id = '@mui/icons-material/NopeRounded';
+		assert.equal(await settle(registry.get(id)), MissingIcon);
+		assert.equal(await settle(registry.get(id)), MissingIcon);
+		await settle(registry.get('@mui/icons-material/NopeOutlined'));
+		assert.equal(warn.mock.callCount(), 2);
+		assert.match(String(warn.mock.calls[0].arguments[0]), /NopeRounded/);
+	});
+
+	it('retries the table load after a failure', async () => {
+		let attempts = 0;
+		const registry = new ComponentRegistry({
+			createMissingIcon,
+			loadIconLoaders: async () => {
+				if (++attempts === 1) throw new Error('network');
+				return { default: loaders };
+			}
+		});
+		const failed = registry.get('@mui/icons-material/AbcRounded');
+		await assert.rejects(settle(failed), /network/);
+		const retried = registry.get('@mui/icons-material/AbcRounded');
+		assert.notEqual(retried, failed);
+		assert.equal(await settle(retried), AbcIcon);
+		assert.equal(attempts, 2);
+	});
+
+	it('reports icon ids as present before the table loads and exactly after', async () => {
+		const { registry } = createRegistry();
+		assert.equal(registry.has('@mui/icons-material/NopeRounded'), true);
+		await settle(registry.get('@mui/icons-material/AbcRounded'));
+		assert.equal(registry.has('@mui/icons-material/AbcRounded'), true);
+		assert.equal(registry.has('@mui/icons-material/NopeRounded'), false);
+	});
+
+	it('lets an explicit entry win over the icon table', () => {
+		const { registry } = createRegistry();
+		const custom = () => null;
+		registry.set('@mui/icons-material/AbcRounded', custom);
+		assert.equal(registry.get('@mui/icons-material/AbcRounded'), custom);
+	});
+
+	it('creates the missing-icon component once per unknown id', async () => {
+		const created: string[] = [];
+		const registry = new ComponentRegistry({
+			createMissingIcon: (id: string) => {
+				created.push(id);
+				return MissingIcon;
+			},
+			loadIconLoaders: async () => ({ default: loaders })
+		});
+		await settle(registry.get('@mui/icons-material/NopeRounded'));
+		assert.deepEqual(created, ['@mui/icons-material/NopeRounded']);
+	});
+
+	it('renders the "not found" tooltip text for an unknown icon id', async () => {
+		const { createElement } = await import('react');
+		const { renderToStaticMarkup } = await import('react-dom/server');
+		const { createMissingIcon: createRealMissingIcon } = await import('../components/SystemIcon/createMissingIcon.ts');
+		const registry = new ComponentRegistry({
+			createMissingIcon: createRealMissingIcon,
+			loadIconLoaders: async () => ({ default: loaders })
+		});
+		const Missing = await settle(registry.get('@mui/icons-material/NopeRounded'));
+		assert.match(
+			renderToStaticMarkup(createElement(Missing)),
+			/aria-label="Icon @mui\/icons-material\/NopeRounded not found. Check config."/
+		);
+	});
+
+	describe('resolves', () => {
+		it('is exact without loading the table for explicit entries and non-icon ids', () => {
+			const { registry, loads } = createRegistry();
+			registry.set('craftercms.components.X', () => null);
+			registry.set('@mui/icons-material/CustomRounded', () => null);
+			assert.equal(registry.resolves('craftercms.components.X'), true);
+			assert.equal(registry.resolves('craftercms.components.Y'), false);
+			assert.equal(registry.resolves('@mui/icons-material/CustomRounded'), true);
+			assert.equal(loads(), 0);
+		});
+
+		it('returns the shared table load for icon ids until it settles, then answers by table membership', async () => {
+			const { registry, loads } = createRegistry();
+			const pending = registry.resolves('@mui/icons-material/AbcRounded');
+			assert.ok(pending instanceof Promise);
+			assert.equal(registry.resolves('@mui/icons-material/NopeRounded'), pending);
+			await pending;
+			assert.equal(registry.resolves('@mui/icons-material/AbcRounded'), true);
+			assert.equal(registry.resolves('@mui/icons-material/NopeRounded'), false);
+			assert.equal(loads(), 1);
+		});
+	});
+
+	describe('explicit registration of an icon id', () => {
+		const id = '@mui/icons-material/AbcRounded';
+
+		it('is not reported by isRegistered until set, unlike the optimistic has()', async () => {
+			const { registry } = createRegistry();
+			assert.equal(registry.has(id), true);
+			assert.equal(registry.isRegistered(id), false);
+			assert.equal(registry.isRegistered('@mui/icons-material/NopeRounded'), false);
+			registry.set(id, () => null);
+			assert.equal(registry.isRegistered(id), true);
+		});
+
+		it('lets a plugin register its own component before the table loads', async () => {
+			const { registry, loads } = createRegistry();
+			const custom = () => null;
+			registry.set(id, custom);
+			assert.equal(registry.get(id), custom);
+			assert.equal(loads(), 0);
+		});
+
+		it('lets a plugin register its own component after the table loads', async () => {
+			const { registry } = createRegistry();
+			const generated = registry.get(id);
+			await settle(generated);
+			assert.equal(registry.isRegistered(id), false);
+			const custom = () => null;
+			registry.set(id, custom);
+			assert.equal(registry.get(id), custom);
+			assert.notEqual(registry.get(id), generated);
+			assert.equal(registry.has(id), true);
+		});
+
+		it('lets a plugin register an id that is not in the table', async () => {
+			const { registry } = createRegistry();
+			await settle(registry.get(id));
+			const custom = () => null;
+			registry.set('@mui/icons-material/CustomRounded', custom);
+			assert.equal(registry.get('@mui/icons-material/CustomRounded'), custom);
+			assert.equal(registry.has('@mui/icons-material/CustomRounded'), true);
+		});
+	});
+});

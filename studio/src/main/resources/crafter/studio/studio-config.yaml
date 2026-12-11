@@ -1067,7 +1067,10 @@ studio.marketplace.plugin.contentType.pattern: '/config/studio/content-types(/.+
 studio.cache.templates: true
 # Indicates if the browser should cache responses for static-assets
 studio.cache.assets.enabled: true
-# The max age in seconds that the browser should cache responses for requests matching `studio.cache.assets.maxAge.includeUrls`
+# The max age in seconds that the browser should cache responses for requests matching `studio.cache.assets.maxAge.includeUrls`.
+# Studio's content-hashed UI build files (/static-assets/app/assets/**) don't use this value or the include list: they
+# are always cached for a year as immutable, since their names change with their content. Only
+# `studio.cache.assets.enabled: false` changes them (to no-store). See rendering-overlay-context.xml.
 studio.cache.assets.maxAge: 3600
 # The urls that should include max-age=<studio.cache.assets.maxAge> in Cache-Control header. Other urls will be set to default max-age=0, must-revalidate
 studio.cache.assets.maxAge.includeUrls: /static-assets/**
