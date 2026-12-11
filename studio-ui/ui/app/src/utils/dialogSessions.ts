@@ -83,9 +83,10 @@ export interface DialogHelper<Options, Result> {
 	/**
 	 * Runs before the dialog opens and rejects, with a typed error, when it can't do its job, so the promise rejects
 	 * instead of a dialog opening only to show an error (D-61). `state` is undefined when Studio has not started; a check
-	 * still validates the options then.
+	 * still validates the options then. It may resolve with the options to open with (e.g. with a default it filled in),
+	 * so the dialog opens on exactly what was checked; resolving nothing keeps the given options.
 	 */
-	check?(options: Options, state: GlobalState | undefined): Promise<void>;
+	check?(options: Options, state: GlobalState | undefined): Promise<Options | void>;
 }
 
 const isOnStack = (state: GlobalState, id: string) => Boolean(state.dialogStack.byId[id]);
@@ -100,7 +101,7 @@ export function openDialog<Options, Result>(
 	options: Options
 ): Promise<Result | undefined> {
 	if (!helper.check) return openOnStack(store, helper, options);
-	return helper.check(options, store?.getState()).then(() => openOnStack(store, helper, options));
+	return helper.check(options, store?.getState()).then((checked) => openOnStack(store, helper, checked ?? options));
 }
 
 function openOnStack<Options, Result>(
@@ -229,9 +230,13 @@ export function createContentFormHelper(
 			// Without Studio there is no form to open; `openDialog` resolves as dismissed, like every helper.
 			if (!state) return;
 			const { path, readonly } = options;
+			// The site is resolved once, before the fetch, and the form opens on that same value (returned below): reading
+			// the active site again at launch would open the form on another site, unchecked, if the user switched sites
+			// while the fetch was in flight.
+			const site = options.site ?? state.sites.active;
 			let item: ContentItem;
 			try {
-				item = await fetch(options.site ?? state.sites.active, path);
+				item = await fetch(site, path);
 			} catch (cause) {
 				const status = (cause as { status?: number })?.status;
 				if (status === 404) throw new ContentFormError('not-found', `No item at ${path}`, { path, cause });
@@ -249,6 +254,7 @@ export function createContentFormHelper(
 			if (!readonly && lockOwner?.username && lockOwner.username !== state.user?.username) {
 				throw new ContentFormError('locked', `${path} is locked by ${lockOwner.username}`, { path, lockOwner });
 			}
+			return { ...options, site };
 		},
 		open: (props, session, state) =>
 			pushDialog({
@@ -257,6 +263,7 @@ export function createContentFormHelper(
 					readonly: props.readonly,
 					selectedFields: props.selectedFields,
 					authoringBase: state.env.authoringBase,
+					// Set by the check, which resolved it before fetching; the fallback is for callers that skip the check.
 					site: props.site ?? state.sites.active,
 					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
 				}).payload,

@@ -211,6 +211,34 @@ describe('dialog helpers: each resolves exactly once', () => {
 			assert.deepEqual(fetched, [['other', item.path]]);
 		});
 
+		it('opens on the site it checked when the user switches sites during the fetch', async () => {
+			// Without a `site` option the active site is used. It is read once, before the fetch: the user may switch
+			// sites while the fetch is in flight, and the launch must not pick up a site whose item was never checked.
+			// The switch is simulated on the state the store reports: a real site change also runs Studio's site-change
+			// epics, which go to the server.
+			const store = createStore();
+			const getState = store.getState;
+			let active = 'editorial';
+			store.getState = () => ({ ...getState(), sites: { ...getState().sites, active } });
+			const fetched: string[] = [];
+			const fetch = async (site: string) => {
+				fetched.push(site);
+				active = 'other';
+				return editable as never;
+			};
+			const helper = sessions.createContentFormHelper(fetch);
+			const launched: string[] = [];
+			const spy = {
+				...helper,
+				open: (props, session, state) => (launched.push(props.site), helper.open(props, session, state))
+			};
+			sessions.openDialog(store, spy as typeof helper, { path: item.path });
+			await settle();
+			assert.equal(store.getState().sites.active, 'other');
+			assert.deepEqual(fetched, ['editorial']);
+			assert.deepEqual(launched, ['editorial']);
+		});
+
 		// Each rejects with code `invalid-options`, before fetching or opening anything.
 		const invalid: Array<[string, unknown]> = [
 			['an option outside the narrowed set', { path: item.path, isNewContent: true }],
