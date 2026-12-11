@@ -320,8 +320,9 @@ convention (#9655, decision D-61). Before any form opens, it rejects with a `Con
 - `request-failed`: loading the item failed (`cause`).
 
 The form always opens on the active site, which is the only site Studio's forms engine loads. That is why there is no `site` option.
-If the user switches sites while the item is being checked, the call resolves `undefined` without opening the form, as
-for any other navigation.
+If the active site is not the one that was checked when the check started, because the user switched sites meanwhile,
+the call resolves `undefined` without opening the form, as for any other navigation, even when the check found a problem
+on the site that was left. Switching away and back does not count.
 
 With this, a plugin can tell a cancelled form (`undefined`) from one that could never open. The other helpers will
 follow the same convention in a later 5.x minor.

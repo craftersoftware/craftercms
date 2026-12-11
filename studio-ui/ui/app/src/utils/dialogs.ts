@@ -79,7 +79,8 @@ export { generateDialogId } from './dialogSessions';
  * Outcomes resolve: `{ saved: true, path }` when the form closes after it was saved at least once (`path` is the item's
  * path after the last save, which differs after a rename), `undefined` on cancel, close or navigation. Also `undefined`
  * at once when a form for the same path is already open; the stack brings that form up instead of opening a second one.
- * Also `undefined`, without opening the form, when the user switches sites while the item is being checked.
+ * Also `undefined`, without opening the form, when the active site is not the one that was checked when the check started
+ * (the user switched sites meanwhile), even if the check found a problem on the site that was left.
  *
  * Failures reject with a {@link ContentFormError}, before any form opens: `invalid-options` (including an option not
  * listed above), `not-found`, `no-permission` (can't read the item, or edit it without `readonly`), `locked` (another

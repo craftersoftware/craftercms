@@ -215,8 +215,8 @@ describe('dialog helpers: each resolves exactly once', () => {
 
 		// A site switch is simulated on the state the store reports: a real one also runs Studio's site-change epics,
 		// which go to the server. Returns the store and a fetch that, when `switchTo` is given, switches to that site
-		// while the fetch is in flight.
-		function siteSwitchingStore(switchTo?: string) {
+		// while the fetch is in flight, then fails like the server would when `status` is given.
+		function siteSwitchingStore(switchTo?: string, status?: number) {
 			const store = createStore();
 			const getState = store.getState;
 			let active = 'editorial';
@@ -225,6 +225,7 @@ describe('dialog helpers: each resolves exactly once', () => {
 			const fetch = async (site: string) => {
 				fetched.push(site);
 				if (switchTo) active = switchTo;
+				if (status) throw Object.assign(new Error(`HTTP ${status}`), { status });
 				return editable as never;
 			};
 			return { store, fetch, fetched };
@@ -239,6 +240,35 @@ describe('dialog helpers: each resolves exactly once', () => {
 			assert.equal(store.getState().dialogStack.ids.length, 0);
 			assert.deepEqual(fetched, ['editorial']);
 			assert.equal(await promise, undefined);
+		});
+
+		it('resolves undefined, not a rejection, when the item check failed on a site the user switched away from', async () => {
+			// The 404 is about the item on the site that was checked, which the user has left: it no longer applies (D-61).
+			const { store, fetch } = siteSwitchingStore('other', 404);
+			const { promise } = await open('openContentFormHelper', { path: item.path }, store, fetch);
+			assert.equal(await promise, undefined);
+			assert.equal(store.getState().dialogStack.ids.length, 0);
+		});
+
+		it('still rejects a failed check when the site did not change', async () => {
+			const { store, fetch } = siteSwitchingStore(undefined, 404);
+			const { promise } = await open('openContentFormHelper', { path: item.path }, store, fetch);
+			await assert.rejects(promise, { name: 'ContentFormError', code: 'not-found' });
+		});
+
+		it('opens the form when the user switched sites and back during the check', async () => {
+			// What counts is the active site at launch against the site checked: the form opens on the checked site.
+			const store = createStore();
+			const getState = store.getState;
+			let active = 'editorial';
+			store.getState = () => ({ ...getState(), sites: { ...getState().sites, active } });
+			const fetch = async () => {
+				active = 'other';
+				active = 'editorial';
+				return editable as never;
+			};
+			await open('openContentFormHelper', { path: item.path }, store, fetch);
+			assert.equal(store.getState().dialogStack.ids.length, 1);
 		});
 
 		it('opens the form on the active site when it is unchanged after the check', async () => {

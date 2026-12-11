@@ -93,7 +93,8 @@ export interface DialogHelper<Options, Result, Checked = void> {
 	 * Runs before the dialog opens and rejects, with a typed error, when it can't do its job, so the promise rejects
 	 * instead of a dialog opening only to show an error (D-61). `state` is undefined when Studio has not started; a check
 	 * still validates the options then. What it resolves with is handed to `open`, so the launch can tell whether what
-	 * was checked still holds.
+	 * was checked still holds; a failure that only applies while it does can be handed over too, for `open` to throw
+	 * (the promise rejects then, as when `check` throws).
 	 */
 	check?(options: Options, state: GlobalState | undefined): Promise<Checked>;
 }
@@ -226,64 +227,84 @@ export type ContentFormItemFetcher = (site: string, path: string) => Promise<Con
 
 const fetchItem: ContentFormItemFetcher = (site, path) => firstValueFrom(fetchContentItem(site, path));
 
+/** What the content form's check hands to `open`: the site it checked on, and why the form can't open there, if so. */
+interface ContentFormCheck {
+	site: string;
+	failure?: ContentFormError;
+}
+
+/**
+ * Why the form can't open for `path` on `site`, or undefined when it can: an item that doesn't exist, one the user can't
+ * read (or edit, unless `readonly`), one another user holds the lock of (unless `readonly`, which takes no lock), or a
+ * request that failed. Returned rather than thrown, so the helper decides whether it still applies (see `check` below).
+ */
+async function contentFormFailure(
+	fetch: ContentFormItemFetcher,
+	site: string,
+	{ path, readonly }: OpenContentFormOptions,
+	username: string | undefined
+): Promise<ContentFormError | undefined> {
+	let item: ContentItem;
+	try {
+		item = await fetch(site, path);
+	} catch (cause) {
+		const status = (cause as { status?: number })?.status;
+		if (status === 404) return new ContentFormError('not-found', `No item at ${path}`, { path, cause });
+		if (status === 401 || status === 403) {
+			return new ContentFormError('no-permission', `Not allowed to open ${path}`, { path, cause });
+		}
+		return new ContentFormError('request-failed', `Could not load ${path}`, { path, cause });
+	}
+	const actions = item.availableActionsMap;
+	if (!actions?.view || (!readonly && !actions.edit)) {
+		const verb = actions?.view ? 'edit' : 'read';
+		return new ContentFormError('no-permission', `Not allowed to ${verb} ${path}`, { path });
+	}
+	const lockOwner = item.lockOwner;
+	if (!readonly && lockOwner?.username && lockOwner.username !== username) {
+		return new ContentFormError('locked', `${path} is locked by ${lockOwner.username}`, { path, lockOwner });
+	}
+}
+
 /**
  * The content form helper, with the item fetch it checks against (Studio's by default; tests pass a stub). Its check
- * fetches the item first and rejects for what the form would otherwise open on only to show: an item that doesn't exist,
- * one the user can't read (or edit, unless `readonly`), one another user holds the lock of (unless `readonly`, which
- * takes no lock), or a request that failed.
+ * fetches the item first and rejects for what the form would otherwise open on only to show (see `contentFormFailure`).
+ *
+ * The check runs on the active site as it is when the check starts, because the forms engine always loads the active
+ * site. The user may switch sites while the fetch is in flight, so what the check found, a failure included, only
+ * applies if that site is still the active one when `open` runs. Otherwise the user navigated away, which is an outcome,
+ * not a failure (D-61): the call resolves `undefined` without opening the form, whether the check found a problem or
+ * not. Only the options are rejected before the fetch, since no site is involved.
  */
 export function createContentFormHelper(
 	fetch: ContentFormItemFetcher = fetchItem
-): DialogHelper<OpenContentFormOptions, { saved: true; path: string }, string> {
+): DialogHelper<OpenContentFormOptions, { saved: true; path: string }, ContentFormCheck | undefined> {
 	return {
 		async check(options, state) {
 			const problem = contentFormOptionsProblem(options);
 			if (problem)
 				throw new ContentFormError('invalid-options', `openContentForm: ${problem}`, { path: options?.path });
 			// Without Studio there is no form to open; `openDialog` resolves as dismissed, like every helper.
-			if (!state) return;
-			const { path, readonly } = options;
-			// The active site, captured once before the fetch and handed to `open` (returned below), which opens nothing if
-			// the user switched sites meanwhile: the form would load the new site, where nothing was checked.
+			if (!state) return undefined;
 			const site = state.sites.active;
-			let item: ContentItem;
-			try {
-				item = await fetch(site, path);
-			} catch (cause) {
-				const status = (cause as { status?: number })?.status;
-				if (status === 404) throw new ContentFormError('not-found', `No item at ${path}`, { path, cause });
-				if (status === 401 || status === 403) {
-					throw new ContentFormError('no-permission', `Not allowed to open ${path}`, { path, cause });
-				}
-				throw new ContentFormError('request-failed', `Could not load ${path}`, { path, cause });
-			}
-			const actions = item.availableActionsMap;
-			if (!actions?.view || (!readonly && !actions.edit)) {
-				const verb = actions?.view ? 'edit' : 'read';
-				throw new ContentFormError('no-permission', `Not allowed to ${verb} ${path}`, { path });
-			}
-			const lockOwner = item.lockOwner;
-			if (!readonly && lockOwner?.username && lockOwner.username !== state.user?.username) {
-				throw new ContentFormError('locked', `${path} is locked by ${lockOwner.username}`, { path, lockOwner });
-			}
-			return site;
+			return { site, failure: await contentFormFailure(fetch, site, options, state.user?.username) };
 		},
-		// A site switch during the check is the user navigating away, an outcome rather than a failure (D-61): resolve
-		// `undefined` (no actions) without opening the form.
-		open: (props, session, state, checkedSite) =>
-			checkedSite !== undefined && checkedSite !== state.sites.active
-				? []
-				: pushDialog({
-						...showContentForm({
-							path: props.path,
-							readonly: props.readonly,
-							selectedFields: props.selectedFields,
-							authoringBase: state.env.authoringBase,
-							site: state.sites.active,
-							onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
-						}).payload,
-						id: session.id
-					})
+		// Throwing here rejects the promise (`openDialog` builds the actions inside the promise's executor).
+		open: (props, session, state, checked) => {
+			if (checked && checked.site !== state.sites.active) return [];
+			if (checked?.failure) throw checked.failure;
+			return pushDialog({
+				...showContentForm({
+					path: props.path,
+					readonly: props.readonly,
+					selectedFields: props.selectedFields,
+					authoringBase: state.env.authoringBase,
+					site: state.sites.active,
+					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
+				}).payload,
+				id: session.id
+			});
+		}
 	};
 }
 
