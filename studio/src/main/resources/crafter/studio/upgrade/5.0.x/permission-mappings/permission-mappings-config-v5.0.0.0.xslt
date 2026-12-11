@@ -42,7 +42,7 @@
     <xsl:variable name="wildcard-permissions" as="xs:string*"
                   select="for $role in /permissions/role[@name='*'] return distinct-values((
                       for $permission in $role/rule[@regex = $site-wide-regexes]/allowed-permissions/permission
-                          return local:upgraded-permission($role, normalize-space($permission), true()),
+                          return local:upgraded-permission($role, local:permission-name($permission), true()),
                       local:publish-permissions($role)))"/>
 
     <!--
@@ -75,9 +75,9 @@
     <xsl:function name="local:publish-permissions" as="xs:string*">
         <xsl:param name="role" as="element()"/>
         <xsl:variable name="name" select="local:role-name($role)"/>
-        <xsl:variable name="all" as="xs:string*" select="$role/rule/allowed-permissions/permission/normalize-space(.)"/>
+        <xsl:variable name="all" as="xs:string*" select="$role/rule/allowed-permissions/permission/local:permission-name(.)"/>
         <xsl:variable name="outside-site-wide" as="xs:string*"
-                      select="$role/rule[not(@regex = $site-wide-regexes)]/allowed-permissions/permission/normalize-space(.)"/>
+                      select="$role/rule[not(@regex = $site-wide-regexes)]/allowed-permissions/permission/local:permission-name(.)"/>
         <xsl:variable name="known-role" select="$name = ('author', 'publisher', 'reviewer', 'admin', 'developer')"/>
         <xsl:sequence select="distinct-values((
             if ($name != 'reviewer' and ('content_write' = $all or 'cancel_publish' = $outside-site-wide))
@@ -86,6 +86,15 @@
             if ($name = ('publisher', 'reviewer', 'admin')) then 'publish_review' else (),
             if (not($known-role) and 'publish' = $all) then ('publish_request', 'publish_review') else (),
             if (not($role/@name = '*')) then 'publish_get_queue' else ()))"/>
+    </xsl:function>
+
+    <!--
+        Permission name to compare and write: trimmed (Studio does not trim permission names) and lower-cased
+        (Studio lower-cases permission names when it loads them).
+     -->
+    <xsl:function name="local:permission-name" as="xs:string">
+        <xsl:param name="permission" as="item()"/>
+        <xsl:sequence select="lower-case(normalize-space($permission))"/>
     </xsl:function>
 
     <!--
@@ -171,7 +180,7 @@
                 <xsl:call-template name="add-publish-permissions">
                     <xsl:with-param name="role" select="$role"/>
                     <xsl:with-param name="existing"
-                                    select="$role/rule[@regex = $site-wide-regexes]/allowed-permissions/permission/normalize-space(.)"/>
+                                    select="$role/rule[@regex = $site-wide-regexes]/allowed-permissions/permission/local:permission-name(.)"/>
                 </xsl:call-template>
             </xsl:if>
         </xsl:copy>
@@ -188,12 +197,12 @@
         <xsl:variable name="role" select="ancestor::role[1]"/>
         <xsl:variable name="wildcard-rule" select="ancestor::rule[1]/@regex = $site-wide-regexes"/>
         <xsl:variable name="result" as="xs:string?"
-                      select="local:upgraded-permission($role, normalize-space(.), $wildcard-rule)"/>
+                      select="local:upgraded-permission($role, local:permission-name(.), $wildcard-rule)"/>
         <xsl:choose>
             <xsl:when test="empty($result)"/>
             <xsl:when test="$wildcard-rule and local:granted-by-wildcard($role, $result)"/>
-            <xsl:when test="$result = normalize-space(.)">
-                <!-- Write the normalized name: Studio does not trim permission names -->
+            <xsl:when test="$result = local:permission-name(.)">
+                <!-- Write the normalized name: Studio lower-cases permission names but does not trim them -->
                 <xsl:copy>
                     <xsl:copy-of select="@*"/>
                     <xsl:value-of select="$result"/>

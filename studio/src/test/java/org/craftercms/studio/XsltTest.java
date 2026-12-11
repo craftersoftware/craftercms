@@ -528,6 +528,13 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/padded-permissions/expected.xml"),
 						emptyMap()
 				},
+				// Permission names in mixed case, also on the '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/expected.xml"),
+						emptyMap()
+				},
 				// No '*' role
 				{
 						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
