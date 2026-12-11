@@ -222,6 +222,7 @@
 * Removed unused YUI 2 assets (`static-assets/yui`, `themes/cstudioTheme/yui`) and the unused `/overlay-css` route. Updated `scripts/link.sh` accordingly.
 * Removed unused `static-assets/scripts` leftovers: `animator.js`, `crafter.js`, and `resources/locale-*.json` (only consumers were legacy `common-api`). Kept `craftercms-xb.umd.js` and `preview-landing.umd.js`.
 * Removed unused `static-assets/css` (`style.css`, `diff.css`), `templates/web/test.ftl`, and the `/test` site page. Cleared obsolete css/header/footer entries from the studio site level descriptor.
+* Removed unused `themes/cstudioTheme/css` sheets `icons.css`, `contextNav.css`, `forms-default.css`, `styleicon.css` and `font-awesome.min.css`. Only the removed `page-fragments/head.ftl` loaded them. External sites or plugins that link them by URL must bundle their own copy. 
 * Removed unused `static-assets/libs/fonts` (Raleway, Glyphicons) and the orphaned `_raleway-fonts.scss` partial.
 * Trimmed legacy `ui/scss` to only `tinymce-ace` (kept for RTE Ace). Removed unused SCSS sources/outputs (`main`, `temp`, `guest`, `search`, `typography`, `uppy`, `bootstrap-5.3`, `forms-engine`, theme `base`/`global`) plus `libs/bootstrap` / `bootstrap-sass-official` and their npm-content sync.
 * Removed the legacy site-config-tools `content-types` tool from blueprints and the sample config. Use `craftercms.components.ContentTypeManagement` (configured in `ui.xml`) instead.
