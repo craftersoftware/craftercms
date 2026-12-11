@@ -171,6 +171,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	// Counts the times the editor content was reset to load a site, file or environment. A save completion belongs to
 	// the session that started it, even when the same target is selected again by the time it completes.
 	const editorSessionRef = useRef(0);
+	// Content the server holds when it differs from `selectedConfigFileXml`, the editor's value. That happens when the
+	// author kept typing while a write was pending: the editor keeps its text, so its bound value stays the pre-save one.
+	const savedXmlRef = useRef<string>(null);
 	const dispatch = useDispatch();
 	const setTool = useContext(SiteToolsContext)?.setTool;
 	const refs = useUpdateRefs({
@@ -285,6 +288,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 			const targetKey = getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment);
 			// Drop the previous XML so it cannot be saved to another site, file or environment while this one loads.
 			editorSessionRef.current += 1;
+			savedXmlRef.current = null;
 			setLoadedTargetKey(null);
 			setSelectedConfigFileXml(null);
 			setContentSize(0);
@@ -520,7 +524,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 
 	const onEditorChanges = () => {
 		const currentEditorValue = editorRef.current.getValue();
-		if (selectedConfigFileXml !== currentEditorValue) {
+		if ((savedXmlRef.current ?? selectedConfigFileXml) !== currentEditorValue) {
 			setDisabledSaveButton(false);
 			functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: true });
 		} else {
@@ -619,11 +623,21 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 						const sameSession =
 							editorSessionRef.current === savedEditorSession && refs.current.currentTargetKey === savedTargetKey;
 						if (sameSession && editorRef.current?.getValue?.() === content) {
+							savedXmlRef.current = null;
 							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
 							setDisabledSaveButton(true);
 							setSelectedConfigFileXml(content);
 						} else {
-							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+							// Edits made since stay in the editor and stay pending. Going back to the pre-save text is still a
+							// change from what the server holds. The baseline moves to the saved content, and the editor differs
+							// from it, so the editor is pending even if it matched the previous baseline.
+							if (sameSession) {
+								savedXmlRef.current = content;
+								setDisabledSaveButton(false);
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: true });
+							} else {
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+							}
 						}
 					},
 					error: ({ response: { response } }) => {
