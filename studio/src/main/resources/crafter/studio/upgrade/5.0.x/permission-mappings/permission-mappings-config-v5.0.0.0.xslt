@@ -31,9 +31,12 @@
         The '*' role applies to every user that has a role in the site, so:
           - publish_get_queue is not added to it (every other role gets its own)
           - a permission that '*' grants on a site-wide rule after the upgrade is not repeated in the site-wide rules
-            of the other roles
+            of the other roles, except the publish permissions: every role keeps its own
      -->
     <xsl:variable name="site-wide-regexes" as="xs:string*" select="('.*', '/.*')"/>
+
+    <xsl:variable name="publish-permissions" as="xs:string*"
+                  select="('publish_cancel', 'publish_request', 'publish_review', 'publish_get_queue')"/>
 
     <!-- Site-wide permissions of the '*' role after the upgrade (renamed, plus the publish permissions it gets) -->
     <xsl:variable name="wildcard-permissions" as="xs:string*"
@@ -91,11 +94,15 @@
         <xsl:sequence select="lower-case(normalize-space($role/@name))"/>
     </xsl:function>
 
-    <!-- True when the permission is already granted by the '*' role (and the role is not '*' itself) -->
+    <!--
+        True when the permission is already granted by the '*' role (and the role is not '*' itself).
+        Publish permissions are never considered granted by '*', roles keep their own.
+     -->
     <xsl:function name="local:granted-by-wildcard" as="xs:boolean">
         <xsl:param name="role" as="element()"/>
         <xsl:param name="permission" as="xs:string"/>
-        <xsl:sequence select="not($role/@name = '*') and $permission = $wildcard-permissions"/>
+        <xsl:sequence select="not($role/@name = '*') and not($permission = $publish-permissions)
+                              and $permission = $wildcard-permissions"/>
     </xsl:function>
 
     <!-- copy all elements -->
