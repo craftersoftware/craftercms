@@ -427,17 +427,23 @@ export function AccountManagement(props: AccountManagementProps) {
 								format={{ maximumFractionDigits: 0 }}
 							>
 								<NumberField.Group render={<Box sx={{ display: 'flex' }} />}>
-									<NumberField.Decrement render={<Button variant="outlined" sx={decrementButtonSx} />}>
+									<NumberField.Decrement
+										aria-label={formatMessage({ defaultMessage: 'Decrease' })}
+										render={<Button variant="outlined" sx={decrementButtonSx} />}
+									>
 										<MinusRounded />
 									</NumberField.Decrement>
 									<NumberField.Input render={<OutlinedInputWithRef />} />
-									<NumberField.Increment render={<Button variant="outlined" sx={incrementButtonSx} />}>
+									<NumberField.Increment
+										aria-label={formatMessage({ defaultMessage: 'Increase' })}
+										render={<Button variant="outlined" sx={incrementButtonSx} />}
+									>
 										<AddRounded />
 									</NumberField.Increment>
 								</NumberField.Group>
 							</NumberField.Root>
 							<FormHelperText sx={{ mt: 1, ml: 0 }}>
-								<FormattedMessage defaultMessage="How long notifications stay visible at on the screen before closing automatically. These appear when you save, publish, or complete other actions. You can dismiss them anytime using their close button." />
+								<FormattedMessage defaultMessage="How long notifications stay visible on the screen before closing automatically. These appear when you save, publish, or complete other actions. You can dismiss them anytime using their close button." />
 							</FormHelperText>
 						</FormControl>
 
