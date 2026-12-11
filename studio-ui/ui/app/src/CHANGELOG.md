@@ -226,7 +226,7 @@
 * Trimmed legacy `ui/scss` to only `tinymce-ace` (kept for RTE Ace). Removed unused SCSS sources/outputs (`main`, `temp`, `guest`, `search`, `typography`, `uppy`, `bootstrap-5.3`, `forms-engine`, theme `base`/`global`) plus `libs/bootstrap` / `bootstrap-sass-official` and their npm-content sync.
 * Removed the legacy site-config-tools `content-types` tool from blueprints and the sample config. Use `craftercms.components.ContentTypeManagement` (configured in `ui.xml`) instead.
 * `form-control` and `form-datasource` plugin installations write their catalog entries into `ui.xml` under `craftercms.components.ContentTypeManagement` (`configuration/controls` and `configuration/dataSources`). See https://github.com/craftersoftware/craftercms/issues/9277.
-* Existing `form-control` and `form-datasource` plugin installations still target `site-config-tools.xml`. The new Type Builder does not read that file, so these entries may not appear until they are migrated. See https://github.com/craftersoftware/craftercms/issues/9277.
+* Catalog entries that `form-control` and `form-datasource` plugin installations wrote to `site-config-tools.xml` before this change are not moved. The new Type Builder does not read that file, so these entries don't appear until they are migrated. See https://github.com/craftersoftware/craftercms/issues/9277.
 * Removed `craftercms.components.LegacySiteToolsFrame`, the `/legacy-site-config` page (`cstudio-admin` console and its tool modules), and `site-config-tools.xml` tool loading. Use modern Site Tools widgets configured in `ui.xml` instead.
 * Removed LegacyVersionDialog and the entire associated `/studio/diff` route
 * [ItemDisplay/utils]
