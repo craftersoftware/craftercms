@@ -72,7 +72,8 @@ public class XsltTest {
 		IDENTIFIED_TRANSLATIONS,
 		CUSTOM_CATALOG,
 		NO_TOP_LEVEL_WIDGET,
-		SHIPPED_UI
+		SHIPPED_UI,
+		TRIMMED_PERMISSIONS
 	}
 
 	private final Scenario scenario;
@@ -107,6 +108,8 @@ public class XsltTest {
 		addXsltCases(rows, "ui5003Test", ui5003TestData());
 		addXsltCases(rows, "globalPermissions50023Test", globalPermissions50023TestData());
 		addXsltCases(rows, "globalPermissions50025Test", globalPermissions50025TestData());
+		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
+		addXsltCases(rows, "contentCreatePermissionTest", contentCreatePermissionTestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
 		addScenario(rows, "shippedSiteConfigToolsRemoveLegacyContentTypesTool", Scenario.SHIPPED_SITE_CONFIG_TOOLS);
 		addScenario(rows, "shippedSiteConfigOmitsUnusedElements", Scenario.SHIPPED_SITE_CONFIG);
@@ -117,6 +120,7 @@ public class XsltTest {
 		addScenario(rows, "existingContentTypeManagementCatalogIsNotReplaced", Scenario.CUSTOM_CATALOG);
 		addScenario(rows, "contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget", Scenario.NO_TOP_LEVEL_WIDGET);
 		addScenario(rows, "shippedUiContainsContentTypeManagementCatalog", Scenario.SHIPPED_UI);
+		addScenario(rows, "upgradedPermissionNamesAreTrimmed", Scenario.TRIMMED_PERMISSIONS);
 		return rows;
 	}
 
@@ -143,6 +147,7 @@ public class XsltTest {
 			case CUSTOM_CATALOG -> existingContentTypeManagementCatalogIsNotReplaced();
 			case NO_TOP_LEVEL_WIDGET -> contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget();
 			case SHIPPED_UI -> shippedUiContainsContentTypeManagementCatalog();
+			case TRIMMED_PERMISSIONS -> upgradedPermissionNamesAreTrimmed();
 			default -> throw new AssertionError(scenario);
 		}
 	}
@@ -166,6 +171,10 @@ public class XsltTest {
 		"crafter/studio/upgrade/xslt/ui/v5.0/content-type-management/custom-catalog.xml";
 	private static final String UI_NO_WIDGET_FIXTURE =
 		"crafter/studio/upgrade/xslt/ui/v5.0/content-type-management/no-top-level-widget.xml";
+	private static final String PERMISSIONS_5000_TEMPLATE =
+		"crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt";
+	private static final String PADDED_PERMISSIONS_FIXTURE =
+		"crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/padded-permissions/input.xml";
 	private static final String UI_I18N_PRESERVE_FIXTURE =
 		"crafter/studio/upgrade/xslt/ui/v5.0/i18n-preserve/input.xml";
 
@@ -478,6 +487,62 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0/expected.xml"),
 						emptyMap()
+				},
+				// Customized roles: path-scoped and reviewer publish permissions
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles/expected.xml"),
+						emptyMap()
+				},
+				// Roles without a '.*' rule
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles-without-wildcard-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles-without-wildcard-rule/expected.xml"),
+						emptyMap()
+				},
+				// Reviewer role name in mixed case: no publish_cancel from cancel_publish or content_write
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/expected.xml"),
+						emptyMap()
+				},
+				// Reviewer role name in upper case with spaces and no '.*' rule
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/expected.xml"),
+						emptyMap()
+				},
+				// Site-wide '/.*' rules, also on the '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/site-wide-slash-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/site-wide-slash-rule/expected.xml"),
+						emptyMap()
+				},
+				// Permission names with surrounding spaces
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource(PADDED_PERMISSIONS_FIXTURE),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/padded-permissions/expected.xml"),
+						emptyMap()
+				},
+				// Permission names in mixed case, also on the '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/expected.xml"),
+						emptyMap()
+				},
+				// No '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/expected.xml"),
+						emptyMap()
 				}
 		};
 	}
@@ -774,6 +839,51 @@ public class XsltTest {
 	}
 
 	/**
+	 * content_move is added beside content_write, including on a custom role. A rule that already has
+	 * content_move, and a rule with no content_write, are left alone. The harness runs the template twice.
+	 */
+	public static Object[][] contentMovePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
+	 * content_create is removed with no replacement, whether or not the rule grants content_write. A rule that
+	 * only had content_create ends up with no permissions. Rules without content_create are left alone.
+	 * The stock author regex is widened so the home folder matches. Any other regex is left alone, including
+	 * the same pattern on another role and an author regex that is not an exact match.
+	 * The harness runs the template twice.
+	 */
+	public static Object[][] contentCreatePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
 	 * Removes the legacy content-types tool (and the controls/datasources it contains) from existing
 	 * site-config-tools.xml files. The four blueprints were byte-identical before that tool was removed,
 	 * so the editorial fixture covers all of them. The sample fixture keeps the other sample tools.
@@ -1049,6 +1159,21 @@ public class XsltTest {
 		assertEquals(catalogIds(topLevelContentTypeManagement(sample), "control"), controls);
 		assertEquals(catalogIds(topLevelContentTypeManagement(sample), "dataSource"), dataSources);
 		assertEquals(childElements(toolWidget(sample, "craftercms.components.ContentTypeManagement")).size(), 0);
+	}
+
+	/**
+	 * Studio does not trim permission names, and the fixture comparison ignores whitespace, so this checks that
+	 * every permission written by the 5.0.0.0 upgrade has no surrounding spaces.
+	 */
+	public void upgradedPermissionNamesAreTrimmed() throws Exception {
+		Document document = parseXmlString(applyTemplates(readResource(PADDED_PERMISSIONS_FIXTURE),
+			PERMISSIONS_5000_TEMPLATE));
+		NodeList permissions = document.getElementsByTagName("permission");
+		assertTrue(permissions.getLength() > 0);
+		for (int i = 0; i < permissions.getLength(); i++) {
+			String name = permissions.item(i).getTextContent();
+			assertEquals(name, name.trim(), "permission names must be trimmed");
+		}
 	}
 
 	private HierarchicalConfiguration productionUpgradeConfig() throws Exception {

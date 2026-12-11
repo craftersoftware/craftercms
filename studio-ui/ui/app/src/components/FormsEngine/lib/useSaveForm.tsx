@@ -82,6 +82,7 @@ import {
 import { runFormControllerBeforeSave } from '../formControllers/runtime';
 import { rememberCommittedRelevance } from '../formControllers/relevance';
 import { applySavedRenameToLock } from './unlockOnClose';
+import { isMoveAndUpdateForbidden, tagMoveAndUpdateForbidden } from './moveAndUpdateForbidden';
 export interface UseSaveFormProps {
 	createPath?: string;
 	isRepeatMode: boolean;
@@ -150,12 +151,13 @@ export function useSaveForm(props: UseSaveFormProps) {
 		}
 		setIsSubmitting(true);
 
-		const showSaveError = (error: AjaxError | Error) => {
+		const showSaveError = (error: AjaxError | Error, messageOverride?: string) => {
 			setIsSubmitting(false);
 			const message =
-				error instanceof AjaxError
+				messageOverride ??
+				(error instanceof AjaxError
 					? (error.response?.response?.message ?? error.response?.message)
-					: (error as Error).message;
+					: (error as Error).message);
 			showAlert({
 				dispatch,
 				children: (
@@ -566,7 +568,21 @@ export function useSaveForm(props: UseSaveFormProps) {
 							showSaveError(error as AjaxError | Error);
 						}
 					},
-					error: showSaveError
+					error: (error) => {
+						// A 403 does not say whether content_move or content_write was denied. Name both, and the
+						// path the user tried to save to. The body does not include it.
+						if (isRename && isMoveAndUpdateForbidden(error)) {
+							showSaveError(
+								error.originalError as AjaxError,
+								formatMessage(
+									{ defaultMessage: 'You don\'t have permission to rename or move this item to "{path}".' },
+									{ path }
+								)
+							);
+							return;
+						}
+						showSaveError(error);
+					}
 				};
 
 				// Validate minimum requirements to save as draft. Execution stops if minimum reqs aren't fulfilled.
@@ -595,7 +611,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 				// TODO: write-content url on FE1 sends phase, path, fileName, contentType QSAs. Important?
 				const saveContent = (cancelPackagesComment: string = '') => {
 					const saveOrMoveService$ = isRename
-						? moveAndUpdateContent(siteId, itemPath, path, xml)
+						? moveAndUpdateContent(siteId, itemPath, path, xml).pipe(tagMoveAndUpdateForbidden())
 						: writeContent(siteId, path, xml, { comment: versionComment });
 					const saveOrCancel$ = affectedPackages?.length
 						? fetchAffectedPackages(siteId, itemPath).pipe(
