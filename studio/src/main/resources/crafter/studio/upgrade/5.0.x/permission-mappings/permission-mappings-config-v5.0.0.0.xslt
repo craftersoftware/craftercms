@@ -88,7 +88,10 @@
             if (not($role/@name = '*')) then 'publish_get_queue' else ()))"/>
     </xsl:function>
 
-    <!-- Role name as Studio matches it (role names are not case-sensitive) -->
+    <!--
+        Role name to compare: lower-cased, since Studio matches role names case-insensitively.
+        Surrounding spaces are also ignored here (Studio does not trim role names).
+     -->
     <xsl:function name="local:role-name" as="xs:string">
         <xsl:param name="role" as="element()"/>
         <xsl:sequence select="lower-case(normalize-space($role/@name))"/>
