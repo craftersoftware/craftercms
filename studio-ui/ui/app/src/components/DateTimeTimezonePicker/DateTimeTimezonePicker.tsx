@@ -98,10 +98,9 @@ export function DateTimeTimezonePicker(props: DateTimeTimezonePickerProps) {
 	});
 	// Keep local timezone state aligned when the bound form value loads/changes after mount.
 	useEffect(() => {
-		if (timezoneValue != null) {
-			setSelectedTimezone(timezoneValue);
-		}
-	}, [timezoneValue]);
+		// An empty value falls back to the browser timezone. Setting '' blanked the picker on rollback.
+		setSelectedTimezone(timezoneValue || (resolvedLocaleData.timeZone ?? null));
+	}, [timezoneValue, resolvedLocaleData.timeZone]);
 	const handleChange = ((newValue) => {
 		if (!newValue) return;
 		// Only set the value change if the date is valid and different from current.
@@ -115,6 +114,15 @@ export function DateTimeTimezonePicker(props: DateTimeTimezonePickerProps) {
 		event.stopPropagation();
 		setSelectedTimezone(value);
 		onTimezoneChange?.(value);
+		// Same event as the timezone write, so both land in one commit and Undo restores both. A follow-up effect
+		// would overwrite the undo entry.
+		const { selectedDate } = effectRefs.current;
+		if (mountedRef.current && selectedDate) {
+			const date = createTransposedToTimezoneDate(selectedDate, value);
+			if (date.toISOString() !== moment(effectRefs.current.dateProp).toISOString()) {
+				effectRefs.current.onChange?.(date);
+			}
+		}
 	}) as AutocompleteProps<string, false, true, boolean>['onChange'];
 	useEffect(() => {
 		if (!dateProp) {
@@ -150,15 +158,6 @@ export function DateTimeTimezonePicker(props: DateTimeTimezonePickerProps) {
 			setSelectedDate(moment(dateProp).tz(effectRefs.current.selectedTimezone));
 		}
 	}, [disablePast, dateProp, effectRefs]);
-	useEffect(() => {
-		const { selectedDate } = effectRefs.current;
-		if (mountedRef.current && selectedDate) {
-			const date = createTransposedToTimezoneDate(selectedDate, selectedTimezone);
-			if (date.toISOString() !== moment(effectRefs.current.dateProp).toISOString()) {
-				effectRefs.current.onChange?.(date);
-			}
-		}
-	}, [effectRefs, selectedTimezone]);
 	const Picker =
 		pickers.includes('date') && pickers.includes('time')
 			? DateTimePicker

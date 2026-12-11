@@ -50,7 +50,9 @@ const {
 const { default: NodeSelector } = await import('./NodeSelector');
 const { Provider: JotaiProvider, createStore: createJotaiStore, atom, useAtom } = await import('jotai');
 const { configureStore } = await import('@reduxjs/toolkit');
-const { StableGlobalContext, useStableGlobalContext } = await import('../lib/formsEngineContext');
+const { ItemMetaContext, StableFormContext, StableGlobalContext, useStableGlobalContext } =
+	await import('../lib/formsEngineContext');
+const { FormsEngineField } = await import('../components/FormsEngineField');
 const { nodeSelectorFocusRequestAtom } = await import('../lib/nodeSelectorFocusRequest');
 const { SnackbarProvider, useSnackbar } = await import('notistack');
 
@@ -833,7 +835,7 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		return props.children;
 	}
 
-	it('keeps Undo when another field unmounts and closes it when the source field unmounts', async () => {
+	it('keeps the moved message when another field unmounts and closes it when the source field unmounts', async () => {
 		const page = formEntry('page-1', pageType, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);
 		page.atoms.valueByFieldId.other_o = atom([]) as never;
 		page.atoms.validationByFieldId.other_o = atom({ isValid: true }) as never;
@@ -893,6 +895,101 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 
 		await rerender(React.createElement(Tree, { source: false, other: false }));
 		assert.equal(closes.length, afterMove + 1);
+	});
+
+	it('undoes a Move to field from the destination and the source Options menus', async () => {
+		const [a, b, c] = [hero('hero-a', 'Hero A'), hero('hero-b', 'Hero B'), hero('hero-c', 'Hero C')];
+		const page = formEntry('page-1', pageType, 'nodes_o', [hero('hero-1', 'Hero One', [a, b, c])]);
+		const embedded = formEntry('hero-1', heroContentType, 'children_o', [a, b, c], {
+			update: { modelId: 'hero-1' }
+		});
+		const store = createStoreWithTypes();
+		const jotaiStore = createJotaiStore();
+		const closes: unknown[] = [];
+		const moveSnackbarKey = 'formsEngine.moveToField';
+
+		function Selector(props: { entry: typeof page; fieldId: string }) {
+			const valueAtom = props.entry.atoms.valueByFieldId[props.fieldId];
+			const [value, setValue] = useAtom(valueAtom as never) as [never[], (next: never) => void];
+			return React.createElement(
+				StableFormContext.Provider,
+				{ value: props.entry as never },
+				React.createElement(
+					ItemMetaContext.Provider,
+					{ value: props.entry.itemMeta as never },
+					React.createElement(
+						FormsEngineField,
+						{ field: fieldFor(props.fieldId, 'node-selector'), isValid: true },
+						React.createElement(NodeSelector as never, {
+							field: fieldFor(props.fieldId, 'node-selector'),
+							value,
+							setValue,
+							readonly: false,
+							autoFocus: false,
+							contentType: { id: '/component/thing', fields: {} }
+						})
+					)
+				)
+			);
+		}
+
+		const host = await mountTree(
+			store as never,
+			React.createElement(
+				SnackbarProvider,
+				null,
+				React.createElement(
+					CloseProbe,
+					{ closes },
+					React.createElement(
+						JotaiProvider,
+						{ store: jotaiStore },
+						React.createElement(
+							FormHost,
+							{ entry: embedded },
+							React.createElement(
+								WithFormsStack,
+								{ stack: [page, embedded] },
+								React.createElement(
+									React.Fragment,
+									null,
+									React.createElement(Selector, { entry: page, fieldId: 'nodes_o' }),
+									React.createElement(Selector, { entry: embedded, fieldId: 'children_o' })
+								)
+							)
+						)
+					)
+				)
+			)
+		);
+
+		const moveCloses = () => closes.filter((key) => key === moveSnackbarKey).length;
+		const undoFrom = async (fieldId: string) => {
+			const button = host.querySelector<HTMLButtonElement>(
+				`[data-field-id="${fieldId}"] button[aria-label="Options for Label of ${fieldId}"]`
+			);
+			assert.ok(button, `expected Options for ${fieldId}`);
+			await act(async () => button.click());
+			const undo = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+				(item) => item.textContent === 'Undo last change'
+			);
+			assert.ok(undo, `expected Undo on ${fieldId}`);
+			const before = moveCloses();
+			await act(async () => undo.click());
+			assert.equal(moveCloses(), before + 1);
+		};
+
+		await moveViaDialog(host, 'Hero B', 'Nodes');
+		assert.deepEqual(keysOf(jotaiStore, embedded, 'children_o'), ['hero-a', 'hero-c']);
+		assert.ok(keysOf(jotaiStore, page, 'nodes_o').includes('hero-b'));
+		await undoFrom('nodes_o');
+		assert.deepEqual(keysOf(jotaiStore, embedded, 'children_o'), ['hero-a', 'hero-b', 'hero-c']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+
+		await moveViaDialog(host, 'Hero B', 'Nodes');
+		await undoFrom('children_o');
+		assert.deepEqual(keysOf(jotaiStore, embedded, 'children_o'), ['hero-a', 'hero-b', 'hero-c']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
 	});
 
 	it('focuses the field body when the move empties the field', async () => {

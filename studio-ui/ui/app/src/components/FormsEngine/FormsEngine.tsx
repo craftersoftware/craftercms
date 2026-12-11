@@ -188,6 +188,7 @@ import {
 	writeItemToParent
 } from './lib/repeatItemForm';
 import { carryReplacedItem, repeatItemKeysFor } from './lib/repeatItemKeys';
+import { duringRollback } from './lib/fieldUndo';
 import ValidationErrorsAlert from './components/ValidationErrorsAlert';
 import { useInvalidFieldIds } from './lib/useInvalidFieldIds';
 import { useMinimumSaveRequirements } from './lib/useMinimumSaveRequirements';
@@ -440,20 +441,9 @@ function FormBootstrap(props: FormsEngineProps) {
 			if (!valueAtom) return;
 			rollbackAtom(valueAtom, initialValues[fieldId]);
 		};
-		// Rollback restores a previous value. Tag the write so blur does not treat it as the author's edit.
-		const duringRollback = (run: () => void) => {
-			const ctx = stableFormContextRef.current;
-			const previous = ctx.valueWriteOrigin;
-			ctx.valueWriteOrigin = 'rollback';
-			try {
-				run();
-			} finally {
-				ctx.valueWriteOrigin = previous;
-			}
-		};
 		const api: FormsEngineFormApiContextProps = {
 			rollback() {
-				duringRollback(() => {
+				duringRollback([stableFormContextRef.current], () => {
 					const initialValues = getInitialValues();
 					Object.keys(initialValues).forEach((fieldId) => {
 						internalRollbackValue(initialValues, fieldId);
@@ -462,7 +452,7 @@ function FormBootstrap(props: FormsEngineProps) {
 			},
 			rollbackField(fieldId: string) {
 				// Tag the write so blur does not treat the restored values as the author's edit.
-				duringRollback(() => {
+				duringRollback([stableFormContextRef.current], () => {
 					const initialValues = getInitialValues();
 					internalRollbackValue(initialValues, fieldId);
 					// Additional fields (e.g. orderDefault_f, {id}_tz) share the parent's chrome; roll them back together.

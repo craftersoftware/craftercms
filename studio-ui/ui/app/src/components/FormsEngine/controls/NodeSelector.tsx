@@ -25,7 +25,6 @@ import { useStore as useJotaiStore } from 'jotai';
 import { useFormItem } from '../lib/formItem';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
-import Button from '@mui/material/Button';
 import AddRounded from '@mui/icons-material/AddRounded';
 import HelpOutline from '@mui/icons-material/HelpOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
@@ -132,6 +131,7 @@ import {
 	type NodeSelectorMoveTarget
 } from '../lib/nodeSelectorMoveTargets';
 import { applyNodeSelectorMove, readValuesWithOpenForms, undoNodeSelectorMove } from '../lib/applyNodeSelectorMove';
+import { clearFieldUndo, duringRollback, registerMoveUndo } from '../lib/fieldUndo';
 import {
 	isNodeSelectorMounted,
 	nodeSelectorFocusRequestAtom,
@@ -155,7 +155,6 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
-import { CloseRounded } from '@mui/icons-material';
 import { showSystemNotification } from '../../../state/actions/system';
 import { fetchContentItemsComplete } from '../../../state/actions/content';
 import { fetchContentItems } from '../../../services/content';
@@ -292,8 +291,13 @@ function NodeSelector(props: NodeSelectorProps) {
 	const rowKeys = useOccurrenceKeys(value);
 	const { closeSnackbar, enqueueSnackbar } = useSnackbar();
 	const dismissMoveSnackbar = () => closeSnackbar(MOVE_TO_FIELD_SNACKBAR_KEY);
-	const onSortChange = (next: TItem<NodeSelectorItem>[]) => {
+	// Add, remove, reorder, and edit replace the move on every field it was registered on.
+	const endMoveUndo = () => {
 		dismissMoveSnackbar();
+		clearFieldUndo(stableForm, field.id);
+	};
+	const onSortChange = (next: TItem<NodeSelectorItem>[]) => {
+		endMoveUndo();
 		setValue(next.map((item) => item.data));
 	};
 	const handleCancelReorder = () => setSortMode(false);
@@ -342,6 +346,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const [itemMenu, setItemMenu] = useState<{ anchor: HTMLElement; index: number } | null>(null);
 	const itemMenuId = useId();
 	const [moveDialogIndex, setMoveDialogIndex] = useState<number | null>(null);
+	const [moveDialogTargets, setMoveDialogTargets] = useState<NodeSelectorMoveTarget[]>([]);
 	const contentTypes = useContentTypes();
 	const siteId = useActiveSiteId();
 	const authoringBase = useSelection((state) => state.env.authoringBase);
@@ -368,7 +373,7 @@ function NodeSelector(props: NodeSelectorProps) {
 		} else {
 			rememberEmpty();
 		}
-		dismissMoveSnackbar();
+		endMoveUndo();
 		setValue(nextValue);
 	};
 
@@ -497,6 +502,7 @@ function NodeSelector(props: NodeSelectorProps) {
 					};
 					const nextValue = currentValue.concat();
 					nextValue.splice(currentIndex, 1, newItem);
+					endMoveUndo();
 					setValue(nextValue);
 					return Promise.resolve({ close: true });
 				}
@@ -521,7 +527,7 @@ function NodeSelector(props: NodeSelectorProps) {
 			index,
 			(newList) => {
 				if (!readonly) {
-					dismissMoveSnackbar();
+					endMoveUndo();
 					setValue(newList);
 				}
 			},
@@ -578,7 +584,7 @@ function NodeSelector(props: NodeSelectorProps) {
 			allowDuplicates
 		);
 		if (newItems.length) {
-			dismissMoveSnackbar();
+			endMoveUndo();
 			setValue(validItems);
 		}
 		if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
@@ -625,7 +631,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -665,7 +671,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 					}
@@ -708,7 +714,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							value,
 							allowDuplicates
 						);
-						dismissMoveSnackbar();
+						endMoveUndo();
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						return Promise.resolve({ close: true });
@@ -749,7 +755,7 @@ function NodeSelector(props: NodeSelectorProps) {
 								value,
 								allowDuplicates
 							);
-							dismissMoveSnackbar();
+							endMoveUndo();
 							setValue(validItems);
 							if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						}
@@ -875,43 +881,32 @@ function NodeSelector(props: NodeSelectorProps) {
 	const itemMenuOpensForEdit = itemMenuCanEdit && !readonly;
 	const itemMenuLabel = itemMenuEntry ? getItemLabel(itemMenuEntry) : '';
 	const moveDialogItem = moveDialogIndex != null ? value[moveDialogIndex] : null;
-	/** List of possible destinations for the move dialog. Calculated when moveDialogItem and index are present. */
-	const moveDialogTargets = useMemo(() => {
-		if (moveDialogItem == null || moveDialogIndex == null) return [];
+	/** Destinations for moving the item at `index`. Only called when the move dialog opens, so it never runs during render. */
+	const buildMoveDialogTargets = (index: number): NodeSelectorMoveTarget[] => {
+		const item = value[index];
+		if (item == null) return [];
 		const documentStack = documentFormStack(formsStackData, stableForm);
 		const rootForm = documentStack[0];
 		const rootAtoms = rootForm?.atoms?.valueByFieldId;
 		const rootContentType = rootForm?.itemMeta?.contentType;
 		const rootModelId = rootForm?.itemMeta?.id;
 		if (!rootAtoms || !rootContentType || !rootModelId || !contentTypes) return [];
-		const itemContentTypeId =
-			embeddedItemContentTypeId(moveDialogItem) ?? itemsByPath[moveDialogItem.include]?.contentTypeId;
+		const itemContentTypeId = embeddedItemContentTypeId(item) ?? itemsByPath[item.include]?.contentTypeId;
 		if (!itemContentTypeId) return [];
 		return enumerateNodeSelectorMoveTargets({
-			item: moveDialogItem,
+			item,
 			itemContentTypeId,
-			source: { modelId: id, fieldId: field.id, index: moveDialogIndex },
+			source: { modelId: id, fieldId: field.id, index },
 			rootModelId,
 			rootValues: readValuesWithOpenForms(store, documentStack, rootContentType, contentTypes),
 			rootContentType,
 			contentTypesById: contentTypes,
 			formReadonly: readonly
 		});
-	}, [
-		moveDialogItem,
-		moveDialogIndex,
-		formsStackData,
-		stableForm,
-		itemsByPath,
-		id,
-		field.id,
-		store,
-		contentTypes,
-		readonly
-	]);
+	};
 	const closeMoveDialog = () => setMoveDialogIndex(null);
 	const moveUndoRefs = useUpdateRefs({ formsStackData, contentTypes, store, closeSnackbar });
-	// Undo runs against the form the move came from. Drop the snackbar only when the field that showed it unmounts.
+	// Drop the moved message only when the field that showed it unmounts.
 	const [moveSnackbarOwnerToken] = useState(() => ({}));
 	useEffect(
 		() => () => {
@@ -977,65 +972,59 @@ function NodeSelector(props: NodeSelectorProps) {
 		};
 		const undoTarget = { modelId: source.modelId, fieldId: source.fieldId };
 		const undoTargetIndex = source.index;
+		const undoFields: Array<{ form: (typeof documentStack)[number]; fieldId: string }> = [];
+		const addUndoField = (form: (typeof documentStack)[number] | undefined, fieldId: string) => {
+			if (!form || undoFields.some((entry) => entry.form === form && entry.fieldId === fieldId)) return;
+			undoFields.push({ form, fieldId });
+		};
+		const formForModel = (modelId: string) =>
+			documentStack.find((entry) => String(entry.itemMeta?.id ?? entry.props?.update?.modelId) === modelId);
+		for (const fieldId of applied.changedRootFieldIds) addUndoField(rootForm, fieldId);
+		addUndoField(formForModel(source.modelId), source.fieldId);
+		addUndoField(formForModel(target.modelId), target.fieldId);
+		// Each changed field's Options menu runs this, and the moved message is closed with it.
+		const undoThisMove = () => {
+			for (const field of undoFields) clearFieldUndo(field.form, field.fieldId);
+			const {
+				formsStackData: latestStack,
+				contentTypes: latestContentTypes,
+				store: latestStore,
+				closeSnackbar: close
+			} = moveUndoRefs.current;
+			if (latestContentTypes) {
+				const latestDocument = documentFormStack(latestStack, stableForm);
+				duringRollback(latestDocument, () => {
+					const undone = undoNodeSelectorMove({
+						store: latestStore,
+						documentStack: latestDocument,
+						contentTypesById: latestContentTypes,
+						applied: { ...undoSource, item: applied.item },
+						source: { ...undoTarget, index: undoTargetIndex }
+					});
+					// The item is back in its original field. Focus its row there.
+					if (undone) {
+						requestMovedRowFocus(
+							latestStore,
+							latestStack,
+							{ ...undoTarget, index: undone.insertedIndex },
+							undone.item.key
+						);
+					}
+				});
+			}
+			close(MOVE_TO_FIELD_SNACKBAR_KEY);
+		};
+		registerMoveUndo(undoFields, undoThisMove);
 		moveSnackbarOwner.current = moveSnackbarOwnerToken;
-		// Only the latest move can be undone: drop the previous Undo before showing a new one.
+		// Only the latest move is reported: drop the previous message before showing a new one.
 		dismissMoveSnackbar();
-		// The Undo button is a function. enqueueSnackbar keeps it out of a Redux action, which cannot hold one.
 		enqueueSnackbar(
 			formatMessage(
 				{ defaultMessage: 'Moved {item} to {target}' },
 				{ item: getItemLabel(moveDialogItem), target: target.labelPath }
 			),
 			{
-				key: MOVE_TO_FIELD_SNACKBAR_KEY,
-				action: (snackbarKey) => (
-					<>
-						<Button
-							size="small"
-							color="inherit"
-							onClick={() => {
-								const {
-									formsStackData: latestStack,
-									contentTypes: latestContentTypes,
-									store: latestStore,
-									closeSnackbar: close
-								} = moveUndoRefs.current;
-								if (latestContentTypes) {
-									const undone = undoNodeSelectorMove({
-										store: latestStore,
-										documentStack: documentFormStack(latestStack, stableForm),
-										contentTypesById: latestContentTypes,
-										applied: { ...undoSource, item: applied.item },
-										source: { ...undoTarget, index: undoTargetIndex }
-									});
-									// The item is back in its original field. Focus its row there.
-									if (undone) {
-										requestMovedRowFocus(
-											latestStore,
-											latestStack,
-											{ ...undoTarget, index: undone.insertedIndex },
-											undone.item.key
-										);
-									}
-								}
-								close(snackbarKey);
-							}}
-						>
-							<FormattedMessage defaultMessage="Undo" />
-						</Button>
-						<IconButton
-							size="small"
-							color="inherit"
-							aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
-							onClick={() => {
-								const { closeSnackbar } = moveUndoRefs.current;
-								closeSnackbar(snackbarKey);
-							}}
-						>
-							<CloseRounded />
-						</IconButton>
-					</>
-				)
+				key: MOVE_TO_FIELD_SNACKBAR_KEY
 			}
 		);
 	};
@@ -1097,6 +1086,7 @@ function NodeSelector(props: NodeSelectorProps) {
 						onClick={() => {
 							const index = itemMenu!.index;
 							closeItemMenu();
+							setMoveDialogTargets(buildMoveDialogTargets(index));
 							setMoveDialogIndex(index);
 						}}
 					>
@@ -1323,7 +1313,7 @@ function NodeSelector(props: NodeSelectorProps) {
 															if (next == null) {
 																return;
 															}
-															dismissMoveSnackbar();
+															endMoveUndo();
 															remember(next, 'up', itemLabel);
 															sortableListActionProcessor('up', false, value, index, setValue);
 														}}
@@ -1340,7 +1330,7 @@ function NodeSelector(props: NodeSelectorProps) {
 															if (next == null) {
 																return;
 															}
-															dismissMoveSnackbar();
+															endMoveUndo();
 															remember(next, 'down', itemLabel);
 															sortableListActionProcessor('down', false, value, index, setValue);
 														}}
