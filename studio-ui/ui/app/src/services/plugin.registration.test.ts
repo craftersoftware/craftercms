@@ -204,7 +204,9 @@ describe('the same id from the same plugin install (another file or entry of the
 		// any other attribute, so the second element, which differs, is added too.
 		const id = unique('org.example.proto');
 		const url = `https://cdn.example.com/${id}.js`;
-		const scripts = [`{"src":"${url}","__proto__":"x"}`, `{"src":"${url}","__proto__":"y"}`].map((json) => JSON.parse(json));
+		const scripts = [`{"src":"${url}","__proto__":"x"}`, `{"src":"${url}","__proto__":"y"}`].map((json) =>
+			JSON.parse(json)
+		);
 		registerPlugin({ id, scripts } as PluginDescriptor, folder(id));
 		assert.equal(appended.length, 2);
 	});
