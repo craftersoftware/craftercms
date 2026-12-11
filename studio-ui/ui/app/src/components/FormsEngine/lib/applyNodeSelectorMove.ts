@@ -14,13 +14,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import ContentType from '../../../models/ContentType';
+import ContentType, { type ContentTypeField } from '../../../models/ContentType';
 import LookupTable from '../../../models/LookupTable';
 import { asArray } from '../../../utils/array';
 import type { NodeSelectorItem } from '../controls/NodeSelector';
 import type { JotaiStore } from '../types';
 import { embeddedItemContentTypeId, type NodeSelectorMoveSource } from './nodeSelectorMoveTargets';
 import { extractAtomValues } from './formUtils';
+import { getPropertyValue } from './fieldPropertyUtils';
 import type { StableFormContextProps } from './formsEngineContext';
 import { Primitive } from '../../../models';
 
@@ -60,7 +61,8 @@ export interface ApplyNodeSelectorMoveArgs extends Omit<ApplyNodeSelectorMoveToV
 	formsStackData?: StableFormContextProps[];
 }
 
-type FieldUpdater = (items: NodeSelectorItem[]) => NodeSelectorItem[];
+/** Receives the field's current items and the field definition that holds them (when it can be resolved). */
+type FieldUpdater = (items: NodeSelectorItem[], field: ContentTypeField | undefined) => NodeSelectorItem[];
 
 interface UpdateModelFieldResult {
 	values: LookupTable<unknown>;
@@ -99,12 +101,17 @@ function updateModelFieldInValues(
 			if (!entry?.component) continue;
 
 			if (entry.key === modelId) {
+				const entryTypeId = embeddedItemContentTypeId(entry);
+				const entryContentType = entryTypeId ? contentTypesById[entryTypeId] : undefined;
 				const nextItems = items.slice();
 				nextItems[index] = {
 					...entry,
 					component: {
 						...entry.component,
-						[fieldId]: updater(nodeSelectorItems(entry.component[fieldId])) as unknown as Record<string, Primitive>
+						[fieldId]: updater(
+							nodeSelectorItems(entry.component[fieldId]),
+							entryContentType?.fields?.[fieldId]
+						) as unknown as Record<string, Primitive>
 					}
 				};
 				return {
@@ -153,7 +160,10 @@ function updateModelFieldFromRoot(
 	if (modelId === rootModelId) {
 		if (rootContentType.fields?.[fieldId]?.type !== 'node-selector') return null;
 		return {
-			values: { ...rootValues, [fieldId]: updater(nodeSelectorItems(rootValues[fieldId])) },
+			values: {
+				...rootValues,
+				[fieldId]: updater(nodeSelectorItems(rootValues[fieldId]), rootContentType.fields[fieldId])
+			},
 			rootFieldId: fieldId
 		};
 	}
@@ -215,6 +225,9 @@ export function applyNodeSelectorMoveToValues(
 
 	let insertedIndex = Math.max(0, targetIndex);
 	let targetItems: NodeSelectorItem[] | null = null;
+	// The item as placed: it takes the receiving field's `disableFlattening` property, as an item added or edited there
+	// does.
+	let placedItem: NodeSelectorItem = item;
 	const inserted = updateModelFieldFromRoot(
 		removed.values,
 		rootModelId,
@@ -222,10 +235,14 @@ export function applyNodeSelectorMoveToValues(
 		contentTypesById,
 		target.modelId,
 		target.fieldId,
-		(items) => {
+		(items, targetField) => {
 			const next = items.slice();
 			insertedIndex = Math.min(insertedIndex, next.length);
-			next.splice(insertedIndex, 0, item);
+			placedItem = {
+				...item,
+				disableFlattening: getPropertyValue(targetField?.properties, 'disableFlattening', false) as boolean
+			};
+			next.splice(insertedIndex, 0, placedItem);
 			targetItems = next;
 			return next;
 		}
@@ -241,7 +258,7 @@ export function applyNodeSelectorMoveToValues(
 	return {
 		rootValues: inserted.values,
 		changedRootFieldIds: [...new Set([removed.rootFieldId, inserted.rootFieldId])],
-		item,
+		item: placedItem,
 		insertedIndex,
 		sourceItems: sourceAfter,
 		targetItems

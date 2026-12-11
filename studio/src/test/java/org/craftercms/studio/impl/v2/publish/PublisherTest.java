@@ -38,6 +38,7 @@ import org.craftercms.studio.api.v2.utils.StudioUtils;
 import org.apache.ibatis.executor.BatchResult;
 import org.craftercms.studio.api.v2.repository.PublishItemTO;
 import org.craftercms.studio.api.v2.repository.publish.GitPublishChangeSet;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -54,6 +55,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestClientException;
 
 import java.io.IOException;
@@ -69,6 +72,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -179,6 +183,11 @@ public class PublisherTest {
 		lenient().when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
 
 		when(publishPackage.getPackageType()).thenReturn(PublishPackage.PackageType.ITEM_LIST);
+	}
+
+	@After
+	public void tearDown() {
+		TransactionSynchronizationManager.clear();
 	}
 
 	@Test
@@ -811,6 +820,7 @@ public class PublisherTest {
 	@Test
 	public void initialPublishBatchFlushFailureRollsBackAndCompletesThePackageAsFailed() throws Exception {
 		prepareInitialPublishWithFailedItem();
+		simulateTransactionSynchronization();
 		when(batchSqlSessionTemplate.flushStatements()).thenThrow(new DataIntegrityViolationException("insert failed"));
 		long[] packageState = trackPackageState();
 
@@ -822,6 +832,7 @@ public class PublisherTest {
 	@Test
 	public void initialPublishBatchWithAFailedInsertRollsBackAndCompletesThePackageAsFailed() throws Exception {
 		prepareInitialPublishWithFailedItem();
+		simulateTransactionSynchronization();
 		BatchResult result = new BatchResult(null, "INSERT INTO publish_item");
 		result.setUpdateCounts(new int[] {1, Statement.EXECUTE_FAILED});
 		when(batchSqlSessionTemplate.flushStatements()).thenReturn(List.of(result));
@@ -836,8 +847,61 @@ public class PublisherTest {
 		verify(transactionStatus).setRollbackOnly();
 		verify(itemTargetDAO, never()).insertForInitialPublish(anyLong(), anyLong(), anyLong(), anyString(), any(), any());
 		assertEquals(COMPLETED.value | LIVE_FAILED.value, packageState[0]);
-		// Without a transaction synchronization, the error event of the failed item is published too
-		verify(eventPublisher, atLeastOnce()).publishEvent((Object) isA(PublishErrorEvent.class));
+		// The failed item's package-level error event is published after commit, so the rollback drops it. Only
+		// the event published when the package is completed as failed goes out, and it carries the batch failure.
+		ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+		verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+		List<PublishErrorEvent> errorEvents = events.getAllValues().stream()
+			.filter(PublishErrorEvent.class::isInstance)
+			.map(PublishErrorEvent.class::cast)
+			.toList();
+		assertEquals(1, errorEvents.size());
+		PublishErrorEvent errorEvent = errorEvents.get(0);
+		assertEquals(PACKAGE_ID, errorEvent.getPackageId());
+		assertEquals(SITE_ID, errorEvent.getSiteId());
+		assertTrue(errorEvent.getException() instanceof DataIntegrityViolationException);
+	}
+
+	/**
+	 * Make the mocked transaction manager drive transaction synchronization like a real one. The outermost
+	 * transaction starts it. Completing that transaction runs the after-commit callbacks only if it was not marked
+	 * rollback-only, runs the after-completion callbacks, and then ends the synchronization.
+	 */
+	private void simulateTransactionSynchronization() {
+		AtomicInteger depth = new AtomicInteger();
+		AtomicBoolean rollbackOnly = new AtomicBoolean();
+		when(transactionManager.getTransaction(any())).thenAnswer(invocation -> {
+			if (depth.getAndIncrement() == 0) {
+				TransactionSynchronizationManager.initSynchronization();
+				rollbackOnly.set(false);
+			}
+			return transactionStatus;
+		});
+		lenient().doAnswer(invocation -> {
+			rollbackOnly.set(true);
+			return null;
+		}).when(transactionStatus).setRollbackOnly();
+		lenient().doAnswer(invocation -> {
+			completeTransaction(depth, rollbackOnly.get());
+			return null;
+		}).when(transactionManager).commit(transactionStatus);
+		lenient().doAnswer(invocation -> {
+			completeTransaction(depth, true);
+			return null;
+		}).when(transactionManager).rollback(transactionStatus);
+	}
+
+	private void completeTransaction(AtomicInteger depth, boolean rolledBack) {
+		if (depth.decrementAndGet() > 0) {
+			return;
+		}
+		List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
+		if (!rolledBack) {
+			synchronizations.forEach(TransactionSynchronization::afterCommit);
+		}
+		TransactionSynchronizationManager.clearSynchronization();
+		int status = rolledBack ? TransactionSynchronization.STATUS_ROLLED_BACK : TransactionSynchronization.STATUS_COMMITTED;
+		synchronizations.forEach(synchronization -> synchronization.afterCompletion(status));
 	}
 
 	private PublishDAO prepareInitialPublishWithFailedItem() throws Exception {

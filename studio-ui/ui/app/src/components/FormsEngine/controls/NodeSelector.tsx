@@ -124,6 +124,7 @@ import {
 } from '../../PathNavigator/utils';
 import useSelection from '../../../hooks/useSelection';
 import { getFormContextPath, getValidationValue, isFieldReadOnly, showAlert } from '../lib/formUtils';
+import { getFileMetaData, getNodeSelectorItemOptions } from '../lib/nodeSelectorItemOptions';
 import {
 	documentFormStack,
 	embeddedItemContentTypeId,
@@ -278,9 +279,7 @@ function NodeSelector(props: NodeSelectorProps) {
 
 	// region field properties/validations
 	const readonly: boolean = isFieldReadOnly(field, formReadonly);
-	const disableFlattening: boolean = getValidationValue(field.validations, 'disableFlattening', false);
-	const useSingleValueFilename: boolean = getValidationValue(field.validations, 'useSingleValueFilename', false);
-	const useMVS: boolean = getValidationValue(field.validations, 'useMVS', false);
+	const { disableFlattening, useSingleValueFilename, useMVS } = getNodeSelectorItemOptions(field);
 	const allowDuplicates: boolean = getValidationValue(field.validations, 'allowDuplicates', false);
 	// endregion
 
@@ -1863,47 +1862,6 @@ function showUploadDialog({
 			} as SingleFileUploadDialogProps
 		})
 	);
-}
-
-type FileMetadata = {
-	fileType_smv?: string;
-	fileSize_smv?: number;
-	fileType_mvs?: string;
-	fileType_s?: string;
-	fileSize_s?: number;
-};
-
-/**
- * Returns an object with the appropriate file metadata fields based on the configuration.
- * @param fileType {string} - The file type (e.g., 'jpg', 'png').
- * @param fileSize {number} - The file size (e.g., 2048).
- * @param useSingleValueFilename {boolean} - Whether single value filename is used.
- * @param useMVS {boolean} - Whether multi-value support is used.
- * @returns {FileMetadata} An object containing the appropriate file metadata fields.
- * */
-function getFileMetaData({
-	fileType,
-	fileSize,
-	useSingleValueFilename,
-	useMVS
-}: {
-	fileType: string;
-	fileSize?: number;
-	useSingleValueFilename: boolean;
-	useMVS: boolean;
-}): FileMetadata {
-	const metaData: FileMetadata = {};
-	if (!useSingleValueFilename && !useMVS) {
-		metaData['fileType_smv'] = fileType;
-		if (fileSize) metaData['fileSize_smv'] = fileSize;
-	} else if (useMVS) {
-		metaData['fileType_mvs'] = fileType;
-		if (fileSize) metaData['fileSize_s'] = fileSize;
-	} else if (useSingleValueFilename) {
-		metaData['fileType_s'] = fileType;
-		if (fileSize) metaData['fileSize_s'] = fileSize;
-	}
-	return metaData;
 }
 
 /**

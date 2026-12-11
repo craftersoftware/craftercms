@@ -48,6 +48,8 @@ const {
 	updateItems
 } = await import('../lib/formItemTestHarness');
 const { default: NodeSelector } = await import('./NodeSelector');
+const { getFileMetaData, getNodeSelectorItemOptions } = await import('../lib/nodeSelectorItemOptions');
+const { parseLegacyFormDefinition } = await import('../../../services/contentTypes');
 const { Provider: JotaiProvider, createStore: createJotaiStore, atom, useAtom } = await import('jotai');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { StableGlobalContext, useStableGlobalContext } = await import('../lib/formsEngineContext');
@@ -481,6 +483,44 @@ describe('NodeSelector saved component label', () => {
 		assert.equal(next?.[0].value, '');
 		await opened.onSave({ values: { objectId: 'hero', 'file-name': 'hero.xml', 'internal-name': 'Hero title' } });
 		assert.equal(next?.[0].value, 'Hero title');
+	});
+
+	it('stores the field disableFlattening property on an edited item', async () => {
+		const store = createItemsStore({
+			...baseItems(),
+			[formPath]: { ...baseItems()[formPath], stateMap: {} }
+		});
+		const entry = createEntry(['nodes_o']);
+		let next: Array<{ disableFlattening?: boolean }> | undefined;
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry },
+				React.createElement(NodeSelector as never, {
+					field: {
+						...fieldFor('nodes_o', 'node-selector'),
+						properties: { disableFlattening: { id: 'disableFlattening', type: 'boolean', value: true } }
+					},
+					value: [{ key: 'hero', value: 'Hero', component: { objectId: 'hero', 'file-name': 'hero.xml' } }],
+					setValue: (value: Array<{ disableFlattening?: boolean }>) => {
+						next = value;
+					},
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} }
+				})
+			)
+		);
+		await act(async () => {
+			rowLabelled(host, 'Hero').click();
+		});
+		const opened = pushFormCalls.at(-1) as {
+			onSave?: (result: { values: Record<string, unknown> }) => Promise<unknown>;
+		};
+		assert.ok(opened?.onSave);
+		await opened.onSave({ values: { objectId: 'hero', 'file-name': 'hero.xml', 'internal-name': 'Hero' } });
+		assert.equal(next?.[0].disableFlattening, true);
 	});
 
 	it('preserves items moved into this field while an embedded child form is open, even when shifted', async () => {
@@ -1128,5 +1168,73 @@ describe('NodeSelector view item lookup', () => {
 		assert.equal(pending[0].aborted, true, 'choosing an Add option cancels the pending lookup');
 		await act(async () => pending[0].resolve({ items: [selectorItem(alpha, 'Alpha')], missingItems: [] }));
 		assert.equal(formDialogs().length, 0, 'Alpha never opens on top of the add flow');
+	});
+});
+
+describe('NodeSelector item options', () => {
+	/** A node-selector field as the content type parser returns it for the given form-definition properties. */
+	function parsedNodeSelectorField(properties: Array<{ name: string; value: string; type: string }>) {
+		const parsed = parseLegacyFormDefinition({
+			'content-type': '/page/article',
+			title: 'Article',
+			description: '',
+			objectType: 'page',
+			sections: {
+				section: {
+					title: 'Main',
+					description: '',
+					defaultOpen: 'true',
+					fields: {
+						field: {
+							id: 'items_o',
+							title: 'Items',
+							description: '',
+							type: 'node-selector',
+							properties: { property: properties }
+						}
+					}
+				}
+			}
+		} as never);
+		return parsed.fields.items_o;
+	}
+
+	it('defaults every option to false and stores the file type with the _smv postfix', () => {
+		const options = getNodeSelectorItemOptions(parsedNodeSelectorField([]));
+		assert.deepEqual(options, { disableFlattening: false, useSingleValueFilename: false, useMVS: false });
+		assert.deepEqual(getFileMetaData({ fileType: 'jpg', fileSize: 2048, ...options }), {
+			fileType_smv: 'jpg',
+			fileSize_smv: 2048
+		});
+	});
+
+	it('honors useSingleValueFilename set in the field properties', () => {
+		const field = parsedNodeSelectorField([{ name: 'useSingleValueFilename', value: 'true', type: 'boolean' }]);
+		assert.equal(field.validations.useSingleValueFilename, undefined);
+		const options = getNodeSelectorItemOptions(field);
+		assert.equal(options.useSingleValueFilename, true);
+		assert.equal(options.useMVS, false);
+		assert.deepEqual(getFileMetaData({ fileType: 'jpg', fileSize: 2048, ...options }), {
+			fileType_s: 'jpg',
+			fileSize_s: 2048
+		});
+	});
+
+	it('honors useMVS set in the field properties', () => {
+		const field = parsedNodeSelectorField([{ name: 'useMVS', value: 'true', type: 'boolean' }]);
+		assert.equal(field.validations.useMVS, undefined);
+		const options = getNodeSelectorItemOptions(field);
+		assert.equal(options.useMVS, true);
+		assert.equal(options.useSingleValueFilename, false);
+		assert.deepEqual(getFileMetaData({ fileType: 'jpg', fileSize: 2048, ...options }), {
+			fileType_mvs: 'jpg',
+			fileSize_s: 2048
+		});
+	});
+
+	it('honors disableFlattening set in the field properties', () => {
+		const field = parsedNodeSelectorField([{ name: 'disableFlattening', value: 'true', type: 'boolean' }]);
+		assert.equal(field.validations.disableFlattening, undefined);
+		assert.equal(getNodeSelectorItemOptions(field).disableFlattening, true);
 	});
 });
