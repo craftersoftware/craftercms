@@ -168,6 +168,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 			? getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment)
 			: null;
 	const editorMatchesSelection = loadedTargetKey !== null && loadedTargetKey === currentTargetKey;
+	// Counts the times the editor content was reset to load a site, file or environment. A save completion belongs to
+	// the session that started it, even when the same target is selected again by the time it completes.
+	const editorSessionRef = useRef(0);
 	const dispatch = useDispatch();
 	const setTool = useContext(SiteToolsContext)?.setTool;
 	const refs = useUpdateRefs({
@@ -281,6 +284,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		if (selectedConfigFile && environment) {
 			const targetKey = getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment);
 			// Drop the previous XML so it cannot be saved to another site, file or environment while this one loads.
+			editorSessionRef.current += 1;
 			setLoadedTargetKey(null);
 			setSelectedConfigFileXml(null);
 			setContentSize(0);
@@ -569,6 +573,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 			return;
 		}
 		const savedTargetKey = loadedTargetKey;
+		const savedEditorSession = editorSessionRef.current;
 		const content = editorRef.current.getValue();
 		const doc = parseValidateDocument(content);
 		if (typeof doc === 'string') {
@@ -608,8 +613,12 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 								message: formatMessage(translations.configSaved)
 							})
 						);
-						// A different file may have been selected while the write was in progress.
-						if (refs.current.currentTargetKey === savedTargetKey) {
+						// The completion applies only to the editing session that started the write. A different file may have been
+						// selected, or loaded again, while the write was in progress. The editor may also have been edited since,
+						// and those edits stay in the editor and stay pending.
+						const sameSession =
+							editorSessionRef.current === savedEditorSession && refs.current.currentTargetKey === savedTargetKey;
+						if (sameSession && editorRef.current?.getValue?.() === content) {
 							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
 							setDisabledSaveButton(true);
 							setSelectedConfigFileXml(content);
