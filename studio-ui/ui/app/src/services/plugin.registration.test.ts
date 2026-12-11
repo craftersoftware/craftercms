@@ -199,6 +199,16 @@ describe('the same id from the same plugin install (another file or entry of the
 		);
 	});
 
+	it('tells apart declarations that differ only in an attribute named __proto__', () => {
+		// JSON.parse makes `__proto__` an own key, as a descriptor built from data may have it. The asset key keeps it like
+		// any other attribute, so the second element, which differs, is added too.
+		const id = unique('org.example.proto');
+		const url = `https://cdn.example.com/${id}.js`;
+		const scripts = [`{"src":"${url}","__proto__":"x"}`, `{"src":"${url}","__proto__":"y"}`].map((json) => JSON.parse(json));
+		registerPlugin({ id, scripts } as PluginDescriptor, folder(id));
+		assert.equal(appended.length, 2);
+	});
+
 	it('adds an asset again after its first request failed, and keeps one that loaded deduplicated', async () => {
 		const [failing, loading] = ['https://cdn.example.com/down.js', 'https://cdn.example.com/up.js'];
 		const [a, b, c] = [unique('org.example.assetsA'), unique('org.example.assetsB'), unique('org.example.assetsC')];
