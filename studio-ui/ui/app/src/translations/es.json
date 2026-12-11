@@ -1051,6 +1051,7 @@
 	"publishingStatusMessages.publishingMessage": "Publicar elementos. Publicado {numberOfItems} {numberOfItems, plural, one {item} other {items}} de {totalItems} a {publishingTarget}. La identificación del paquete es {submissionId}.",
 	"publishingStatusMessages.publishingStatus": "Estado de publicación",
 	"publishingStatusMessages.queuedMessage": "Los elementos están programados para su publicación.",
+	"KtXVpD": "No se pudo actualizar el estado de publicación.",
 	"publishingStatusMessages.stoppedMessage": "Un administrador detuvo al editor.",
 	"publishOnDemand.formPathExample": "e.g. /site/website/about/index.xml",
 	"publishOnDemand.formPathExamplePreview": "Puede ingresar varios separados por comas",

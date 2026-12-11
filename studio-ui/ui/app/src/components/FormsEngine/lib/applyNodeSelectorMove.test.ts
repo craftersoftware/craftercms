@@ -575,6 +575,68 @@ describe('applyNodeSelectorMove', () => {
 			['m']
 		);
 	});
+
+	it('updates the open ancestor form that holds the source embed, so no stale copy survives the source closing', () => {
+		// P.children = [S], S.children = [M]. Forms open: root, P, S. M moves out of S to the root right rail.
+		const m = embeddedHero('m', 'M');
+		const sEmbed = embeddedHero('s', 'S', [m]);
+		const p = embeddedHero('p', 'P', [sEmbed]);
+		const store = createStore();
+		const rootForm = createFormStackData({
+			itemMeta: { path: '/site/website/index.xml', id: rootModelId, contentType: pageType } as never,
+			originalValues: { left_o: [p], right_o: [] }
+		});
+		rootForm.atoms = { valueByFieldId: {}, validationByFieldId: {} } as never;
+		for (const field of Object.values(pageType.fields)) {
+			const [valueAtom, validationAtom] = createFieldAtoms(field, rootForm.originalValues[field.id], {
+				current: rootForm
+			});
+			rootForm.atoms.valueByFieldId[field.id] = valueAtom;
+			rootForm.atoms.validationByFieldId[field.id] = validationAtom;
+		}
+		const openChildForm = (id: string, children: NodeSelectorItem[]) => {
+			const form = createFormStackData({
+				itemMeta: { path: '/site/website/index.xml', id, contentType: heroContentType } as never,
+				originalValues: { children_o: children }
+			});
+			form.atoms = { valueByFieldId: {}, validationByFieldId: {} } as never;
+			const [valueAtom, validationAtom] = createFieldAtoms(heroContentType.fields.children_o, children, {
+				current: form
+			});
+			form.atoms.valueByFieldId.children_o = valueAtom;
+			form.atoms.validationByFieldId.children_o = validationAtom;
+			return form;
+		};
+		const parentForm = openChildForm('p', [sEmbed]);
+		const sourceForm = openChildForm('s', [m]);
+
+		const result = applyNodeSelectorMove({
+			store,
+			rootForm,
+			item: m,
+			formsStackData: [rootForm, parentForm, sourceForm],
+			rootModelId,
+			rootContentType: pageType,
+			contentTypesById,
+			source: { modelId: 's', fieldId: 'children_o', index: 0 },
+			target: { modelId: rootModelId, fieldId: 'right_o' },
+			targetIndex: 0
+		});
+
+		assert.ok(result);
+		const parentChildren = store.get(parentForm.atoms.valueByFieldId.children_o) as NodeSelectorItem[];
+		assert.deepEqual(parentChildren[0].component?.children_o, []);
+
+		// The source form closes. The next read of the open forms must not bring the moved row back under S.
+		const values = readValuesWithOpenForms(store, [rootForm, parentForm], pageType, contentTypesById);
+		const left = values.left_o as NodeSelectorItem[];
+		const sAfter = (left[0].component?.children_o as NodeSelectorItem[])[0];
+		assert.deepEqual(sAfter.component?.children_o, []);
+		assert.deepEqual(
+			(values.right_o as NodeSelectorItem[]).map((item) => item.key),
+			['m']
+		);
+	});
 });
 
 describe('undoNodeSelectorMove', () => {
@@ -808,6 +870,77 @@ describe('undoNodeSelectorMove', () => {
 		assert.ok(undone);
 		assert.deepEqual(keys(store, rootForm, 'left_o'), ['h2']);
 		assert.deepEqual(keys(store, rootForm, 'right_o'), ['h1']);
+	});
+
+	it('puts back the moved row, not an earlier row with the same key, when the destination allows duplicates', () => {
+		const earlier = { ...embeddedHero('h1', 'Earlier copy') };
+		const moving = embeddedHero('h1', 'Moved copy');
+		const { store, rootForm } = pageForm({ left_o: [moving], right_o: [earlier] });
+		const applied = applyNodeSelectorMove({
+			store,
+			rootForm,
+			item: moving,
+			rootModelId,
+			rootContentType: pageType,
+			contentTypesById,
+			source: { modelId: rootModelId, fieldId: 'left_o', index: 0 },
+			target: { modelId: rootModelId, fieldId: 'right_o' },
+			targetIndex: 1
+		});
+		assert.ok(applied);
+		assert.equal(applied.insertedIndex, 1);
+
+		const undone = undoNodeSelectorMove({
+			store,
+			documentStack: [rootForm],
+			contentTypesById,
+			applied: { modelId: rootModelId, fieldId: 'right_o', index: applied.insertedIndex, item: applied.item },
+			source: { modelId: rootModelId, fieldId: 'left_o', index: 0 }
+		});
+
+		assert.ok(undone);
+		const left = store.get(rootForm.atoms.valueByFieldId.left_o) as NodeSelectorItem[];
+		const right = store.get(rootForm.atoms.valueByFieldId.right_o) as NodeSelectorItem[];
+		assert.deepEqual(
+			left.map((item) => item.value),
+			['Moved copy']
+		);
+		assert.deepEqual(
+			right.map((item) => item.value),
+			['Earlier copy']
+		);
+	});
+
+	it('falls back to the key when another row now sits at the recorded index', () => {
+		const moving = embeddedHero('h1', 'Moved copy');
+		const { store, rootForm } = pageForm({ left_o: [moving], right_o: [] });
+		const applied = applyNodeSelectorMove({
+			store,
+			rootForm,
+			item: moving,
+			rootModelId,
+			rootContentType: pageType,
+			contentTypesById,
+			source: { modelId: rootModelId, fieldId: 'left_o', index: 0 },
+			target: { modelId: rootModelId, fieldId: 'right_o' },
+			targetIndex: 0
+		});
+		assert.ok(applied);
+		// A row with another key is inserted before it, so the recorded index now holds a different row.
+		const other = embeddedHero('h9', 'Other');
+		store.set(rootForm.atoms.valueByFieldId.right_o, [other, applied.item]);
+
+		const undone = undoNodeSelectorMove({
+			store,
+			documentStack: [rootForm],
+			contentTypesById,
+			applied: { modelId: rootModelId, fieldId: 'right_o', index: applied.insertedIndex, item: applied.item },
+			source: { modelId: rootModelId, fieldId: 'left_o', index: 0 }
+		});
+
+		assert.ok(undone);
+		assert.deepEqual(keys(store, rootForm, 'left_o'), ['h1']);
+		assert.deepEqual(keys(store, rootForm, 'right_o'), ['h9']);
 	});
 });
 

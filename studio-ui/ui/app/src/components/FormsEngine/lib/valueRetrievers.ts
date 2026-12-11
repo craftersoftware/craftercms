@@ -29,6 +29,9 @@ import { nnou } from '../../../utils/object';
 import { v4 as uuid } from 'uuid';
 import { getAdditionalFieldsIdsFromDescriptor, resolveControlDescriptors } from './formUtils';
 import type { ValueRetriever, ValueRetrieverContext } from './controlValueTypes';
+import { arrayFieldExtractor, isJsonItemEntry, itemListWithJsonDefaultExtractor } from '../../../utils/itemList';
+
+export { arrayFieldExtractor, isJsonItemEntry, itemListWithJsonDefaultExtractor };
 
 export type { ValueRetriever } from './controlValueTypes';
 
@@ -50,8 +53,8 @@ export const valueRetrieverLookup: Record<BuiltInControlType | DescriptorControl
 	'internal-name': textFieldExtractor,
 	label: textFieldExtractor,
 	'locale-selector': textFieldExtractor,
-	repeat: arrayFieldExtractor,
-	'node-selector': arrayFieldExtractor,
+	repeat: itemListWithJsonDefaultExtractor,
+	'node-selector': itemListWithJsonDefaultExtractor,
 	'numeric-input': numberFieldExtractor,
 	int: numberFieldExtractor,
 	'page-nav-order': booleanFieldExtractor,
@@ -91,7 +94,8 @@ export const valueRetrieverLookup: Record<BuiltInControlType | DescriptorControl
 	'input-phone': textFieldExtractor,
 	'delete-dependencies': null,
 	'copy-dependencies': null,
-	'sort-dropdown': textFieldExtractor
+	'sort-dropdown': textFieldExtractor,
+	'json-custom-value': textFieldExtractor
 };
 
 /**
@@ -266,11 +270,6 @@ export function deserializeContentDoc(contentDom: XMLDocument | Element): Lookup
 
 export function stringArrayExtractor(value: string): string[] {
 	return value ? (value as string)?.split(',') : [];
-}
-
-export function arrayFieldExtractor(value: unknown): unknown[] {
-	// Controls needn't worry about packaging as `items: { item: [] }`, but when it first gets deserialised, it will have that format.
-	return Array.isArray(value) ? value : ((value as Record<'item', unknown[]>)?.item ?? []);
 }
 
 export function textFieldExtractor(value: unknown, ctx?: ValueRetrieverContext): string {

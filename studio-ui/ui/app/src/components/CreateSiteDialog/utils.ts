@@ -15,6 +15,7 @@
  */
 
 import { Site } from '../../models';
+import type { SiteState } from '../../models/Site';
 
 export const siteInputMaxLength = 4000;
 export const siteNameMaxLength = 255;
@@ -57,5 +58,28 @@ export function cleanupGitBranch(branch: string): string {
 			.replace(/\.{2,}/g, '.')
 			// It cannot have two or more consecutive slashes anywhere.
 			.replace(/\/{2,}/g, '/')
+	);
+}
+
+const inProgressSiteKeys: Array<keyof SiteState> = [
+	'siteId',
+	'description',
+	'repoUrl',
+	'repoAuthentication',
+	'repoRemoteBranch',
+	'sandboxBranch',
+	'repoRemoteName',
+	'repoPassword',
+	'repoUsername',
+	'repoToken',
+	'repoKey',
+	'enableStaging'
+];
+
+/** Whether the author changed anything in the create project form, so closing it needs a confirmation. */
+export function isSiteFormInProgress(site: SiteState, initialState: SiteState): boolean {
+	return (
+		inProgressSiteKeys.some((key) => site[key] !== initialState[key]) ||
+		Object.values(site.blueprintFields).some((value) => value !== '')
 	);
 }

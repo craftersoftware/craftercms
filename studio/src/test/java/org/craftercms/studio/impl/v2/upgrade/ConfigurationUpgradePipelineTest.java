@@ -1,0 +1,398 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package org.craftercms.studio.impl.v2.upgrade;
+
+import org.apache.commons.collections4.IterableUtils;
+import org.apache.commons.configuration2.HierarchicalConfiguration;
+import org.craftercms.commons.upgrade.UpgradeOperation;
+import org.craftercms.commons.upgrade.UpgradePipeline;
+import org.craftercms.commons.upgrade.VersionProvider;
+import org.craftercms.commons.upgrade.impl.UpgradeContext;
+import org.craftercms.commons.upgrade.impl.configuration.YamlConfigurationProvider;
+import org.craftercms.commons.upgrade.impl.pipeline.DefaultUpgradePipelineFactoryImpl;
+import org.craftercms.studio.impl.v2.utils.XsltUtils;
+import org.junit.Test;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xmlunit.builder.DiffBuilder;
+import org.xmlunit.builder.Input;
+import org.xmlunit.diff.Diff;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * A site config file keeps the version written by the 4.x release that created or last upgraded it. Pipelines
+ * match versions exactly, so a version that is not listed gets an empty pipeline and the file is never upgraded.
+ * These tests check that every 4.x version reaches the version of the shipped blueprints, and that the default
+ * 4.x blueprint files upgrade to the shipped defaults.
+ */
+public class ConfigurationUpgradePipelineTest {
+
+	private static final String[] BLUEPRINTS = {
+		"1000_website_editorial",
+		"2000_headless_store",
+		"4000_empty",
+		"5000_headless_blog"
+	};
+
+	/**
+	 * Headless blueprints use Items (/site/items) where 4.x used Components (/site/components). That is a content
+	 * model change that the upgrade does not make, so their upgraded ui.xml may differ from the shipped default
+	 * only in the id, label and rootPath of that one path navigator section.
+	 */
+	private static final String[] HEADLESS_BLUEPRINTS = {
+		"2000_headless_store",
+		"5000_headless_blog"
+	};
+
+	private static final String PATH_NAVIGATOR_TREE = "craftercms.components.PathNavigatorTree";
+
+	/** id, label id, label defaultMessage and rootPath of the section in the 4.x headless ui.xml */
+	private static final String[] COMPONENTS_SECTION =
+		{"Components", "pathNavigatorTree.components", "Components", "/site/components"};
+
+	/** id, label id, label defaultMessage and rootPath of the section in the shipped headless ui.xml */
+	private static final String[] ITEMS_SECTION =
+		{"Items", "pathNavigatorTree.items", "Items", "/site/items"};
+
+	private static final String CONFIG_LIST = "config-list";
+	private static final String RESOLVER_CONFIG = "resolver-config";
+	private static final String UI = "ui";
+	private static final String PERMISSION_MAPPINGS = "permission-mappings-config";
+
+	/**
+	 * Versions written by 4.x releases. ui 4.2.1, 4.2.2 and 4.2.3 are the names an interim 4.2.x build used
+	 * before they were renamed to 4.2.0.x.
+	 */
+	private static final Map<String, String[]> VERSIONS_4X = Map.of(
+		CONFIG_LIST, new String[]{"4.0.1", "4.0.2", "4.0.3", "4.2.0.0"},
+		RESOLVER_CONFIG, new String[]{"4.0.1", "4.0.1.1", "4.5.1.0"},
+		UI, new String[]{"4.0.1", "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6", "4.1.0", "4.1.1", "4.1.3.0",
+			"4.1.3.1", "4.2.0", "4.2.0.1", "4.2.0.2", "4.2.0.3", "4.2.1", "4.2.2", "4.2.3", "4.5.0.0"},
+		PERMISSION_MAPPINGS, new String[]{"4.0.1", "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6", "4.0.7", "4.0.8",
+			"4.0.9", "4.0.10", "4.0.11", "4.0.12", "4.1.0", "4.1.1", "4.1.2", "4.2.0.0", "4.2.0.1", "4.3.0.0"}
+	);
+
+	private static final Map<String, String> CONFIG_PATHS = Map.of(
+		CONFIG_LIST, "administration/config-list.xml",
+		RESOLVER_CONFIG, "dependency/resolver-config.xml",
+		UI, "ui.xml",
+		PERMISSION_MAPPINGS, "permission-mappings-config.xml"
+	);
+
+	@Test
+	public void every4xVersionEndsAtTheBlueprintVersion() throws Exception {
+		for (Map.Entry<String, String[]> entry : VERSIONS_4X.entrySet()) {
+			String config = entry.getKey();
+			String target = blueprintVersion(config);
+			for (String version : entry.getValue()) {
+				List<String> versions = pipelineVersions(config, version);
+				assertFalse(config + " " + version + " must get a pipeline", versions.isEmpty());
+				assertEquals(config + " " + version + " must end at the blueprint version",
+					target, versions.get(versions.size() - 1));
+			}
+		}
+	}
+
+	@Test
+	public void default4xConfigListUpgradesToTheShippedDefault() throws Exception {
+		for (String blueprint : BLUEPRINTS) {
+			assertUpgradesToShippedDefault(CONFIG_LIST, blueprint);
+		}
+	}
+
+	@Test
+	public void default4xResolverConfigUpgradesToTheShippedDefault() throws Exception {
+		for (String blueprint : BLUEPRINTS) {
+			assertUpgradesToShippedDefault(RESOLVER_CONFIG, blueprint);
+		}
+	}
+
+	@Test
+	public void default4xUiUpgradesToTheShippedDefault() throws Exception {
+		for (String blueprint : BLUEPRINTS) {
+			if (!List.of(HEADLESS_BLUEPRINTS).contains(blueprint)) {
+				assertUpgradesToShippedDefault(UI, blueprint);
+			}
+		}
+	}
+
+	/**
+	 * The upgraded headless ui.xml must have the 4.x Components section where the shipped default has the Items
+	 * section. Once that section's id, label and rootPath are set to the Items values, the documents must be equal.
+	 */
+	@Test
+	public void default4xHeadlessUiUpgradesToTheShippedDefaultExceptTheItemsSection() throws Exception {
+		for (String blueprint : HEADLESS_BLUEPRINTS) {
+			Document upgraded = parse(upgrade(UI, blueprint));
+			Document shipped = parse(read(shippedPath(UI, blueprint)));
+			pathNavigatorSection(shipped, ITEMS_SECTION, "shipped " + blueprint);
+			Element section = pathNavigatorSection(upgraded, COMPONENTS_SECTION, "upgraded " + blueprint);
+			children(section, "id").get(0).setTextContent(ITEMS_SECTION[0]);
+			children(section, "label").get(0).setAttribute("id", ITEMS_SECTION[1]);
+			children(section, "label").get(0).setAttribute("defaultMessage", ITEMS_SECTION[2]);
+			children(section, "rootPath").get(0).setTextContent(ITEMS_SECTION[3]);
+			assertNoDifferences(UI + " " + blueprint, Input.fromDocument(shipped), Input.fromDocument(upgraded));
+		}
+	}
+
+	/**
+	 * Returns the only path navigator configuration with the given id, after checking its label and rootPath.
+	 */
+	private static Element pathNavigatorSection(Document document, String[] values, String description) {
+		List<Element> matches = new ArrayList<>();
+		NodeList widgets = document.getElementsByTagName("widget");
+		for (int i = 0; i < widgets.getLength(); i++) {
+			Element widget = (Element) widgets.item(i);
+			if (!PATH_NAVIGATOR_TREE.equals(widget.getAttribute("id"))) {
+				continue;
+			}
+			for (Element configuration : children(widget, "configuration")) {
+				List<Element> ids = children(configuration, "id");
+				if (ids.size() == 1 && values[0].equals(ids.get(0).getTextContent().trim())) {
+					matches.add(configuration);
+				}
+			}
+		}
+		assertEquals(description + ": " + values[0] + " path navigator sections", 1, matches.size());
+		Element section = matches.get(0);
+		List<Element> labels = children(section, "label");
+		List<Element> rootPaths = children(section, "rootPath");
+		assertEquals(description + ": label", 1, labels.size());
+		assertEquals(description + ": label id", values[1], labels.get(0).getAttribute("id"));
+		assertEquals(description + ": label defaultMessage", values[2], labels.get(0).getAttribute("defaultMessage"));
+		assertEquals(description + ": rootPath", 1, rootPaths.size());
+		assertEquals(description + ": rootPath", values[3], rootPaths.get(0).getTextContent().trim());
+		return section;
+	}
+
+	@Test
+	public void default4xPermissionMappingsUpgradeToTheShippedDefault() throws Exception {
+		for (String blueprint : BLUEPRINTS) {
+			String upgraded = upgrade(PERMISSION_MAPPINGS, blueprint);
+			String shipped = read(shippedPath(PERMISSION_MAPPINGS, blueprint));
+			assertEquals(PERMISSION_MAPPINGS + " " + blueprint, permissions(shipped), permissions(upgraded));
+			assertEquals(PERMISSION_MAPPINGS + " " + blueprint, version(shipped), version(upgraded));
+		}
+	}
+
+	private void assertUpgradesToShippedDefault(String config, String blueprint) throws Exception {
+		assertNoDifferences(config + " " + blueprint, read(shippedPath(config, blueprint)), upgrade(config, blueprint));
+	}
+
+	private static void assertNoDifferences(String description, Object expected, Object actual) {
+		Diff diff = DiffBuilder.compare(expected)
+			.withTest(actual)
+			.normalizeWhitespace()
+			.ignoreComments()
+			.checkForSimilar()
+			.build();
+		assertEquals(description + ": " + diff, 0, IterableUtils.size(diff.getDifferences()));
+	}
+
+	/**
+	 * Runs the XSLT operations of the production pipeline over the 4.x default file, then sets the final version
+	 * like the pipeline does.
+	 */
+	@SuppressWarnings("rawtypes")
+	private String upgrade(String config, String blueprint) throws Exception {
+		String xml = read("crafter/studio/upgrade/default-4x/" + blueprint + "/" + CONFIG_PATHS.get(config));
+		String next = version(xml);
+		HierarchicalConfiguration<?> pipelines = productionPipelines();
+		String key = pipelineKey(config);
+		// A pipeline with 'requires' lists its steps under 'versions'
+		if (pipelines.containsKey(key + ".requires")) {
+			key += ".versions";
+		}
+		for (Object item : pipelines.configurationsAt(key)) {
+			HierarchicalConfiguration step = (HierarchicalConfiguration) item;
+			if (!next.equals(step.getString("currentVersion"))) {
+				continue;
+			}
+			next = step.getString("nextVersion");
+			for (Object operationItem : step.configurationsAt("operations")) {
+				HierarchicalConfiguration operation = (HierarchicalConfiguration) operationItem;
+				assertEquals("xsltFileUpgrader", operation.getString("type"));
+				xml = transform(operation.getString("template"), xml, Map.of("site", "test", "version", next));
+			}
+		}
+		return xml.replaceFirst("<version>[^<]*</version>", "<version>" + next + "</version>");
+	}
+
+	private static String transform(String template, String xml, Map<String, Object> params) throws Exception {
+		try (InputStream templateIs = new ClassPathResource(template).getInputStream();
+		     InputStream contentIs = new ByteArrayInputStream(xml.getBytes(UTF_8))) {
+			ByteArrayOutputStream output = new ByteArrayOutputStream();
+			XsltUtils.executeTemplate(templateIs, params, null, contentIs, output);
+			return output.toString(UTF_8);
+		}
+	}
+
+	private static String blueprintVersion(String config) throws Exception {
+		String version = null;
+		for (String blueprint : BLUEPRINTS) {
+			String current = version(read(shippedPath(config, blueprint)));
+			if (version != null) {
+				assertEquals(config + " version in " + blueprint, version, current);
+			}
+			version = current;
+		}
+		return version;
+	}
+
+	private static String shippedPath(String config, String blueprint) {
+		return "repo-bootstrap/global/blueprints/" + blueprint + "/config/studio/" + CONFIG_PATHS.get(config);
+	}
+
+	private static String pipelineKey(String config) {
+		return "configurations." + config + ".pipeline";
+	}
+
+	/**
+	 * Test resources ship a stub {@code pipelines.yaml} on the same classpath path, so this loads the
+	 * production file that sits next to the upgrade templates.
+	 */
+	private static File productionPipelinesFile() throws Exception {
+		File schema = new ClassPathResource("crafter/studio/database/createDDL.sql").getFile();
+		File pipelines = schema.toPath().getParent().getParent().resolve("upgrade/pipelines.yaml").toFile();
+		assertTrue(pipelines.getAbsolutePath(), pipelines.isFile());
+		return pipelines;
+	}
+
+	private static HierarchicalConfiguration<?> productionPipelines() throws Exception {
+		return new YamlConfigurationProvider(new FileSystemResource(productionPipelinesFile())).getConfiguration();
+	}
+
+	/**
+	 * Builds the pipeline for the given version the same way the upgrade manager does and returns the versions
+	 * it sets, in order.
+	 */
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private static List<String> pipelineVersions(String config, String version) throws Exception {
+		List<String> versions = new ArrayList<>();
+		VersionProvider<String> versionProvider = mock(VersionProvider.class);
+		ApplicationContext applicationContext = mock(ApplicationContext.class);
+		UpgradeContext<String> context = mock(UpgradeContext.class);
+
+		when(versionProvider.getVersion(context)).thenReturn(version);
+		doAnswer(invocation -> {
+			versions.add(invocation.getArgument(1));
+			return null;
+		}).when(versionProvider).setVersion(any(), anyString());
+		when(applicationContext.getBean(anyString(), any(Class.class))).thenAnswer(invocation ->
+			new UpgradeOperation<String>() {
+				@Override
+				public void init(String currentVersion, String nextVersion, HierarchicalConfiguration<?> config) {
+				}
+
+				@Override
+				public void execute(UpgradeContext<String> upgradeContext) {
+				}
+			});
+
+		DefaultUpgradePipelineFactoryImpl<String> factory = new DefaultUpgradePipelineFactoryImpl<>(
+			config + ".pipeline", new YamlConfigurationProvider(new FileSystemResource(productionPipelinesFile())),
+			versionProvider);
+		factory.setPipelinePrefix("configurations.");
+		factory.setApplicationContext(applicationContext);
+
+		UpgradePipeline<String> pipeline = factory.getPipeline(context);
+		pipeline.execute(context);
+		return versions;
+	}
+
+	/**
+	 * Permissions per role and rule, ignoring order.
+	 */
+	private static Map<String, Map<String, TreeSet<String>>> permissions(String xml) throws Exception {
+		Map<String, Map<String, TreeSet<String>>> result = new TreeMap<>();
+		Element root = parse(xml).getDocumentElement();
+		for (Element role : children(root, "role")) {
+			Map<String, TreeSet<String>> rules = result.computeIfAbsent(role.getAttribute("name"),
+				name -> new TreeMap<>());
+			for (Element rule : children(role, "rule")) {
+				TreeSet<String> permissions = rules.computeIfAbsent(rule.getAttribute("regex"),
+					regex -> new TreeSet<>());
+				for (Element allowed : children(rule, "allowed-permissions")) {
+					for (Element permission : children(allowed, "permission")) {
+						assertTrue("duplicate " + permission.getTextContent().trim() + " in " +
+								role.getAttribute("name") + " " + rule.getAttribute("regex"),
+							permissions.add(permission.getTextContent().trim()));
+					}
+				}
+			}
+		}
+		return result;
+	}
+
+	private static List<Element> children(Element parent, String name) {
+		List<Element> result = new ArrayList<>();
+		NodeList nodes = parent.getChildNodes();
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Node node = nodes.item(i);
+			if (node instanceof Element && name.equals(node.getNodeName())) {
+				result.add((Element) node);
+			}
+		}
+		return result;
+	}
+
+	private static String version(String xml) throws Exception {
+		NodeList versions = parse(xml).getElementsByTagName("version");
+		assertTrue("missing version", versions.getLength() > 0);
+		return versions.item(0).getTextContent().trim();
+	}
+
+	private static Document parse(String xml) throws Exception {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		return factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(UTF_8)));
+	}
+
+	private static String read(String path) throws Exception {
+		try (InputStream input = new ClassPathResource(path).getInputStream()) {
+			return new String(input.readAllBytes(), UTF_8);
+		}
+	}
+
+}
