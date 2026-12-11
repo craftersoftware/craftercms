@@ -41,6 +41,7 @@ export function JsonCustomValue(props: JsonCustomValueProps) {
 	const rows = getPropertyValue(field.properties, 'rows', 10) as number;
 	const editorRef = useRef<AceAjax.Editor>(null);
 	const invalid = Boolean(a11y['aria-invalid']);
+	const describedBy = a11y['aria-describedby'];
 	// aria-invalid is not supported on the group wrapper, so it goes on Ace's text input (the element that takes the
 	// author's typing). Ace creates that input after mount, so the editor is kept in state and the effect waits for it.
 	const [editor, setEditor] = useState<AceAjax.Editor | null>(null);
@@ -54,6 +55,32 @@ export function JsonCustomValue(props: JsonCustomValueProps) {
 			input.removeAttribute('aria-invalid');
 		}
 	}, [editor, invalid]);
+	// In Ace's keyboard mode the scroller is the tab stop, and Ace only gives it a generic name and the hint. Name it
+	// with the field label, and append the field's description and error ids after the hint. Ace rewrites both
+	// attributes when it re-applies its labels on init and when readOnly changes. This effect re-runs on the readOnly
+	// change, after Ace's own effect in the same commit. A locale change does not re-run it, so the description is
+	// restored only on the next run.
+	useEffect(() => {
+		const aceEditor = editor as unknown as {
+			renderer?: { scroller?: HTMLElement };
+			container?: HTMLElement;
+		} | null;
+		// setting 'aria-labelledby' and 'aria-describedby' on the scroller since the scroller is the element a tabbing user lands on.
+		const scroller = aceEditor?.renderer?.scroller;
+		if (!scroller) return;
+		if (labelId) {
+			scroller.setAttribute('aria-labelledby', labelId);
+		} else {
+			scroller.removeAttribute('aria-labelledby');
+		}
+		const hint = aceEditor?.container?.querySelector<HTMLElement>(':scope > .craftercms-code-editor-hint');
+		const describedByIds = [hint?.id, describedBy].filter(Boolean).join(' ');
+		if (describedByIds) {
+			scroller.setAttribute('aria-describedby', describedByIds);
+		} else {
+			scroller.removeAttribute('aria-describedby');
+		}
+	}, [editor, labelId, describedBy, readonly]);
 
 	// AceEditor replaces the editor content (and resets the cursor and undo history) whenever its `value` prop changes.
 	// To keep typing smooth, the editor is fed only values that did not originate from the editor itself
