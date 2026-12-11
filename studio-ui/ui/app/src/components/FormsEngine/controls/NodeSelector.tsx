@@ -49,6 +49,7 @@ import React, {
 	useEffect,
 	useId,
 	useMemo,
+	useRef,
 	useState
 } from 'react';
 import Menu from '@mui/material/Menu';
@@ -68,7 +69,7 @@ import Grid from '@mui/material/Grid';
 import ContentType from '../../../models/ContentType';
 import { fetchAllowedTypes } from '../../../services/contentTypes';
 import useActiveSiteId from '../../../hooks/useActiveSiteId';
-import { forkJoin } from 'rxjs';
+import { forkJoin, type Subscription } from 'rxjs';
 import Dialog from '@mui/material/Dialog';
 import { DialogHeader } from '../../DialogHeader';
 import { DialogFooter } from '../../DialogFooter';
@@ -154,6 +155,12 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
+import { CloseRounded } from '@mui/icons-material';
+import { showSystemNotification } from '../../../state/actions/system';
+import { fetchContentItemsComplete } from '../../../state/actions/content';
+import { fetchContentItems } from '../../../services/content';
+import useUnmount from '../../../hooks/useUnmount';
+
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
 
@@ -345,6 +352,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const siteId = useActiveSiteId();
 	const authoringBase = useSelection((state) => state.env.authoringBase);
 	const dataSourceSummary = useMemo(() => consolidateItemActions(dataSources?.actions ?? []), [dataSources?.actions]);
+	const viewItemSubscriptionRef = useRef<Subscription | null>(null);
 	const customActions = useMemo(
 		() => buildActionGroups(dataSources?.actions ?? []).customActions,
 		[dataSources?.actions]
@@ -356,6 +364,8 @@ function NodeSelector(props: NodeSelectorProps) {
 	);
 	const closeItemMenu = () => setItemMenu(null);
 	const handleRemoveItem = (index: number) => {
+		// A pending view lookup for the removed row must not open it afterwards.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		const nextValue = value.concat();
 		nextValue.splice(index, 1);
 		if (nextValue.length > 0) {
@@ -367,15 +377,55 @@ function NodeSelector(props: NodeSelectorProps) {
 		endMoveUndo();
 		setValue(nextValue);
 	};
+
+	useUnmount(() => viewItemSubscriptionRef.current?.unsubscribe());
+
 	const handleViewItem = (event: { stopPropagation(): void }, index: number) => {
 		event.stopPropagation();
-		const item: ContentItem = itemsByPath[value[index].key];
+		// One lookup at a time: a second click while the first is pending must not open the item twice.
+		viewItemSubscriptionRef.current?.unsubscribe();
+		const itemKey = value[index].key as string;
+		const item: ContentItem = itemsByPath[itemKey];
 
-		if (!item) {
-			console.error('Item not found:', value[index].key);
+		if (item) {
+			openItem(item);
 			return;
 		}
 
+		const notifyUnableToLoad = () =>
+			dispatch(
+				showSystemNotification({
+					message: formatMessage({ defaultMessage: 'Unable to load item: {itemKey}' }, { itemKey }),
+					options: { variant: 'error' }
+				})
+			);
+
+		viewItemSubscriptionRef.current = fetchContentItems(siteId, [itemKey]).subscribe({
+			next(items) {
+				const fetched = items.find((fetchedItem) => fetchedItem.path === itemKey);
+				if (fetched) {
+					dispatch(fetchContentItemsComplete({ items: [fetched] }));
+					openItem(fetched);
+				} else if (items.missingItems?.includes(itemKey)) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage({ defaultMessage: 'Item not found: {itemKey}' }, { itemKey }),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('Item not found:', itemKey);
+				} else {
+					notifyUnableToLoad();
+					console.error('Item could not be resolved:', itemKey);
+				}
+			},
+			error(error) {
+				notifyUnableToLoad();
+				console.error('Unable to load item:', itemKey, error);
+			}
+		});
+	};
+	const openItem = (item: ContentItem) => {
 		if (isEditableViaFormEditor(item)) {
 			// If the item is editable via form editor (page, component or taxonomy), open the form editor in read-only mode
 			dispatch(showContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
@@ -408,6 +458,8 @@ function NodeSelector(props: NodeSelectorProps) {
 	};
 	const handleEditItem = (event: { stopPropagation(): void }, index: number, edit: boolean = false) => {
 		event.stopPropagation();
+		// Opening another item cancels a pending view lookup, so the earlier item can't open late on top.
+		viewItemSubscriptionRef.current?.unsubscribe();
 		const item: NodeSelectorItem = value[index];
 		if (isItemComponent(item)) {
 			const isEmbedded = Boolean(item.component);
@@ -1168,6 +1220,9 @@ function NodeSelector(props: NodeSelectorProps) {
 								color="primary"
 								aria-label={addItemsLabel}
 								onClick={(event) => {
+									// Adding an item cancels a pending view lookup, so the earlier item can't open on top of the Add menu,
+									// a picker, a plugin action's dialog or the new item's form.
+									viewItemSubscriptionRef.current?.unsubscribe();
 									setAddMenuAnchor(event.currentTarget);
 									if (availableOptions.length === 1 && customActions.length === 0) {
 										handleDataSourceOptionClick(null, availableOptions[0]);

@@ -276,7 +276,7 @@ tasks.register('buildAuthoringTomcat') {
 		}
 
 		injected.execOps.exec {
-			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', authoringBuildTarget, '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '-t', "${project.authoringTomcatImageName}:${project.version}", imageBuildDir
+			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', authoringBuildTarget, '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '--build-arg', "TOMCAT_SHA512=${tomcatSha512("apache-tomcat-${tomcatVersion}.tar.gz")}", '-t', "${project.authoringTomcatImageName}:${project.version}", imageBuildDir
 		}
 
 		pushTagDockerImage(project.authoringTomcatImageName)
@@ -309,7 +309,7 @@ tasks.register('buildAuthoringLocal') {
 		}
 
 		injected.execOps.exec {
-			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', authoringBuildTarget, '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '-t', "${project.authoringLocalImageName}:${project.version}", imageBuildDir
+			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', authoringBuildTarget, '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '--build-arg', "TOMCAT_SHA512=${tomcatSha512("apache-tomcat-${tomcatVersion}.tar.gz")}", '-t', "${project.authoringLocalImageName}:${project.version}", imageBuildDir
 		}
 
 		pushTagDockerImage(project.authoringLocalImageName)
@@ -325,7 +325,7 @@ tasks.register('buildAuthoringTomcatWithImageMagick') {
 
 	doLast {
 		injected.execOps.exec {
-			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', 'imagemagick', '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '-t', "${project.authoringTomcatWithImageMagickImageName}:${project.version}", imageBuildDir
+			commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--target', 'imagemagick', '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '--build-arg', "TOMCAT_SHA512=${tomcatSha512("apache-tomcat-${tomcatVersion}.tar.gz")}", '-t', "${project.authoringTomcatWithImageMagickImageName}:${project.version}", imageBuildDir
 		}
 
 		pushTagDockerImage(project.authoringTomcatWithImageMagickImageName)
@@ -358,7 +358,7 @@ tasks.register('buildDeliveryTomcat') {
         }
 
 		injected.execOps.exec {
-            commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '-t', "${project.deliveryTomcatImageName}:${project.version}", imageBuildDir
+            commandLine 'docker', 'buildx', 'build', '--sbom=true', '--provenance=true', '--build-arg', "TOMCAT_VERSION=${tomcatVersion}", '--build-arg', "TOMCAT_SHA512=${tomcatSha512("apache-tomcat-${tomcatVersion}.tar.gz")}", '-t', "${project.deliveryTomcatImageName}:${project.version}", imageBuildDir
         }
 
         pushTagDockerImage(project.deliveryTomcatImageName)
