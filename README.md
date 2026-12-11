@@ -55,6 +55,58 @@ git clone https://github.com/craftersoftware/craftercms.git
 
 For more information on CrafterCMS Git Workflow, please review [CrafterCMS Git Workflow](https://github.com/craftersoftware/craftercms/blob/support/4.x/GIT_WORKFLOW.md).
 
+## GitHub Packages credentials
+
+Building from source requires a GitHub username and a **classic personal access
+token** with `read:packages` and read access to the three publishing repositories.
+GitHub requires authentication even for public Maven packages. Configure these
+in your user-level `~/.gradle/gradle.properties` (never commit the token):
+
+```properties
+gpr.user=YOUR_GITHUB_USERNAME
+gpr.key=YOUR_CLASSIC_PERSONAL_ACCESS_TOKEN
+```
+
+Alternatively set `GITHUB_ACTOR` and `GITHUB_TOKEN`; `GPR_TOKEN` is also accepted
+when `GITHUB_TOKEN` is unset. The same credentials authenticate the MariaDB4j
+application JAR and checksum download used to assemble the distribution.
+
+| Fork | Maven endpoint |
+| --- | --- |
+| MariaDB4j | `https://maven.pkg.github.com/craftersoftware/mariadb4j` |
+| Hazelcast | `https://maven.pkg.github.com/craftersoftware/hazelcast` |
+| Handlebars | `https://maven.pkg.github.com/craftersoftware/handlebars.java` |
+
+Only the fork coordinates are routed to these endpoints, including their
+parent POMs and native binaries. Ordinary dependencies continue to use Maven
+Central. Fork dependencies intentionally do not fall back to Maven Local or
+Central. MariaDB4j artifact IDs are now lowercase (for example
+`org.craftercms.mariaDB4j:mariadb4j`); Java package and class names are unchanged.
+
+CI must supply these credentials through its secret store. An Actions
+`GITHUB_TOKEN` can publish to its own repository but must not be assumed to
+read packages from other repositories: verify read access, or supply a classic
+PAT with `read:packages`. Outside contributors need their own read token.
+
+### Migration verification (ticket 1547)
+
+Merge the three publisher PRs and publish the required artifacts **before**
+merging this consumer change. Check both `develop` (v5) and `support/4.x` (v4)
+in both `craftercms` and `craftercms-e`. Their current catalogs require
+MariaDB4j **3.4.0.0**, including its **12.3.4** native database artifacts,
+Handlebars **4.7.10**, and (enterprise) Hazelcast **5.7.0-craftercms-1**.
+Include every parent POM and transitive fork artifact.
+
+With credentials in environment variables, run from a fresh checkout:
+
+```sh
+GRADLE_USER_HOME="$(mktemp -d)" ./gradlew build deploy bundle --refresh-dependencies --info
+```
+
+A fresh checkout also avoids the separate `downloads/` cache. Inspect the logs
+to confirm that fork artifacts and the MariaDB4j application JAR come from
+GitHub Packages. Do not mark migration complete until all four builds pass.
+
 # 2. Summary of Commands and Options
 
 ## 2.1 Commands
