@@ -216,6 +216,7 @@
 * Removed the `/studio/form` and `/studio/legacy/form` routes (and their FTLs).
 * Removed the legacy `/studio/browse`, `/studio/browseS3`, and `/studio/browseWebDAV` routes (FTLs, site pages, `cstudio-browse` scripts, S3/WebDAV upload dialogs, and `browse` styles/i18n).
 * Simplified `/studio/search` (`search.ftl`): removed the legacy `mode=select` / `ChildSearchManager` bridge and the YUI/`common-api` page head. Full-page Search now boots like site-dashboard (React `SearchPage` only). Selection flows use the React Search dialog.
+* `/studio/search` no longer redirects to the user dashboard when no site is set, nor to the studio root when the role is empty, and no longer sets `document.domain` from `cookieDomain`. Those redirects came from the removed `head.ftl` and `studio-context.ftl`, and `site-dashboard.ftl` does not do them either. The Search page does not handle a missing active site: it sends the search request with an empty site and shows the resulting error.
 * Removed `static-assets/components` entirely (`common-api.js`, dialogs, loader/dialogue/view-controllers, amplify-core duplicate, and i18n resource bundles), plus unused `page-fragments/head.ftl` and `studio-context.ftl`.
 * Removed unused `static-assets/libs` leftovers: `datetimepicker`, `handlebars`, `js-cache`, `momentjs`, `routie`, `pako.js`, `upng.js`, and the Bootstrap/Popper bundles (JS and SCSS).
 * Removed unused `static-assets/modules` (legacy TinyMCE 3.x / `tinymce2` under `editors/tinymce/v2`). Current RTE uses `static-assets/libs/tinymce`.
