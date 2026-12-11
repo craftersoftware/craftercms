@@ -53,6 +53,8 @@ import { nnou } from '../../utils/object';
 import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
+import { loginDialogPaperProps } from './loginDialogPaper';
+import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
 
 export interface SystemLang {
 	id: string;
@@ -581,10 +583,30 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 			<Button
 				ref={buttonRef}
 				onClick={() => setOpenMenu(true)}
-				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
+				style={{
+					position: 'absolute',
+					bottom: -50,
+					width: '100%',
+					color: 'white',
+					// Focus scrolls the border box into view. The ring is an outline, so keep its reach clear.
+					scrollMarginBottom: focusRingWidth + focusRingOffset
+				}}
 				startIcon={<LanguageRounded />}
 			>
 				{formatMessage(translations.languageDropDownLabel)}
+				{/* The ring is an outline, so it does not grow the scroll height. This box does. */}
+				<Box
+					component="span"
+					aria-hidden
+					sx={{
+						position: 'absolute',
+						left: 0,
+						width: '100%',
+						pointerEvents: 'none',
+						bottom: `-${focusRingWidth + focusRingOffset}px`,
+						height: `${focusRingWidth + focusRingOffset}px`
+					}}
+				/>
 			</Button>
 			<Menu
 				anchorEl={buttonRef.current}
@@ -695,6 +717,10 @@ export function LoginViewContainer(props: LoginViewProps) {
 				fullWidth
 				open={true}
 				maxWidth="xs"
+				// Scroll the dialog, not the paper. The paper stays overflow:visible so the language
+				// control under it is not clipped. `safe center` keeps today's centering when the
+				// panel fits, and pins it to the start when it does not, so the top stays reachable.
+				scroll="body"
 				sx={(theme) => ({
 					transition: 'all 600ms ease',
 					'& .MuiInput-input': { backgroundColor: theme.palette.background.paper },
@@ -705,12 +731,17 @@ export function LoginViewContainer(props: LoginViewProps) {
 					opacity: isFetching ? 0.2 : 1
 				})}
 				slotProps={{
-					paper: {
+					paper: loginDialogPaperProps,
+					container: {
 						sx: {
-							minWidth: 300,
-							overflow: 'visible',
-							backgroundColor: (theme) =>
-								theme.palette.mode === 'dark' ? 'rgba(0, 0, 0, .8)' : 'rgba(255, 255, 255, .8)'
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'center',
+							justifyContent: 'center',
+							'@supports (justify-content: safe center)': {
+								justifyContent: 'safe center'
+							},
+							'&::after': { display: 'none' }
 						}
 					}
 				}}
