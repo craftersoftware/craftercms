@@ -27,10 +27,12 @@ import {
 	openDependenciesDialogHelper,
 	openPreviewDialogHelper,
 	openPathSelectorHelper,
-	openDialog
+	openDialog,
+	ContentFormError
 } from './dialogSessions';
 import type {
 	OpenContentFormOptions,
+	ContentFormErrorCode,
 	OpenConfirmDialogOptions,
 	OpenCodeEditorOptions,
 	OpenWidgetDialogOptions,
@@ -42,8 +44,10 @@ import type {
 	OpenPathSelectorOptions
 } from './dialogSessions';
 
+export { ContentFormError };
 export type {
 	OpenContentFormOptions,
+	ContentFormErrorCode,
 	OpenConfirmDialogOptions,
 	OpenCodeEditorOptions,
 	OpenWidgetDialogOptions,
@@ -63,12 +67,22 @@ export { generateDialogId } from './dialogSessions';
 // Promise-returning dialog helpers for plugins (#9655, spec W5; ledger L75, L84, L87, L135, L136, L137). A plugin opens
 // Studio's dialogs with them without Redux: no `batchActions`, `dispatchDOMEvent`, DOM listener or action imports. Each
 // promise resolves exactly once, when the dialog leaves, with its result or `undefined` (`false` for a confirm); it never
-// rejects for a cancel. How they work is in `utils/dialogSessions.ts`.
+// rejects for a cancel. Outcomes the user chooses resolve and real failures reject (D-61): `openContentForm` is the first
+// helper that rejects, the reference example of the W8 contract pattern; the other W8 helpers come in the first 5.x
+// minor. How they work is in `utils/dialogSessions.ts`.
 
 /**
- * Opens the content form. Resolves when the form closes: `{ saved: true, path }` when it was saved at least once (`path`
- * is the item's path after the last save, which differs after a rename), `undefined` otherwise. Resolves `undefined` at
- * once when a form for the same path is already open; the stack brings that form up instead of opening a second one.
+ * Opens the content form for `path`; the reference example of the W8 contract pattern (D-61, see
+ * `createContentFormHelper` in `utils/dialogSessions.ts`). Options are only `path`, `site` (defaults to the active
+ * site), `readonly` and `selectedFields`.
+ *
+ * Outcomes resolve: `{ saved: true, path }` when the form closes after it was saved at least once (`path` is the item's
+ * path after the last save, which differs after a rename), `undefined` on cancel, close or navigation. Also `undefined`
+ * at once when a form for the same path is already open; the stack brings that form up instead of opening a second one.
+ *
+ * Failures reject with a {@link ContentFormError}, before any form opens: `invalid-options` (including an option not
+ * listed above), `not-found`, `no-permission` (can't read the item, or edit it without `readonly`), `locked` (another
+ * user holds the lock; `readonly` takes no lock), `request-failed`.
  */
 export function openContentForm(options: OpenContentFormOptions): Promise<{ saved: true; path: string } | undefined> {
 	return openDialog(getStoreSync(), openContentFormHelper, options) as Promise<

@@ -292,22 +292,35 @@ Two contract modules let a plugin work with Studio without Redux (#9655, spec W5
 
 `@craftercms/studio-ui/utils/dialogs` opens Studio's dialogs and returns a Promise:
 
-| Helper                                       | Resolves with                                                               |
-| -------------------------------------------- | --------------------------------------------------------------------------- |
-| `openContentForm({ path, readonly? })`       | `{ saved: true, path }` when the form closes after a save, else `undefined` |
-| `openConfirmDialog({ title, body })`         | `true` on OK, `false` otherwise                                             |
-| `openErrorDialog(error)`                     | `undefined`, when the dialog closes                                         |
-| `openCodeEditor({ path, mode?, readonly? })` | `undefined`, when the editor closes                                         |
-| `openWidgetDialog({ title, widget })`        | `undefined`, when the dialog closes                                         |
-| `openPublishDialog({ items })`               | the publish response, or `undefined` on cancel                              |
-| `openHistoryDialog({ item })`                | `undefined`, when the dialog closes                                         |
-| `openDependenciesDialog({ item })`           | `undefined`, when the dialog closes                                         |
-| `openPreviewDialog({ type, title, url })`    | `undefined`, when the dialog closes                                         |
-| `openPathSelector({ rootPath })`             | the selected path, or `undefined` on cancel                                 |
+| Helper                                                         | Resolves with                                                               |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `openContentForm({ path, site?, readonly?, selectedFields? })` | `{ saved: true, path }` when the form closes after a save, else `undefined` |
+| `openConfirmDialog({ title, body })`                           | `true` on OK, `false` otherwise                                             |
+| `openErrorDialog(error)`                                       | `undefined`, when the dialog closes                                         |
+| `openCodeEditor({ path, mode?, readonly? })`                   | `undefined`, when the editor closes                                         |
+| `openWidgetDialog({ title, widget })`                          | `undefined`, when the dialog closes                                         |
+| `openPublishDialog({ items })`                                 | the publish response, or `undefined` on cancel                              |
+| `openHistoryDialog({ item })`                                  | `undefined`, when the dialog closes                                         |
+| `openDependenciesDialog({ item })`                             | `undefined`, when the dialog closes                                         |
+| `openPreviewDialog({ type, title, url })`                      | `undefined`, when the dialog closes                                         |
+| `openPathSelector({ rootPath })`                               | the selected path, or `undefined` on cancel                                 |
 
 Each Promise resolves exactly once, when the dialog leaves: on its result, cancel, close, or anything else that removes
 it, such as a navigation. It never rejects for a cancel. Studio keeps one content form or code editor per path: when one
 is already open for the path, it comes back up and the call resolves `undefined` at once.
+
+Outcomes the user chooses resolve; real failures reject. `openContentForm` is the first helper that follows this
+convention (#9655, decision D-61). Before any form opens, it rejects with a `ContentFormError` (exported by the same module) whose
+`code` is one of the following:
+
+- `invalid-options`: includes any option other than `path`, `site`, `readonly` and `selectedFields`.
+- `not-found`: there is no item at `path`.
+- `no-permission`: the user can't read the item, or can't edit it when `readonly` isn't set.
+- `locked`: another user holds the lock (`lockOwner`). `readonly` takes no lock.
+- `request-failed`: loading the item failed (`cause`).
+
+With this, a plugin can tell a cancelled form (`undefined`) from one that could never open. The other helpers will
+follow the same convention in a later 5.x minor.
 
 ```js
 import { openConfirmDialog } from '@craftercms/studio-ui/utils/dialogs';

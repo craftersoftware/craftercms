@@ -20,6 +20,7 @@ import type GlobalState from '../models/GlobalState';
 import type StandardAction from '../models/StandardAction';
 import type { ApiResponse } from '../models/ApiResponse';
 import type { ContentItem } from '../models/Item';
+import type Person from '../models/Person';
 import type { WidgetDescriptor } from '../models';
 import type { CrafterCMSStore } from '../state/store';
 import type { ConfirmDialogBaseProps } from '../components/ConfirmDialog/utils';
@@ -31,14 +32,10 @@ import type { PathSelectionDialogBaseProps } from '../components/PathSelectionDi
 import { popDialog, pushDialog } from '../state/actions/dialogStack';
 import { popCodeEditorDialog, showHistoryDialog } from '../state/actions/dialogs';
 import { fetchItemVersions } from '../state/actions/versions';
-import {
-	createComponentId,
-	pushConfirmDialog,
-	pushErrorDialog,
-	showContentForm,
-	type ShowContentFormProps
-} from './system';
+import { createComponentId, pushConfirmDialog, pushErrorDialog, showContentForm } from './system';
 import { getRootPath } from './path';
+import { fetchContentItem } from '../services/content';
+import { firstValueFrom } from 'rxjs';
 
 /**
  * The machinery behind the Promise-returning dialog helpers of `utils/dialogs` (#9655, spec W5; ledger L75, L84, L87,
@@ -51,6 +48,11 @@ import { getRootPath } from './path';
  * helper: the promise resolves exactly once, when the dialog leaves (closed by the user, by the dialog after its result,
  * or by anything else that removes it, such as a navigation that clears the stack), with the dialog's result, or with
  * its `dismissed` value (`undefined`, or `false` for a confirm) when there was none. It never rejects for a cancel.
+ *
+ * Outcomes the user chooses resolve; real failures reject (decision D-61, the W8 contract pattern): a helper with a
+ * `check` rejects, before anything is pushed, with a typed error when the dialog can't do its job (bad options, an item
+ * that is missing, locked or not permitted, a failed request). `openContentForm` is the first helper with one, and the
+ * reference example of the pattern; see {@link createContentFormHelper}.
  */
 
 /**
@@ -78,12 +80,30 @@ export interface DialogHelper<Options, Result> {
 	isOpen?(state: GlobalState, id: string): boolean;
 	/** The result when the dialog leaves without one. Defaults to `undefined`. */
 	dismissed?: Result;
+	/**
+	 * Runs before the dialog opens and rejects, with a typed error, when it can't do its job, so the promise rejects
+	 * instead of a dialog opening only to show an error (D-61). `state` is undefined when Studio has not started; a check
+	 * still validates the options then.
+	 */
+	check?(options: Options, state: GlobalState | undefined): Promise<void>;
 }
 
 const isOnStack = (state: GlobalState, id: string) => Boolean(state.dialogStack.byId[id]);
 
-/** Opens the helper's dialog on `store`; the promise follows the rule above. */
+/**
+ * Opens the helper's dialog on `store`; the promise follows the rules above. A helper without a `check` pushes its
+ * dialog synchronously, as before checks existed, so callers that read the stack right after opening still see it.
+ */
 export function openDialog<Options, Result>(
+	store: CrafterCMSStore | undefined,
+	helper: DialogHelper<Options, Result>,
+	options: Options
+): Promise<Result | undefined> {
+	if (!helper.check) return openOnStack(store, helper, options);
+	return helper.check(options, store?.getState()).then(() => openOnStack(store, helper, options));
+}
+
+function openOnStack<Options, Result>(
 	store: CrafterCMSStore | undefined,
 	helper: DialogHelper<Options, Result>,
 	options: Options
@@ -122,24 +142,131 @@ export function openDialog<Options, Result>(
 	});
 }
 
-/** Content form options: the item and how to open it (see `ShowContentFormProps`), without callbacks. */
-export type OpenContentFormOptions = Omit<ShowContentFormProps, 'authoringBase' | 'onSaveSuccess' | 'onClosed'> & {
-	/** Defaults to Studio's. */
-	authoringBase?: string;
-};
+// region openContentForm: the W8 reference example (D-61)
+/*
+ * `openContentForm` is the first helper written to the W8 contract pattern, and the one to copy (D-61). The pattern:
+ * - **Narrow options.** Only what a plugin needs to open the form: `path`, `site`, `readonly`, `selectedFields`. The
+ *   launch details Studio's own callers use (`isNewContent`, `modelId`, `index`, `changeTemplate`...) stay internal
+ *   (`showContentForm`), so they can change without breaking plugins. An unknown option is rejected rather than ignored,
+ *   so a plugin that relies on one finds out at once.
+ * - **Outcomes resolve, failures reject.** What the user chose is an outcome: saved (`{ saved: true, path }`), or closed
+ *   or navigated away without saving (`undefined`), the same shape as the other nine helpers. What stops the form from
+ *   doing its job is a failure, and rejects with a {@link ContentFormError} whose `code` says which: a plugin can't tell
+ *   "the user cancelled" from "the item doesn't exist" when both resolve `undefined`, and a form that opens only to show
+ *   an error leaves the plugin waiting on a dialog that could never save. Not "never reject": that hid failures.
+ * The other W8 helpers (command helpers, getters, `useOpenContentForm`, frozen stable actions) are deferred to the first
+ * 5.x minor, since they are additive; this one changed shape, so it had to be settled before GA.
+ */
 
-export const openContentFormHelper: DialogHelper<OpenContentFormOptions, { saved: true; path: string }> = {
-	open: (props, session, state) =>
-		pushDialog({
-			...showContentForm({
-				...props,
-				authoringBase: props.authoringBase ?? state.env.authoringBase,
-				site: props.site ?? state.sites.active,
-				onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
-			}).payload,
-			id: session.id
-		})
-};
+/** Content form options (D-61): the item, the site (defaults to the active one), read-only, and the fields to show. */
+export interface OpenContentFormOptions {
+	path: string;
+	site?: string;
+	readonly?: boolean;
+	selectedFields?: string[];
+}
+
+/** Why `openContentForm` rejected (D-61). */
+export type ContentFormErrorCode = 'invalid-options' | 'not-found' | 'locked' | 'no-permission' | 'request-failed';
+
+/**
+ * The error `openContentForm` rejects with when the form can't open (D-61). `cause` holds the failed request's error for
+ * `not-found`, `no-permission` (when the server refused) and `request-failed`; `lockOwner` is set for `locked`.
+ */
+export class ContentFormError extends Error {
+	readonly code: ContentFormErrorCode;
+	readonly path: string | undefined;
+	readonly lockOwner: Person | undefined;
+	constructor(
+		code: ContentFormErrorCode,
+		message: string,
+		details: { path?: string; lockOwner?: Person; cause?: unknown } = {}
+	) {
+		super(message, { cause: details.cause });
+		this.name = 'ContentFormError';
+		this.code = code;
+		this.path = details.path;
+		this.lockOwner = details.lockOwner;
+	}
+}
+
+const CONTENT_FORM_OPTIONS = ['path', 'site', 'readonly', 'selectedFields'];
+
+// The problem with the options, or null. A plain JS plugin gets no type check, so the shape is checked at run time.
+function contentFormOptionsProblem(options: unknown): string | null {
+	if (options === null || typeof options !== 'object') return 'options must be an object';
+	const { path, site, readonly, selectedFields } = options as Record<string, unknown>;
+	const unknownKeys = Object.keys(options).filter((key) => !CONTENT_FORM_OPTIONS.includes(key));
+	if (unknownKeys.length)
+		return `unknown option(s) ${unknownKeys.join(', ')}; allowed: ${CONTENT_FORM_OPTIONS.join(', ')}`;
+	if (typeof path !== 'string' || !path.startsWith('/')) return '`path` must be a path starting with "/"';
+	if (site !== undefined && (typeof site !== 'string' || !site)) return '`site` must be a non-empty string';
+	if (readonly !== undefined && typeof readonly !== 'boolean') return '`readonly` must be a boolean';
+	const fieldList = Array.isArray(selectedFields) && selectedFields.every((field) => typeof field === 'string');
+	if (selectedFields !== undefined && !fieldList) return '`selectedFields` must be an array of field ids';
+	return null;
+}
+
+/** Fetches the item the form is for; a test passes its own. */
+export type ContentFormItemFetcher = (site: string, path: string) => Promise<ContentItem>;
+
+const fetchItem: ContentFormItemFetcher = (site, path) => firstValueFrom(fetchContentItem(site, path));
+
+/**
+ * The content form helper, with the item fetch it checks against (Studio's by default; tests pass a stub). Its check
+ * fetches the item first and rejects for what the form would otherwise open on only to show: an item that doesn't exist,
+ * one the user can't read (or edit, unless `readonly`), one another user holds the lock of (unless `readonly`, which
+ * takes no lock), or a request that failed.
+ */
+export function createContentFormHelper(
+	fetch: ContentFormItemFetcher = fetchItem
+): DialogHelper<OpenContentFormOptions, { saved: true; path: string }> {
+	return {
+		async check(options, state) {
+			const problem = contentFormOptionsProblem(options);
+			if (problem)
+				throw new ContentFormError('invalid-options', `openContentForm: ${problem}`, { path: options?.path });
+			// Without Studio there is no form to open; `openDialog` resolves as dismissed, like every helper.
+			if (!state) return;
+			const { path, readonly } = options;
+			let item: ContentItem;
+			try {
+				item = await fetch(options.site ?? state.sites.active, path);
+			} catch (cause) {
+				const status = (cause as { status?: number })?.status;
+				if (status === 404) throw new ContentFormError('not-found', `No item at ${path}`, { path, cause });
+				if (status === 401 || status === 403) {
+					throw new ContentFormError('no-permission', `Not allowed to open ${path}`, { path, cause });
+				}
+				throw new ContentFormError('request-failed', `Could not load ${path}`, { path, cause });
+			}
+			const actions = item.availableActionsMap;
+			if (!actions?.view || (!readonly && !actions.edit)) {
+				const verb = actions?.view ? 'edit' : 'read';
+				throw new ContentFormError('no-permission', `Not allowed to ${verb} ${path}`, { path });
+			}
+			const lockOwner = item.lockOwner;
+			if (!readonly && lockOwner?.username && lockOwner.username !== state.user?.username) {
+				throw new ContentFormError('locked', `${path} is locked by ${lockOwner.username}`, { path, lockOwner });
+			}
+		},
+		open: (props, session, state) =>
+			pushDialog({
+				...showContentForm({
+					path: props.path,
+					readonly: props.readonly,
+					selectedFields: props.selectedFields,
+					authoringBase: state.env.authoringBase,
+					site: props.site ?? state.sites.active,
+					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
+				}).payload,
+				id: session.id
+			})
+	};
+}
+
+export const openContentFormHelper = createContentFormHelper();
+// endregion
 
 export type OpenConfirmDialogOptions = Pick<ConfirmDialogBaseProps, 'title' | 'body' | 'imageUrl' | 'maxWidth'> & {
 	okButtonText?: string;

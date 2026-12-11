@@ -84,6 +84,7 @@ export const contract = Object.freeze([
 		path: 'utils/dialogs',
 		since: '6.0.0',
 		exports: [
+			'ContentFormError',
 			'generateDialogId',
 			'openCodeEditor',
 			'openConfirmDialog',
