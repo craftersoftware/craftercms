@@ -202,20 +202,21 @@ describe('dialog helpers: each resolves exactly once', () => {
 	});
 
 	describe('openContentFormHelper: narrowed options (D-61)', () => {
-		it('passes selectedFields to the form and fetches the item from the given site', async () => {
+		it('passes selectedFields to the form and fetches the item from the active site', async () => {
 			const fetched: string[][] = [];
 			const fetch = async (site: string, path: string) => (fetched.push([site, path]), editable) as never;
-			const options = { path: item.path, site: 'other', selectedFields: ['title_t'] };
-			const { props } = await open('openContentFormHelper', options, createStore(), fetch);
+			const store = createStore();
+			const active = store.getState().sites.active;
+			const options = { path: item.path, selectedFields: ['title_t'] };
+			const { props } = await open('openContentFormHelper', options, store, fetch);
 			assert.deepEqual((props.formProps as unknown as { fieldIds: string[] }).fieldIds, ['title_t']);
-			assert.deepEqual(fetched, [['other', item.path]]);
+			assert.deepEqual(fetched, [[active, item.path]]);
 		});
 
-		it('opens on the site it checked when the user switches sites during the fetch', async () => {
-			// Without a `site` option the active site is used. It is read once, before the fetch: the user may switch
-			// sites while the fetch is in flight, and the launch must not pick up a site whose item was never checked.
-			// The switch is simulated on the state the store reports: a real site change also runs Studio's site-change
-			// epics, which go to the server.
+		// A site switch is simulated on the state the store reports: a real one also runs Studio's site-change epics,
+		// which go to the server. Returns the store and a fetch that, when `switchTo` is given, switches to that site
+		// while the fetch is in flight.
+		function siteSwitchingStore(switchTo?: string) {
 			const store = createStore();
 			const getState = store.getState;
 			let active = 'editorial';
@@ -223,20 +224,28 @@ describe('dialog helpers: each resolves exactly once', () => {
 			const fetched: string[] = [];
 			const fetch = async (site: string) => {
 				fetched.push(site);
-				active = 'other';
+				if (switchTo) active = switchTo;
 				return editable as never;
 			};
-			const helper = sessions.createContentFormHelper(fetch);
-			const launched: string[] = [];
-			const spy = {
-				...helper,
-				open: (props, session, state) => (launched.push(props.site), helper.open(props, session, state))
-			};
-			sessions.openDialog(store, spy as typeof helper, { path: item.path });
-			await settle();
-			assert.equal(store.getState().sites.active, 'other');
+			return { store, fetch, fetched };
+		}
+
+		it('resolves undefined without opening the form when the user switches sites during the check', async () => {
+			// The form always loads the active site, so after a switch it would edit an item on a site nothing was checked
+			// on. The switch is the user navigating away, an outcome (D-61): no form, no rejection.
+			const { store, fetch, fetched } = siteSwitchingStore('other');
+			const { promise } = await open('openContentFormHelper', { path: item.path }, store, fetch);
+			// Checked before awaiting: a form that did open would keep the promise pending.
+			assert.equal(store.getState().dialogStack.ids.length, 0);
 			assert.deepEqual(fetched, ['editorial']);
-			assert.deepEqual(launched, ['editorial']);
+			assert.equal(await promise, undefined);
+		});
+
+		it('opens the form on the active site when it is unchanged after the check', async () => {
+			const { store, fetch, fetched } = siteSwitchingStore();
+			await open('openContentFormHelper', { path: item.path }, store, fetch);
+			assert.deepEqual(fetched, ['editorial']);
+			assert.equal(store.getState().dialogStack.ids.length, 1);
 		});
 
 		// Each rejects with code `invalid-options`, before fetching or opening anything.
@@ -244,7 +253,8 @@ describe('dialog helpers: each resolves exactly once', () => {
 			['an option outside the narrowed set', { path: item.path, isNewContent: true }],
 			['no path', {}],
 			['a relative path', { path: 'site/website/index.xml' }],
-			['an empty site', { path: item.path, site: '' }],
+			// The form always loads the active site, so there is no `site` option (D-61).
+			['a site option', { path: item.path, site: 'editorial' }],
 			['a readonly that is not a boolean', { path: item.path, readonly: 'yes' }],
 			['selectedFields that are not strings', { path: item.path, selectedFields: [1] }],
 			['options that are not an object', null]
@@ -254,9 +264,10 @@ describe('dialog helpers: each resolves exactly once', () => {
 				let fetches = 0;
 				const fetch = async () => (fetches++, editable) as never;
 				const { store, promise } = await open('openContentFormHelper', options, createStore(), fetch);
-				await assert.rejects(promise, { name: 'ContentFormError', code: 'invalid-options' });
-				assert.equal(fetches, 0);
+				// Checked before awaiting: options accepted by mistake would open a form and keep the promise pending.
 				assert.equal(store.getState().dialogStack.ids.length, 0);
+				assert.equal(fetches, 0);
+				await assert.rejects(promise, { name: 'ContentFormError', code: 'invalid-options' });
 			});
 		}
 	});

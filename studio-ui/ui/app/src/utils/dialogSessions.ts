@@ -74,8 +74,17 @@ export interface DialogSession<Result> {
 }
 
 /** One helper: the actions that open its dialog, and, when the dialog does not live on the stack, how to tell it's open. */
-export interface DialogHelper<Options, Result> {
-	open(options: Options, session: DialogSession<Result>, state: GlobalState): StandardAction | StandardAction[];
+export interface DialogHelper<Options, Result, Checked = void> {
+	/**
+	 * The actions that open the dialog. `checked` is what `check` resolved with. No actions means there is nothing to
+	 * open after all, and the promise resolves as dismissed.
+	 */
+	open(
+		options: Options,
+		session: DialogSession<Result>,
+		state: GlobalState,
+		checked?: Checked
+	): StandardAction | StandardAction[];
 	/** Defaults to "the stack has the session's id". */
 	isOpen?(state: GlobalState, id: string): boolean;
 	/** The result when the dialog leaves without one. Defaults to `undefined`. */
@@ -83,10 +92,10 @@ export interface DialogHelper<Options, Result> {
 	/**
 	 * Runs before the dialog opens and rejects, with a typed error, when it can't do its job, so the promise rejects
 	 * instead of a dialog opening only to show an error (D-61). `state` is undefined when Studio has not started; a check
-	 * still validates the options then. It may resolve with the options to open with (e.g. with a default it filled in),
-	 * so the dialog opens on exactly what was checked; resolving nothing keeps the given options.
+	 * still validates the options then. What it resolves with is handed to `open`, so the launch can tell whether what
+	 * was checked still holds.
 	 */
-	check?(options: Options, state: GlobalState | undefined): Promise<Options | void>;
+	check?(options: Options, state: GlobalState | undefined): Promise<Checked>;
 }
 
 const isOnStack = (state: GlobalState, id: string) => Boolean(state.dialogStack.byId[id]);
@@ -95,19 +104,20 @@ const isOnStack = (state: GlobalState, id: string) => Boolean(state.dialogStack.
  * Opens the helper's dialog on `store`; the promise follows the rules above. A helper without a `check` pushes its
  * dialog synchronously, as before checks existed, so callers that read the stack right after opening still see it.
  */
-export function openDialog<Options, Result>(
+export function openDialog<Options, Result, Checked>(
 	store: CrafterCMSStore | undefined,
-	helper: DialogHelper<Options, Result>,
+	helper: DialogHelper<Options, Result, Checked>,
 	options: Options
 ): Promise<Result | undefined> {
 	if (!helper.check) return openOnStack(store, helper, options);
-	return helper.check(options, store?.getState()).then((checked) => openOnStack(store, helper, checked ?? options));
+	return helper.check(options, store?.getState()).then((checked) => openOnStack(store, helper, options, checked));
 }
 
-function openOnStack<Options, Result>(
+function openOnStack<Options, Result, Checked>(
 	store: CrafterCMSStore | undefined,
-	helper: DialogHelper<Options, Result>,
-	options: Options
+	helper: DialogHelper<Options, Result, Checked>,
+	options: Options,
+	checked?: Checked
 ): Promise<Result | undefined> {
 	return new Promise((resolve) => {
 		let result: Result | undefined = helper.dismissed;
@@ -130,14 +140,15 @@ function openOnStack<Options, Result>(
 			close: () => store.dispatch(popDialog({ id }))
 		};
 		// Built before subscribing, so a helper that throws on bad options leaves no subscription behind.
-		const actions = [helper.open(options, session, store.getState())].flat();
+		const actions = [helper.open(options, session, store.getState(), checked)].flat();
 		// Resolves once the dialog, after having been open, is not anymore.
 		const unsubscribe = store.subscribe(() => {
 			if (isOpen(store.getState(), id)) opened = true;
 			else if (opened) finish();
 		});
 		// When the dialog isn't open after the dispatch (the stack keeps one content form or code editor per path and
-		// un-minimizes the open one instead), this call has no dialog of its own and resolves as dismissed.
+		// un-minimizes the open one instead, or the helper had nothing to open), this call has no dialog of its own and
+		// resolves as dismissed.
 		actions.forEach((action) => store.dispatch(action));
 		if (!opened && !isOpen(store.getState(), id)) finish();
 	});
@@ -146,7 +157,7 @@ function openOnStack<Options, Result>(
 // region openContentForm: the W8 reference example (D-61)
 /*
  * `openContentForm` is the first helper written to the W8 contract pattern, and the one to copy (D-61). The pattern:
- * - **Narrow options.** Only what a plugin needs to open the form: `path`, `site`, `readonly`, `selectedFields`. The
+ * - **Narrow options.** Only what a plugin needs to open the form: `path`, `readonly`, `selectedFields`. The
  *   launch details Studio's own callers use (`isNewContent`, `modelId`, `index`, `changeTemplate`...) stay internal
  *   (`showContentForm`), so they can change without breaking plugins. An unknown option is rejected rather than ignored,
  *   so a plugin that relies on one finds out at once.
@@ -159,10 +170,13 @@ function openOnStack<Options, Result>(
  * 5.x minor, since they are additive; this one changed shape, so it had to be settled before GA.
  */
 
-/** Content form options (D-61): the item, the site (defaults to the active one), read-only, and the fields to show. */
+/**
+ * Content form options (D-61): the item, read-only, and the fields to show. There is no `site`: the forms engine always
+ * loads the active site (`useActiveSiteId` in `components/FormsEngine/FormsEngine.tsx`), so a `site` option would check
+ * one site and edit another. It can come back, additively, once the form honours a given site.
+ */
 export interface OpenContentFormOptions {
 	path: string;
-	site?: string;
 	readonly?: boolean;
 	selectedFields?: string[];
 }
@@ -191,17 +205,16 @@ export class ContentFormError extends Error {
 	}
 }
 
-const CONTENT_FORM_OPTIONS = ['path', 'site', 'readonly', 'selectedFields'];
+const CONTENT_FORM_OPTIONS = ['path', 'readonly', 'selectedFields'];
 
 // The problem with the options, or null. A plain JS plugin gets no type check, so the shape is checked at run time.
 function contentFormOptionsProblem(options: unknown): string | null {
 	if (options === null || typeof options !== 'object') return 'options must be an object';
-	const { path, site, readonly, selectedFields } = options as Record<string, unknown>;
+	const { path, readonly, selectedFields } = options as Record<string, unknown>;
 	const unknownKeys = Object.keys(options).filter((key) => !CONTENT_FORM_OPTIONS.includes(key));
 	if (unknownKeys.length)
 		return `unknown option(s) ${unknownKeys.join(', ')}; allowed: ${CONTENT_FORM_OPTIONS.join(', ')}`;
 	if (typeof path !== 'string' || !path.startsWith('/')) return '`path` must be a path starting with "/"';
-	if (site !== undefined && (typeof site !== 'string' || !site)) return '`site` must be a non-empty string';
 	if (readonly !== undefined && typeof readonly !== 'boolean') return '`readonly` must be a boolean';
 	const fieldList = Array.isArray(selectedFields) && selectedFields.every((field) => typeof field === 'string');
 	if (selectedFields !== undefined && !fieldList) return '`selectedFields` must be an array of field ids';
@@ -221,7 +234,7 @@ const fetchItem: ContentFormItemFetcher = (site, path) => firstValueFrom(fetchCo
  */
 export function createContentFormHelper(
 	fetch: ContentFormItemFetcher = fetchItem
-): DialogHelper<OpenContentFormOptions, { saved: true; path: string }> {
+): DialogHelper<OpenContentFormOptions, { saved: true; path: string }, string> {
 	return {
 		async check(options, state) {
 			const problem = contentFormOptionsProblem(options);
@@ -230,10 +243,9 @@ export function createContentFormHelper(
 			// Without Studio there is no form to open; `openDialog` resolves as dismissed, like every helper.
 			if (!state) return;
 			const { path, readonly } = options;
-			// The site is resolved once, before the fetch, and the form opens on that same value (returned below): reading
-			// the active site again at launch would open the form on another site, unchecked, if the user switched sites
-			// while the fetch was in flight.
-			const site = options.site ?? state.sites.active;
+			// The active site, captured once before the fetch and handed to `open` (returned below), which opens nothing if
+			// the user switched sites meanwhile: the form would load the new site, where nothing was checked.
+			const site = state.sites.active;
 			let item: ContentItem;
 			try {
 				item = await fetch(site, path);
@@ -254,21 +266,24 @@ export function createContentFormHelper(
 			if (!readonly && lockOwner?.username && lockOwner.username !== state.user?.username) {
 				throw new ContentFormError('locked', `${path} is locked by ${lockOwner.username}`, { path, lockOwner });
 			}
-			return { ...options, site };
+			return site;
 		},
-		open: (props, session, state) =>
-			pushDialog({
-				...showContentForm({
-					path: props.path,
-					readonly: props.readonly,
-					selectedFields: props.selectedFields,
-					authoringBase: state.env.authoringBase,
-					// Set by the check, which resolved it before fetching; the fallback is for callers that skip the check.
-					site: props.site ?? state.sites.active,
-					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
-				}).payload,
-				id: session.id
-			})
+		// A site switch during the check is the user navigating away, an outcome rather than a failure (D-61): resolve
+		// `undefined` (no actions) without opening the form.
+		open: (props, session, state, checkedSite) =>
+			checkedSite !== undefined && checkedSite !== state.sites.active
+				? []
+				: pushDialog({
+						...showContentForm({
+							path: props.path,
+							readonly: props.readonly,
+							selectedFields: props.selectedFields,
+							authoringBase: state.env.authoringBase,
+							site: state.sites.active,
+							onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
+						}).payload,
+						id: session.id
+					})
 	};
 }
 

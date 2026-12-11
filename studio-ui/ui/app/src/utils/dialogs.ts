@@ -73,12 +73,13 @@ export { generateDialogId } from './dialogSessions';
 
 /**
  * Opens the content form for `path`; the reference example of the W8 contract pattern (D-61, see
- * `createContentFormHelper` in `utils/dialogSessions.ts`). Options are only `path`, `site` (defaults to the active
- * site), `readonly` and `selectedFields`.
+ * `createContentFormHelper` in `utils/dialogSessions.ts`). Options are only `path`, `readonly` and `selectedFields`; the
+ * form opens on the active site (the forms engine always loads that one, so there is no `site` option).
  *
  * Outcomes resolve: `{ saved: true, path }` when the form closes after it was saved at least once (`path` is the item's
  * path after the last save, which differs after a rename), `undefined` on cancel, close or navigation. Also `undefined`
  * at once when a form for the same path is already open; the stack brings that form up instead of opening a second one.
+ * Also `undefined`, without opening the form, when the user switches sites while the item is being checked.
  *
  * Failures reject with a {@link ContentFormError}, before any form opens: `invalid-options` (including an option not
  * listed above), `not-found`, `no-permission` (can't read the item, or edit it without `readonly`), `locked` (another
