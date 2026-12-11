@@ -200,7 +200,7 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   `Object.freeze`, `Object.seal` or `Object.preventExtensions`, or a variable the file assigns to or changes after
   declaring it) gives a "cannot check" warning instead, also with `'error'`. The checked descriptor is the one Studio
   loads: the default export when `plugin` is `null` or `undefined`. A `plugin` an entry re-exports with `export * from`
-  is found too, as in ES: the entry's own export wins over the star's, and a name two stars both supply can't be told.
+  is found too, as in ES: the entry's own export wins over the star's, and a name two stars both supply can't be told unless both lead to the same binding.
   Without a YAML nothing is checked.
 
 ## The plugin descriptor export

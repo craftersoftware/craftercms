@@ -97,48 +97,65 @@ async function moduleOf(context, moduleId, codeOf) {
 	return { id: moduleId, body: context.parse(code).body };
 }
 
-// What `lookupExport` returns for a name the module does not export at all, as opposed to `unknown` (exported, but its
-// value can't be told statically). The difference matters for `export *`: a module that leaves a name out lets the next
-// `export *` supply it.
+// What `resolveExport` returns for a name the module does not export at all, as opposed to `unknown` (exported, but
+// where it is bound can't be told statically). The difference matters for `export *`: a module that leaves a name out
+// lets the next `export *` supply it.
 const notExported = { status: 'not-exported' };
 
 // The expression a module exports as `name`, followed through re-exports and imports of other plugin modules. A name the
 // module doesn't export is `unknown`, like any value the build can't tell.
 async function exportedValue(context, moduleId, name, codeOf, hops) {
-	const value = await lookupExport(context, moduleId, name, codeOf, hops);
-	return value === notExported ? unknown : value;
+	const binding = await resolveExport(context, moduleId, name, codeOf, hops);
+	if (binding === notExported || binding === unknown) return unknown;
+	const expression = binding.declaration ?? { type: 'Identifier', name: binding.local };
+	return valueOf(context, binding.module, expression, codeOf, binding.hops);
 }
 
-async function lookupExport(context, moduleId, name, codeOf, hops) {
+/**
+ * Where a module's export `name` is bound, as ES's ResolveExport finds it: through `export { a } from` to the module that
+ * declares or imports `a`, and through `export *` (see `resolveThroughStars`). Kept apart from the value the binding
+ * holds so that two stars leading to one binding can be told from two stars leading to two (D-55 follows `export *` as
+ * ES does, and ES only calls the second case ambiguous).
+ * @returns {Promise<{ module: object, hops: number, declaration: object } | { module: object, hops: number, local: string }
+ * | typeof notExported | typeof unknown>} `declaration` for `export default <expression>`, `local` for a name the
+ * module declares or imports
+ */
+async function resolveExport(context, moduleId, name, codeOf, hops) {
 	if (hops > MAX_HOPS) return unknown;
 	const module = await moduleOf(context, moduleId, codeOf);
 	if (!module) return unknown;
 	for (const node of module.body) {
 		if (node.type === 'ExportDefaultDeclaration' && name === 'default') {
-			return valueOf(context, module, node.declaration, codeOf, hops);
+			return { module, hops, declaration: node.declaration };
 		}
 		if (node.type === 'ExportNamedDeclaration') {
 			for (const specifier of node.specifiers ?? []) {
 				if (nameOf(specifier.exported) !== name) continue;
 				const local = nameOf(specifier.local);
-				if (node.source) return followImport(context, module.id, node.source.value, local, codeOf, hops);
-				return valueOf(context, module, { type: 'Identifier', name: local }, codeOf, hops);
+				if (!node.source) return { module, hops, local };
+				const resolved = await context.resolve(node.source.value, module.id);
+				if (!resolved || resolved.external) return unknown;
+				await context.load({ id: resolved.id });
+				// A re-export of a name the other module doesn't export is an error ES reports at link time; the build
+				// can't tell more than `unknown` about it.
+				const binding = await resolveExport(context, resolved.id, local, codeOf, hops + 1);
+				return binding === notExported ? unknown : binding;
 			}
-			const declarator = node.declaration?.declarations?.find((item) => item.id.name === name);
-			if (declarator) return bindingValue(context, module, declarator, codeOf, hops);
+			if (node.declaration?.declarations?.some((item) => item.id.name === name)) return { module, hops, local: name };
 		}
 	}
-	return lookupThroughStars(context, module, name, codeOf, hops);
+	return resolveThroughStars(context, module, name, codeOf, hops);
 }
 
 // A name the module doesn't declare itself may come from one of its `export * from` declarations, as in ES: a module's
-// own exports win over a star's, `default` never comes through a star, and a name two stars both supply is ambiguous
-// (ES leaves it out of the module's exports), so it can't be told. The entry the preset stamps is often only a barrel
-// of this kind (`export * from './plugin.js'`); without this, the widget ids of its `plugin` export would go unchecked,
-// and a `plugin` that is `null` there would not hand the check over to the default export Studio then loads.
-async function lookupThroughStars(context, module, name, codeOf, hops) {
+// own exports win over a star's, `default` never comes through a star, and a name two stars supply is ambiguous (ES
+// leaves it out of the module's exports), so it can't be told, unless both stars lead to the same binding (two barrels
+// re-exporting one `plugin`), which ES resolves to that binding. The entry the preset stamps is often only a barrel of
+// this kind (`export * from './plugin.js'`); without this, the widget ids of its `plugin` export would go unchecked, and
+// a `plugin` that is `null` there would not hand the check over to the default export Studio then loads.
+async function resolveThroughStars(context, module, name, codeOf, hops) {
 	if (name === 'default') return notExported;
-	const found = [];
+	let found = notExported;
 	for (const node of module.body) {
 		if (node.type !== 'ExportAllDeclaration' || node.exported) continue;
 		const resolved = await context.resolve(node.source.value, module.id);
@@ -146,12 +163,19 @@ async function lookupThroughStars(context, module, name, codeOf, hops) {
 		// can read; counting it would also make every name look ambiguous.
 		if (!resolved || resolved.external || resolved.id.startsWith('\0')) continue;
 		await context.load({ id: resolved.id });
-		const value = await lookupExport(context, resolved.id, name, codeOf, hops + 1);
-		if (value !== notExported) found.push(value);
+		const binding = await resolveExport(context, resolved.id, name, codeOf, hops + 1);
+		if (binding === notExported) continue;
+		// A star whose binding can't be told may or may not be the one the others lead to.
+		if (binding === unknown) return unknown;
+		if (found === notExported) found = binding;
+		else if (bindingKey(found) !== bindingKey(binding)) return unknown;
 	}
-	if (!found.length) return notExported;
-	return found.length === 1 ? found[0] : unknown;
+	return found;
 }
+
+// Which binding `resolveExport` found: its module and local name, or the position of an `export default` expression
+// (each lookup parses the module again, so the node itself differs between lookups, as in `comparePluginExports`).
+const bindingKey = (binding) => `${binding.module.id}\0${binding.local ?? `default@${binding.declaration.start}`}`;
 
 async function followImport(context, importerId, source, name, codeOf, hops) {
 	const resolved = await context.resolve(source, importerId);

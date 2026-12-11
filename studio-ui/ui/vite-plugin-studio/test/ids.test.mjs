@@ -220,6 +220,14 @@ const project = createProject({
 		export * from './star-other-descriptor.js';
 	`,
 	'src/star-other-descriptor.js': `export const plugin = { widgets: { Other: 'other' } };`,
+	// Two stars that lead to one binding (two barrels re-exporting the same \`plugin\`) are not ambiguous in ES, which
+	// resolves the name to that binding, so its widget ids are checked. Each barrel reaches the binding in its own way.
+	'src/star-same-binding.js': `
+		export * from './star-left.js';
+		export * from './star-right.js';
+	`,
+	'src/star-left.js': `export { plugin } from './star-foreign-descriptor.js';`,
+	'src/star-right.js': `export * from './star-foreign-descriptor.js';`,
 	// \`__proto__: value\` sets the widgets map's prototype and creates no key (ES B.3.1), so it is no widget; a shorthand or
 	// a method named \`__proto__\` does create one.
 	'src/proto-setter.js': `
@@ -381,6 +389,16 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/star-ambiguous.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
+		});
+
+		it('checks a plugin export that two export * declarations lead to through one binding', async () => {
+			const { warnings } = await build('src/star-same-binding.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-same-binding\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-same-binding.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-same-binding\.js: Panel/
+			);
 		});
 
 		it('does not count a __proto__ prototype setter as a widget, but counts a shorthand or method of that name', async () => {
