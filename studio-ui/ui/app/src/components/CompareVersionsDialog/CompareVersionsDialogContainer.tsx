@@ -113,7 +113,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);
 	const selectedFieldRef = useRef(null);
 	selectedFieldRef.current = selectedField;
-	const contentType = contentTypesBranch?.byId[item.contentTypeId];
+	const contentType = contentTypesBranch?.byId[item?.contentTypeId];
 	const contentTypeFields = useMemo(() => {
 		return !isAsset && isCompareDataReady
 			? [

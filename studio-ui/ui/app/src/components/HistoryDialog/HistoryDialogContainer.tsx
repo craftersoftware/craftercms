@@ -23,7 +23,7 @@ import { useSpreadState } from '../../hooks/useSpreadState';
 import { HistoryDialogContainerProps, Menu, menuInitialState, menuOptions } from './utils';
 import { ItemHistoryEntry } from '../../models/Version';
 import ContextMenu, { ContextMenuOption } from '../ContextMenu';
-import { showCompareVersionsDialog, showErrorDialog } from '../../state/actions/dialogs';
+import { showErrorDialog } from '../../state/actions/dialogs';
 import translations from './translations';
 import { batchActions } from '../../state/actions/misc';
 import { fetchContentTypes } from '../../state/actions/preview';
@@ -148,8 +148,11 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const compareVersionDialogWithActions = () => {
 		setCompareMode(false);
 		setSelectedCompareVersions([]);
-		return showCompareVersionsDialog({
-			disableItemSwitching: true
+		return pushDialog({
+			component: createComponentId('CompareVersionsDialog'),
+			props: {
+				disableItemSwitching: true
+			}
 		});
 	};
 	const handleViewItem = (version: ItemHistoryEntry) => {

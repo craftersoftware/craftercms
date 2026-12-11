@@ -38,11 +38,8 @@ import { EnhancedDialogProps } from '../EnhancedDialog';
 import { DialogStackItem } from '../../models/GlobalState';
 import DialogStackItemContainer from './DialogStackItemContainer';
 import { createCallback } from './createCallback';
-import { MountOnFirstOpen } from './MountOnFirstOpen';
-import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 // region const ... = lazy(() => import('...'));
-const CompareVersionsDialog = lazyWithRetry(() => import('../CompareVersionsDialog'));
 const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
 const AuthMonitor = lazy(() => import('../AuthMonitor'));
@@ -52,7 +49,6 @@ const UIBlocker = lazy(() => import('../UIBlocker'));
 function GlobalDialogManager() {
 	const state = useSelection((state) => state.dialogs);
 	const stack = useSelection((state) => state.dialogStack);
-	const versionsBranch = useSelection((state) => state.versions);
 	const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 	const dispatch = useDispatch();
 	const { authoringBase, socketConnected } = useEnv();
@@ -201,31 +197,6 @@ function GlobalDialogManager() {
 				</Suspense>
 			))}
 			<Suspense fallback="">
-				{/* region Compare Versions */}
-				<MountOnFirstOpen
-					open={state.compareVersions.open}
-					onClose={createCallback(state.compareVersions.onClose, dispatch)}
-					onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
-				>
-					<CompareVersionsDialog
-						{...state.compareVersions}
-						leftActions={state.compareVersions.leftActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						rightActions={state.compareVersions.rightActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						selectedA={versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null}
-						selectedB={versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null}
-						versionsBranch={versionsBranch}
-						onClose={createCallback(state.compareVersions.onClose, dispatch)}
-						onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
 				{/* region Auth Monitor */}
 				<AuthMonitor />
 				{/* endregion */}
