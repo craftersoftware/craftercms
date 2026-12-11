@@ -20,7 +20,7 @@
  * that is already open brings that one up instead of stacking another: an edit is the same target for the same item path,
  * a creation for the same folder and content type. Creations used to be compared by `update?.path`, which a creation
  * does not have, so a creation request for another folder or content type was dropped in favour of the form already
- * open, and `openContentForm` reported it as a duplicate.
+ * open.
  */
 
 import assert from 'node:assert/strict';
