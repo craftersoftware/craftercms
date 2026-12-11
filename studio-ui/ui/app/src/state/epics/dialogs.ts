@@ -27,7 +27,6 @@ import {
 	popCodeEditorDialog,
 	showCodeEditorDialog,
 	showPreviewDialog,
-	updateCodeEditorDialog,
 	updatePreviewDialog
 } from '../actions/dialogs';
 import { fetchContentXML, fetchItemVersion } from '../../services/content';
@@ -104,7 +103,7 @@ const dialogEpics: CrafterCMSEpic[] = [
 					if (dialogState) {
 						const isMinimized = (dialogState.props as CodeEditorDialogStateProps).isMinimized;
 						if (isMinimized === true) {
-							return of(updateCodeEditorDialog({ isMinimized: false }));
+							return of(updateDialogState({ id: dialogId, props: { isMinimized: false } }));
 						}
 						return EMPTY;
 					} else {
@@ -138,7 +137,9 @@ const dialogEpics: CrafterCMSEpic[] = [
 					nou((state.dialogStack.byId[generateDialogId(showPreviewDialog.type)]?.props as PreviewDialogProps)?.content)
 			),
 			switchMap(([{ payload }, state]) =>
-				fetchContentXML(state.sites.active, payload.url).pipe(map((content) => updatePreviewDialog({ content })))
+				fetchContentXML(state.sites.active, payload.url).pipe(
+					map((content) => updateDialogState({ id: generateDialogId(showPreviewDialog.type), props: { content } }))
+				)
 			)
 		),
 	// endregion

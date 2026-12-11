@@ -27,7 +27,6 @@ import {
 	historyDialogUpdate,
 	showCompareVersionsDialog,
 	showErrorDialog,
-	showPreviewDialog,
 	showViewVersionDialog
 } from '../../state/actions/dialogs';
 import translations from './translations';
@@ -64,8 +63,8 @@ import { filter } from 'rxjs/operators';
 import { getRootPath } from '../../utils/path';
 import { isComparableAsset, isPdfDocument, isVideo } from '../../utils/content';
 import { nanoid } from 'nanoid';
-import { pushConfirmDialog } from '../../utils/system';
-import { popDialog } from '../../state/actions/dialogStack';
+import { createComponentId, pushConfirmDialog } from '../../utils/system';
+import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { checkAndCancelAffectedPackages } from '../ViewPackagesDialog/utils';
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
@@ -171,14 +170,19 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				const pdf = isPdfDocument(item.mimeType);
 				const isBinary = image || video || pdf;
 				dispatch(
-					showPreviewDialog({
-						type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
-						title: item.label,
-						...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
-						path: item.path,
-						showEdit: current === version.versionNumber,
-						subtitle: `v.${version.versionNumber}`,
-						...(video ? { mimeType: item.mimeType } : {})
+					pushDialog({
+						component: createComponentId('PreviewDialog'),
+						allowMinimize: true,
+						allowFullScreen: true,
+						props: {
+							type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
+							title: item.label,
+							...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
+							path: item.path,
+							showEdit: current === version.versionNumber,
+							subtitle: `v.${version.versionNumber}`,
+							...(video ? { mimeType: item.mimeType } : {})
+						}
 					})
 				);
 			});
