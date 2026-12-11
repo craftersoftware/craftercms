@@ -224,47 +224,85 @@ describe('search results status', () => {
 
 	it('announces the range of the loaded response', async () => {
 		const { host } = await mount({ searchParameters: { limit: 9, offset: 9 }, searchResults: page(9, 9) });
-		assert.equal(status(host), '10-18 of 34 results');
+		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
 	});
 
 	it('does not build the range from the requested offset while the previous page is still shown', async () => {
 		const { host, update } = await mount({ searchParameters: { limit: 9, offset: 0 }, searchResults: page(0, 9) });
-		assert.equal(status(host), '1-9 of 34 results');
+		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
 		// Paging forward: the offset parameter changes before the request starts, so the old items are still shown.
 		await update({ searchParameters: { limit: 9, offset: 9 } });
-		assert.equal(status(host), '1-9 of 34 results');
+		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
 		await update({ searchParameters: { limit: 9, offset: 9 }, isFetching: true });
 		assert.equal(status(host), '');
 		await update({ searchParameters: { limit: 9, offset: 9 }, searchResults: page(9, 9) });
-		assert.equal(status(host), '10-18 of 34 results');
+		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
 	});
 
 	it('announces the right range when going back from a short last page', async () => {
 		const { host, update } = await mount({ searchParameters: { limit: 9, offset: 27 }, searchResults: page(27, 7) });
-		assert.equal(status(host), '28-34 of 34 results');
+		assert.equal(status(host), 'Showing 28 to 34 of 34 results');
 		await update({ searchParameters: { limit: 9, offset: 18 } });
-		assert.equal(status(host), '28-34 of 34 results');
+		assert.equal(status(host), 'Showing 28 to 34 of 34 results');
 		await update({ searchParameters: { limit: 9, offset: 18 }, isFetching: true });
 		assert.equal(status(host), '');
 		await update({ searchParameters: { limit: 9, offset: 18 }, searchResults: page(18, 9) });
-		assert.equal(status(host), '19-27 of 34 results');
+		assert.equal(status(host), 'Showing 19 to 27 of 34 results');
 	});
 
 	it('falls back to the search parameters when the response carries no offset', async () => {
 		const { offset: _omitted, ...plain } = page(9, 9);
 		const { host } = await mount({ searchParameters: { limit: 9, offset: 9 }, searchResults: plain });
-		assert.equal(status(host), '10-18 of 34 results');
+		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
 	});
 
 	it('falls back to zero when neither the response nor the parameters carry an offset', async () => {
 		const { offset: _omitted, ...plain } = page(0, 9);
 		const { host } = await mount({ searchParameters: { limit: 9 }, searchResults: plain });
-		assert.equal(status(host), '1-9 of 34 results');
+		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
 	});
 
 	it('announces the range for the last short page itself', async () => {
 		const { host } = await mount({ searchParameters: { limit: 9, offset: 30 }, searchResults: page(30, 4) });
-		assert.equal(status(host), '31-34 of 34 results');
+		assert.equal(status(host), 'Showing 31 to 34 of 34 results');
+	});
+
+	it('spells the range and the keyword, and leaves the compact caption alone', async () => {
+		const { host } = await mount({
+			keyword: 'content',
+			searchParameters: { limit: 21, offset: 0, keywords: 'content' },
+			searchResults: { ...page(0, 21, 733), keywords: 'content' }
+		});
+		assert.equal(status(host), 'Showing 1 to 21 of 733 results for content');
+		const caption = host.querySelector('.MuiTablePagination-root')?.textContent ?? '';
+		assert.match(caption, /1-21 of 733 results/);
+		assert.match(caption, /“content”/);
+		assert.doesNotMatch(caption, /Showing/);
+		assert.doesNotMatch(caption, /1 to 21/);
+	});
+
+	it('keeps the loaded keyword while the field is typed ahead', async () => {
+		const loaded = { ...page(0, 21, 733), keywords: 'a' };
+		const { host, update } = await mount({
+			keyword: 'a',
+			searchParameters: { limit: 21, offset: 0, keywords: 'a' },
+			searchResults: loaded
+		});
+		assert.equal(status(host), 'Showing 1 to 21 of 733 results for a');
+		await update({ keyword: 'ab' });
+		await update({ keyword: 'abc' });
+		assert.equal(status(host), 'Showing 1 to 21 of 733 results for a');
+	});
+
+	it('uses one result for a single hit and drops a blank keyword', async () => {
+		const one = await mount({ searchParameters: { limit: 9, offset: 0 }, searchResults: page(0, 1, 1) });
+		assert.equal(status(one.host), 'Showing 1 to 1 of 1 result');
+		const blank = await mount({
+			keyword: '   ',
+			searchParameters: { limit: 21, offset: 0, keywords: '   ' },
+			searchResults: { ...page(0, 21, 733), keywords: '   ' }
+		});
+		assert.equal(status(blank.host), 'Showing 1 to 21 of 733 results');
 	});
 });
 

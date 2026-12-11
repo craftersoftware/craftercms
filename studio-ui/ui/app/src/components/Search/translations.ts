@@ -77,20 +77,11 @@ export const translations = {
 	}),
 	...defineMessages<{
 		resultsSelected: { count: number | bigint };
-		resultsStatus: {
-			from: MessageValue;
-			to: MessageValue;
-			count: number | bigint;
-		};
 		clearSelected: { count: MessageValue };
 	}>({
 		resultsSelected: {
 			id: 'search.resultsSelected',
 			defaultMessage: '{count, plural, one {{count} item selected} other {{count} items selected}}'
-		},
-		resultsStatus: {
-			id: 'search.resultsStatus',
-			defaultMessage: '{from}-{to} of {count} results'
 		},
 		clearSelected: {
 			id: 'search.clearSelected',

@@ -178,8 +178,15 @@ export function SiteCard(props: SiteCardProps) {
 					}}
 					subheader={
 						site.description && (
-							<Tooltip title={site.description}>
-								<Typography color="textSecondary" component="h2" variant="subtitle2" className="cardSubtitle">
+							<Tooltip describeChild title={site.description}>
+								{/* describeChild would set title while closed, and that repeats the heading. */}
+								<Typography
+									title={undefined}
+									color="textSecondary"
+									component="h2"
+									variant="subtitle2"
+									className="cardSubtitle"
+								>
 									{site.description}
 								</Typography>
 							</Tooltip>
