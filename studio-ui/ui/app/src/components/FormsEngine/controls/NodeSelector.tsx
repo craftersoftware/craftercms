@@ -381,8 +381,8 @@ function NodeSelector(props: NodeSelectorProps) {
 		const itemKey = value[index].key as string;
 		const item: ContentItem = itemsByPath[itemKey];
 
-		if (!item) {
-			console.error('Item not found:', value[index].key);
+		if (item) {
+			openItem(item);
 			return;
 		}
 
