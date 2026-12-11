@@ -1316,6 +1316,14 @@ configurations:
                                     replacement: "reviewer"
                                 -   pattern: "\\bapprover\\b"
                                     replacement: "reviewer"
+                                # Default the submitter and reviewer names when the template has no default
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*\}'
+                                    replacement: '\$\{(($1.firstName!"")?trim?has_content)?then($1.firstName, $1.username)\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.lastName\s*\}'
+                                    replacement: '\$\{$1.lastName!""\}'
+                                # Fall back to the username when the first name is blank or only whitespace, not only when it is missing
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*!\s*\1\.username\s*\}'
+                                    replacement: '\$\{(($1.firstName!"")?trim?has_content)?then($1.firstName, $1.username)\}'
                             commitDetails: Update publish and workflow related email templates
 
     code-editor-config:
@@ -1426,8 +1434,6 @@ configurations:
                 nextVersion: 4.0.4
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "craftercms\\.components\\.ItemStatesManagement"
                         replacement: "craftercms.components.WorkflowStateManagement"
                         commitDetails: Rename component
@@ -1488,8 +1494,6 @@ configurations:
                 nextVersion: 4.2.0.3
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "formatselect"
                         replacement: "blocks"
                         commitDetails: Update the RTE configuration to work with TinyMCE 7
