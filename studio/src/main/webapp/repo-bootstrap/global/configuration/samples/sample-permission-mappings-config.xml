@@ -102,7 +102,6 @@
 				<permission>content_move</permission>
 				<permission>publish_cancel</permission>
 				<permission>folder_create</permission>
-				<permission>change_content_type</permission>
 				<permission>add_remote</permission>
 				<permission>list_remotes</permission>
 				<permission>pull_from_remote</permission>
@@ -148,7 +147,6 @@
 				<permission>content_move</permission>
 				<permission>publish_cancel</permission>
 				<permission>folder_create</permission>
-				<permission>change_content_type</permission>
 				<permission>add_remote</permission>
 				<permission>list_remotes</permission>
 				<permission>pull_from_remote</permission>

@@ -1051,6 +1051,7 @@
 	"publishingStatusMessages.publishingMessage": "Element veröffentlichen. Veröffentlicht {numberOfItems} {numberOfItems, plural, one {Element} other {Elemente}} von {totalItems} bis {publishingTarget}. Paket-ID ist {submissionId}.",
 	"publishingStatusMessages.publishingStatus": "Veröffentlichungsstatus",
 	"publishingStatusMessages.queuedMessage": "Die Veröffentlichung der Elemente ist geplant.",
+	"KtXVpD": "Der Veröffentlichungsstatus konnte nicht aktualisiert werden.",
 	"publishingStatusMessages.stoppedMessage": "Der Herausgeber wurde von einem Administrator gestoppt.",
 	"publishOnDemand.formPathExample": "z.B.: /site/website/about/index.xml",
 	"publishOnDemand.formPathExamplePreview": "Sie können mehrere durch Komma getrennt eingeben",

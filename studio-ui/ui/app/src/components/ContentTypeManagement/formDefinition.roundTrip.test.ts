@@ -631,3 +631,64 @@ describe('section ids', () => {
 		);
 	});
 });
+
+describe('JSON default values on node-selector and repeat', () => {
+	const reload = (type: ReturnType<typeof parseLegacyFormDefinition>) => parseXml(buildContentTypeXml(savedType(type)));
+	const prettyDefault = JSON.stringify(
+		[
+			{
+				key: '/site/components/café.xml',
+				value: 'A & "B" <tag> café 日本語'
+			}
+		],
+		null,
+		2
+	);
+	const formWithFields = (fields: unknown[]) =>
+		parseLegacyFormDefinition({
+			'content-type': '/page/custom',
+			title: 'Custom',
+			description: '',
+			objectType: 'page',
+			imageThumbnail: 'page.png',
+			sections: {
+				section: [
+					{
+						title: 'Main',
+						description: '',
+						defaultOpen: 'true',
+						fields: { field: fields }
+					}
+				]
+			}
+		} as never);
+
+	it('preserves multi-line JSON defaults (with quotes, <, &, accents, CJK), clearing, and missing/empty legacy defaults', () => {
+		const initial = formWithFields([
+			{ id: 'items_o', title: 'Items', description: '', type: 'node-selector', defaultValue: prettyDefault },
+			{
+				id: 'rows_o',
+				title: 'Rows',
+				description: '',
+				type: 'repeat',
+				defaultValue: prettyDefault,
+				fields: { field: { id: 'title_s', title: 'Title', description: '', type: 'input' } }
+			},
+			{ id: 'legacyMissing_o', title: 'Missing', description: '', type: 'node-selector' },
+			{ id: 'legacyEmpty_o', title: 'Empty', description: '', type: 'repeat', defaultValue: '' }
+		]);
+
+		const reloaded = reload(initial);
+		assert.equal(reloaded.fields.items_o.defaultValue, prettyDefault);
+		assert.equal(reloaded.fields.rows_o.defaultValue, prettyDefault);
+		assert.equal(reloaded.fields.legacyMissing_o.defaultValue ?? '', '');
+		assert.equal(reloaded.fields.legacyEmpty_o.defaultValue ?? '', '');
+
+		// Clearing the defaults survives save and reload.
+		reloaded.fields.items_o.defaultValue = '';
+		reloaded.fields.rows_o.defaultValue = '';
+		const cleared = reload(reloaded);
+		assert.equal(cleared.fields.items_o.defaultValue ?? '', '');
+		assert.equal(cleared.fields.rows_o.defaultValue ?? '', '');
+	});
+});

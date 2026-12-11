@@ -1180,6 +1180,9 @@ configurations:
                 # Entry point for 5.0.x
                 -   currentVersion: 4.0.3
                     nextVersion: 5.0-t
+                # 4.2.0.0 (4.3 and later): the box removal is done by the 5.0.0.0 step
+                -   currentVersion: 4.2.0.0
+                    nextVersion: 5.0-t
                 -   currentVersion: 5.0-t
                     nextVersion: 5.0.0.0
                     operations:
@@ -1344,6 +1347,14 @@ configurations:
                                     replacement: "reviewer"
                                 -   pattern: "\\bapprover\\b"
                                     replacement: "reviewer"
+                                # Default the submitter and reviewer names when the template has no default
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*\}'
+                                    replacement: '\$\{(($1.firstName!"")?trim?has_content)?then($1.firstName, $1.username)\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.lastName\s*\}'
+                                    replacement: '\$\{$1.lastName!""\}'
+                                # Fall back to the username when the first name is blank or only whitespace, not only when it is missing
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*!\s*\1\.username\s*\}'
+                                    replacement: '\$\{(($1.firstName!"")?trim?has_content)?then($1.firstName, $1.username)\}'
                             commitDetails: Update publish and workflow related email templates
 
     code-editor-config:
@@ -1383,6 +1394,9 @@ configurations:
                         commitDetails: Add view templates and controllers as content-type dependencies
             # Switch to 5.0 version schema
             -   currentVersion: 4.0.1.1
+                nextVersion: 5.0-t
+            # 4.5.1.0 (4.5.1 and later): the regex is covered by the 5.0.0.0 step
+            -   currentVersion: 4.5.1.0
                 nextVersion: 5.0-t
             -   currentVersion: 5.0-t
                 nextVersion: 5.0.0.0
@@ -1451,8 +1465,6 @@ configurations:
                 nextVersion: 4.0.4
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "craftercms\\.components\\.ItemStatesManagement"
                         replacement: "craftercms.components.WorkflowStateManagement"
                         commitDetails: Rename component
@@ -1498,22 +1510,28 @@ configurations:
                     -   type: xsltFileUpgrader
                         template: crafter/studio/upgrade/4.2.x/config/ui/ui-v4.2.0.1.xslt
                         commitDetails: Update the UI to change 'Site Tools' to 'Project Tools'
+            # Interim 4.2.x build names (renamed to 4.2.0.x), same state as the 4.2.0.x version
+            -   currentVersion: 4.2.1
+                nextVersion: 4.2.0.1
             -   currentVersion: 4.2.0.1
                 nextVersion: 4.2.0.2
                 operations:
                     -   type: xsltFileUpgrader
                         template: crafter/studio/upgrade/4.2.x/config/ui/ui-v4.2.0.2.xslt
                         commitDetails: Update 'Add Components' widget
+            -   currentVersion: 4.2.2
+                nextVersion: 4.2.0.2
             -   currentVersion: 4.2.0.2
                 nextVersion: 4.2.0.3
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "formatselect"
                         replacement: "blocks"
                         commitDetails: Update the RTE configuration to work with TinyMCE 7
             -   currentVersion: 4.2.0.3
+                nextVersion: 5.0-t
+            # Interim 4.2.x build name of 4.2.0.3, the RTE update was already applied
+            -   currentVersion: 4.2.3
                 nextVersion: 5.0-t
             -   currentVersion: 4.5.0.0
                 nextVersion: 5.0-t
