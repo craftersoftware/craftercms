@@ -86,7 +86,9 @@ describe('JsonCustomValue', () => {
 		assert.equal(group.getAttribute('aria-invalid'), null);
 		assert.equal(getEditor().textInput.getElement().getAttribute('aria-invalid'), 'true');
 		assert.equal(getEditor().renderer.scroller.getAttribute('aria-labelledby'), 'json-label');
-		assert.match(getEditor().renderer.scroller.getAttribute('aria-describedby') ?? '', /json-label/);
+		const describedByTokens = (getEditor().renderer.scroller.getAttribute('aria-describedby') ?? '').split(/\s+/);
+		assert.ok(describedByTokens.some((id) => id.startsWith('craftercms-code-editor-hint')));
+		assert.ok(describedByTokens.includes('json-label-error'));
 
 		await unmountAll();
 		const validEntry = createEntry(['defaultValue']);
