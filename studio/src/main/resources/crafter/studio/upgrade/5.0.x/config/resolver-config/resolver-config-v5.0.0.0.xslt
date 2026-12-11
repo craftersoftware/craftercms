@@ -38,10 +38,12 @@
 	</xsl:template>
 
 	<xsl:variable name="regex">/static-assets/([^&lt;"'\)\?\]\#]+)</xsl:variable>
+	<!-- Same pattern as written by the 4.5.1.0 upgrade (backslash excluded after the question mark) -->
+	<xsl:variable name="regex-4.5.1.0">/static-assets/([^&lt;"'\)\?\\\]\#]+)</xsl:variable>
 
-	<!-- Update regex for asset -->
+	<!-- Update regex for asset (also the one already updated by 4.5.1.0, so a 4.5.1.0 file ends up with the 5.0 default) -->
 	<xsl:template
-		match="/dependency-resolver/item-types/item-type/dependency-types/dependency-type/includes/pattern/find-regex[contains(text(), $regex)]">
+		match="/dependency-resolver/item-types/item-type/dependency-types/dependency-type/includes/pattern/find-regex[contains(text(), $regex) or contains(text(), $regex-4.5.1.0)]">
 		<xsl:element name="find-regex">
 			<xsl:text>/static-assets/([^&lt;\\"'\)\?\]\#]+)</xsl:text>
 		</xsl:element>

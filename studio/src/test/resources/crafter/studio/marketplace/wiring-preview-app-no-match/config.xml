@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<siteUi>
+	<widget id="craftercms.components.ToolsPanel">
+		<configuration>
+			<widgets>
+				<widget id="craftercms.components.ToolsPanelPageButton"/>
+				<widget id="craftercms.components.PathNavigator"/>
+			</widgets>
+		</configuration>
+	</widget>
+</siteUi>
