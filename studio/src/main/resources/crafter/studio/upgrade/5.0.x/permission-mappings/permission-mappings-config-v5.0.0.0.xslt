@@ -183,9 +183,10 @@
             <xsl:when test="empty($result)"/>
             <xsl:when test="$wildcard-rule and local:granted-by-wildcard($role, $result)"/>
             <xsl:when test="$result = normalize-space(.)">
+                <!-- Write the normalized name: Studio does not trim permission names -->
                 <xsl:copy>
                     <xsl:copy-of select="@*"/>
-                    <xsl:apply-templates/>
+                    <xsl:value-of select="$result"/>
                 </xsl:copy>
             </xsl:when>
             <xsl:otherwise>
