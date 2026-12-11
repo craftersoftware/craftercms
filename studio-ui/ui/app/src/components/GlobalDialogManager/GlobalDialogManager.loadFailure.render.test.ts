@@ -32,15 +32,8 @@ const globals = globalThis as unknown as { __lazyLoads: string[]; __lazyRenders:
 globals.__lazyLoads = [];
 globals.__lazyRenders = [];
 
-const lazyModules = [
-	'ViewVersionDialog',
-	'CompareVersionsDialog',
-	'ItemActionsMenu',
-	'ItemMegaMenu',
-	'AuthMonitor',
-	'UIBlocker'
-];
-const failing = ['ViewVersionDialog', 'CompareVersionsDialog'];
+const lazyModules = ['CompareVersionsDialog', 'ItemActionsMenu', 'ItemMegaMenu', 'AuthMonitor', 'UIBlocker'];
+const failing = ['CompareVersionsDialog'];
 const stubSource = (name: string) =>
 	failing.includes(name)
 		? `globalThis.__lazyLoads.push('${name}'); throw new Error('Loading chunk failed');`
@@ -138,13 +131,6 @@ const wait = (ms: number) => act(async () => void (await new Promise<void>((reso
 
 describe('version dialogs in GlobalDialogManager when their code fails to load', () => {
 	for (const { name, show, close, closed, slice } of [
-		{
-			name: 'ViewVersionDialog',
-			show: dialogActions.showViewVersionDialog,
-			close: dialogActions.closeViewVersionDialog,
-			closed: dialogActions.viewVersionDialogClosed,
-			slice: 'viewVersion'
-		},
 		{
 			name: 'CompareVersionsDialog',
 			show: dialogActions.showCompareVersionsDialog,

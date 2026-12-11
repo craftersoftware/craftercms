@@ -35,14 +35,7 @@ const globals = globalThis as unknown as { __lazyLoads: string[]; __lazyRenders:
 globals.__lazyLoads = [];
 globals.__lazyRenders = [];
 
-const lazyModules = [
-	'ViewVersionDialog',
-	'CompareVersionsDialog',
-	'ItemActionsMenu',
-	'ItemMegaMenu',
-	'AuthMonitor',
-	'UIBlocker'
-];
+const lazyModules = ['CompareVersionsDialog', 'ItemActionsMenu', 'ItemMegaMenu', 'AuthMonitor', 'UIBlocker'];
 const stubSource = (name: string) =>
 	`globalThis.__lazyLoads.push('${name}');
 	export default function Stub(props) { globalThis.__lazyRenders.push({ name: '${name}', props }); return null; }`;
@@ -76,7 +69,7 @@ const { default: reducer } = await import('../../state/reducers/root.ts');
 const dialogActions = await import('../../state/actions/dialogs.ts');
 const { default: GlobalDialogManager } = await import('./GlobalDialogManager.tsx');
 
-const versionDialogs = ['ViewVersionDialog', 'CompareVersionsDialog'];
+const versionDialogs = ['CompareVersionsDialog'];
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 let dispatched: Array<{ type: string }>;
 
@@ -154,14 +147,6 @@ describe('version dialogs in GlobalDialogManager', () => {
 		assert.ok(globals.__lazyLoads.includes('UIBlocker'));
 	});
 
-	it('requests and renders the view version dialog when it is opened', async () => {
-		const { dispatch, settle } = await mountManager();
-		await dispatch(dialogActions.showViewVersionDialog({}));
-		await settle();
-		assert.ok(loadedVersionDialogs().includes('ViewVersionDialog'));
-		assert.equal(lastRender('ViewVersionDialog')?.props.open, true);
-	});
-
 	it('requests and renders the compare versions dialog when it is opened', async () => {
 		const { dispatch, settle } = await mountManager();
 		await dispatch(dialogActions.showCompareVersionsDialog({}));
@@ -171,13 +156,6 @@ describe('version dialogs in GlobalDialogManager', () => {
 	});
 
 	for (const { name, show, close, closed, slice } of [
-		{
-			name: 'ViewVersionDialog',
-			show: dialogActions.showViewVersionDialog,
-			close: dialogActions.closeViewVersionDialog,
-			closed: dialogActions.viewVersionDialogClosed,
-			slice: 'viewVersion'
-		},
 		{
 			name: 'CompareVersionsDialog',
 			show: dialogActions.showCompareVersionsDialog,

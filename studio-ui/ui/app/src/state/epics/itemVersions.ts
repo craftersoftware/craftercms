@@ -27,15 +27,13 @@ import {
 	fetchItemVersions,
 	fetchItemVersionsComplete,
 	fetchItemVersionsFailed,
-	resetVersionsState,
 	revertContent,
 	revertContentComplete,
 	revertContentFailed,
 	revertToPreviousVersion,
 	versionsChangeItem
 } from '../actions/versions';
-import { EMPTY, of } from 'rxjs';
-import { historyDialogClosed } from '../actions/dialogs';
+import { of } from 'rxjs';
 import { fetchHistory as getConfigurationHistory } from '../../services/configuration';
 import { reloadContentItem } from '../actions/content';
 import { emitSystemEvent, itemReverted, showRevertItemSuccessNotification } from '../actions/system';
@@ -121,18 +119,6 @@ export default [
 						reloadContentItem({ path: payload.path })
 					])
 				);
-			})
-		),
-	(action$, state$: StateObservable<GlobalState>) =>
-		action$.pipe(
-			ofType(historyDialogClosed.type),
-			withLatestFrom(state$),
-			switchMap(([, { dialogs }]) => {
-				if (!dialogs.viewVersion.open && !dialogs.compareVersions.open) {
-					return of(resetVersionsState());
-				} else {
-					return EMPTY;
-				}
 			})
 		)
 ] as CrafterCMSEpic[];

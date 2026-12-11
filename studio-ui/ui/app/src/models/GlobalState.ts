@@ -46,7 +46,6 @@ import { PublishDialogStateProps } from '../components/PublishDialog/utils';
 import { DeleteDialogStateProps } from '../components/DeleteDialog/utils';
 import { CreateFolderStateProps } from '../components/CreateFolderDialog/utils';
 import { DependenciesDialogStateProps } from '../components/DependenciesDialog/utils';
-import { ViewVersionDialogStateProps } from '../components/ViewVersionDialog/utils';
 import { CompareVersionsDialogStateProps } from '../components/CompareVersionsDialog/utils';
 import { ConfirmDialogStateProps } from '../components/ConfirmDialog/utils';
 import { ChangeContentTypeDialogStateProps } from '../components/ChangeContentTypeDialog/utils';
@@ -240,7 +239,6 @@ export interface GlobalState {
 	};
 	dialogs: {
 		minimizedTabs: MinimizedDialogsStateProps;
-		viewVersion: ViewVersionDialogStateProps;
 		compareVersions: CompareVersionsDialogStateProps;
 		itemMenu: ItemMenuStateProps;
 		itemMegaMenu: ItemMegaMenuStateProps;

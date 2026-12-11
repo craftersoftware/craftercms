@@ -67,7 +67,7 @@ export function NodeSelector(props: NodeSelectorViewProps) {
 			<Box sx={{ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '1100px', gap: '10px' }}>
 				{content?.map((item) => (
 					<DiffCollectionItem
-						key={item.craftercms.path}
+						key={item.craftercms?.path ?? item.key}
 						state="unchanged"
 						primaryText={getItemLabel(item)}
 						secondaryText={

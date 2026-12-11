@@ -23,12 +23,7 @@ import { useSpreadState } from '../../hooks/useSpreadState';
 import { HistoryDialogContainerProps, Menu, menuInitialState, menuOptions } from './utils';
 import { ItemHistoryEntry } from '../../models/Version';
 import ContextMenu, { ContextMenuOption } from '../ContextMenu';
-import {
-	fetchContentVersion,
-	showCompareVersionsDialog,
-	showErrorDialog,
-	showViewVersionDialog
-} from '../../state/actions/dialogs';
+import { showCompareVersionsDialog, showErrorDialog } from '../../state/actions/dialogs';
 import translations from './translations';
 import { batchActions } from '../../state/actions/misc';
 import { fetchContentTypes } from '../../state/actions/preview';
@@ -75,7 +70,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const versionsBranch = props.versionsBranch ?? storeVersionsBranch;
 	const { count, page, limit, current, rootPath, isConfig } = versionsBranch;
 	const { updateSubmittingOrHasPendingChanges } = useEnhancedDialogContext();
-	useFetchContentItems([versionsBranch.item.path]);
+	useFetchContentItems(versionsBranch?.item.path ? [versionsBranch.item.path] : []);
 	// TODO: It'd be best for the dialog to directly receive a live item. Must change versions branch to only hold the path.
 	const item = useSelection((state) => state.content.itemsByPath[versionsBranch.item.path]);
 	const path = item?.path ?? '';
@@ -165,8 +160,12 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 			dispatch(
 				batchActions([
 					fetchContentTypes(),
-					fetchContentVersion({ path: versionPath, versionNumber: version.versionNumber }),
-					showViewVersionDialog({})
+					pushDialog({
+						component: createComponentId('ViewVersionDialog'),
+						props: {
+							version: { ...version, path: versionPath }
+						}
+					})
 				])
 			);
 		} else if (isItemPreviewable) {
@@ -316,15 +315,12 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		}
 	};
 
-	// Reset the versions state when the HistoryDialog is closed. It used to be done in the historyDialogClosed action, but that was removed.
+	// Reset the versions state when the HistoryDialog is unmounted. It used to be done in the historyDialogClosed action, but that was removed.
 	useEffect(() => {
 		return () => {
-			const { viewVersion, compareVersions } = store.getState().dialogs;
-			if (!viewVersion?.open && !compareVersions?.open) {
-				dispatch(resetVersionsState());
-			}
+			dispatch(resetVersionsState());
 		};
-	}, [dispatch, store]);
+	}, [dispatch]);
 
 	// A user clicking too eagerly to jump to a much later page may end up clicking
 	// the backdrop by mistake when the number of versions goes from pushing the height

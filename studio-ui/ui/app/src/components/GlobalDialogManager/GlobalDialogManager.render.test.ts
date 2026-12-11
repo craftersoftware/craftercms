@@ -29,14 +29,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 // GlobalDialogManager lazy-loads the dialogs and menus it hosts. None take part in the connection handling, and
 // they pull in editors that do not load under node:test, so each one resolves to an empty component.
-const lazyModules = [
-	'ViewVersionDialog',
-	'CompareVersionsDialog',
-	'ItemActionsMenu',
-	'ItemMegaMenu',
-	'AuthMonitor',
-	'UIBlocker'
-];
+const lazyModules = ['CompareVersionsDialog', 'ItemActionsMenu', 'ItemMegaMenu', 'AuthMonitor', 'UIBlocker'];
 const emptyComponent = 'data:text/javascript,export default () => null;';
 registerHooks({
 	resolve(specifier, context, nextResolve) {

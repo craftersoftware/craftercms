@@ -42,7 +42,6 @@ import { MountOnFirstOpen } from './MountOnFirstOpen';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 // region const ... = lazy(() => import('...'));
-const ViewVersionDialog = lazyWithRetry(() => import('../ViewVersionDialog'));
 const CompareVersionsDialog = lazyWithRetry(() => import('../CompareVersionsDialog'));
 const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
@@ -202,28 +201,6 @@ function GlobalDialogManager() {
 				</Suspense>
 			))}
 			<Suspense fallback="">
-				{/* region View Versions */}
-				<MountOnFirstOpen
-					open={state.viewVersion.open}
-					onClose={createCallback(state.viewVersion.onClose, dispatch)}
-					onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
-				>
-					<ViewVersionDialog
-						{...state.viewVersion}
-						rightActions={state.viewVersion.rightActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						leftActions={state.viewVersion.leftActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						onClose={createCallback(state.viewVersion.onClose, dispatch)}
-						onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
 				{/* region Compare Versions */}
 				<MountOnFirstOpen
 					open={state.compareVersions.open}
