@@ -424,10 +424,6 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 		var accessToken = new AccessToken();
 		accessToken.setToken(token);
 		accessToken.setExpiresAt(expireAt);
-		// Seconds remaining are counted on this clock so the UI can count down without comparing these instants to
-		// the client clock (WCAG 2.1 SC 2.2.1). Truncating to whole seconds opens the warning at most a second early.
-		var responseTime = now();
-		accessToken.setExpiresIn(secondsRemaining(expireAt, responseTime));
 		var userId = getUserId(auth);
 		// Warning values. A limit of 20 hours or more is omitted here and from canExtendSession, so the button matches
 		// the warning. Extending uses the configured deadline instead.
@@ -437,8 +433,13 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 			accessToken.setSessionExpiresAt(sessionLimit == null || (inactivityLimit != null &&
 				inactivityLimit.isBefore(sessionLimit)) ? inactivityLimit : sessionLimit);
 		}
-		accessToken.setSessionExpiresIn(secondsRemaining(accessToken.getSessionExpiresAt(), responseTime));
 		accessToken.setCanExtendSession(canExtendSession(userId, sessionLimit, inactivityLimit));
+		// Seconds remaining are counted on this clock so the UI can count down without comparing these instants to
+		// the client clock (WCAG 2.1 SC 2.2.1). The instant is taken after the deadline lookups, so the time they took
+		// is not left in the countdowns. Truncating to whole seconds opens the warning at most a second early.
+		var responseTime = now();
+		accessToken.setExpiresIn(secondsRemaining(expireAt, responseTime));
+		accessToken.setSessionExpiresIn(secondsRemaining(accessToken.getSessionExpiresAt(), responseTime));
 
 		return accessToken;
 	}

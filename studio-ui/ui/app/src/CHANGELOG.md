@@ -213,12 +213,23 @@
 * Removed the legacy Forms Engine runtime (`forms-engine.js`, `cstudio-forms` controls/datasources) and Type Builder (`content-types.js`, content-type-propsheet). Custom FE1 controls/datasources and the legacy Type Builder no longer load.
 * Removed the `/studio/form` and `/studio/legacy/form` routes (and their FTLs).
 * Removed the legacy site-config-tools `content-types` tool from blueprints and the sample config. Use `craftercms.components.ContentTypeManagement` (configured in `ui.xml`) instead.
-* Existing `form-control` and `form-datasource` plugin installations still target `site-config-tools.xml`. The new Type Builder does not read that file, so these entries may not appear until they are migrated. See https://github.com/craftersoftware/craftercms/issues/9277.
+* `form-control` and `form-datasource` plugin installations write their catalog entries into `ui.xml` under `craftercms.components.ContentTypeManagement` (`configuration/controls` and `configuration/dataSources`). See https://github.com/craftersoftware/craftercms/issues/9277.
 * Removed LegacyVersionDialog and the entire associated `/studio/diff` route
 * [ItemDisplay/utils]
   * Updated `getItemPublishingTargetText` to return a string. It now receives `formatMessage` as a parameter.
   * Updated `getItemStateText` to return a string. It now receives `formatMessage` as a parameter.
 * Removed `react-swipeable-views` packages and replaced it with a new forwardRef `PluginMediaCarousel` component.
+* [VideoPlayer] `video.js` is no longer a published peer dependency of `@craftercms/studio-ui`. `VideoPlayer` is now built on `@videojs/react`. The published package declares these peer dependencies instead, which consumers must install at `10.3.0`:
+  * `@videojs/react`
+  * `@videojs/hlsjs-video` (HLS playback)
+  * `@videojs/dash-video` (DASH playback)
+  * Plugin changes:
+    * Add the three packages above at `10.3.0`. Remove `video.js` and `@types/video.js` from your plugin if they were only there for `VideoPlayer`.
+    * Plugins that import `video.js` or `video.js/dist/video-js.css` directly must declare `video.js` as their own dependency. Studio UI no longer provides it or its CSS.
+    * Styles that target `.video-js` or `.vjs-*` classes no longer apply, because the component doesn't render them.
+  * The props are unchanged (`src`, `autoplay`, `controls`, `height`, `width`, `muted`, `poster`, `type`). Behavior differences:
+    * With `controls`, the player fills the container width unless `width` is set, and uses a 16:9 aspect ratio unless `height` is set. Pass them explicitly if your layout depends on sizing.
+    * An explicit `type` still wins. Otherwise the type is inferred from the URL path extension, ignoring any query string or fragment. HLS (`.m3u8`, `application/x-mpegurl`, `application/vnd.apple.mpegurl`) and DASH (`.mpd`, `application/dash+xml`) are played by the HLS and DASH adapters, which load on demand.
 
 ## 4.2.0
 

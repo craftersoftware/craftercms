@@ -303,6 +303,8 @@ export interface GlobalState {
 	};
 	publishing: {
 		isFetching: boolean;
+		/** The latest status fetch failed. Cleared when the next fetch starts or succeeds. */
+		failed: boolean;
 		enabled: PublishingStatus['enabled'];
 		published: PublishingStatus['published'];
 		currentTask: PublishingStatus['currentTask'];
