@@ -21,7 +21,7 @@ import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import ResizeableDrawer from '../ResizeableDrawer/ResizeableDrawer';
 import { SidebarFooterHtml } from '../ResizeableDrawer/SidebarFooterHtml';
 import { sidebarFirstRowInset, sidebarFooterPadding } from '../ResizeableDrawer/sidebarSpacing';
@@ -38,6 +38,7 @@ import SiteManagement from '../SiteManagement';
 import { getLauncherSectionLink, messages as launcherMessages, urlMapping } from '../LauncherSection/utils';
 import SkipToMainContent, { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
 import EmptyState from '../EmptyState/EmptyState';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useGlobalAppState } from './GlobalAppContext';
 import CrafterCMSLogo from '../../icons/CrafterCMSLogo';
@@ -46,6 +47,8 @@ import LauncherOpenerButton from '../LauncherOpenerButton';
 import { useGlobalNavigation } from '../../hooks/useGlobalNavigation';
 import { useEnv } from '../../hooks/useEnv';
 import GlobalAppToolbar from '../GlobalAppToolbar';
+import { GlobalAppShellContext } from './GlobalAppShellContext';
+import { GLOBAL_APP_REFLOW_QUERY, GLOBAL_APP_SIDEBAR_ID } from './globalAppReflow';
 import Skeleton from '@mui/material/Skeleton';
 import { globalMenuMessages } from '../../env/i18n-legacy';
 import { GlobalRoutes } from '../../env/routes';
@@ -216,10 +219,35 @@ function GlobalSidebarNav() {
 export function GlobalAppInternal(props: GlobalAppProps) {
 	const { footerHtml } = props;
 	const [width, setWidth] = useState(240);
-	const [{ openSidebar }] = useGlobalAppState();
+	const [{ openSidebar }, setState] = useGlobalAppState();
+	// Below sm the sidebar is a modal drawer. It starts closed and never reads or writes the
+	// desktop preference (craftercms.*.globalAppOpenSidebar), which defaults to open.
+	const narrow = useMediaQuery(GLOBAL_APP_REFLOW_QUERY, { noSsr: true });
+	const location = useLocation();
+	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
+	// Close during render when the route changes, and when the viewport enters this range, so an
+	// open desktop sidebar does not come back as a covering drawer. The 404 route has no toggle.
+	const [sidebarSnapshot, setSidebarSnapshot] = useState({ narrow, pathname: location.pathname });
+	if (sidebarSnapshot.pathname !== location.pathname || (narrow && !sidebarSnapshot.narrow)) {
+		setSidebarSnapshot({ narrow, pathname: location.pathname });
+		setNarrowSidebarOpen(false);
+	} else if (sidebarSnapshot.narrow !== narrow) {
+		setSidebarSnapshot({ narrow, pathname: location.pathname });
+	}
+	const sidebarOpen = narrow ? narrowSidebarOpen : openSidebar;
+	const closeNarrowSidebar = useCallback(() => {
+		setNarrowSidebarOpen(false);
+	}, []);
+	const toggleSidebar = useCallback(() => {
+		if (narrow) {
+			setNarrowSidebarOpen((open) => !open);
+			return;
+		}
+		setState?.({ openSidebar: !openSidebar });
+	}, [narrow, openSidebar, setState]);
+	const shell = useMemo(() => ({ narrow, sidebarOpen, toggleSidebar }), [narrow, sidebarOpen, toggleSidebar]);
 	const { items } = useGlobalNavigation();
 	const { formatMessage } = useIntl();
-	const location = useLocation();
 	const idByPathLookup = useMemo(
 		() =>
 			items?.reduce((lookup, item) => {
@@ -240,80 +268,98 @@ export function GlobalAppInternal(props: GlobalAppProps) {
 			document.title = studioDocumentTitle(formatMessage(descriptor));
 		}
 	}, [formatMessage, idByPathLookup, location.pathname]);
+	const sidebarLabel = formatMessage(launcherMessages.global);
 	return (
-		<Paper sx={{ height: '100vh', width: '100%' }} elevation={0}>
-			<SkipToMainContent />
-			{/* The sidebar comes before main in the DOM so Tab follows the visual order: skip link, sidebar, content. */}
-			<ResizeableDrawer
-				landmark="nav"
-				landmarkLabel={formatMessage(launcherMessages.global)}
-				sxs={{
-					drawerPaper: {
-						top: '0'
-					},
-					drawerBody: {
-						height: '100%',
-						display: 'flex',
-						flexDirection: 'column',
-						justifyContent: 'space-between',
-						overflow: 'hidden'
-					}
-				}}
-				open={openSidebar}
-				width={width}
-				onWidthChange={setWidth}
-			>
-				<GlobalSidebarNav />
-				<Box
-					component="footer"
-					sx={{
-						padding: sidebarFooterPadding,
-						textAlign: 'center',
-						flexShrink: 0
+		<GlobalAppShellContext.Provider value={shell}>
+			<Paper sx={{ height: '100vh', width: '100%' }} elevation={0}>
+				<SkipToMainContent />
+				{/* The sidebar comes before main in the DOM so Tab follows the visual order: skip link, sidebar, content. */}
+				<ResizeableDrawer
+					landmark="nav"
+					landmarkLabel={sidebarLabel}
+					variant={narrow ? 'temporary' : 'persistent'}
+					onClose={closeNarrowSidebar}
+					slotProps={{
+						paper: {
+							id: GLOBAL_APP_SIDEBAR_ID,
+							// Temporary drawers are dialogs. Name the dialog; the persistent sidebar is not one.
+							...(narrow ? { 'aria-label': sidebarLabel } : {})
+						}
 					}}
+					sxs={{
+						drawerPaper: {
+							top: '0'
+						},
+						drawerBody: {
+							height: '100%',
+							display: 'flex',
+							flexDirection: 'column',
+							justifyContent: 'space-between',
+							overflow: 'hidden'
+						}
+					}}
+					open={sidebarOpen}
+					width={width}
+					onWidthChange={setWidth}
 				>
-					<CrafterCMSLogo width={100} sxs={{ root: { margin: '0 auto 10px auto' } }} />
-					<SidebarFooterHtml html={footerHtml} />
-				</Box>
-			</ResizeableDrawer>
-			<Box
-				component="main"
-				id={STUDIO_MAIN_CONTENT_ID}
-				tabIndex={-1}
-				sx={[
-					mainLandmarkSx,
-					{
-						height: '100%',
-						width: 'auto',
-						marginLeft: openSidebar ? `${width}px` : 0
-					},
-					(theme) => ({
-						transition: theme.transitions.create('margin-left', {
-							easing: theme.transitions.easing.easeOut,
-							duration: theme.transitions.duration.enteringScreen
+					<GlobalSidebarNav />
+					<Box
+						component="footer"
+						sx={{
+							padding: sidebarFooterPadding,
+							textAlign: 'center',
+							flexShrink: 0
+						}}
+					>
+						<CrafterCMSLogo width={100} sxs={{ root: { margin: '0 auto 10px auto' } }} />
+						<SidebarFooterHtml html={footerHtml} />
+					</Box>
+				</ResizeableDrawer>
+				<Box
+					component="main"
+					id={STUDIO_MAIN_CONTENT_ID}
+					tabIndex={-1}
+					sx={[
+						mainLandmarkSx,
+						{
+							height: '100%',
+							width: 'auto',
+							// Below sm the drawer overlays, so a stored "open" preference must not push the page.
+							marginLeft: !narrow && openSidebar ? `${width}px` : 0
+						},
+						(theme) => ({
+							transition: theme.transitions.create('margin-left', {
+								easing: theme.transitions.easing.easeOut,
+								duration: theme.transitions.duration.enteringScreen
+							}),
+							[GLOBAL_APP_REFLOW_QUERY]: {
+								marginLeft: 0,
+								minWidth: 0,
+								maxWidth: '100%'
+							}
 						})
-					})
-				]}
-			>
-				<Suspense
-					fallback={
-						<>
-							<GlobalAppToolbar title={<Skeleton width="140px" />} />
-							<Box
-								sx={{
-									display: 'flex',
-									height: '100%'
-								}}
-							>
-								<LoadingState />
-							</Box>
-						</>
-					}
+					]}
 				>
-					<Outlet />
-				</Suspense>
-			</Box>
-		</Paper>
+					<Suspense
+						fallback={
+							<>
+								<GlobalAppToolbar title={<Skeleton width="140px" />} />
+								<Box
+									sx={{
+										display: 'flex',
+										height: '100%'
+									}}
+								>
+									<LoadingState />
+								</Box>
+							</>
+						}
+					>
+						<Outlet />
+					</Suspense>
+				</Box>
+			</Paper>
+		</GlobalAppShellContext.Provider>
 	);
 }
 
