@@ -29,6 +29,10 @@
 				<p>Approved in 4.7.3 by ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
 				<p>Spaced: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
 				<p>Other user: ${reviewer.firstName!submitter.username}</p>
+				<p>Spaces around the default: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>Space before the default: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>Space after the default: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>Other user, spaced: ${ reviewer.firstName ! submitter.username }</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="submittedForReview">

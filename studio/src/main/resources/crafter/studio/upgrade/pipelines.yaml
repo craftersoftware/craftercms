@@ -1322,7 +1322,7 @@ configurations:
                                 -   pattern: '\$\{\s*(submitter|reviewer)\.lastName\s*\}'
                                     replacement: '\$\{$1.lastName!""\}'
                                 # Fall back to the username when the first name is blank, not only when it is missing
-                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName!\1\.username\s*\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*!\s*\1\.username\s*\}'
                                     replacement: '\$\{($1.firstName?has_content)?then($1.firstName, $1.username)\}'
                             commitDetails: Update publish and workflow related email templates
 

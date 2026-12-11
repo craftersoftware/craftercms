@@ -29,6 +29,10 @@
 				<p>Approved in 4.7.3 by ${(approver.first_name?has_content)?then(approver.first_name, approver.username)} ${approver.last_name!""}.</p>
 				<p>Spaced: ${ approver.first_name!approver.username }</p>
 				<p>Other user: ${approver.first_name!submitter.username}</p>
+				<p>Spaces around the default: ${ approver.first_name ! approver.username }</p>
+				<p>Space before the default: ${approver.first_name !approver.username}</p>
+				<p>Space after the default: ${submitter.first_name! submitter.username}</p>
+				<p>Other user, spaced: ${ approver.first_name ! submitter.username }</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="submittedForReview">
