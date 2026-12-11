@@ -1434,8 +1434,6 @@ configurations:
                 nextVersion: 4.0.4
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "craftercms\\.components\\.ItemStatesManagement"
                         replacement: "craftercms.components.WorkflowStateManagement"
                         commitDetails: Rename component
@@ -1496,8 +1494,6 @@ configurations:
                 nextVersion: 4.2.0.3
                 operations:
                     -   type: findAndReplaceUpgrader
-                        includedPaths:
-                            - config/studio/ui.xml
                         pattern: "formatselect"
                         replacement: "blocks"
                         commitDetails: Update the RTE configuration to work with TinyMCE 7

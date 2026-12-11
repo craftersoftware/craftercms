@@ -18,6 +18,7 @@ package org.craftercms.studio.impl.v2.upgrade;
 
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.commons.configuration2.HierarchicalConfiguration;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.RegExUtils;
 import org.craftercms.commons.upgrade.UpgradeOperation;
 import org.craftercms.commons.upgrade.UpgradePipeline;
@@ -26,6 +27,8 @@ import org.craftercms.commons.upgrade.impl.UpgradeContext;
 import org.craftercms.commons.upgrade.impl.configuration.YamlConfigurationProvider;
 import org.craftercms.commons.upgrade.impl.pipeline.DefaultUpgradePipelineFactoryImpl;
 import org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageType;
+import org.craftercms.studio.api.v2.utils.StudioConfiguration;
+import org.craftercms.studio.impl.v2.upgrade.operations.site.FindAndReplaceUpgradeOperation;
 import org.craftercms.studio.impl.v2.utils.XsltUtils;
 import org.junit.Test;
 import org.springframework.context.ApplicationContext;
@@ -45,6 +48,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +280,71 @@ public class ConfigurationUpgradePipelineTest {
 			read("crafter/studio/upgrade/customized-4x/" + CONFIG_PATHS.get(NOTIFICATION_CONFIG)));
 		assertEquals(read("crafter/studio/upgrade/customized-4x/workflow/notification-config-upgraded.xml"),
 			upgraded);
+	}
+
+	/**
+	 * The site config upgrade runs the ui pipeline once for the base ui.xml and once for each environment ui.xml.
+	 * Each run must update its own file.
+	 */
+	@Test
+	@SuppressWarnings("rawtypes")
+	public void environmentUiFilesGetTheFindAndReplaceUpgrades() throws Exception {
+		Path repo = Files.createTempDirectory("ui-upgrade");
+		try {
+			String fixture = read("crafter/studio/upgrade/environment-ui/ui.xml");
+			List<String> configPaths = List.of("/config/studio/ui.xml", "/config/studio/env/preview/ui.xml");
+			for (String configPath : configPaths) {
+				Path file = repo.resolve(configPath.substring(1));
+				Files.createDirectories(file.getParent());
+				Files.writeString(file, fixture, UTF_8);
+			}
+
+			HierarchicalConfiguration<?> pipelines = productionPipelines();
+			for (String configPath : configPaths) {
+				Path file = repo.resolve(configPath.substring(1));
+				StudioUpgradeContext context = mock(StudioUpgradeContext.class);
+				when(context.getTarget()).thenReturn("test");
+				when(context.getRepositoryPath()).thenReturn(repo);
+				when(context.getCurrentConfigPath()).thenReturn(configPath);
+				when(context.getRelativePath(any(Path.class))).thenAnswer(invocation ->
+					repo.relativize(invocation.getArgument(0)).toString());
+
+				String next = version(Files.readString(file, UTF_8));
+				for (Object item : pipelines.configurationsAt(pipelineKey(UI))) {
+					HierarchicalConfiguration step = (HierarchicalConfiguration) item;
+					if (!next.equals(step.getString("currentVersion"))) {
+						continue;
+					}
+					String current = next;
+					next = step.getString("nextVersion");
+					for (Object operationItem : step.configurationsAt("operations")) {
+						HierarchicalConfiguration operation = (HierarchicalConfiguration) operationItem;
+						switch (operation.getString("type")) {
+							case "xsltFileUpgrader" -> Files.writeString(file, transform(operation.getString("template"),
+								Files.readString(file, UTF_8), Map.of("site", "test", "version", next)), UTF_8);
+							case "findAndReplaceUpgrader" -> {
+								FindAndReplaceUpgradeOperation findAndReplace =
+									new FindAndReplaceUpgradeOperation(mock(StudioConfiguration.class), null);
+								findAndReplace.init(current, next, operation);
+								findAndReplace.execute(context);
+							}
+							default -> fail("unexpected operation " + operation.getString("type"));
+						}
+					}
+				}
+			}
+
+			for (String configPath : configPaths) {
+				String upgraded = Files.readString(repo.resolve(configPath.substring(1)), UTF_8);
+				assertFalse(configPath + ": " + upgraded, upgraded.contains("ItemStatesManagement"));
+				assertTrue(configPath + ": " + upgraded,
+					upgraded.contains("craftercms.components.WorkflowStateManagement"));
+				assertFalse(configPath + ": " + upgraded, upgraded.contains("formatselect"));
+				assertTrue(configPath + ": " + upgraded, upgraded.contains("\"toolbar1\": \"blocks | bold italic\""));
+			}
+		} finally {
+			FileUtils.deleteDirectory(repo.toFile());
+		}
 	}
 
 	private void assertUpgradesToShippedDefault(String config, String blueprint) throws Exception {
