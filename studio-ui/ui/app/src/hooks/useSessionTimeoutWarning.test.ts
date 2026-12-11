@@ -245,7 +245,8 @@ describe('useSessionTimeoutWarning', () => {
 			},
 			leadTime,
 			later,
-			first.current
+			first.current,
+			first.serverSessionExpiresAt
 		);
 		assert.equal(refreshed.current.sessionExpiresAt, first.current.sessionExpiresAt);
 
@@ -284,7 +285,8 @@ describe('useSessionTimeoutWarning', () => {
 			},
 			leadTime,
 			start,
-			first.current
+			first.current,
+			first.serverSessionExpiresAt
 		);
 		assert.notEqual(extended.current.sessionExpiresAt, first.current.sessionExpiresAt);
 
