@@ -1317,12 +1317,12 @@ configurations:
                                 -   pattern: "\\bapprover\\b"
                                     replacement: "reviewer"
                                 # Default the submitter and reviewer names when the template has no default
-                                -   pattern: '\$\{(submitter|reviewer)\.firstName\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName\s*\}'
                                     replacement: '\$\{($1.firstName?has_content)?then($1.firstName, $1.username)\}'
-                                -   pattern: '\$\{(submitter|reviewer)\.lastName\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.lastName\s*\}'
                                     replacement: '\$\{$1.lastName!""\}'
                                 # Fall back to the username when the first name is blank, not only when it is missing
-                                -   pattern: '\$\{(submitter|reviewer)\.firstName!\1\.username\}'
+                                -   pattern: '\$\{\s*(submitter|reviewer)\.firstName!\1\.username\s*\}'
                                     replacement: '\$\{($1.firstName?has_content)?then($1.firstName, $1.username)\}'
                             commitDetails: Update publish and workflow related email templates
 

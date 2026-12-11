@@ -17,8 +17,8 @@
 
 <!-- A 4.x notification config with customized templates. The name references that already have a default
      keep it, except the stock first name default to the username of the same user, which also falls back to the
-     username for a blank first name. The bare submitter first name reference gets the username fallback, and the
-     references written with spaces inside the braces are not changed. -->
+     username for a blank first name. References without a default get one, also when they are written with
+     spaces inside the braces. -->
 <notificationConfig>
 	<version>5.0.0.0</version>
 	<emailTemplates>
@@ -27,7 +27,7 @@
 			<body><![CDATA[
 				<p>Approved by ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
 				<p>Approved in 4.7.3 by ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
-				<p>Spaced: ${ reviewer.firstName!reviewer.username }</p>
+				<p>Spaced: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
 				<p>Other user: ${reviewer.firstName!submitter.username}</p>
 			]]></body>
 		</emailTemplate>
@@ -37,13 +37,20 @@
 				<p>${submitter.firstName!"Someone"} ${submitter.lastName!submitter.username} submitted items for your review.</p>
 				<p>Contact: ${(submitter.firstName)!submitter.username}</p>
 				<p>First name: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>First name, leading space: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>First name, spaces on both sides: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>Last name, leading space: ${submitter.lastName!""}</p>
+				<p>Last name, trailing space: ${submitter.lastName!""}</p>
+				<p>Spaced with a default: ${ submitter.firstName!"Someone" } ${ submitter.lastName!"" }</p>
+				<p>Spaced fallback: ${ (submitter.firstName?has_content)?then(submitter.firstName, submitter.username) }</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="contentRejected">
 			<subject>Content Requires Revision</subject>
 			<body><![CDATA[
 				<p>Reviewed by ${reviewer.firstName?has_content?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
-				<p>Last name: ${ reviewer.lastName }</p>
+				<p>Last name, spaces on both sides: ${reviewer.lastName!""}</p>
+				<p>First name, trailing space: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
 			]]></body>
 		</emailTemplate>
 	</emailTemplates>

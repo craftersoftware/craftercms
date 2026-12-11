@@ -120,7 +120,7 @@ public class ConfigurationUpgradePipelineTest {
 	 * A reference to the submitter or reviewer name without a default, which fails to render when the name is null
 	 */
 	private static final Pattern NAME_WITHOUT_DEFAULT =
-		Pattern.compile("\\$\\{(submitter|reviewer)\\.(firstName|lastName)}");
+		Pattern.compile("\\$\\{\\s*(submitter|reviewer)\\.(firstName|lastName)\\s*}");
 
 	/**
 	 * Versions written by 4.x releases. ui 4.2.1, 4.2.2 and 4.2.3 are the names an interim 4.2.x build used
@@ -280,6 +280,9 @@ public class ConfigurationUpgradePipelineTest {
 			read("crafter/studio/upgrade/customized-4x/" + CONFIG_PATHS.get(NOTIFICATION_CONFIG)));
 		assertEquals(read("crafter/studio/upgrade/customized-4x/workflow/notification-config-upgraded.xml"),
 			upgraded);
+		// Running the 5.0 step again does not change the upgraded templates
+		assertEquals(upgraded, upgradeXml(NOTIFICATION_CONFIG,
+			upgraded.replaceFirst("<version>[^<]*</version>", "<version>5.0-t</version>")));
 	}
 
 	/**

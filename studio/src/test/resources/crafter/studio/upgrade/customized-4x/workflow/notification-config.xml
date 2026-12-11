@@ -17,8 +17,8 @@
 
 <!-- A 4.x notification config with customized templates. The name references that already have a default
      keep it, except the stock first name default to the username of the same user, which also falls back to the
-     username for a blank first name. The bare submitter first name reference gets the username fallback, and the
-     references written with spaces inside the braces are not changed. -->
+     username for a blank first name. References without a default get one, also when they are written with
+     spaces inside the braces. -->
 <notificationConfig>
 	<version>4.0.3</version>
 	<emailTemplates>
@@ -37,13 +37,20 @@
 				<p>${submitter.first_name!"Someone"} ${submitter.last_name!submitter.username} submitted items for your review.</p>
 				<p>Contact: ${(submitter.first_name)!submitter.username}</p>
 				<p>First name: ${submitter.first_name}</p>
+				<p>First name, leading space: ${ submitter.first_name}</p>
+				<p>First name, spaces on both sides: ${ submitter.first_name }</p>
+				<p>Last name, leading space: ${ submitter.last_name}</p>
+				<p>Last name, trailing space: ${submitter.last_name }</p>
+				<p>Spaced with a default: ${ submitter.first_name!"Someone" } ${ submitter.last_name!"" }</p>
+				<p>Spaced fallback: ${ (submitter.first_name?has_content)?then(submitter.first_name, submitter.username) }</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="contentRejected">
 			<subject>Content Requires Revision</subject>
 			<body><![CDATA[
 				<p>Reviewed by ${userThatRejects.first_name?has_content?then(userThatRejects.first_name, userThatRejects.username)} ${userThatRejects.last_name!""}.</p>
-				<p>Last name: ${ reviewer.lastName }</p>
+				<p>Last name, spaces on both sides: ${ reviewer.lastName }</p>
+				<p>First name, trailing space: ${userThatRejects.first_name }</p>
 			]]></body>
 		</emailTemplate>
 	</emailTemplates>
