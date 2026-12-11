@@ -16,8 +16,9 @@
   -->
 
 <!-- A 4.x notification config with customized templates. The name references that already have a default
-     keep it. The bare submitter first name reference gets the default username, and the reference written
-     with spaces inside the braces is not changed. -->
+     keep it, except the stock first name default to the username of the same user, which also falls back to the
+     username for a blank first name. The bare submitter first name reference gets the username fallback, and the
+     references written with spaces inside the braces are not changed. -->
 <notificationConfig>
 	<version>4.0.3</version>
 	<emailTemplates>
@@ -25,6 +26,9 @@
 			<subject>Content Approved</subject>
 			<body><![CDATA[
 				<p>Approved by ${approver.first_name!approver.username} ${approver.last_name!""}.</p>
+				<p>Approved in 4.7.3 by ${(approver.first_name?has_content)?then(approver.first_name, approver.username)} ${approver.last_name!""}.</p>
+				<p>Spaced: ${ approver.first_name!approver.username }</p>
+				<p>Other user: ${approver.first_name!submitter.username}</p>
 			]]></body>
 		</emailTemplate>
 		<emailTemplate key="submittedForReview">
