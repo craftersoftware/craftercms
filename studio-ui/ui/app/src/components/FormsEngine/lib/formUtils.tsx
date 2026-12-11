@@ -889,8 +889,12 @@ async function recordInvalidField(
 		try {
 			state = await pending;
 		} catch (error) {
-			// A superseded run can reject. Only the current promise is a real failure.
-			if (store.get(validityAtom) !== pending) return;
+			// A superseded run can reject: follow the newer one. Only the current promise is a real failure.
+			const latest = store.get(validityAtom);
+			if (latest !== pending) {
+				pending = latest;
+				continue;
+			}
 			// A plugin validator can reject. Keep this field's last membership.
 			console.error(error);
 			return;
