@@ -82,6 +82,7 @@ import { isInternalNameFilled } from './minimumSaveRequirements';
 import {
 	createFormVisibilityAtoms,
 	fieldVisibility,
+	isFieldPathIrrelevant,
 	aggregateStackFlags,
 	hasFormAtoms,
 	stackEntryFlagsAtom,
@@ -368,6 +369,9 @@ type FieldTrackingContext = Pick<
  */
 export const EMPTY_CHANGED_FIELD_IDS: ReadonlySet<string> = Object.freeze(new Set<string>());
 
+/** Shared empty invalid-ids set. Same rules as {@link EMPTY_CHANGED_FIELD_IDS}. */
+export const EMPTY_INVALID_FIELD_IDS: ReadonlySet<string> = Object.freeze(new Set<string>());
+
 /**
  * The atom behind {@link StableFormContextProps.changedFieldIds}: the source of truth for which fields differ from
  * the last checkpoint. It holds an immutable set whose reference changes only when membership changes, so a write
@@ -482,6 +486,18 @@ export function withChangedField(ids: ReadonlySet<string>, fieldId: string, chan
 	if (changed) next.add(fieldId);
 	else next.delete(fieldId);
 	return next.size === 0 ? EMPTY_CHANGED_FIELD_IDS : next;
+}
+
+/**
+ * The next invalid-ids set after `fieldId` was found invalid or not. Same rules as {@link withChangedField}; returns
+ * {@link EMPTY_INVALID_FIELD_IDS} when the copy would be empty.
+ */
+export function withInvalidField(ids: ReadonlySet<string>, fieldId: string, invalid: boolean): ReadonlySet<string> {
+	if (ids.has(fieldId) === invalid) return ids;
+	const next = new Set(ids);
+	if (invalid) next.add(fieldId);
+	else next.delete(fieldId);
+	return next.size === 0 ? EMPTY_INVALID_FIELD_IDS : next;
 }
 
 /**
@@ -837,6 +853,159 @@ export async function readInvalidFieldIds(
 	return fields.flatMap(({ fieldId }, index) => (states[index]?.isValid ? [] : [fieldId]));
 }
 
+/** Shared empty list for readers. Returned whenever the filtered ids are empty so subscribers see one reference. */
+const EMPTY_INVALID_FIELD_IDS_LIST: string[] = Object.freeze([]) as string[];
+
+const emptyInvalidFieldIdsList: Atom<string[]> = atom(EMPTY_INVALID_FIELD_IDS_LIST);
+const invalidFieldIdsAtomsByAtoms = new WeakMap<FormsEngineAtoms, Map<string, Atom<string[]>>>();
+type InvalidFieldIdsStore = {
+	get<Value>(atom: Atom<Value>): Value;
+	set: JotaiStore['set'];
+	sub: JotaiStore['sub'];
+};
+
+/** Whether both lists hold the same ids in the same order. */
+function sameInvalidFieldIds(left: readonly string[], right: readonly string[]): boolean {
+	return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+/**
+ * Writes one field's membership once the validation promise current at that moment has settled.
+ * A superseded run follows the newer promise instead of writing. A rejection is logged and leaves the
+ * field's membership unchanged. The check and the write happen with no await between them, so two fields
+ * or two runs cannot interleave there.
+ */
+async function recordInvalidField(
+	store: InvalidFieldIdsStore,
+	atoms: FormsEngineAtoms,
+	fieldId: string,
+	validityAtom: Atom<Promise<FieldValidityState>>
+): Promise<void> {
+	let pending = store.get(validityAtom);
+	// Repeats while the validation atom is replaced during an await, following each newer promise until one settles
+	// still current.
+	for (;;) {
+		let state: FieldValidityState;
+		try {
+			state = await pending;
+		} catch (error) {
+			// A superseded run can reject: follow the newer one. Only the current promise is a real failure.
+			const latest = store.get(validityAtom);
+			if (latest !== pending) {
+				pending = latest;
+				continue;
+			}
+			// A plugin validator can reject. Keep this field's last membership.
+			console.error(error);
+			return;
+		}
+		// A newer run replaced this one while it was pending: follow it, so a seed (and `ready`) covers the latest result.
+		const latest = store.get(validityAtom);
+		if (latest !== pending) {
+			pending = latest;
+			continue;
+		}
+		const current = store.get(atoms.invalidFieldIds);
+		const next = withInvalidField(current, fieldId, !state.isValid);
+		if (next !== current) store.set(atoms.invalidFieldIds, next);
+		return;
+	}
+}
+
+type InvalidFieldIdsWatcher = {
+	count: number;
+	ready: Promise<void>;
+	unsubscribeAll: () => void;
+};
+
+/** One watcher per atoms object so the local form and a stacked parent share the seed and the subscriptions. */
+const invalidFieldIdsWatchers = new WeakMap<FormsEngineAtoms, InvalidFieldIdsWatcher>();
+
+/**
+ * Subscribes each validation atom and updates only that field's membership in {@link FormsEngineAtoms.invalidFieldIds}.
+ * The first caller starts the watcher; later callers share `ready`; the last `unsubscribe` stops it.
+ * Each field awaits its own validation, so a slow or hanging validator does not hold the others back.
+ * `ready` is `Promise.all` over those seeds, so it waits for every field — including one that never settles.
+ */
+export function watchInvalidFieldIds(
+	store: InvalidFieldIdsStore,
+	atoms: FormsEngineAtoms
+): { unsubscribe: () => void; ready: Promise<void> } {
+	let watcher = invalidFieldIdsWatchers.get(atoms);
+	if (!watcher) {
+		const unsubs: Array<() => void> = [];
+		// Array that collects one promise per field.
+		const seeds: Array<Promise<void>> = [];
+		for (const [fieldId, validityAtom] of Object.entries(atoms.validationByFieldId)) {
+			const apply = () => recordInvalidField(store, atoms, fieldId, validityAtom);
+			seeds.push(apply());
+			unsubs.push(store.sub(validityAtom, () => void apply()));
+		}
+		watcher = {
+			count: 0,
+			ready: Promise.all(seeds).then(() => undefined),
+			unsubscribeAll: () => unsubs.forEach((unsub) => unsub())
+		};
+		invalidFieldIdsWatchers.set(atoms, watcher);
+	}
+	watcher.count += 1;
+	let released = false;
+	return {
+		ready: watcher.ready,
+		unsubscribe: () => {
+			if (released) return;
+			released = true;
+			const current = invalidFieldIdsWatchers.get(atoms);
+			if (!current) return;
+			current.count -= 1;
+			if (current.count <= 0) {
+				invalidFieldIdsWatchers.delete(atoms);
+				current.unsubscribeAll();
+			}
+		}
+	};
+}
+
+/**
+ * Invalid field ids for a form entry, read from {@link FormsEngineAtoms.invalidFieldIds} and filtered by relevance.
+ * Cached per atoms object and `parentPath` (like {@link changedFieldAtom}). Does not await validation atoms; the set
+ * is maintained per field by {@link watchInvalidFieldIds}. Pass the same `parentPath` the imperative read would use
+ * (`repeat?.fieldId` for a repeat item; `undefined` for a parent form read).
+ *
+ * Returns the previous array when membership is unchanged (and a shared empty array when empty), so a settled edit
+ * that does not flip validity notifies nothing — same idea as {@link withChangedField}.
+ */
+export function invalidFieldIdsAtom(
+	entry: StableFormContextProps | null | undefined,
+	parentPath?: string
+): Atom<string[]> {
+	if (!entry?.atoms) return emptyInvalidFieldIdsList;
+	const pathKey = parentPath ?? '';
+	const atoms = entry.atoms;
+	let byPath = invalidFieldIdsAtomsByAtoms.get(atoms);
+	if (!byPath) {
+		byPath = new Map();
+		invalidFieldIdsAtomsByAtoms.set(atoms, byPath);
+	}
+	let idsAtom = byPath.get(pathKey);
+	if (!idsAtom) {
+		let previous = EMPTY_INVALID_FIELD_IDS_LIST;
+		idsAtom = atom((get) => {
+			get(atoms.relevanceVersion);
+			const invalid = get(atoms.invalidFieldIds);
+			const irrelevant = entry.formControllerState?.irrelevantFieldPaths;
+			// Filter out irrelevant fields (e.g. hidden fields). It also filters out fields that are not relevant to the current path.
+			const next = [...invalid].filter((fieldId) => !isFieldPathIrrelevant(irrelevant, fieldId, parentPath));
+			// If the filtered list has the same ids in the same order, it returns the previous array, so subscribers aren't notified.
+			if (sameInvalidFieldIds(previous, next)) return previous;
+			previous = next.length === 0 ? EMPTY_INVALID_FIELD_IDS_LIST : next;
+			return previous;
+		});
+		byPath.set(pathKey, idsAtom);
+	}
+	return idsAtom;
+}
+
 export function getValidationAtomsExcludingIrrelevant(
 	validationByFieldId: LookupTable<Atom<Promise<FieldValidityState>>>,
 	irrelevantFieldPaths: ReadonlySet<string> | null | undefined,
@@ -948,6 +1117,7 @@ export function createFormsEngineAtoms(
 		hasPendingChanges: atom(false),
 		valueByFieldId: {},
 		validationByFieldId: {},
+		invalidFieldIds: atom(EMPTY_INVALID_FIELD_IDS),
 		versionComment: atom(''),
 		expandedStateBySectionId: {},
 		tableOfContentsDrawerOpen: atom(false),
