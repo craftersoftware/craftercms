@@ -78,7 +78,7 @@ interface CodebaseBridge {
 		props: object,
 		isLegacy: boolean
 	) => Promise<any>;
-	renderBackgroundUI: (options: Record<string, any>) => Promise<any>;
+	renderBackgroundUI: () => Promise<any>;
 	createLegacyCallbackListener: (id: string, listener: <Detail = any>(detail: Detail) => void) => () => void;
 	rxjs: object;
 	i18n: {
