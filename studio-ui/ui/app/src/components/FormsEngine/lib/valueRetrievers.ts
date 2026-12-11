@@ -29,6 +29,9 @@ import { nnou } from '../../../utils/object';
 import { v4 as uuid } from 'uuid';
 import { getAdditionalFieldsIdsFromDescriptor, resolveControlDescriptors } from './formUtils';
 import type { ValueRetriever, ValueRetrieverContext } from './controlValueTypes';
+import { arrayFieldExtractor, isJsonItemEntry, itemListWithJsonDefaultExtractor } from '../../../utils/itemList';
+
+export { arrayFieldExtractor, isJsonItemEntry, itemListWithJsonDefaultExtractor };
 
 export type { ValueRetriever } from './controlValueTypes';
 
@@ -267,39 +270,6 @@ export function deserializeContentDoc(contentDom: XMLDocument | Element): Lookup
 
 export function stringArrayExtractor(value: string): string[] {
 	return value ? (value as string)?.split(',') : [];
-}
-
-export function arrayFieldExtractor(value: unknown): unknown[] {
-	// Controls needn't worry about packaging as `items: { item: [] }`, but when it first gets deserialised, it will have that format.
-	return Array.isArray(value) ? value : ((value as Record<'item', unknown[]>)?.item ?? []);
-}
-
-/**
- * Item-list retriever for controls whose default value can be a JSON string. A string is the field's default
- * value (see retrieveFieldValue). Stored XML deserializes to an object, or to ''.
- */
-export function itemListWithJsonDefaultExtractor(value: unknown, ctx?: ValueRetrieverContext): unknown[] {
-	if (typeof value === 'string') {
-		if (value.trim() === '') return [];
-		try {
-			const parsed = JSON.parse(value);
-			const list = arrayFieldExtractor(parsed);
-			if (!Array.isArray(list)) {
-				throw new Error('The default value must be an array of items, or an object with an "item" array.');
-			}
-			// Entries that are not plain objects (e.g. null or a nested array) would break the form when it is built, so they are dropped.
-			return list.filter(isJsonItemEntry);
-		} catch (e) {
-			console.error(`Invalid JSON default value for ${ctx?.field?.type} field "${ctx?.field?.id}"`, e);
-			return [];
-		}
-	}
-	return arrayFieldExtractor(value);
-}
-
-/** True for a non-null, non-array object: the only item shape the repeat and node selector consumers accept. */
-export function isJsonItemEntry(entry: unknown): entry is Record<string, unknown> {
-	return entry !== null && typeof entry === 'object' && !Array.isArray(entry);
 }
 
 export function textFieldExtractor(value: unknown, ctx?: ValueRetrieverContext): string {
