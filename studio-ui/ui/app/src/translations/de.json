@@ -1253,7 +1253,6 @@
 	"siteConfig.invalidNumber": "\"{value}\" ist keine gültige Nummer.",
 	"siteConfig.postfixes": "Suffixe",
 	"siteConfig.switchToMessage": "Wechseln Sie zu {type}",
-	"siteConfig.toolNotFound": "\"{tool}\" Werkzeug nicht gefunden.",
 	"siteConfigurationManagement.activeEnvironment": "{environment}-Umgebung",
 	"siteConfigurationManagement.configurationFiles": "Konfigurationsdateien",
 	"siteConfigurationManagement.confTabAssetProcessing": "Dateiverarbeitung",
