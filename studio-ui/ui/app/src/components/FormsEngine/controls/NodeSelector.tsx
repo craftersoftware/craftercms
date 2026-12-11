@@ -155,7 +155,6 @@ import Alert from '@mui/material/Alert';
 import GroupedDataSourceActionMenuItems from '../components/GroupedDataSourceActionMenuItems';
 import { MenuList } from '@mui/material';
 import { useSnackbar } from 'notistack';
-import { CloseRounded } from '@mui/icons-material';
 import { showSystemNotification } from '../../../state/actions/system';
 import { fetchContentItemsComplete } from '../../../state/actions/content';
 import { fetchContentItems } from '../../../services/content';
