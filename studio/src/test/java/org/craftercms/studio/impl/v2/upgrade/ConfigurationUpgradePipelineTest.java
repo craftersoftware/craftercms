@@ -59,6 +59,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.USERNAME;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.displayName;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.emailTemplates;
 import static org.craftercms.studio.impl.v2.service.notification.NotificationTemplateTestUtils.model;
@@ -250,6 +251,7 @@ public class ConfigurationUpgradePipelineTest {
 			if (matcher.find()) {
 				fail(description + " must default " + matcher.group());
 			}
+			// The 4.x default templates already use the ?has_content form, which the upgrade keeps
 			assertFalse(description, upgraded.contains("firstName!"));
 			assertTrue(description, upgraded.contains(
 				"${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)} ${submitter.lastName!\"\"}"));
@@ -280,6 +282,19 @@ public class ConfigurationUpgradePipelineTest {
 			read("crafter/studio/upgrade/customized-4x/" + CONFIG_PATHS.get(NOTIFICATION_CONFIG)));
 		assertEquals(read("crafter/studio/upgrade/customized-4x/workflow/notification-config-upgraded.xml"),
 			upgraded);
+		// The rewritten first name references fall back to the username for a whitespace-only first name
+		Map<String, String[]> templates = emailTemplates(upgraded);
+		for (String key : List.of("submittedForReview", "contentApproved", "contentRejected")) {
+			Map<String, Object> model = withFiles(model(PackageType.ITEM_LIST, "  ", "Doe"), key);
+			String body = normalize(render(key, templates.get(key)[1], model));
+			for (String label : List.of("First name:", "First name, leading space:", "First name, spaces on both sides:",
+					"Space after the default:", "Spaced:", "Spaces around the default:", "Space before the default:",
+					"First name, trailing space:")) {
+				if (templates.get(key)[1].contains(label)) {
+					assertTrue(key + " " + label + ": " + body, body.contains(label + " " + USERNAME + "</p>"));
+				}
+			}
+		}
 		// Running the 5.0 step again does not change the upgraded templates
 		assertEquals(upgraded, upgradeXml(NOTIFICATION_CONFIG,
 			upgraded.replaceFirst("<version>[^<]*</version>", "<version>5.0-t</version>")));

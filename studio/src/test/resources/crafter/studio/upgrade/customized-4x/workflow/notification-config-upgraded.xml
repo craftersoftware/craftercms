@@ -25,13 +25,13 @@
 		<emailTemplate key="contentApproved">
 			<subject>Content Approved</subject>
 			<body><![CDATA[
-				<p>Approved by ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
+				<p>Approved by ${((reviewer.firstName!"")?trim?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
 				<p>Approved in 4.7.3 by ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
-				<p>Spaced: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>Spaced: ${((reviewer.firstName!"")?trim?has_content)?then(reviewer.firstName, reviewer.username)}</p>
 				<p>Other user: ${reviewer.firstName!submitter.username}</p>
-				<p>Spaces around the default: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
-				<p>Space before the default: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
-				<p>Space after the default: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>Spaces around the default: ${((reviewer.firstName!"")?trim?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>Space before the default: ${((reviewer.firstName!"")?trim?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>Space after the default: ${((submitter.firstName!"")?trim?has_content)?then(submitter.firstName, submitter.username)}</p>
 				<p>Other user, spaced: ${ reviewer.firstName ! submitter.username }</p>
 			]]></body>
 		</emailTemplate>
@@ -40,9 +40,9 @@
 			<body><![CDATA[
 				<p>${submitter.firstName!"Someone"} ${submitter.lastName!submitter.username} submitted items for your review.</p>
 				<p>Contact: ${(submitter.firstName)!submitter.username}</p>
-				<p>First name: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
-				<p>First name, leading space: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
-				<p>First name, spaces on both sides: ${(submitter.firstName?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>First name: ${((submitter.firstName!"")?trim?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>First name, leading space: ${((submitter.firstName!"")?trim?has_content)?then(submitter.firstName, submitter.username)}</p>
+				<p>First name, spaces on both sides: ${((submitter.firstName!"")?trim?has_content)?then(submitter.firstName, submitter.username)}</p>
 				<p>Last name, leading space: ${submitter.lastName!""}</p>
 				<p>Last name, trailing space: ${submitter.lastName!""}</p>
 				<p>Spaced with a default: ${ submitter.firstName!"Someone" } ${ submitter.lastName!"" }</p>
@@ -54,7 +54,7 @@
 			<body><![CDATA[
 				<p>Reviewed by ${reviewer.firstName?has_content?then(reviewer.firstName, reviewer.username)} ${reviewer.lastName!""}.</p>
 				<p>Last name, spaces on both sides: ${reviewer.lastName!""}</p>
-				<p>First name, trailing space: ${(reviewer.firstName?has_content)?then(reviewer.firstName, reviewer.username)}</p>
+				<p>First name, trailing space: ${((reviewer.firstName!"")?trim?has_content)?then(reviewer.firstName, reviewer.username)}</p>
 			]]></body>
 		</emailTemplate>
 	</emailTemplates>

@@ -37,7 +37,7 @@ import static org.junit.Assert.fail;
 
 /**
  * Renders every email template of the shipped notification configs, for every package type, with a full name,
- * a missing or empty last name and a missing or empty first name.
+ * a missing or empty last name and a missing, empty or whitespace-only first name.
  */
 public class NotificationTemplatesTest {
 
@@ -60,7 +60,8 @@ public class NotificationTemplatesTest {
 		{"John", null},
 		{"John", ""},
 		{null, "Doe"},
-		{"", "Doe"}
+		{"", "Doe"},
+		{"  ", "Doe"}
 	};
 
 	@Test

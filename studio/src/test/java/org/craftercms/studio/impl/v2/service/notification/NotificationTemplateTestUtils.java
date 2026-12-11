@@ -131,11 +131,11 @@ public final class NotificationTemplateTestUtils {
 	}
 
 	/**
-	 * The name the templates should show for the user: the username when the first name is blank or missing, and
-	 * nothing for a blank or missing last name
+	 * The name the templates should show for the user: the username when the first name is missing, empty or only
+	 * whitespace, and nothing for a blank or missing last name
 	 */
 	public static String displayName(String firstName, String lastName) {
-		return ((firstName == null || firstName.isEmpty() ? USERNAME : firstName) + " " +
+		return ((firstName == null || firstName.isBlank() ? USERNAME : firstName) + " " +
 			(lastName != null ? lastName : "")).trim();
 	}
 
