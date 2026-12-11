@@ -44,7 +44,6 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 // region const ... = lazy(() => import('...'));
 const ViewVersionDialog = lazyWithRetry(() => import('../ViewVersionDialog'));
 const CompareVersionsDialog = lazyWithRetry(() => import('../CompareVersionsDialog'));
-const HistoryDialog = lazyWithRetry(() => import('../HistoryDialog'));
 const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
 const AuthMonitor = lazy(() => import('../AuthMonitor'));
@@ -203,21 +202,6 @@ function GlobalDialogManager() {
 				</Suspense>
 			))}
 			<Suspense fallback="">
-				{/* region History */}
-				<MountOnFirstOpen
-					open={state.history.open}
-					onClose={createCallback(state.history.onClose, dispatch)}
-					onClosed={createCallback(state.history.onClosed, dispatch)}
-				>
-					<HistoryDialog
-						{...state.history}
-						versionsBranch={versionsBranch}
-						onClose={createCallback(state.history.onClose, dispatch)}
-						onClosed={createCallback(state.history.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
 				{/* region View Versions */}
 				<MountOnFirstOpen
 					open={state.viewVersion.open}

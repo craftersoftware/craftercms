@@ -32,7 +32,6 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 const lazyModules = [
 	'ViewVersionDialog',
 	'CompareVersionsDialog',
-	'HistoryDialog',
 	'ItemActionsMenu',
 	'ItemMegaMenu',
 	'AuthMonitor',

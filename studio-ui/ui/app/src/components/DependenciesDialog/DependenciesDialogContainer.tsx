@@ -22,7 +22,8 @@ import { useActiveSiteId } from '../../hooks/useActiveSiteId';
 import { useSelection } from '../../hooks/useSelection';
 import { useDispatch } from 'react-redux';
 import { ContentItem } from '../../models/Item';
-import { showHistoryDialog } from '../../state/actions/dialogs';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { batchActions } from '../../state/actions/misc';
 import { fetchItemVersions } from '../../state/actions/versions';
 import { getRootPath } from '../../utils/path';
@@ -63,7 +64,9 @@ export function DependenciesDialogContainer(props: DependenciesDialogContainerPr
 					item,
 					rootPath: getRootPath(item.path)
 				}),
-				showHistoryDialog({})
+				pushDialog({
+					component: createComponentId('HistoryDialog')
+				})
 			])
 		);
 	};

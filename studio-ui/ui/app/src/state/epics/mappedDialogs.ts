@@ -149,6 +149,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				showUploadDialog.type,
 				showSingleFileUploadDialog.type,
 				showPreviewDialog.type,
+				showHistoryDialog.type,
 				showWidgetDialog.type,
 				showPublishingStatusDialog.type,
 				showPathSelectionDialog.type,

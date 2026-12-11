@@ -38,7 +38,6 @@ globals.__lazyRenders = [];
 const lazyModules = [
 	'ViewVersionDialog',
 	'CompareVersionsDialog',
-	'HistoryDialog',
 	'ItemActionsMenu',
 	'ItemMegaMenu',
 	'AuthMonitor',
@@ -77,7 +76,7 @@ const { default: reducer } = await import('../../state/reducers/root.ts');
 const dialogActions = await import('../../state/actions/dialogs.ts');
 const { default: GlobalDialogManager } = await import('./GlobalDialogManager.tsx');
 
-const versionDialogs = ['HistoryDialog', 'ViewVersionDialog', 'CompareVersionsDialog'];
+const versionDialogs = ['ViewVersionDialog', 'CompareVersionsDialog'];
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 let dispatched: Array<{ type: string }>;
 
@@ -155,15 +154,6 @@ describe('version dialogs in GlobalDialogManager', () => {
 		assert.ok(globals.__lazyLoads.includes('UIBlocker'));
 	});
 
-	it('requests and renders the history dialog, and only that one, when it is opened', async () => {
-		const { dispatch, settle } = await mountManager();
-		await dispatch(dialogActions.showHistoryDialog({}));
-		await settle();
-		assert.deepEqual(loadedVersionDialogs(), ['HistoryDialog']);
-		assert.equal(lastRender('HistoryDialog')?.props.open, true);
-		assert.equal(typeof lastRender('HistoryDialog')?.props.onClosed, 'function');
-	});
-
 	it('requests and renders the view version dialog when it is opened', async () => {
 		const { dispatch, settle } = await mountManager();
 		await dispatch(dialogActions.showViewVersionDialog({}));
@@ -181,13 +171,6 @@ describe('version dialogs in GlobalDialogManager', () => {
 	});
 
 	for (const { name, show, close, closed, slice } of [
-		{
-			name: 'HistoryDialog',
-			show: dialogActions.showHistoryDialog,
-			close: dialogActions.closeHistoryDialog,
-			closed: dialogActions.historyDialogClosed,
-			slice: 'history'
-		},
 		{
 			name: 'ViewVersionDialog',
 			show: dialogActions.showViewVersionDialog,

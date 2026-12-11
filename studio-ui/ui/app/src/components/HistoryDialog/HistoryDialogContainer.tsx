@@ -16,7 +16,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useStore } from 'react-redux';
+import GlobalState from '../../models/GlobalState';
 import { useActiveSiteId } from '../../hooks/useActiveSiteId';
 import { useSpreadState } from '../../hooks/useSpreadState';
 import { HistoryDialogContainerProps, Menu, menuInitialState, menuOptions } from './utils';
@@ -24,7 +25,6 @@ import { ItemHistoryEntry } from '../../models/Version';
 import ContextMenu, { ContextMenuOption } from '../ContextMenu';
 import {
 	fetchContentVersion,
-	historyDialogUpdate,
 	showCompareVersionsDialog,
 	showErrorDialog,
 	showViewVersionDialog
@@ -38,6 +38,7 @@ import {
 	compareBothVersions,
 	compareToPreviousVersion,
 	fetchItemVersions,
+	resetVersionsState,
 	revertContent,
 	revertToPreviousVersion,
 	versionsChangeItem,
@@ -66,10 +67,14 @@ import { nanoid } from 'nanoid';
 import { createComponentId, pushConfirmDialog } from '../../utils/system';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { checkAndCancelAffectedPackages } from '../ViewPackagesDialog/utils';
+import { useEnhancedDialogContext } from '../EnhancedDialog';
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
-	const { versionsBranch, error } = props;
+	const { error } = props;
+	const storeVersionsBranch = useSelection((state) => state.versions);
+	const versionsBranch = props.versionsBranch ?? storeVersionsBranch;
 	const { count, page, limit, current, rootPath, isConfig } = versionsBranch;
+	const { updateSubmittingOrHasPendingChanges } = useEnhancedDialogContext();
 	useFetchContentItems([versionsBranch.item.path]);
 	// TODO: It'd be best for the dialog to directly receive a live item. Must change versions branch to only hold the path.
 	const item = useSelection((state) => state.content.itemsByPath[versionsBranch.item.path]);
@@ -85,6 +90,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const [compareMode, setCompareMode] = useState<boolean>(false);
 	const [selectedCompareVersions, setSelectedCompareVersions] = useState<string[]>([]);
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
+	const store = useStore<GlobalState>();
 
 	const handleOpenMenu = useCallback(
 		(anchorEl, version, isCurrent = false, initialCommit) => {
@@ -310,6 +316,16 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		}
 	};
 
+	// Reset the versions state when the HistoryDialog is closed. It used to be done in the historyDialogClosed action, but that was removed.
+	useEffect(() => {
+		return () => {
+			const { viewVersion, compareVersions } = store.getState().dialogs;
+			if (!viewVersion?.open && !compareVersions?.open) {
+				dispatch(resetVersionsState());
+			}
+		};
+	}, [dispatch, store]);
+
 	// A user clicking too eagerly to jump to a much later page may end up clicking
 	// the backdrop by mistake when the number of versions goes from pushing the height
 	// of the dialog away from its minimum and then on the next page back to the minimum.
@@ -318,8 +334,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	// dialog unintentionally.
 	const temporaryBackdropClickDisable = () => {
 		clearTimeout(timeoutRef.current);
-		dispatch(historyDialogUpdate({ hasPendingChanges: true }));
-		timeoutRef.current = setTimeout(() => dispatch(historyDialogUpdate({ hasPendingChanges: false })), 700);
+		updateSubmittingOrHasPendingChanges({ hasPendingChanges: true });
+		timeoutRef.current = setTimeout(() => updateSubmittingOrHasPendingChanges({ hasPendingChanges: false }), 700);
 	};
 
 	const onPageChanged = (nextPage: number) => {

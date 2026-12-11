@@ -22,6 +22,7 @@ import {
 	showCompareVersionsDialog,
 	showHistoryDialog
 } from '../../actions/dialogs';
+import { pushDialog } from '../../actions/dialogStack';
 import { CompareVersionsDialogStateProps } from '../../../components/CompareVersionsDialog/utils';
 
 const initialState: CompareVersionsDialogStateProps = {
@@ -51,5 +52,8 @@ export default createReducer<GlobalState['dialogs']['compareVersions']>(initialS
 		.addCase(showHistoryDialog, (state) => ({
 			...state,
 			open: false
-		}));
+		}))
+		.addCase(pushDialog, (state, { payload }) =>
+			payload.component === 'craftercms.components.HistoryDialog' ? { ...state, open: false } : state
+		);
 });

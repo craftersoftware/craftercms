@@ -31,11 +31,11 @@ export interface Menu {
 }
 
 export interface HistoryDialogBaseProps {
-	error: ApiResponse;
+	error?: ApiResponse;
 }
 
 export interface HistoryDialogProps extends HistoryDialogBaseProps, EnhancedDialogProps {
-	versionsBranch: VersionsStateProps;
+	versionsBranch?: VersionsStateProps;
 }
 
 export interface HistoryDialogStateProps extends HistoryDialogBaseProps, EnhancedDialogState {

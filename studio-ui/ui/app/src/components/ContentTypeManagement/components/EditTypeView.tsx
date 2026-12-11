@@ -94,7 +94,6 @@ import { queueFormDefinitionWrite } from '../../../services/contentTypes';
 import { batchActions } from '../../../state/actions/misc';
 import { fetchItemVersions } from '../../../state/actions/versions';
 import { getRootPath } from '../../../utils/path';
-import { showHistoryDialog } from '../../../state/actions/dialogs';
 import { XmlViewerDialog } from './XmlViewerDialog';
 import {
 	assignCreatedTypeTemplate,
@@ -825,7 +824,9 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 								item,
 								rootPath: getRootPath(item.path)
 							}),
-							showHistoryDialog({})
+							pushDialog({
+								component: 'craftercms.components.HistoryDialog'
+							})
 						])
 					);
 				});

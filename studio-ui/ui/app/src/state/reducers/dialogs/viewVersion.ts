@@ -25,6 +25,7 @@ import {
 	showViewVersionDialog,
 	viewVersionDialogClosed
 } from '../../actions/dialogs';
+import { pushDialog } from '../../actions/dialogStack';
 import { ViewVersionDialogStateProps } from '../../../components/ViewVersionDialog/utils';
 
 const initialState: ViewVersionDialogStateProps = {
@@ -67,5 +68,8 @@ export default createReducer<GlobalState['dialogs']['viewVersion']>(initialState
 		.addCase(showHistoryDialog, (state) => ({
 			...state,
 			open: false
-		}));
+		}))
+		.addCase(pushDialog, (state, { payload }) =>
+			payload.component === 'craftercms.components.HistoryDialog' ? { ...state, open: false } : state
+		);
 });

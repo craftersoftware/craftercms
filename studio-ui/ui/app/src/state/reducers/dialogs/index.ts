@@ -16,7 +16,6 @@
 
 import { combineReducers } from 'redux';
 import minimizedTabs from './minimizedTabs';
-import history from './history';
 import viewVersion from './viewVersion';
 import compareVersions from './compareVersions';
 import itemMenu from './itemMenu';
@@ -26,7 +25,6 @@ import uiBlocker from './uiBlocker';
 
 export default combineReducers({
 	minimizedTabs,
-	history,
 	viewVersion,
 	compareVersions,
 	itemMenu,

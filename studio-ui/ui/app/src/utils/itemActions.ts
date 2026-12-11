@@ -18,7 +18,7 @@ import { translations } from '../components/ItemActionsMenu/translations';
 import { AllItemActions, ContentItem } from '../models/Item';
 import { ContextMenuOption } from '../components/ContextMenu';
 import { getControllerPath, getRootPath, withoutIndex } from './path';
-import { popCodeEditorDialog, showHistoryDialog } from '../state/actions/dialogs';
+import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { checkPathExistence, fetchContentItem, fetchContentItems } from '../services/content';
 import { saveSuccessFollowUps } from './contentFormLaunch';
 import {
@@ -844,7 +844,9 @@ export const itemActionDispatcher = ({
 							item,
 							rootPath: getRootPath(item.path)
 						}),
-						showHistoryDialog({})
+						pushDialog({
+							component: createComponentId('HistoryDialog')
+						})
 					])
 				);
 				break;

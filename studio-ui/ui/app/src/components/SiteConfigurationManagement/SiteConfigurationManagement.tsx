@@ -49,7 +49,8 @@ import { fetchItemVersions } from '../../state/actions/versions';
 import { fetchItemByPath } from '../../services/content';
 import SearchBar from '../SearchBar/SearchBar';
 import Alert, { alertClasses } from '@mui/material/Alert';
-import { showHistoryDialog } from '../../state/actions/dialogs';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { batchActions } from '../../state/actions/misc';
 import { capitalize, stripCData } from '../../utils/string';
 import { itemReverted, showSystemNotification } from '../../state/actions/system';
@@ -540,7 +541,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 						module: selectedConfigFile.module,
 						item
 					}),
-					showHistoryDialog({})
+					pushDialog({
+						component: createComponentId('HistoryDialog')
+					})
 				])
 			);
 		});
