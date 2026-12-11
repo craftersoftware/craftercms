@@ -35,6 +35,7 @@ import org.craftercms.studio.api.v2.annotation.resourceids.ContentPath;
 import org.craftercms.studio.api.v2.annotation.resourceids.SiteId;
 import org.craftercms.studio.api.v2.dal.security.NormalizedGroup;
 import org.craftercms.studio.api.v2.dal.security.NormalizedRole;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.configuration.ConfigurationException;
 import org.craftercms.studio.api.v2.service.config.ConfigurationService;
 import org.craftercms.studio.model.config.TranslationConfiguration;
@@ -140,8 +141,16 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 				      String type,
 				      String name,
 				      String filename)
-		throws ContentNotFoundException, SiteNotFoundException {
+		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
 		return configurationServiceInternal.getPluginFile(siteId, pluginId, type, name, filename);
+	}
+
+	@Override
+	@RequireSiteReady
+	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
+	public Resource getPluginFile(@SiteId String siteId, String pluginId, String path)
+		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
+		return configurationServiceInternal.getPluginFile(siteId, pluginId, path);
 	}
 
 	@Override

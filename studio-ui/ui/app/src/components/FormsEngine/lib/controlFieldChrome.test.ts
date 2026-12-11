@@ -33,7 +33,7 @@ const { toLoadedControlPlugin } = await import('./controlPluginLoader.ts');
 const source = { site: 'editorial', type: 'control', name: 'example', file: 'index.js' };
 const Control = (() => null) as ComponentType<AnyValue>;
 const ErrorPlaceholder = (() => null) as ComponentType<AnyValue>;
-const url = '/studio/api/2/plugin/file?type=control&name=example&filename=index.js';
+const url = '/studio/1/plugin/editorial/file/_/control/example/index.js';
 
 function register(id: string, typeKey: string, entry: Record<string, unknown> = {}) {
 	registerPlugin({ id, controls: { [typeKey]: { Component: Control, ...entry } } } as PluginDescriptor, source);
