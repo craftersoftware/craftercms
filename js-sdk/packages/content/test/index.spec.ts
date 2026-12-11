@@ -239,7 +239,7 @@ describe('Engine Client', () => {
 			});
 		});
 	});
-	
+
 	describe('fetchModelByPath', () => {
 		it('returns a ContentInstance when the item has a descriptor', (done) => {
 			nock(baseUrl)
