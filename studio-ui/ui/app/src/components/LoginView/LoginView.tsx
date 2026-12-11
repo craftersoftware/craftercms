@@ -53,6 +53,7 @@ import { nnou } from '../../utils/object';
 import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
+import { languageSelectorSx } from './languageSelectorSx';
 
 export interface SystemLang {
 	id: string;
@@ -578,12 +579,7 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 	const { language, languages, onChange } = props;
 	return (
 		<>
-			<Button
-				ref={buttonRef}
-				onClick={() => setOpenMenu(true)}
-				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
-				startIcon={<LanguageRounded />}
-			>
+			<Button ref={buttonRef} onClick={() => setOpenMenu(true)} sx={languageSelectorSx} startIcon={<LanguageRounded />}>
 				{formatMessage(translations.languageDropDownLabel)}
 			</Button>
 			<Menu
