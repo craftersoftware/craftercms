@@ -469,7 +469,9 @@ function assetAttributes(type: AssetElement, asset: string | object): object {
  * an attribute that differs changes what the element does.
  */
 function assetKey(type: AssetElement, attributes: object): string {
-	const normalized: Record<string, string> = {};
+	// No prototype: an attribute named `__proto__` (an own key, as JSON.parse makes it) must be stored like any other
+	// rather than call Object.prototype's setter, which would drop it and make two different elements one asset.
+	const normalized: Record<string, string> = Object.create(null);
 	for (const [name, value] of Object.entries(attributes)) normalized[name.toLowerCase()] = String(value);
 	const entries = Object.entries(normalized).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 	return `${type}:${JSON.stringify(entries)}`;
