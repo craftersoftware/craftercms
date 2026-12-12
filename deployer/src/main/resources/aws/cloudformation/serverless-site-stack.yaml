@@ -204,7 +204,7 @@ Resources:
                             OriginKeepaliveTimeout: !Ref LBOriginKeepaliveTimeout
                             OriginReadTimeout: !Ref LBOriginReadTimeout
                             OriginProtocolPolicy: http-only
-                            OriginSSLProtocols: [ 'TLSv1', 'TLSv1.1', 'TLSv1.2' ]
+                            OriginSSLProtocols: [ 'TLSv1.2' ]
                         OriginCustomHeaders:
                             -   HeaderName: X-Crafter-Site
                                 HeaderValue: !Ref SiteName
@@ -221,7 +221,7 @@ Resources:
                     CloudFrontDefaultCertificate: !If [ CloudFrontCertificateArnSpecified, !Ref 'AWS::NoValue', true ]
                     AcmCertificateArn: !If [ CloudFrontCertificateArnSpecified, !Ref CloudFrontCertificateArn, !Ref 'AWS::NoValue' ]
                     SslSupportMethod: !If [ CloudFrontCertificateArnSpecified, 'sni-only', !Ref 'AWS::NoValue' ]
-                    MinimumProtocolVersion: TLSv1.1_2016
+                    MinimumProtocolVersion: TLSv1.3_2025
 
 Outputs:
     CloudFrontDistributionId:
