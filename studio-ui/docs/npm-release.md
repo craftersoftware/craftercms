@@ -1,0 +1,114 @@
+# Publishing Studio UI's npm packages
+
+`scripts/npm-release.mjs` builds, checks and publishes the npm packages that live in `studio-ui/`:
+
+| Id                   | Package                          | Folder                  | Published from |
+| -------------------- | -------------------------------- | ----------------------- | -------------- |
+| `uppy`               | `@craftercms/uppy`               | `ui/uppy`               | the folder     |
+| `vite-plugin-studio` | `@craftercms/vite-plugin-studio` | `ui/vite-plugin-studio` | the folder     |
+| `studio-ui`          | `@craftercms/studio-ui`          | `ui/app`                | `build_tsc/`   |
+| `experience-builder` | `@craftercms/experience-builder` | `ui/guest`              | `build_tsc/`   |
+
+The js-sdk packages are published separately (`js-sdk/util/publish.sh`).
+
+Publishing is a manual step a maintainer runs (SDK versioning strategy, decision 7). The script is the same one a
+GitHub Actions job can run later, so moving to CI is adding the workflow below, not rewriting the release.
+
+## Rules the script enforces
+
+- **Dry run by default.** Nothing is published without `--publish`.
+- **Versions.** Each package keeps its own semver (product 5.0 ships studio-ui and experience-builder 6.0). A version
+  already on npm is refused (or skipped with `--all`, meaning "not bumped"). The monorepo's `versions.json` must list
+  the version under a product release; a package that declares `craftercms.productVersions` must declare that
+  release's line. Until `versions.json` exists a dry run only warns, and `--publish` needs `--without-versions-file`.
+- **Dist-tags.** A prerelease goes to `next`, a stable version to `latest`. A stable version lower than the current
+  `latest` (a patch on an older line) is refused under `latest` and under `next` unless `--tag` names a line tag such as
+  `product-4.7`. A prerelease
+  is never published as `latest`.
+- **What gets published.** The built manifest must carry the source version, must not be private, must name this
+  repository (`repository.url` is `https://github.com/craftersoftware/craftercms`, with `directory` the package's folder; npm
+  provenance compares it case-sensitively with the repository that publishes), and must not use
+  `workspace:`/`file:` specifiers; a pinned `@craftercms/*` dependency must already be on npm or be released in the
+  same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder).
+- **Stops at the first problem.** A package refused by the version or dist-tag checks stops the run before anything
+  is built; a failed build or a refused built package (including a missing required file, such as experience-builder's
+  `jquery/index.js`) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
+  published before it stay on npm. Retry the way the release was started: a run started with `--all` is run again
+  with `--all`, which skips versions already on npm; a run that named packages is run again naming only the ones that
+  weren't published (naming a published one is refused). `--all` after a named release would also select packages
+  that were not part of it, such as a `@craftercms/vite-plugin-studio` whose version is new.
+- **No secrets.** The script never reads a token. npm authenticates as usual: `npm login` by hand, or trusted
+  publishing (OIDC) in CI.
+
+## Before the first release
+
+- **`versions.json`** (strategy decision 3) isn't in the repository yet. Until it is, a dry run only warns, and a real
+  publish needs `--without-versions-file`.
+- **`@craftercms/vite-plugin-studio`** has never been published (`npm view` answers 404, which the script reads as
+  "new"). It publishes as `latest` and, being scoped, with `--access public`, which the script passes. Trusted
+  publishing can be configured on npmjs.com only for a package that exists, so its first publish is by hand.
+- **`@craftercms/uppy`**: the source version (`ui/uppy/package.json`, 4.2.0) is behind npm, which has 4.2.1, 4.2.2 and
+  4.3.0. `--all` skips it as "already on npm", and naming it explicitly is refused. `@craftercms/studio-ui`'s build pins
+  uppy to the source version, so a studio-ui published today depends on `@craftercms/uppy@4.2.0`, not 4.3.0. Setting
+  uppy's version is a release decision (the `versions.json` backfill); the script doesn't change versions.
+- **`@craftercms/studio-ui` and `@craftercms/experience-builder`** are at `6.0.0-alpha.0` in source, which is on npm
+  already, so a release starts with bumping them.
+
+## Releasing by hand
+
+From a clean checkout of the release commit, with the versions bumped and `versions.json` updated and committed:
+
+```sh
+cd studio-ui
+npm login                                              # once; the account must be able to publish @craftercms
+node scripts/npm-release.mjs studio-ui experience-builder           # dry run: builds, checks, packs
+node scripts/npm-release.mjs studio-ui experience-builder --publish # same, then publishes (npm asks for the 2FA code)
+```
+
+`yarn release:npm ...` is the same command. Other forms:
+
+```sh
+node scripts/npm-release.mjs --all                          # every package whose version is new
+node scripts/npm-release.mjs uppy --tag=product-4.7         # a patch for an older line
+node scripts/npm-release.mjs studio-ui --skip-build         # reuse the build from the dry run
+```
+
+After a publish the summary prints one `git tag <package>@<version> <commit>` line per package. Create the tags and
+push them; they record which commit each npm version was built from.
+
+## Running it from CI later (sketch, not active)
+
+npm trusted publishing lets a GitHub Actions workflow publish without a stored token: on npmjs.com, each package's
+settings name the repository and workflow file allowed to publish it. A package has to exist on npm before it can be
+configured, so a new package (the preset) is published once by hand first. Trusted publishing needs npm 11.5.1 or
+later; it adds provenance on its own, and `--provenance` makes that explicit.
+Provenance needs each package's `repository.url` to be the repository the workflow runs in, which is
+`craftersoftware/craftercms` (the packages no longer name the archived `craftercms/studio-ui`); the script refuses a
+built manifest that names another.
+
+```yaml
+# .github/workflows/npm-release.yml (sketch; not added to the repository)
+# name: npm release
+# on:
+#   workflow_dispatch:
+#     inputs:
+#       packages: { description: 'Package ids, or --all', required: true, default: '--all' }
+#       publish: { description: 'Publish (otherwise dry run)', type: boolean, default: false }
+# permissions:
+#   contents: read
+#   id-token: write          # the OIDC token npm exchanges for a short-lived publish token
+# jobs:
+#   release:
+#     runs-on: ubuntu-latest
+#     environment: npm       # optional: require a reviewer before the job runs
+#     defaults: { run: { working-directory: studio-ui } }
+#     steps:
+#       - uses: actions/checkout@v4
+#       - uses: actions/setup-node@v4
+#         with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
+#       - run: npm install -g npm@^11.5.1
+#       - run: node .yarn/releases/yarn-4.2.2.cjs install --immutable
+#       # Inputs go through env, not ${{ }} in the command, so a crafted input can't inject shell.
+#       - env: { PACKAGES: '${{ inputs.packages }}', PUBLISH: "${{ inputs.publish && '--publish' || '' }}" }
+#         run: node scripts/npm-release.mjs $PACKAGES $PUBLISH --provenance
+```

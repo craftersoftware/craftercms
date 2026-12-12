@@ -4,6 +4,7 @@
 	"workspaces": [
 		"ui/npm-content",
 		"ui/uppy",
+		"ui/vite-plugin-studio",
 		"ui/app",
 		"ui/a11y",
 		"ui/guest",
@@ -78,12 +79,15 @@
 		"format:css": "prettier 'static-assets/**/*.css' --config prettier.config.js --write",
 		"format:pom": "prettier './pom.xml' --config prettier.config.js --xml-whitespace-sensitivity 'preserve' --write --plugin=@prettier/plugin-xml",
 		"lint:ci": "eslint .",
+		"test:vite-plugin-studio": "yarn workspace @craftercms/vite-plugin-studio test",
 		"test:a11y": "yarn workspace @craftercms/studio-a11y test",
 		"upgrade:yarn": "yarn set version latest",
 		"upgrade:caniuse": "yarn up -R caniuse-lite",
 		"bom": "mkdir -p target && yarn cyclonedx --output-file target/bom.json",
 		"bom:generate": "yarn workspaces foreach -A run bom",
-		"bom:remove": "rimraf ./target/bom.json ./ui/**/target"
+		"bom:remove": "rimraf ./target/bom.json ./ui/**/target",
+		"release:npm": "node scripts/npm-release.mjs",
+		"test:npm-release": "node --test scripts/npm-release.test.mjs"
 	},
 	"devDependencies": {
 		"@eslint/eslintrc": "^3.3.7",

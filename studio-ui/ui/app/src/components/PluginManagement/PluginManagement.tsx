@@ -66,6 +66,12 @@ import Tooltip from '@mui/material/Tooltip';
 import PencilIcon from '@mui/icons-material/EditOutlined';
 import { styled } from '@mui/material/styles';
 import { pushErrorDialog } from '../../utils/system';
+import { plugins as loadedPlugins } from '../../utils/constants';
+import { PluginBuild } from './PluginBuild';
+import { loadedBuildOfInstall, loadManifestBuilds } from './utils';
+import { fetchPluginStamp, forgetPluginStamps } from '../../services/plugin';
+import type { PluginBuildInfo } from '../../models/PluginDescriptor';
+import { useSystemVersion } from '../../hooks/useSystemVersion';
 
 const messages = defineMessages({
 	pluginInstalled: {
@@ -86,6 +92,10 @@ const StyledTableCell = styled(TableCell)(() => ({
 	padding: '5px'
 }));
 
+// The build info a loaded plugin file stamped for the installed plugin `id`. The registry is keyed by descriptor id,
+// which the author chooses (D-55), so the lookup goes by the installed plugin's id in `build.pluginId`.
+const loadedBuildOf = (id: string) => loadedBuildOfInstall(loadedPlugins.values(), id);
+
 export interface PluginManagementProps {
 	embedded?: boolean;
 	showAppsButton?: boolean;
@@ -95,6 +105,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 	const { embedded = false, showAppsButton = !embedded } = props;
 	const dispatch = useDispatch();
 	const siteId = useActiveSiteId();
+	const studioVersion = useSystemVersion();
 	const { formatMessage } = useIntl();
 	const [plugins, setPlugins] = useState<PluginRecord[]>(null);
 	const [permissions, setPermissions] = useState<string[]>(null);
@@ -142,6 +153,15 @@ export const PluginManagement = (props: PluginManagementProps) => {
 		}
 	}, [dispatch, listPluginsPermission, refresh, siteId]);
 
+	// The build info of a plugin whose code is loaded is in the registry (see loadedBuildOf); for the others it comes
+	// from the manifest beside the entry file, without loading plugin code (see loadManifestBuilds).
+	const [manifestBuilds, setManifestBuilds] = useState<LookupTable<PluginBuildInfo>>({});
+	useEffect(
+		() =>
+			plugins ? loadManifestBuilds(siteId, plugins, loadedBuildOf, fetchPluginStamp, setManifestBuilds) : undefined,
+		[plugins, siteId]
+	);
+
 	const onSearchPlugin = () => {
 		setOpenMarketPlaceDialog({ installPermission: installPluginsPermission });
 	};
@@ -154,6 +174,8 @@ export const PluginManagement = (props: PluginManagementProps) => {
 			])
 		);
 		setInstalledPluginsLookup({ ...installedPluginsLookup, [plugin.id]: true });
+		// A reinstall serves a new build at the same entry path: read its manifest again, not the cached one.
+		forgetPluginStamps();
 		refresh();
 	};
 
@@ -180,6 +202,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 			])
 		);
 		deletePluginDialogState.onResetState();
+		forgetPluginStamps();
 		refresh();
 	};
 
@@ -257,6 +280,11 @@ export const PluginManagement = (props: PluginManagementProps) => {
 									</StyledTableCell>
 									<StyledTableCell align="left">
 										<Typography variant="subtitle2">
+											<FormattedMessage defaultMessage="Built for" />
+										</Typography>
+									</StyledTableCell>
+									<StyledTableCell align="left">
+										<Typography variant="subtitle2">
 											<FormattedMessage id="words.url" defaultMessage="Url" />
 										</Typography>
 									</StyledTableCell>
@@ -281,6 +309,12 @@ export const PluginManagement = (props: PluginManagementProps) => {
 										</TableCell>
 										<StyledTableCell align="left">
 											{plugin.version.major}.{plugin.version.minor}.{plugin.version.patch}
+										</StyledTableCell>
+										<StyledTableCell align="left">
+											<PluginBuild
+												build={loadedBuildOf(plugin.id) ?? manifestBuilds[plugin.id]}
+												studioVersion={studioVersion}
+											/>
 										</StyledTableCell>
 										<StyledTableCell align="left">
 											<Link href={plugin.pluginUrl} target="_blank">
