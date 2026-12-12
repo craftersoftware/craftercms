@@ -43,6 +43,7 @@ import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.SshConfigStore;
 import org.eclipse.jgit.transport.SshConstants;
 import org.eclipse.jgit.transport.URIish;
+import org.eclipse.jgit.transport.sshd.DefaultProxyDataFactory;
 import org.eclipse.jgit.transport.sshd.KeyPasswordProvider;
 import org.eclipse.jgit.transport.sshd.KeyPasswordProviderFactory;
 import org.eclipse.jgit.transport.sshd.SshdSession;
@@ -167,6 +168,7 @@ public class SshSessionFactory extends SshdSessionFactory {
 		}
 		JGitSshClient jgitClient = (JGitSshClient) client;
 		jgitClient.setKeyCache(getKeyCache());
+		jgitClient.setProxyDatabase(new DefaultProxyDataFactory());
 		jgitClient.setCredentialsProvider(credentialsProvider);
 		jgitClient.setKeyPasswordProviderFactory(keyPasswordProvider);
 		String defaultAuths = getDefaultPreferredAuthentications();
