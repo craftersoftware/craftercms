@@ -26,6 +26,7 @@ import {
 	newContentCreationComplete,
 	popCodeEditorDialog,
 	showCodeEditorDialog,
+	showEditDialog,
 	showPreviewDialog,
 	updateCodeEditorDialog,
 	updatePreviewDialog
@@ -40,12 +41,15 @@ import infoGraphic from '../../assets/information.svg';
 import { nnou, nou } from '../../utils/object';
 import { getHostToGuestBus } from '../../utils/subjects';
 import { unlockItem } from '../actions/content';
-import { generateDialogId } from '../../utils/dialogs';
+import { generateDialogId } from '../../utils/dialogSessions';
 import type { CodeEditorDialogProps, CodeEditorDialogStateProps } from '../../components/CodeEditorDialog';
 import type { PreviewDialogProps, PreviewDialogStateProps } from '../../components/PreviewDialog';
 import { popDialog, pushDialog, updateDialogState } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { pushConfirmDialog } from '../../utils/system';
+import { pushConfirmDialog, showContentForm } from '../../utils/system';
+import { createCallback } from '../../components/GlobalDialogManager/createCallback';
+import type StandardAction from '../../models/StandardAction';
+import type { Dispatch } from 'redux';
 
 function getDialogNameFromType(type: string): string {
 	let name = getDialogActionNameFromType(type);
@@ -56,7 +60,37 @@ function getDialogActionNameFromType(type: string): string {
 	return type.replace(/(CLOSE_)|(_DIALOG)/g, '');
 }
 
+/** A callback given either as a function or as a Redux action (4.x style), as a function. */
+function toCallback<F extends (...args: never[]) => unknown>(
+	callback: StandardAction | F | undefined,
+	dispatch: Dispatch
+): F | undefined {
+	return typeof callback === 'function'
+		? callback
+		: ((createCallback(callback, dispatch) ?? undefined) as unknown as F);
+}
+
 const dialogEpics: CrafterCMSEpic[] = [
+	// region showEditDialog
+	// The single handler of `showEditDialog` (`SHOW_EDIT_DIALOG`), the 4.x way of opening the content form (#9655, spec
+	// W13; ledger L57, L58, L62). It opens the FE2 form through `showContentForm` for the payload's path, with Studio's
+	// authoring base and active site unless the payload names them. The FE1 dialog fields in the payload (`open`,
+	// `isMinimized`, ...) are not read by `showContentForm`, so they are ignored. The stack reducer keeps one form per path.
+	(action$, state$, { store }) =>
+		action$.pipe(
+			ofType(showEditDialog.type),
+			withLatestFrom(state$),
+			map(([{ payload }, state]) =>
+				showContentForm({
+					...payload,
+					authoringBase: payload.authoringBase ?? state.env.authoringBase,
+					site: payload.site ?? state.sites.active,
+					onSaveSuccess: toCallback(payload.onSaveSuccess, store.dispatch),
+					onClosed: toCallback(payload.onClose, store.dispatch)
+				})
+			)
+		),
+	// endregion
 	// region fetchContentVersion
 	(action$, state$) =>
 		action$.pipe(

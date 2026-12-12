@@ -14,6 +14,135 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-export function generateDialogId(dialogType: string) {
-	return dialogType.replace(/SHOW_|CLOSE_|UPDATE_/g, '');
+import { getStoreSync } from '../state/store';
+import type { ApiResponse } from '../models/ApiResponse';
+import {
+	openContentFormHelper,
+	openConfirmDialogHelper,
+	openErrorDialogHelper,
+	openCodeEditorHelper,
+	openWidgetDialogHelper,
+	openPublishDialogHelper,
+	openHistoryDialogHelper,
+	openDependenciesDialogHelper,
+	openPreviewDialogHelper,
+	openPathSelectorHelper,
+	openDialog,
+	ContentFormError
+} from './dialogSessions';
+import type {
+	OpenContentFormOptions,
+	ContentFormErrorCode,
+	OpenConfirmDialogOptions,
+	OpenCodeEditorOptions,
+	OpenWidgetDialogOptions,
+	OpenPublishDialogOptions,
+	PublishDialogResult,
+	OpenHistoryDialogOptions,
+	OpenDependenciesDialogOptions,
+	OpenPreviewDialogOptions,
+	OpenPathSelectorOptions
+} from './dialogSessions';
+
+export { ContentFormError };
+export type {
+	OpenContentFormOptions,
+	ContentFormErrorCode,
+	OpenConfirmDialogOptions,
+	OpenCodeEditorOptions,
+	OpenWidgetDialogOptions,
+	OpenPublishDialogOptions,
+	PublishDialogResult,
+	OpenHistoryDialogOptions,
+	OpenDependenciesDialogOptions,
+	OpenPreviewDialogOptions,
+	OpenPathSelectorOptions
+};
+
+// `generateDialogId` lives in `utils/dialogSessions.ts`, which Studio's dialog epics import it from: this module reads the
+// store, and the store loads those epics.
+export { generateDialogId } from './dialogSessions';
+
+// region Dialog helpers
+// Promise-returning dialog helpers for plugins (#9655, spec W5; ledger L75, L84, L87, L135, L136, L137). A plugin opens
+// Studio's dialogs with them without Redux: no `batchActions`, `dispatchDOMEvent`, DOM listener or action imports. Each
+// promise resolves exactly once, when the dialog leaves, with its result or `undefined` (`false` for a confirm); it never
+// rejects for a cancel. Outcomes the user chooses resolve and real failures reject (D-61): `openContentForm` is the first
+// helper that rejects, the reference example of the W8 contract pattern; the other W8 helpers come in the first 5.x
+// minor. How they work is in `utils/dialogSessions.ts`.
+
+/**
+ * Opens the content form for `path`; the reference example of the W8 contract pattern (D-61, see
+ * `createContentFormHelper` in `utils/dialogSessions.ts`). Options are only `path`, `readonly` and `selectedFields`; the
+ * form opens on the active site (the forms engine always loads that one, so there is no `site` option).
+ *
+ * Outcomes resolve: `{ saved: true, path }` when the form closes after it was saved at least once (`path` is the item's
+ * path after the last save, which differs after a rename), `undefined` on cancel, close or navigation. Also `undefined`
+ * at once when a form for the same path is already open; the stack brings that form up instead of opening a second one.
+ * Also `undefined`, without opening the form, when the active site is not the one that was checked when the check started
+ * (the user switched sites meanwhile), even if the check found a problem on the site that was left.
+ *
+ * Failures reject with a {@link ContentFormError}, before any form opens: `invalid-options` (including an option not
+ * listed above), `not-found`, `no-permission` (can't read the item, or edit it without `readonly`), `locked` (another
+ * user holds the lock; `readonly` takes no lock), `request-failed`.
+ */
+export function openContentForm(options: OpenContentFormOptions): Promise<{ saved: true; path: string } | undefined> {
+	return openDialog(getStoreSync(), openContentFormHelper, options) as Promise<
+		{ saved: true; path: string } | undefined
+	>;
 }
+
+/** Asks for confirmation. Resolves `true` on OK; `false` on cancel or any other close. */
+export function openConfirmDialog(options: OpenConfirmDialogOptions): Promise<boolean> {
+	return openDialog(getStoreSync(), openConfirmDialogHelper, options) as Promise<boolean>;
+}
+
+/** Shows an API error (the `response` of a failed Studio request). Resolves when the dialog closes. */
+export function openErrorDialog(error: ApiResponse): Promise<void> {
+	return openDialog(getStoreSync(), openErrorDialogHelper, error) as Promise<void>;
+}
+
+/**
+ * Opens a file in the code editor. Resolves when the editor closes. Resolves at once when an editor for the same path is
+ * already open; the stack brings that one up instead.
+ */
+export function openCodeEditor(options: OpenCodeEditorOptions): Promise<void> {
+	return openDialog(getStoreSync(), openCodeEditorHelper, options) as Promise<void>;
+}
+
+/** Shows a widget (a registered component id and its configuration) in a dialog. Resolves when the dialog closes. */
+export function openWidgetDialog(options: OpenWidgetDialogOptions): Promise<void> {
+	return openDialog(getStoreSync(), openWidgetDialogHelper, options) as Promise<void>;
+}
+
+/** Opens the publish (or request-publish) dialog for items. Resolves with the publish response, `undefined` on cancel. */
+export function openPublishDialog(options: OpenPublishDialogOptions): Promise<PublishDialogResult | undefined> {
+	return openDialog(getStoreSync(), openPublishDialogHelper, options) as Promise<PublishDialogResult | undefined>;
+}
+
+/**
+ * Opens the version history of an item. Resolves when the dialog closes. Studio has one history dialog, kept in its own
+ * state slice rather than on the stack, so this opens it as Studio's "History" item action does.
+ */
+export function openHistoryDialog(options: OpenHistoryDialogOptions): Promise<void> {
+	return openDialog(getStoreSync(), openHistoryDialogHelper, options) as Promise<void>;
+}
+
+/** Opens the dependencies of an item. Resolves when the dialog closes. */
+export function openDependenciesDialog(options: OpenDependenciesDialogOptions): Promise<void> {
+	return openDialog(getStoreSync(), openDependenciesDialogHelper, options) as Promise<void>;
+}
+
+/** Previews a file (image, video, audio, PDF, page or source). Resolves when the dialog closes. */
+export function openPreviewDialog(options: OpenPreviewDialogOptions): Promise<void> {
+	return openDialog(getStoreSync(), openPreviewDialogHelper, options) as Promise<void>;
+}
+
+/**
+ * Asks for a folder path. Resolves with the selected path, `undefined` on cancel. The path selection dialog is the only
+ * picker among the mapped dialogs (`state/epics/mappedDialogs.ts`).
+ */
+export function openPathSelector(options: OpenPathSelectorOptions): Promise<string | undefined> {
+	return openDialog(getStoreSync(), openPathSelectorHelper, options) as Promise<string | undefined>;
+}
+// endregion

@@ -1,6 +1,12 @@
 # Changelog
 
 ## 5.0.0
+* [package] The npm package now has an `exports` map and ships `contract.json` (#9655). Everything that resolved before still resolves: extensionless module paths (`utils/object`), folders with an `index` (`components/DialogHeader`, `models`), modules by file name (`utils/object.js`), declaration files by file name (`models/ContentType.d.ts`) and the other files (`assets/*.svg`, `translations/*.json`, `styles/*.scss`). The plugin contract (`src/env/pluginContract.mjs`: 12 hooks, `utils/subjects`, `utils/dialogs` and `utils/definePlugin`) is listed in the map by name and described in `contract.json`, which `@craftercms/vite-plugin-studio` reads.
+* [package] `@mui/system` and `@emotion/cache` are peer dependencies, like the other `@mui` and `@emotion` packages.
+* [env] New `craftercms.modules` registry on the `craftercms` global (`get(specifier)`, `has(specifier)`): the shared libraries and contract modules that plugins built with `@craftercms/vite-plugin-studio` read from Studio (#9655). It is for that build output, not for plugin code. A deep `@mui/*` import is answered from the package's barrel; the few files the barrel can't answer (a default export it lacks, e.g. `@mui/utils/useLocalStorageState`, or named exports it lacks, e.g. `@mui/material/zero-styled`) are not provided. `contract.json` lists them (`notProvided`), so the preset fails the build of a plugin that imports one, naming it. `@mui/material/locale` is pure data, so it is not provided either: `contract.json` lists it as `bundled`, and the preset bundles it into the plugin (about 2 kB for one `esES` import), which a plugin author can't change.
+* [utils/dialogs] New Promise-returning dialog helpers for plugins, part of the plugin contract (#9655): `openContentForm`, `openConfirmDialog`, `openErrorDialog`, `openCodeEditor`, `openWidgetDialog`, `openPublishDialog`, `openHistoryDialog`, `openDependenciesDialog`, `openPreviewDialog` and `openPathSelector`. Each opens one of Studio's dialogs without Redux and resolves exactly once, when the dialog leaves: with its result (`{ saved: true, path }` for a saved form, `true` for a confirm, the publish response, the selected path), or `undefined` (`false` for a confirm) on cancel, close or navigation. They never reject for a cancel. `openContentForm` takes only `path`, `readonly` and `selectedFields`, and opens on the active site, the only one the forms engine loads. A `site` option is rejected as `invalid-options`, and the call resolves `undefined` without opening the form when the active site is not the one that was checked when the check started, whether the check found a problem or not (a switch away and back does not count). It rejects with a `ContentFormError`, also exported from `utils/dialogs`, before any form opens when the form can't do its job. The error `code` is one of `invalid-options` (including any other option), `not-found`, `no-permission`, `locked` (another user holds the lock) or `request-failed`. Outcomes the user chooses resolve and real failures reject (D-61).
+* [state/reducers/dialogStack] A content form that creates content in another folder, or of another content type, than the creation form already open opens a second form; before, the open one was brought up and the request was dropped. An edit of an item that is already open still brings up its form.
+* [utils/subjects] Messages posted to Studio's window reach the guest-to-host bus only from the preview's origins: those of `guestBase` and `previewLandingBase` (Studio's own origin in production, where Studio proxies the preview). Studio messages (`meta.craftercms`) from any other origin are ignored (#9655). A script running in the previewed site posts from the preview's origin and is not affected; `getGuestToHostBus().next(...)` from a plugin in Studio is not affected either.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.
@@ -10,7 +16,8 @@
   * Removed `getPasteItemFromPath` and `addToPasteItem`.
   * Removed `getEditFormSrc` and `getCodeEditorSrc`. Both built URLs for the removed `/studio/legacy/form` page.
 * [utils/system]:
-  * Removed `pickShowContentFormAction`. Replaced by `showContentFormAction`, which always opens `craftercms.components.FormsEngineDialog`. The `useLegacyFormEngine` localStorage flag is no longer honored.
+  * Removed `pickShowContentFormAction`. Replaced by `showContentForm`, which always opens `craftercms.components.FormsEngineDialog`. The `useLegacyFormEngine` localStorage flag is no longer honored.
+  * `showContentForm` takes an optional `onClosed`, called once when the form dialog leaves the dialog stack.
 * [components]
   * The shared focus-visible ring (`styles/focusRing.ts`, `ui/scss/src/_focus-ring.scss` and the `CrafterThemeProvider` `focusVisible` patch) is from #9376. This PR applies it to the controls it touches.
   * [SelectionList] `onItemClicked` is now `(event: MouseEvent | null, path: string)`. The event is always `null`; selection comes from the checkbox, which the item text labels.
@@ -80,7 +87,7 @@
   * [RenameContentDialogContainer] Updated `dependantItems` prop to be of type `LightItem[]`.
   * [RenameItemView] Updated `dependantItems` prop to be of type `LightItem[]`.
   * Removed `CopyDialog` component.
-  * Removed `LegacyFormDialog` component (`craftercms.components.LegacyFormDialog`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
+  * Removed `LegacyFormDialog` component (`craftercms.components.LegacyFormDialog`). Use `showContentForm` / `craftercms.components.FormsEngineDialog` instead.
   * [TypeList] Added `disableSelected` prop.
   * [UserManagement] Removed delete user functionality. Only `enable`/`disable` users is allowed.
   * [theme] `MuiTooltip` defaults: removed `disableInteractive: true` (tooltips are now hoverable, WCAG 1.4.13) and added `leaveDelay: 200` so the pointer can move onto them. Applies to every Tooltip that does not override them.
@@ -109,6 +116,12 @@
 * FE2 TODO: image=>image-picker, text=>input, etc services/contentType typeMap removed
 * Removed WidgetDialogContextType, WidgetDialogContext, useWidgetDialogContext. Use `useEnhancedDialogContext` instead.
 * [services]
+  * [plugin] Plugin build stamp (#9655):
+    * New `utils/definePlugin`, which types a plugin descriptor. New optional `PluginDescriptor.build` (`PluginBuildInfo`): what a plugin was built for. `@craftercms/vite-plugin-studio` attaches it at build time and writes the same object to `<file>.stamp.json`. Plugins built without the preset have none, and Plugin Management shows them as Unknown.
+    * `registerPlugin(plugin, source?, runningStudioVersion?)`: a plugin whose declared CrafterCMS versions don't include the running Studio's release line is registered anyway, with one console warning.
+    * Descriptors that share an id merge into one record: each file adds its widgets, controls, data sources, locales, scripts and stylesheets. If two different plugin installs share an id, Studio logs one console warning and still merges them. Duplicate ids are not refused. Each script or stylesheet is added to the page once (a URL given as a string and as `{ src }` or `{ href }` is one asset, while an attribute that differs, such as `async`, makes another); one whose request fails is requested again when a later registration lists it.
+    * `importPlugin` loads the legacy `craftercms.libs` global only for plugins that need it. Before importing, it reads the plugin's manifest, unless the global is already loaded. A missing, invalid or unanswered manifest (10 s) means the plugin needs it.
+    * `fetchPluginStamp`, `forgetPluginStamps`, `ensureLegacyGlobalFor` and `PluginStamp` are exported for Studio's own use (`@internal`), not as plugin API. Manifests are read once per entry file until Plugin Management installs or uninstalls a plugin.
   * Moved Uppy-backed upload helpers out of `content` into `contentUpload` so consumers can import content APIs without pulling Uppy into their module graph.
     * No longer exported from `@craftercms/studio-ui/services/content`: `createFileUpload`, `uploadBlob`, `uploadDataUrl`, `uploadToS3`, `uploadToWebDAV`.
     * Import these from `@craftercms/studio-ui/services/contentUpload` instead. Do not re-export them from `services/content` (that would restore the Uppy dependency path).
@@ -174,7 +187,7 @@
     * Updated `historyDialogUpdate` action type to `UPDATE_HISTORY_DIALOG`.
     * Removed `fetchDeleteDependencies`, `fetchDeleteDependenciesComplete`, `fetchDeleteDependenciesFailed` actions.
     * Updated `newContentCreationComplete` action payload to be `{ item: ContentItem; redirectUrl: string }`.
-    * Removed `closeEditDialog`, `editDialogClosed` and `updateEditDialogConfig` actions. `showEditDialog` remains exported from `actions/preview` and handles `SHOW_EDIT_DIALOG`; dispatching it opens `craftercms.components.FormsEngineDialog` through `showContentFormAction`.
+    * Removed `closeEditDialog`, `editDialogClosed` and `updateEditDialogConfig` actions. `showEditDialog` (`SHOW_EDIT_DIALOG`) is kept, deprecated for removal in 6.0, and also exported from `actions/preview` (#9655). Dispatching it on Studio's store, or posting it from the preview page to Studio's window, opens `craftercms.components.FormsEngineDialog` for its `path` (read-only with `readonly`) through `showContentForm`. Its `onSaveSuccess` and `onClose` callbacks may be functions or actions; the FE1 dialog fields (`open`, `isMinimized`, `inProgress`, `pendingChanges`, `isSubmitting`, `disableHeader`, `dialogId`, `isHidden`) are ignored. Callbacks are not taken from posted messages. New code should use `openContentForm` from `utils/dialogs` to edit or view an existing item. To create new content (`isNewContent`), it should dispatch `showContentForm` from `utils/system`.
     * Updated `fetchRenameAssetDependants` action payload to be `{ path: string; dialogId: string }`.
     * Updated `updateSingleFileUploadDialog` action payload to be `Partial<CreateFileStateProps>`
     * Created `updateLauncher` action.
@@ -207,7 +220,7 @@
   * Updated `Clipboard` interface: removed `paths` property, added `includeChildren` property.
 * [common-api.js]
   * Removed `CStudioAuthoring.Operations.uploadCMISAsset` and `CStudioAuthoring.Operations.openCMISUploadDialog`.
-  * Removed legacy Forms Engine entry points: `CStudioAuthoring.Operations.openContentWebForm`, `openContentWebFormWithPermission`, `openContentWebFormLegacyFormServer`, `performSimpleIceEdit`, `createNewContent`, `createNewContentForType`, `editContent`, `viewContent`, `addMetadata`; `CStudioAuthoring.Service.reorderServiceCreatePanel`; and `CStudioAuthoring.Utils.form` (`getPluginInfo`, `getPluginError`). Use `showContentFormAction` / `craftercms.components.FormsEngineDialog` instead.
+  * Removed legacy Forms Engine entry points: `CStudioAuthoring.Operations.openContentWebForm`, `openContentWebFormWithPermission`, `openContentWebFormLegacyFormServer`, `performSimpleIceEdit`, `createNewContent`, `createNewContentForType`, `editContent`, `viewContent`, `addMetadata`; `CStudioAuthoring.Service.reorderServiceCreatePanel`; and `CStudioAuthoring.Utils.form` (`getPluginInfo`, `getPluginError`). Use `showContentForm` / `craftercms.components.FormsEngineDialog` instead.
   * Removed `CStudioAuthoring.ChildFormManager` and `CStudioAuthoring.InContextEdit`.
   * Removed `CStudioAuthoring.Constants.CONTROL_URL` and `CStudioAuthoring.Constants.DATASOURCE_URL` (legacy FE1 control/datasource script roots).
 * Removed the legacy Forms Engine runtime (`forms-engine.js`, `cstudio-forms` controls/datasources) and Type Builder (`content-types.js`, content-type-propsheet). Custom FE1 controls/datasources and the legacy Type Builder no longer load.

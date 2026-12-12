@@ -2,11 +2,16 @@
 	"name": "@craftercms/studio-ui",
 	"description": "Services, components, models & utils to build CrafterCMS authoring extensions.",
 	"version": "6.0.0-alpha.0",
+	"craftercms": {
+		"productVersions": [
+			"5.0"
+		]
+	},
 	"private": true,
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/app/src"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/app/src"
 	},
 	"keywords": [
 		"content management",
@@ -62,6 +67,7 @@
 		"@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
 		"@base-ui-components/react": "^1.0.0-rc.0",
 		"@craftercms/uppy": "workspace:^",
+		"@emotion/cache": "^11.14.0",
 		"@emotion/css": "^11.13.5",
 		"@emotion/react": "^11.14.0",
 		"@emotion/styled": "^11.14.1",
@@ -69,6 +75,7 @@
 		"@mui/icons-material": "^9.5.0",
 		"@mui/lab": "9.0.0-beta.10",
 		"@mui/material": "^9.5.0",
+		"@mui/system": "^9.5.0",
 		"@mui/utils": "^9.5.0",
 		"@mui/x-data-grid": "^9.17.0",
 		"@mui/x-date-pickers": "^9.17.0",
@@ -149,6 +156,7 @@
 		"@vitejs/plugin-react-swc": "^4.3.3",
 		"babel-plugin-formatjs": "^13.0.10",
 		"build-if-changed": "^1.5.5",
+		"enhanced-resolve": "^5.26.0",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.14.0",
 		"eslint-plugin-formatjs": "^8.1.3",
