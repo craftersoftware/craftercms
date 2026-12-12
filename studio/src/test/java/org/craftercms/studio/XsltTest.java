@@ -64,7 +64,6 @@ public class XsltTest {
 
 	private enum Scenario {
 		XSLT,
-		SHIPPED_SITE_CONFIG_TOOLS,
 		SHIPPED_SITE_CONFIG,
 		SITE_CONFIG_V10_CHAIN,
 		UI_PIPELINE,
@@ -111,7 +110,6 @@ public class XsltTest {
 		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
 		addXsltCases(rows, "contentCreatePermissionTest", contentCreatePermissionTestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
-		addScenario(rows, "shippedSiteConfigToolsRemoveLegacyContentTypesTool", Scenario.SHIPPED_SITE_CONFIG_TOOLS);
 		addScenario(rows, "shippedSiteConfigOmitsUnusedElements", Scenario.SHIPPED_SITE_CONFIG);
 		addScenario(rows, "cleanedVersion10SiteConfigUpgradeChain", Scenario.SITE_CONFIG_V10_CHAIN);
 		addScenario(rows, "uiPipelineContinuesFrom4500ThroughContentTypeManagement", Scenario.UI_PIPELINE);
@@ -138,7 +136,6 @@ public class XsltTest {
 	public void execute() throws Exception {
 		switch (scenario) {
 			case XSLT -> testXsltTemplate(template, content, expected, params);
-			case SHIPPED_SITE_CONFIG_TOOLS -> shippedSiteConfigToolsRemoveLegacyContentTypesTool();
 			case SHIPPED_SITE_CONFIG -> shippedSiteConfigOmitsUnusedElements();
 			case SITE_CONFIG_V10_CHAIN -> cleanedVersion10SiteConfigUpgradeChain();
 			case UI_PIPELINE -> uiPipelineContinuesFrom4500ThroughContentTypeManagement();
@@ -923,31 +920,6 @@ public class XsltTest {
 	}
 
 	/**
-	 * Shipped blueprints and the sample are already at the post-migration version, so new sites do not
-	 * run the 4.0.6 to 4.0.7 step. The XSLT version element is updated by the upgrade manager, not the template.
-	 */
-	public void shippedSiteConfigToolsRemoveLegacyContentTypesTool() throws Exception {
-		String[] blueprints = {
-			"repo-bootstrap/global/blueprints/1000_website_editorial/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/2000_headless_store/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/4000_empty/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/5000_headless_blog/config/studio/administration/site-config-tools.xml"
-		};
-		for (String path : blueprints) {
-			Set<String> toolNames = toolNames(path);
-			assertEquals(version(path), "4.0.7", path);
-			assertTrue(toolNames.isEmpty(), path + " still declares tools: " + toolNames);
-		}
-
-		String sample = "repo-bootstrap/global/configuration/samples/sample-site-config-tools.xml";
-		Set<String> sampleTools = toolNames(sample);
-		assertEquals(version(sample), "4.0.7", sample);
-		assertFalse(sampleTools.contains("content-types"), sample);
-		assertTrue(sampleTools.contains("encrypt-tool"), sample);
-		assertTrue(sampleTools.contains("plugin-management"), sample);
-	}
-
-	/**
 	 * New sites ship without the unused site-config blocks and without the legacy staging flag, so
 	 * creation does not need the 5.0.0.0 to 5.0.0.2 steps to remove them. The four blueprints are
 	 * already at 5.0.0.2. The sample is not a versioned site file.
@@ -1487,22 +1459,6 @@ public class XsltTest {
 	private String version(String path) throws Exception {
 		Document document = parseXml(path);
 		return document.getElementsByTagName("version").item(0).getTextContent().trim();
-	}
-
-	private Set<String> toolNames(String path) throws Exception {
-		Document document = parseXml(path);
-		NodeList tools = document.getElementsByTagName("tool");
-		Set<String> names = new HashSet<>();
-		for (int i = 0; i < tools.getLength(); i++) {
-			NodeList children = tools.item(i).getChildNodes();
-			for (int j = 0; j < children.getLength(); j++) {
-				Node child = children.item(j);
-				if (child instanceof Element && "name".equals(child.getNodeName())) {
-					names.add(child.getTextContent().trim());
-				}
-			}
-		}
-		return names;
 	}
 
 	private Document parseXml(String path) throws Exception {

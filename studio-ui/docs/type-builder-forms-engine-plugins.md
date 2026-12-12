@@ -53,6 +53,8 @@ Historically:
 - `form-datasource` adds a `<datasource>` there
 - modern UI widgets add `<widget>` declarations to `ui.xml`
 
+The legacy admin console that read `site-config-tools.xml` (`cstudio-admin/base.js`) has been removed; blueprints no longer ship that file. Since [#9277](https://github.com/craftersoftware/craftercms/issues/9277), `form-control` / `form-datasource` installs wire into the `ui.xml` Type Builder catalog (see below). Entries that earlier installs wrote to `site-config-tools.xml` are not moved, so the new TB doesn't show them until they are migrated.
+
 #### Current wiring targets
 
 - `form-control` appends its element under `//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls` in `ui.xml` (`control.xslt`)
