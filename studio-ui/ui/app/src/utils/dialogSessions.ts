@@ -227,9 +227,13 @@ export type ContentFormItemFetcher = (site: string, path: string) => Promise<Con
 
 const fetchItem: ContentFormItemFetcher = (site, path) => firstValueFrom(fetchContentItem(site, path));
 
-/** What the content form's check hands to `open`: the site it checked on, and why the form can't open there, if so. */
+/**
+ * What the content form's check hands to `open`: the site and the options it checked (a copy, so the caller can't change
+ * what the form opens once the check is done), and why the form can't open there, if so.
+ */
 interface ContentFormCheck {
 	site: string;
+	options: OpenContentFormOptions;
 	failure?: ContentFormError;
 }
 
@@ -287,20 +291,32 @@ export function createContentFormHelper(
 			// Without Studio there is no form to open; `openDialog` resolves as dismissed, like every helper.
 			if (!state) return undefined;
 			const site = state.sites.active;
-			return { site, failure: await contentFormFailure(fetch, site, options, state.user?.username) };
+			// The plugin's options object is its own and may change while the item is fetched; the form must open the item
+			// that was checked, with the `readonly` the edit and lock rules were applied for.
+			const checkedOptions: OpenContentFormOptions = {
+				path: options.path,
+				readonly: options.readonly,
+				selectedFields: options.selectedFields?.slice()
+			};
+			return {
+				site,
+				options: checkedOptions,
+				failure: await contentFormFailure(fetch, site, checkedOptions, state.user?.username)
+			};
 		},
 		// Throwing here rejects the promise (`openDialog` builds the actions inside the promise's executor).
 		open: (props, session, state, checked) => {
 			if (checked && checked.site !== state.sites.active) return [];
 			if (checked?.failure) throw checked.failure;
+			const form = checked?.options ?? props;
 			return pushDialog({
 				...showContentForm({
-					path: props.path,
-					readonly: props.readonly,
-					selectedFields: props.selectedFields,
+					path: form.path,
+					readonly: form.readonly,
+					selectedFields: form.selectedFields,
 					authoringBase: state.env.authoringBase,
 					site: state.sites.active,
-					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? props.path })
+					onSaveSuccess: (saved) => session.setResult({ saved: true, path: saved?.path ?? form.path })
 				}).payload,
 				id: session.id
 			});

@@ -246,8 +246,9 @@ describe('dialog helpers: each resolves exactly once', () => {
 			// The 404 is about the item on the site that was checked, which the user has left: it no longer applies (D-61).
 			const { store, fetch } = siteSwitchingStore('other', 404);
 			const { promise } = await open('openContentFormHelper', { path: item.path }, store, fetch);
-			assert.equal(await promise, undefined);
+			// Checked before awaiting: a form that did open would keep the promise pending.
 			assert.equal(store.getState().dialogStack.ids.length, 0);
+			assert.equal(await promise, undefined);
 		});
 
 		it('still rejects a failed check when the site did not change', async () => {
@@ -269,6 +270,23 @@ describe('dialog helpers: each resolves exactly once', () => {
 			};
 			await open('openContentFormHelper', { path: item.path }, store, fetch);
 			assert.equal(store.getState().dialogStack.ids.length, 1);
+		});
+
+		it('opens the item and mode that were checked when the caller changes its options during the check', async () => {
+			// The plugin keeps its options object; the edit and lock rules were applied to the item it named, as it asked
+			// (writable), so that is what must open, not what the object holds once the fetch settled.
+			const options = { path: item.path, readonly: false, selectedFields: ['title_t'] };
+			const fetch = async () => {
+				options.path = '/site/website/other.xml';
+				options.readonly = true;
+				options.selectedFields.push('body_html');
+				return editable as never;
+			};
+			const { props } = await open('openContentFormHelper', options, createStore(), fetch);
+			const form = props.formProps as unknown as { update: { path: string }; readonly: boolean; fieldIds: string[] };
+			assert.equal(form.update.path, item.path);
+			assert.equal(form.readonly, false);
+			assert.deepEqual(form.fieldIds, ['title_t']);
 		});
 
 		it('opens the form on the active site when it is unchanged after the check', async () => {
