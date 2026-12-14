@@ -26,7 +26,11 @@ import { showErrorDialog } from '../../state/actions/dialogs';
 import translations from './translations';
 import { batchActions } from '../../state/actions/misc';
 import { fetchContentTypes } from '../../state/actions/preview';
-import { fetchContentByCommitId, fetchItemHistory as getContentHistory, revertTo as revertToService } from '../../services/content';
+import {
+	fetchContentByCommitId,
+	fetchItemHistory as getContentHistory,
+	revertTo as revertToService
+} from '../../services/content';
 import { fetchHistory as getConfigurationHistory } from '../../services/configuration';
 import { getEditorMode, isImage, isPreviewable } from '../PathNavigator/utils';
 import { revertContentComplete } from '../../state/actions/versions';
@@ -106,10 +110,10 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		if (!site || !targetPath) return;
 		fetchSubscriptionRef.current?.unsubscribe();
 		setIsFetching(true);
-		const service = isConfig
+		const service$ = isConfig
 			? getConfigurationHistory(site, targetPath, environment, module)
 			: getContentHistory(site, targetPath);
-		fetchSubscriptionRef.current = service.subscribe({
+		fetchSubscriptionRef.current = service$.subscribe({
 			next: (items) => {
 				setAllVersions(items);
 				setIsFetching(false);
