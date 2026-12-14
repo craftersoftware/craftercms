@@ -84,6 +84,7 @@ const { default: CrafterThemeProvider } = await import('../CrafterThemeProvider/
 const { LoginViewContainer } = await import('./LoginView.tsx');
 const { loginDialogPaperAlpha, loginDialogPaperProps } = await import('./loginDialogPaper.ts');
 const palette = (await import('../../styles/palette.ts')).default;
+const { focusRingOffset, focusRingWidth } = await import('../../styles/focusRing.ts');
 
 interface Rgb {
 	r: number;
@@ -228,6 +229,17 @@ async function renderSignIn(mode: 'light' | 'dark') {
 		/@supports\s*\(\s*justify-content:\s*safe center\s*\)\s*\{[^}]*[^-a-zA-Z]justify-content:\s*safe center/,
 		'missing @supports (justify-content: safe center)'
 	);
+	// Focus scrolls a button's border box to the viewport edge. This margin is what keeps the ring
+	// inside. A computed style of `0` still passes if the declaration is gone.
+	const scrollMargin = focusRingWidth + focusRingOffset;
+	assert.match(
+		css,
+		new RegExp(`\\.MuiButtonBase-root\\s*\\{[^}]*scroll-margin-block:\\s*${scrollMargin}px`),
+		'missing dialog scroll-margin-block'
+	);
+	// A 300px floor at 320 CSS px forces horizontal overflow. The sheet drops the calc() wrapper, so
+	// the inserted declaration is `min(300px, 100% - 64px)`. A bare `min-width:300px` does not match.
+	assert.match(css, /min-width:\s*min\(\s*300px\s*,\s*100%\s*-\s*64px\s*\)/, 'missing panel min() width');
 	return { theme, paper };
 }
 
