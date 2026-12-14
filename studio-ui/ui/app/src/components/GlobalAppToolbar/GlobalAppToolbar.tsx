@@ -26,6 +26,16 @@ import { GLOBAL_APP_REFLOW_QUERY, GLOBAL_APP_SIDEBAR_ID } from '../GlobalApp/glo
 import { PartialSxRecord } from '../../models';
 import Box from '@mui/material/Box';
 import { typographyClasses } from '@mui/material';
+import { SxProps } from '@mui/system';
+import { Theme } from '@mui/material/styles';
+
+/** One sx level. MUI maps only the top of an sx array, so a caller's array must be spread in. */
+function sxItems(sx: SxProps<Theme> | undefined): SxProps<Theme>[] {
+	if (sx == null) {
+		return [];
+	}
+	return Array.isArray(sx) ? sx : [sx];
+}
 
 export type GlobalAppToolbarClassKey =
 	ViewToolbarClassKey | 'headings' | 'subtitle' | 'leftContent' | 'rightContent' | 'ellipsis';
@@ -79,7 +89,7 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 			sxs={{
 				appBar: sxs?.appBar,
 				toolbar: [
-					sxs?.toolbar,
+					...sxItems(sxs?.toolbar),
 					{
 						// The projects toolbar (title, Create Project, view toggle) does not fit on one line below sm.
 						[GLOBAL_APP_REFLOW_QUERY]: {
@@ -125,7 +135,7 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 								whiteSpace: 'nowrap'
 							}
 						},
-						sxs?.headings,
+						...sxItems(sxs?.headings),
 						{
 							[GLOBAL_APP_REFLOW_QUERY]: {
 								// Shrink and ellipsis instead of widening the page. Don't grow, so a short title
@@ -174,7 +184,7 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 						alignItems: 'center',
 						whiteSpace: 'nowrap'
 					},
-					sxs?.leftContent,
+					...sxItems(sxs?.leftContent),
 					{
 						[GLOBAL_APP_REFLOW_QUERY]: {
 							maxWidth: '100%',

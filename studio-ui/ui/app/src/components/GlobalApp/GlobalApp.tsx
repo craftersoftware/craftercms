@@ -187,6 +187,10 @@ function GlobalSidebarNav({ onNavigate }: { onNavigate?(): void }) {
 			onClick={
 				onNavigate
 					? (event) => {
+							// Modified and non-primary clicks open the link elsewhere. Stay on this page.
+							if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+								return;
+							}
 							const target = event.target;
 							if (target instanceof Element && target.closest('a')) {
 								onNavigate();

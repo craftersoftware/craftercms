@@ -303,6 +303,26 @@ describe('GlobalApp temporary drawer below sm', () => {
 		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
 	});
 
+	it('leaves the drawer open when a nav link is Ctrl-clicked', async () => {
+		window.localStorage.setItem(STORAGE_KEY, 'true');
+		await renderShell(true);
+		const toggle = toggleButton();
+		await act(async () => {
+			toggle.click();
+		});
+		const link = sidebar()?.querySelector('a');
+		assert.ok(link);
+		await act(async () => {
+			link.focus();
+			link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+			link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, button: 0 }));
+		});
+		assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+		assert.notEqual(document.activeElement?.id, 'studioMainContent');
+		assert.equal(sidebar()?.contains(document.activeElement), true);
+		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+	});
+
 	it('returns to the persistent drawer across sm, then starts closed again', async () => {
 		window.localStorage.setItem(STORAGE_KEY, 'true');
 		const { host, setNarrow } = await renderShell(true);
