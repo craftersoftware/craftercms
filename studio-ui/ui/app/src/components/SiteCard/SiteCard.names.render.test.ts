@@ -18,7 +18,8 @@
  * The description tooltip repeats the heading's own text. Without describeChild, MUI puts that text in an
  * aria-label, so the heading's name is the label instead of its contents. describeChild leaves the name as
  * the visible text. The title attribute MUI would set while the tip is closed is cleared, so the same text
- * is not also the description.
+ * is not also the description. The tip opens only when the subtitle is clipped, so a hover on text that
+ * already fits does not describe the heading with itself.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -76,25 +77,74 @@ async function render() {
 	return host;
 }
 
+function headingOf(host: HTMLElement) {
+	const heading = host.querySelector<HTMLElement>('h2.cardSubtitle');
+	assert.ok(heading, 'description heading');
+	return heading;
+}
+
+// jsdom has no layout. These stand in for a clipped or fitting subtitle.
+function setBox(el: HTMLElement, scroll: number, client: number, axis: 'width' | 'height') {
+	const scrollName = axis === 'width' ? 'scrollWidth' : 'scrollHeight';
+	const clientName = axis === 'width' ? 'clientWidth' : 'clientHeight';
+	Object.defineProperty(el, scrollName, { configurable: true, value: scroll });
+	Object.defineProperty(el, clientName, { configurable: true, value: client });
+}
+
+function assertNameIsTheText(heading: HTMLElement) {
+	assert.equal(heading.textContent, description);
+	assert.equal(heading.getAttribute('aria-label'), null);
+	assert.equal(heading.getAttribute('aria-labelledby'), null);
+	assert.equal(heading.hasAttribute('title'), false);
+}
+
+async function hover(heading: HTMLElement) {
+	await act(async () => {
+		heading.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+	});
+	// MUI waits enterDelay (100ms) before opening.
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 200));
+	});
+}
+
 describe('site card description name', () => {
-	it('names the description heading with its text and not a duplicate label', async () => {
+	it('names the description heading with its text and describes it only when the line is clipped', async () => {
 		const host = await render();
-		const heading = host.querySelector<HTMLElement>('h2.cardSubtitle');
-		assert.equal(heading?.textContent, description);
-		assert.equal(heading?.getAttribute('aria-label'), null);
-		assert.equal(heading?.getAttribute('aria-labelledby'), null);
-		assert.equal(heading?.hasAttribute('title'), false);
-		await act(async () => {
-			heading?.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
-		});
-		await act(async () => {
-			await new Promise((resolve) => setTimeout(resolve, 200));
-		});
+		const heading = headingOf(host);
+		assertNameIsTheText(heading);
+		// Line-clamp clips vertically. Widths match, so a scrollWidth-only check would miss this.
+		setBox(heading, 40, 20, 'height');
+		setBox(heading, 100, 100, 'width');
+		await hover(heading);
 		assert.equal(document.querySelectorAll('[role="tooltip"]').length, 1, 'the tooltip did not open');
-		assert.equal(heading?.getAttribute('aria-label'), null);
-		assert.equal(heading?.getAttribute('aria-labelledby'), null);
-		const describedBy = heading?.getAttribute('aria-describedby');
+		assert.equal(heading.getAttribute('aria-label'), null);
+		assert.equal(heading.getAttribute('aria-labelledby'), null);
+		assert.equal(heading.hasAttribute('title'), false);
+		const describedBy = heading.getAttribute('aria-describedby');
 		assert.ok(describedBy, 'the open tooltip does not describe the heading');
 		assert.equal(document.getElementById(describedBy)?.textContent, description);
+	});
+
+	it('opens for a subtitle that overflows sideways', async () => {
+		const host = await render();
+		const heading = headingOf(host);
+		setBox(heading, 200, 100, 'width');
+		setBox(heading, 20, 20, 'height');
+		await hover(heading);
+		assert.equal(document.querySelectorAll('[role="tooltip"]').length, 1, 'the tooltip did not open');
+		assert.equal(heading.getAttribute('aria-label'), null);
+		assert.equal(heading.textContent, description);
+	});
+
+	it('does not describe a subtitle that already fits', async () => {
+		const host = await render();
+		const heading = headingOf(host);
+		setBox(heading, 100, 100, 'width');
+		setBox(heading, 20, 20, 'height');
+		await hover(heading);
+		assert.equal(document.querySelector('[role="tooltip"]'), null, 'hover opened the tooltip');
+		assert.equal(heading.getAttribute('aria-describedby'), null);
+		assertNameIsTheText(heading);
 	});
 });
