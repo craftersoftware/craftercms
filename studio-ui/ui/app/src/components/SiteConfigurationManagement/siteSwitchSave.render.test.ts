@@ -175,8 +175,15 @@ afterEach(async () => {
 	}
 	FakeXHR.requests.length = 0;
 	editors.length = 0;
+	dispatched.length = 0;
 	sessionStorage.clear();
 });
+
+/** Every action the test store received. */
+const dispatched: Array<{
+	type: string;
+	payload?: { component?: string; props?: { error?: { code?: number; message?: string } } };
+}> = [];
 
 function createStore() {
 	return configureStore({
@@ -185,6 +192,10 @@ function createStore() {
 				state = { active: SITE_A, byId: { [SITE_A]: { id: SITE_A }, [SITE_B]: { id: SITE_B } } },
 				action: { type: string; payload?: string }
 			) => (action.type === 'test/changeSite' ? { ...state, active: action.payload } : state),
+			log: (state = null, action: { type: string }) => {
+				dispatched.push(action);
+				return state;
+			},
 			env: (state = { authoringBase: '/studio' }) => state,
 			user: (state = { username: 'ann' }) => state,
 			uiConfig: (state = { locale: { localeCode: 'en-US' } }) => state
@@ -283,7 +294,7 @@ describe('configuration save after the project changes', () => {
 });
 
 describe('configuration save completion', () => {
-	async function mountTool(store: ReturnType<typeof createStore>) {
+	async function mountTool(store: ReturnType<typeof createStore>, props: Record<string, unknown> = {}) {
 		const host = document.createElement('div');
 		document.body.appendChild(host);
 		const root = createRoot(host);
@@ -298,7 +309,7 @@ describe('configuration save completion', () => {
 						React.createElement(
 							ThemeProvider,
 							{ theme: createTheme() },
-							React.createElement(SiteConfigurationManagement, { embedded: true })
+							React.createElement(SiteConfigurationManagement, { embedded: true, ...props })
 						)
 					)
 				)
@@ -513,6 +524,53 @@ describe('configuration save completion', () => {
 		assert.equal(saveButton(host).disabled, false);
 		await act(async () => editors.at(-1).setValue(restoredText));
 		assert.equal(saveButton(host).disabled, true, 'back to the restored text, which is the baseline');
+	});
+
+	it('opens the error dialog with the status when a write fails without a response body', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const host = await mountTool(createStore());
+		await act(async () => editors.at(-1).setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		await fail(isWrite, null, 502);
+		await flush();
+
+		const dialog = dispatched.find((action) => String(action.payload?.component).endsWith('ErrorDialog'));
+		assert.ok(dialog, 'an error dialog opens');
+		assert.equal(dialog.payload?.props?.error?.code, 502);
+		assert.ok(dialog.payload?.props?.error?.message, 'the dialog says that something went wrong');
+	});
+
+	it('keeps reporting a write in flight until the last write of any session is done', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const store = createStore();
+		const states: Array<{ isSubmitting?: boolean }> = [];
+		const host = await mountTool(store, { onSubmittingAndOrPendingChange: (state) => states.push(state) });
+		await act(async () => editors.at(-1).setValue(savedXml));
+		await act(async () => saveButton(host).click());
+
+		// Project B loads and saves while project A's write is pending.
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_B }));
+		await flush();
+		await answer(isConfigRead(SITE_B, 'site-config.xml'), { content: xmlB });
+		await flush();
+		await act(async () => editors.at(-1).setValue(editedXmlB));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 2);
+
+		states.length = 0;
+		await answer((request) => isWrite(request) && request.url.includes(`/${SITE_A}/`), {});
+		await flush();
+		assert.ok(
+			!states.some((state) => state.isSubmitting === false),
+			"project A's write completing does not end the submitting state while project B's write is pending"
+		);
+
+		await answer((request) => isWrite(request) && request.url.includes(`/${SITE_B}/`), {});
+		await flush();
+		assert.ok(
+			states.some((state) => state.isSubmitting === false),
+			'the last write reports it is done'
+		);
 	});
 
 	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {

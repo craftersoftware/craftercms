@@ -676,7 +676,8 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 								savedXmlRef.current = content;
 								setDisabledSaveButton(false);
 								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: true });
-							} else {
+							} else if (writeInFlightRef.current === null) {
+								// A write of a newer editing session may still be in flight, which keeps the tool submitting.
 								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
 							}
 						}
@@ -684,8 +685,11 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					error: (error) => {
 						// Reset before anything that can throw. A gateway error or a network failure has no parsed body.
 						if (writeInFlightRef.current === savedEditorSession) writeInFlightRef.current = null;
-						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
-						dispatch(pushErrorDialog({ props: { error: error?.response?.response } }));
+						if (writeInFlightRef.current === null) {
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+						}
+						// Without a parsed body this is still an error with the status, so the dialog says that the save failed.
+						dispatch(pushErrorDialog({ props: { error: extractErrorPayload(error) } }));
 					}
 				});
 			} else {
