@@ -1456,7 +1456,7 @@
 	"usersGrid.emptyStateMessage": "Keine Benutzer gefunden",
 	"usoL4u": "Zu Schritt {step} wechseln",
 	"uUDyk/": "Suche freigegeben zulassen",
-	"uW1KpR": "Wie lange Benachrichtigungen auf dem Bildschirm sichtbar bleiben, bevor sie automatisch geschlossen werden. Sie erscheinen, wenn Sie speichern, veröffentlichen oder andere Aktionen abschließen. Sie können sie jederzeit über die Schaltfläche zum Schließen ausblenden.",
+	"uW1KpR": "Wie lange Benachrichtigungen auf dem Bildschirm sichtbar bleiben, bevor sie automatisch geschlossen werden. Diese erscheinen, wenn Sie speichern, veröffentlichen oder andere Aktionen abschließen. Sie können sie jederzeit über die Schaltfläche zum Schließen ausblenden.",
 	"UxTJRa": "Projekte",
 	"V+xkxd": "Dieser Dialog konnte nicht geladen werden. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
 	"validations.itemLocked": "Das Element ist bereits von {lockOwner}gesperrt. Bitte versuchen Sie es später erneut.",
