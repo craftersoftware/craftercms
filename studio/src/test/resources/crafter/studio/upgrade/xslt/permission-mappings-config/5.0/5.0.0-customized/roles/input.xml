@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>cancel_publish</permission>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish</permission>
+                <permission>content_read</permission>
+                <permission>read_configuration</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer-no-wildcard-rule">
+        <rule regex="/site/.*">
+            <allowed-permissions><permission>content_read</permission></allowed-permissions>
+        </rule>
+    </role>
+    <role name="publisher">
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>publish</permission>
+                <permission>cancel_publish</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions><permission>content_write</permission></allowed-permissions>
+        </rule>
+    </role>
+    <role name="custom-publisher">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>content_search</permission>
+                <permission>publish_status</permission>
+                <permission>list_plugins</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="custom-reader">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="admin">
+        <rule regex="/site/.*">
+            <allowed-permissions><permission>cancel_publish</permission></allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>publish</permission>
+                <permission>cancel_publish</permission>
+                <permission>publish_by_commits</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>content_search</permission>
+                <permission>publish_status</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

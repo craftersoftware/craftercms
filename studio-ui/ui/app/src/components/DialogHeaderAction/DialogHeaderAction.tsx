@@ -37,7 +37,7 @@ export function DialogHeaderAction(props: DialogHeaderActionProps) {
 			children={text}
 		/>
 	) : (
-		<IconButton size="large" children={<SystemIcon icon={icon} />} {...rest} disabled={disabled} />
+		<IconButton size="large" aria-label={tooltip} children={<SystemIcon icon={icon} />} {...rest} disabled={disabled} />
 	);
 	return tooltip ? <Tooltip title={disabled ? '' : tooltip} children={button} /> : button;
 }

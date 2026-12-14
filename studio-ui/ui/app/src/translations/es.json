@@ -1057,6 +1057,7 @@
 	"publishingStatusMessages.publishingMessage": "Publicar elementos. Publicado {numberOfItems} {numberOfItems, plural, one {item} other {items}} de {totalItems} a {publishingTarget}. La identificación del paquete es {submissionId}.",
 	"publishingStatusMessages.publishingStatus": "Estado de publicación",
 	"publishingStatusMessages.queuedMessage": "Los elementos están programados para su publicación.",
+	"KtXVpD": "No se pudo actualizar el estado de publicación.",
 	"publishingStatusMessages.stoppedMessage": "Un administrador detuvo al editor.",
 	"publishOnDemand.formPathExample": "e.g. /site/website/about/index.xml",
 	"publishOnDemand.formPathExamplePreview": "Puede ingresar varios separados por comas",
@@ -1256,11 +1257,8 @@
 	"siteConfig.controlNotAvailable": "Control no disponible",
 	"siteConfig.insertExpressionMessage": "Insertar expresión",
 	"siteConfig.invalidNumber": "\"{value}\" no es un número válido.",
-	"siteConfig.landingMessage": "Por favor, elija una herramienta de la izquierda.",
-	"siteConfig.loadModuleError": "No se puede cargar \"{tool}\". Compruebe la configuración de las herramientas del proyecto.",
 	"siteConfig.postfixes": "Sufijos",
 	"siteConfig.switchToMessage": "Cambiar a {type}",
-	"siteConfig.toolNotFound": "No se encontró la herramienta \"{tool}\".",
 	"siteConfigurationManagement.activeEnvironment": "Entorno {environment}",
 	"siteConfigurationManagement.configurationFiles": "Archivos de configuración",
 	"siteConfigurationManagement.confTabAssetProcessing": "Procesamiento de activos",
@@ -1798,5 +1796,6 @@
 	"B2Na3Q": "Seleccionar ruta",
 	"zFHoFZ": "Alternar sección",
 	"JNpzUr": "Más acciones de la parte izquierda de la barra de herramientas",
-	"ssyQFl": "Más acciones de la parte derecha de la barra de herramientas"
+	"ssyQFl": "Más acciones de la parte derecha de la barra de herramientas",
+	"fR05cC": "No tienes permiso para renombrar o mover este elemento a \"{path}\"."
 }
