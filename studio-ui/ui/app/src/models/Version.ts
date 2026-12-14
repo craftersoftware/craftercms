@@ -26,8 +26,3 @@ export interface ItemHistoryEntry {
 	revertible: boolean;
 	versionNumber: string;
 }
-
-export interface FetchContentVersion {
-	path: string;
-	versionNumber: string;
-}

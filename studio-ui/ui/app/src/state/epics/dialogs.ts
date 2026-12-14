@@ -20,17 +20,13 @@ import { EMPTY, of } from 'rxjs';
 import { camelize, dasherize } from '../../utils/string';
 import {
 	closeCodeEditorDialog,
-	fetchContentVersion,
-	fetchContentVersionComplete,
-	fetchContentVersionFailed,
 	newContentCreationComplete,
 	popCodeEditorDialog,
 	showCodeEditorDialog,
 	showPreviewDialog,
 	updatePreviewDialog
 } from '../actions/dialogs';
-import { fetchContentXML, fetchItemVersion } from '../../services/content';
-import { catchAjaxError } from '../../utils/ajax';
+import { fetchContentXML } from '../../services/content';
 import { batchActions } from '../actions/misc';
 import { changeCurrentUrl, requestWorkflowCancellationDialogOnResult } from '../actions/preview';
 import { CrafterCMSEpic } from '../store';
@@ -56,19 +52,6 @@ function getDialogActionNameFromType(type: string): string {
 }
 
 const dialogEpics: CrafterCMSEpic[] = [
-	// region fetchContentVersion
-	(action$, state$) =>
-		action$.pipe(
-			ofType(fetchContentVersion.type),
-			withLatestFrom(state$),
-			switchMap(([{ payload }, state]) =>
-				fetchItemVersion(state.sites.active, payload.path, payload.versionNumber).pipe(
-					map(fetchContentVersionComplete),
-					catchAjaxError(fetchContentVersionFailed)
-				)
-			)
-		),
-	// endregion
 	// region newContentCreationComplete
 	(action$) =>
 		action$.pipe(

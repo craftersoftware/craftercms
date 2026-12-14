@@ -16,7 +16,6 @@
 
 import { createAction } from '@reduxjs/toolkit';
 import StandardAction from '../../models/StandardAction';
-import { FetchContentVersion } from '../../models/Version';
 import { NewContentDialogStateProps } from '../../components/NewContentDialog/utils';
 import { PathSelectionDialogStateProps } from '../../components/PathSelectionDialog/PathSelectionDialog';
 import { ItemMenuStateProps } from '../../components/ItemActionsMenu';
@@ -66,12 +65,6 @@ export const showViewVersionDialog =
 	/*#__PURE__*/ createAction<Partial<ViewVersionDialogStateProps>>('SHOW_VIEW_VERSION_DIALOG');
 export const closeViewVersionDialog = /*#__PURE__*/ createAction<StandardAction>('CLOSE_VIEW_VERSION_DIALOG');
 export const viewVersionDialogClosed = /*#__PURE__*/ createAction<StandardAction>('VERSION_DIALOG_CLOSED');
-// endregion
-
-// region Fetch content
-export const fetchContentVersion = /*#__PURE__*/ createAction<FetchContentVersion>('FETCH_CONTENT_VERSION');
-export const fetchContentVersionComplete = /*#__PURE__*/ createAction<any>('FETCH_CONTENT_VERSION_COMPLETE');
-export const fetchContentVersionFailed = /*#__PURE__*/ createAction<any>('FETCH_CONTENT_VERSION_FAILED');
 // endregion
 
 // region Compare Versions

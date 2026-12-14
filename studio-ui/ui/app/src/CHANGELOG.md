@@ -4,7 +4,11 @@
 * [GlobalDialogManager]
   * Removed the `minimizedTabs` dialog state slice (`state.dialogs.minimizedTabs`) and the static minimized tabs mount. Minimized dialogs are shown by their own `MinimizedBar`.
   * Removed the `useMinimizeTab` hook and the `pushTab`, `popTab` and `updateTab` actions.
+  * Removed the `history`, `viewVersion`, `compareVersions` and `itemMenu` slices from `state.dialogs`. `SHOW_ITEM_MENU` still opens `ItemActionsMenu` on the dialog stack. `SHOW_HISTORY_DIALOG` and `SHOW_COMPARE_VERSIONS_DIALOG` still open their dialogs.
+  * `SHOW_VIEW_VERSION_DIALOG` no longer opens a dialog or writes state.
+  * Removed `FETCH_CONTENT_VERSION`, `FETCH_CONTENT_VERSION_COMPLETE` and `FETCH_CONTENT_VERSION_FAILED`, and the `FetchContentVersion` type. Dispatching them has no effect. `ViewVersionDialog` loads its own version.
 * [versions] Removed the `versions` state slice (`state.versions`) and its actions and epics in `state/actions/versions.ts` and `state/epics/itemVersions.ts`, including `fetchItemVersions`, `compareBothVersions`, `compareToPreviousVersion`, `revertContent`, `revertToPreviousVersion`, `versionsChangePage`, `versionsChangeLimit`, `versionsChangeItem` and `resetVersionsState`. Only `revertContentComplete` remains.
+  * `FETCH_ITEM_VERSIONS` is no longer handled. `common-api.js` still dispatches it, and that dispatch has no effect.
   * `HistoryDialog` and `CompareVersionsDialog` no longer take a `versionsBranch` prop. They load their own data from the props they are given: `item`, `rootPath`, `isConfig`, `environment` and `module` for `HistoryDialog`, and `item` and `versions` for `CompareVersionsDialog`.
   * The `VersionsStateProps` and `CompareVersionsBranch` types have been removed from `models/Version.ts`.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
