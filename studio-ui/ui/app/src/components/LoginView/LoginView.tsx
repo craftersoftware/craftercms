@@ -173,8 +173,8 @@ function LoginView(props: SubViewProps) {
 	} = props;
 	const [username, setUsername] = useState(() => localStorage.getItem('username') ?? '');
 	const [password, setPassword] = useState('');
-	// Present on the first layout, so autofocus scrolls the username field once the banner
-	// is already taking space. Adding the banner afterwards leaves the field below the fold.
+	// The banner's box is in the first layout, so autofocus scrolls the username field with
+	// that height already taken. HeaderView withholds the alert role until after mount.
 	const qsError = queryString.parse(window.location.search).error;
 	const rejectedCredentials = Boolean(qsError) && !lockedErrorMessage;
 	const [error, setError] = useState(() =>
@@ -514,17 +514,23 @@ function HeaderView({
 	introMessage?: React.ReactNode;
 	classes?: { errorMessage?: string; recoverInfoMessage?: string };
 }) {
-	// `key` replaces the node when this switches between the intro and the alert. The same
-	// element type without a key reuses the node and only updates attributes, which is not an
-	// insertion. A lock alert's visible text is the message. The starting duration is visually
-	// hidden inside the alert so it is announced once. The sibling is the visual countdown and
-	// is not a live region, so later ticks are not announced again.
+	// A role="alert" in the first paint is often ignored. #9376 inserts it afterwards: the same
+	// element type without a new key only updates attributes, which is not an insertion. The first
+	// paint still draws the banner, hidden from assistive tech, so the box is there for autofocus.
+	const [spoken, setSpoken] = useState(false);
+	useEffect(() => {
+		setSpoken(true);
+	}, []);
+	// A lock alert's visible text is the message. The starting duration is visually hidden inside
+	// the alert so it is announced once. The sibling is the visual countdown and is not a live
+	// region, so later ticks are not announced again.
 	if (error) {
 		return (
 			<>
 				<CredentialsErrorBanner
-					key="error"
-					id={loginFormErrorId}
+					key={spoken ? 'error' : 'reserved'}
+					id={spoken ? loginFormErrorId : undefined}
+					live={spoken}
 					className={classes?.errorMessage}
 					sx={{ marginBottom: (theme) => theme.spacing(1) }}
 				>

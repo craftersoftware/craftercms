@@ -26,6 +26,9 @@
  * The darkest photo pixel under that stack is still about #cdcdcc (primary text 3.31:1). The audit
  * sample was #0068DA on #cecece, 3.34:1. In dark mode the wash plus the elevation overlay renders
  * from about #2b2b2b to #3f3f3f. On #3f3f3f the link is 4.15:1 at rest and 3.70:1 on hover.
+ *
+ * The tint is checked on pure black and pure white. Blur is not part of that, and the Language
+ * control is white on the photograph, outside the paper, so the tint cannot change its contrast.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -74,10 +77,12 @@ window.XMLHttpRequest = LanguagesXhr as unknown as typeof XMLHttpRequest;
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
+const { serializeStyles } = await import('@emotion/serialize');
 const { useTheme, createTheme } = await import('@mui/material/styles');
 const { IntlProvider } = await import('react-intl');
 const { default: CrafterThemeProvider } = await import('../CrafterThemeProvider/CrafterThemeProvider.tsx');
 const { LoginViewContainer } = await import('./LoginView.tsx');
+const { loginDialogPaperAlpha, loginDialogPaperProps } = await import('./loginDialogPaper.ts');
 const palette = (await import('../../styles/palette.ts')).default;
 
 interface Rgb {
@@ -212,11 +217,40 @@ async function renderSignIn(mode: 'light' | 'dark') {
 	);
 	const scrollerStyle = getComputedStyle(scroller);
 	assert.equal(scrollerStyle.display, 'flex');
-	assert.ok(
-		scrollerStyle.justifyContent === 'safe center' || scrollerStyle.justifyContent === 'center',
-		scrollerStyle.justifyContent
+	// jsdom keeps the `center` fallback. The safe-center rule is what has to be in the stylesheet:
+	// accepting either computed value still passes if that `@supports` block is removed.
+	// Emotion inserts with insertRule, so the style tag's text stays empty.
+	const css = collectedCss();
+	// The unprefixed declaration has to sit inside the @supports block. Matching `-webkit-justify-content`
+	// or a plain `center` fallback still passes if that block is deleted.
+	assert.match(
+		css,
+		/@supports\s*\(\s*justify-content:\s*safe center\s*\)\s*\{[^}]*[^-a-zA-Z]justify-content:\s*safe center/,
+		'missing @supports (justify-content: safe center)'
 	);
 	return { theme, paper };
+}
+
+/** Rules Emotion inserted. `textContent` is empty when the sheet uses insertRule. */
+function collectedCss() {
+	const parts: string[] = [];
+	const visit = (rules: CSSRuleList) => {
+		for (const rule of rules) {
+			parts.push(rule.cssText);
+			const nested = (rule as CSSGroupingRule).cssRules;
+			if (nested) {
+				visit(nested);
+			}
+		}
+	};
+	for (const sheet of document.styleSheets) {
+		try {
+			visit(sheet.cssRules);
+		} catch {
+			// A sheet from another document is not readable.
+		}
+	}
+	return parts.join('\n');
 }
 
 describe('sign-in paper before the opaque surface', () => {
@@ -252,23 +286,45 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			const background = surface.backgroundColor;
 			assert.equal(paper.style.getPropertyValue('--Paper-overlay'), 'none');
 			assert.equal(surface.backgroundImage, 'none', surface.backgroundImage);
-			assert.deepEqual(parse(background), parse(theme.palette.background.paper));
+			const tint = theme.alpha(theme.palette.background.paper, loginDialogPaperAlpha);
+			assert.deepEqual(parse(background), parse(tint));
+			// Pure black behind light paper, pure white behind dark paper. Blur is not part of this.
+			const worst = paint(background, mode === 'light' ? '#000000' : '#ffffff');
+			if (mode === 'light') {
+				const css = collectedCss();
+				assert.match(css, /backdrop-filter:\s*blur\(16px\)\s*saturate\(1\.2\)/);
+				// jsdom drops `-webkit-backdrop-filter` when it parses the sheet. Emotion still emits it.
+				const paperSx = loginDialogPaperProps.sx;
+				const paperStyle = typeof paperSx === 'function' ? paperSx(theme) : paperSx;
+				const frost = serializeStyles([
+					{
+						backdropFilter: paperStyle.backdropFilter,
+						WebkitBackdropFilter: paperStyle.WebkitBackdropFilter
+					}
+				]);
+				assert.match(frost.styles, /-webkit-backdrop-filter:blur\(16px\) saturate\(1\.2\)/);
+				assert.match(css, /@supports\s+not\s*\(\s*backdrop-filter:\s*blur\(1px\)\s*\)/);
+				assert.match(css, /prefers-reduced-transparency:\s*reduce/);
+				assert.match(css, /forced-colors:\s*active/);
+			}
 
 			const link = paper.querySelector<HTMLElement>('form .MuiButton-text');
 			const submit = paper.querySelector<HTMLElement>('form .MuiButton-contained');
 			const helper = paper.querySelector<HTMLElement>('.MuiInputLabel-root.Mui-error');
 			const banner = paper.querySelector<HTMLElement>('[role="alert"]');
-			assert.ok(link && submit && helper && banner);
+			const outline = paper.querySelector<HTMLElement>('.MuiOutlinedInput-notchedOutline');
+			assert.ok(link && submit && helper && banner && outline);
 
 			const linkColor = usedColor(link, 'color');
-			const linkRatio = ratio(linkColor, background);
-			const hoverWash = paint(theme.alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity), background);
+			const linkRatio = ratio(linkColor, worst);
+			const hoverWash = paint(theme.alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity), worst);
 			const hoverRatio = ratio(linkColor, hoverWash);
-			// Focus does not change the text colour. The indicator is this outline, drawn on the paper.
-			const ring = ratio(String(theme.focusVisible?.outlineColor), background);
-			const helperRatio = ratio(usedColor(helper, 'color'), background);
-			const primaryText = ratio(theme.palette.text.primary, background);
-			const secondaryText = ratio(theme.palette.text.secondary, background);
+			// Focus does not change the text colour. The indicator is this outline, drawn on the tint.
+			const ring = ratio(String(theme.focusVisible?.outlineColor), worst);
+			const helperRatio = ratio(usedColor(helper, 'color'), worst);
+			const primaryText = ratio(theme.palette.text.primary, worst);
+			const secondaryText = ratio(theme.palette.text.secondary, worst);
+			const borderRatio = ratio(getComputedStyle(outline).borderTopColor, worst);
 			const submitColor = usedColor(submit, 'color');
 			const submitFill = usedColor(submit, 'backgroundColor');
 			const submitRatio = ratio(submitColor, submitFill);
@@ -279,9 +335,10 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			const bannerFill = usedColor(banner, 'backgroundColor');
 			const bannerRatio = ratio(bannerColor, bannerFill);
 
-			assert.ok(linkRatio > 4.5, `${mode} link ${linkColor} on ${background} is ${linkRatio.toFixed(2)}:1`);
+			assert.ok(linkRatio > 4.5, `${mode} link ${linkColor} on ${worst} is ${linkRatio.toFixed(2)}:1`);
 			assert.ok(hoverRatio > 4.5, `${mode} link hover on ${hoverWash} is ${hoverRatio.toFixed(2)}:1`);
 			assert.ok(ring >= 3, `${mode} focus ring is ${ring.toFixed(2)}:1`);
+			assert.ok(borderRatio >= 3, `${mode} field border on ${worst} is ${borderRatio.toFixed(2)}:1`);
 			assert.ok(helperRatio > 4.5, `${mode} error helper is ${helperRatio.toFixed(2)}:1`);
 			assert.ok(primaryText > 4.5, `${mode} text.primary is ${primaryText.toFixed(2)}:1`);
 			assert.ok(secondaryText > 4.5, `${mode} text.secondary is ${secondaryText.toFixed(2)}:1`);
@@ -296,4 +353,161 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			);
 		});
 	}
+});
+
+const TEXT = 4.5;
+const NON_TEXT = 3;
+
+/** Pairs on the tint, over one backdrop. Text must clear 4.5; non-text must clear 3. */
+function tintPairs(theme: Theme, alpha: number, backdrop: string) {
+	const surface = paint(theme.alpha(theme.palette.background.paper, alpha), backdrop);
+	const link = theme.palette.primary.main;
+	const hover = paint(theme.alpha(link, theme.palette.action.hoverOpacity), surface);
+	const field = theme.palette.background.paper;
+	const bannerFill = theme.palette.error.main;
+	const bannerText =
+		ratio(theme.palette.common.black, bannerFill) >= TEXT ? theme.palette.common.black : theme.palette.common.white;
+	const submitHover = theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.dark;
+	const text = (name: string, value: number) => ({ name, value, text: true as const });
+	const mark = (name: string, value: number) => ({ name, value, text: false as const });
+	return [
+		text('text.primary', ratio(theme.palette.text.primary, surface)),
+		text('text.secondary', ratio(theme.palette.text.secondary, surface)),
+		text('link', ratio(link, surface)),
+		text('link hover', ratio(link, hover)),
+		text('link focus', ratio(link, surface)),
+		text('helper', ratio(theme.palette.error.main, surface)),
+		text('label on field', ratio(theme.palette.error.main, field)),
+		text('error banner', ratio(bannerText, bannerFill)),
+		text('Log In', ratio(theme.palette.primary.contrastText, theme.palette.primary.main)),
+		text('Log In hover', ratio(theme.palette.primary.contrastText, submitHover)),
+		mark('border', ratio(theme.palette.border.control, surface)),
+		mark('border on field', ratio(theme.palette.border.control, field)),
+		mark('focus ring', ratio(String(theme.focusVisible?.outlineColor), surface)),
+		mark('icon on field', ratio(theme.palette.action.active, field)),
+		mark('banner icon', ratio(bannerText, bannerFill))
+	];
+}
+
+function pairPasses(pair: { value: number; text: boolean }) {
+	return pair.text ? pair.value > TEXT : pair.value >= NON_TEXT;
+}
+
+describe('sign-in tint floor', () => {
+	it('stays at or above the worst-case alpha, so a lower tint fails', async () => {
+		const themes: Theme[] = [];
+		for (const mode of ['light', 'dark'] as const) {
+			themes.push((await renderSignIn(mode)).theme);
+		}
+		const backdrops = ['#000000', '#ffffff'];
+		let floor = 1;
+		let binding = '';
+		for (let step = 500; step <= 1000; step++) {
+			const alpha = step / 1000;
+			const failing = themes.flatMap((theme) =>
+				backdrops.flatMap((backdrop) =>
+					tintPairs(theme, alpha, backdrop)
+						.filter((pair) => !pairPasses(pair))
+						.map((pair) => `${theme.palette.mode} ${backdrop} ${pair.name} ${pair.value.toFixed(2)}:1`)
+				)
+			);
+			if (failing.length === 0) {
+				floor = alpha;
+				break;
+			}
+			binding = failing[0];
+		}
+		assert.ok(loginDialogPaperAlpha >= floor, `tint ${loginDialogPaperAlpha} is below ${floor} (${binding})`);
+		const below = Math.round((floor - 0.001) * 1000) / 1000;
+		const stillFailing = themes.some((theme) =>
+			backdrops.some((backdrop) => tintPairs(theme, below, backdrop).some((pair) => !pairPasses(pair)))
+		);
+		assert.ok(stillFailing, `nothing failed at ${below}`);
+	});
+});
+
+describe('credential alert timing', () => {
+	it('draws the error on the first paint and inserts one alert afterwards', async () => {
+		setColorScheme('light');
+		window.history.pushState(null, '', '/studio/login?error=1');
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const { createElement } = React;
+		const message = 'Incorrect username or password';
+		// The reserved banner is attached inside a detached portal, so a MutationObserver on
+		// document.body never sees it. Record the moment each banner paragraph enters the document.
+		// #9376: a role="alert" that is already in the first paint is often ignored, and changing
+		// attributes on that same node is not an insertion.
+		const entered: { node: Element; role: string | null; hidden: string | null; username: boolean }[] = [];
+		const seen = new Set<Element>();
+		const stamp = () => {
+			for (const node of document.querySelectorAll('p')) {
+				if (seen.has(node) || !(node.textContent ?? '').includes(message)) {
+					continue;
+				}
+				seen.add(node);
+				entered.push({
+					node,
+					role: node.getAttribute('role'),
+					hidden: node.getAttribute('aria-hidden'),
+					username: document.querySelector('input[name="username"]') != null
+				});
+			}
+		};
+		const proto = Node.prototype;
+		const appendChild = proto.appendChild;
+		const insertBefore = proto.insertBefore;
+		const removeChild = proto.removeChild;
+		proto.appendChild = function <T extends Node>(node: T) {
+			const result = appendChild.call(this, node) as T;
+			stamp();
+			return result;
+		};
+		proto.insertBefore = function <T extends Node>(node: T, child: Node | null) {
+			const result = insertBefore.call(this, node, child) as T;
+			stamp();
+			return result;
+		};
+		proto.removeChild = function <T extends Node>(node: T) {
+			const result = removeChild.call(this, node) as T;
+			stamp();
+			return result;
+		};
+		try {
+			await act(async () => {
+				root.render(
+					createElement(
+						CrafterThemeProvider,
+						null,
+						createElement(
+							IntlProvider,
+							{ locale: 'en', messages: {}, onError() {} },
+							createElement(LoginViewContainer, {
+								xsrfToken: 'token',
+								xsrfParamName: '_csrf',
+								passwordRequirementsMinComplexity: 4
+							})
+						)
+					) as never
+				);
+			});
+		} finally {
+			proto.appendChild = appendChild;
+			proto.insertBefore = insertBefore;
+			proto.removeChild = removeChild;
+		}
+		mounted.push({ unmount: () => root.unmount(), host });
+		assert.deepEqual(
+			entered.map(({ role, hidden, username }) => ({ role, hidden, username })),
+			[
+				{ role: null, hidden: 'true', username: true },
+				{ role: 'alert', hidden: null, username: true }
+			]
+		);
+		assert.notEqual(entered[0].node, entered[1].node);
+		assert.equal(entered[0].node.isConnected, false);
+		assert.equal(entered[1].node.isConnected, true);
+		assert.equal(document.querySelectorAll('[role="alert"]').length, 1);
+	});
 });
