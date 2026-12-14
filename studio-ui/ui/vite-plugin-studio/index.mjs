@@ -94,6 +94,9 @@ export default function studioPlugin(options = {}) {
 	}
 	// Read from the installed studio-ui's contract.json at buildStart (src/contract.mjs); before that, no map.
 	let contractExports = options.contractExports ?? (() => undefined);
+	// What Studio's registry serves for a studio-ui path outside the contract, from its legacy global (`contract.json`'s
+	// `legacy`, src/contract.mjs): 'module' (services, utils) or 'component' (components); owner's decision of 14 Dec 2026.
+	let contractLegacy = options.contractLegacy ?? (() => undefined);
 	// Shared-library subpaths Studio does not serve, from the same contract.json (D-56); importing one fails the build.
 	let notProvided = new Set();
 	// Shared-library subpaths that are pure data and so are bundled into the plugin instead of being read from Studio
@@ -103,10 +106,12 @@ export default function studioPlugin(options = {}) {
 	let bundled = new Set();
 	const isBundledSubpath = (specifier) =>
 		[...bundled].some((subpath) => specifier === subpath || specifier.startsWith(`${subpath}/`));
-	// Outside the contract, a studio-ui import is bundled like any other dependency.
+	// Outside the contract, a studio-ui import is bundled like any other dependency, unless Studio serves it from its
+	// legacy global. For a legacy component whether it is read from Studio depends on the names the importer uses, which
+	// `resolveId` decides (it bundles the module otherwise), so here it counts as shared.
 	const isShared = (specifier) =>
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
-		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null);
+		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null && !contractLegacy(specifier));
 	const warned = new Set();
 	let root = options.root;
 	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
@@ -129,7 +134,9 @@ export default function studioPlugin(options = {}) {
 		context.warn(message);
 	}
 
-	function importedNames(context, importer, specifier) {
+	// The names `importer` takes from `specifier` and whether that list is complete (not when a namespace is used as a
+	// value, or the import is dynamic or `export *`), with the contract's own names added.
+	function collectNames(context, importer, specifier) {
 		let result = { names: new Set(), complete: false };
 		try {
 			const code = importer && transformed.get(importer);
@@ -137,9 +144,13 @@ export default function studioPlugin(options = {}) {
 		} catch {
 			// Not plain JavaScript (no TypeScript or JSX plugin ran before this one): treated as incomplete below.
 		}
-		const { names, complete } = result;
 		const contractNames = contractExports(specifier);
-		contractNames?.forEach((name) => names.add(name));
+		contractNames?.forEach((name) => result.names.add(name));
+		return { ...result, contractNames };
+	}
+
+	function importedNames(context, importer, specifier) {
+		const { names, complete, contractNames } = collectNames(context, importer, specifier);
 		if (!complete && !contractNames) {
 			warnOnce(
 				context,
@@ -147,6 +158,35 @@ export default function studioPlugin(options = {}) {
 			);
 		}
 		return names;
+	}
+
+	// Whether a legacy import (a studio-ui path outside the contract that the registry serves from Studio's legacy global)
+	// is read from Studio, with the warning for either answer. A `module` (services, utils) is served whole, so it is
+	// always read from Studio: a bundled copy of a service would call a second `utils/ajax`, which has none of the auth
+	// headers Studio sets on its own, and answer 401s. A `component` is served only as `{ default, [Name] }`, `Name`
+	// being the file's name, so it is read from Studio only when the plugin takes no other name; otherwise the whole
+	// module is bundled, because a name the registry lacks would be `undefined` at runtime.
+	function legacyIsRead(context, importer, specifier, kind) {
+		const provided = `"${specifier}" is provided by Studio's legacy namespaces, not by the stable plugin contract, and may change or go away in a later release`;
+		if (kind === 'module') {
+			warnOnce(context, `${provided}; it is read from Studio, not bundled.`);
+			return true;
+		}
+		const own = specifier.split('/').pop();
+		const { names, complete } = collectNames(context, importer, specifier);
+		const others = [...names].filter((name) => name !== 'default' && name !== own);
+		if (complete && !others.length) {
+			warnOnce(context, `${provided}; it is read from Studio, not bundled.`);
+			return true;
+		}
+		const why = complete
+			? `${importer ? relative(root ?? process.cwd(), importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
+			: `the names imported from it cannot be told (a namespace used as a value, a dynamic import or "export *")`;
+		warnOnce(
+			context,
+			`${provided}, and as a component it only has its default export and "${own}"; ${why}, so the whole module is bundled into the plugin, with its own copy of what it imports. Import only the default or "${own}" to read Studio's component instead.`
+		);
+		return false;
 	}
 
 	// The module that stands in for the plugin's entry file: everything the entry exports, with the build info added to
@@ -323,6 +363,7 @@ export default function studioPlugin(options = {}) {
 			// The same studio-ui the build info describes (#9655, spec W4).
 			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
 			if (!options.contractExports) contractExports = contract.exportsOf;
+			if (!options.contractLegacy) contractLegacy = contract.legacyOf;
 			notProvided = contract.notProvided;
 			bundled = contract.bundled;
 			warned.clear();
@@ -374,6 +415,9 @@ export default function studioPlugin(options = {}) {
 				);
 			}
 			if (!importer) return null;
+			// A path outside the contract that Studio serves from its legacy global (decision of 14 Dec 2026).
+			const legacyKind = contractExports(source) === null ? contractLegacy(source) : undefined;
+			if (legacyKind && !legacyIsRead(this, importer, source, legacyKind)) return null;
 			const names = [...importedNames(this, importer, source)].filter((name) => name !== 'default').sort();
 			return PREFIX + source + SEPARATOR + names.join(',');
 		},

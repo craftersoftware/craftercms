@@ -75,6 +75,9 @@ const fakePackages = {
 		exports: { './*': './*.js' }
 	},
 	'@craftercms/studio-ui/services/content.js': `export const fetchAll = '${markers.studioUi}'; export const other = 1;`,
+	'@craftercms/studio-ui/services/contentApi.js': `export const fetchAll = '${markers.studioUi}';`,
+	'@craftercms/studio-ui/components/Panel.js': `export default '${markers.studioUi}'; export const Panel = '${markers.studioUi}'; export const PanelHelper = '${markers.studioUi}';`,
+	'@craftercms/studio-ui/components/Nested/Nested.js': `export default '${markers.studioUi}'; export const Nested = '${markers.studioUi}';`,
 	'@craftercms/studio-ui/hooks/useActiveSiteId.js': `export default '${markers.studioUi}';`,
 	'@craftercms/studio-ui/utils/definePlugin.js': `export const definePlugin = (descriptor) => descriptor;`,
 	'left-pad/package.json': { name: 'left-pad', main: 'index.js' },

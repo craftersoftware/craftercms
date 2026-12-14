@@ -18,6 +18,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { studioUiSpecifier } from './shared.mjs';
 
+const legacyKinds = new Set(['module', 'component']);
+
 /**
  * The contract map (craftersoftware/craftercms#9655, spec W4 and W6): which `@craftercms/studio-ui` imports a plugin reads
  * from Studio, and which names each one exports. It comes from the `contract.json` that the installed
@@ -27,11 +29,20 @@ import { studioUiSpecifier } from './shared.mjs';
  * `exportsOf`, given an import specifier, answers:
  * - `string[]`: the specifier is in the contract; these are all the names it exports. They are added to the names found
  *   in the importing modules, so a plugin may use a name no importer mentions (a namespace passed around).
- * - `null`: a `@craftercms/studio-ui` specifier outside the contract. It is not read from Studio: it stays bundled, with
- *   a warning. That includes the modules behind the legacy `craftercms.services`, `utils` and `components` namespaces
- *   until spec W8 serves them from the registry and adds them to the contract file.
+ * - `null`: a `@craftercms/studio-ui` specifier outside the contract. It is not read from Studio as a contract module:
+ *   it stays bundled, with a warning, unless `legacyOf` below says Studio still serves it from its legacy global.
  * - `undefined`: not a studio-ui specifier, or no map. A studio-ui without `contract.json` (published before the
  *   contract) leaves every studio-ui import read from Studio and nothing reported, as before the map existed.
+ *
+ * `legacyOf`, given an import specifier outside the contract, answers what Studio's registry serves for it from the legacy
+ * `craftercms.services`, `utils` and `components` global (the file's `legacy` section, written by Studio's packaging;
+ * owner's decision of 14 Dec 2026: the D15 "legacy bucket" is pulled forward from W8 to before GA):
+ * - `'module'`: a `services/...` or `utils/...` path; the registry serves the whole module, so the preset reads it from
+ *   Studio (a bundled copy would not carry Studio's auth, which is set on Studio's own `utils/ajax` only);
+ * - `'component'`: a `components/...` path; the registry serves only `{ default, [Name] }` around Studio's lazy wrapper,
+ *   so the preset reads it from Studio only when the plugin imports no other name;
+ * - `undefined`: not served; the specifier keeps the behaviour of `exportsOf`. Also for a `contract.json` written before
+ *   the section existed.
  *
  * `notProvided`: the subpaths of shared libraries that Studio's `craftercms.modules` does not serve (the file's
  * `notProvided`, D-56), such as `@mui/material/zero-styled`. They can't be bundled either (the plugin would carry a
@@ -47,22 +58,27 @@ import { studioUiSpecifier } from './shared.mjs';
  * A `contract.json` that cannot be read is reported through `warn` and treated as no map, so the build goes on.
  * @param {string | null} studioUiFile the installed package.json (`findStudioUi` in src/build-info.mjs), or null.
  * @param {(message: string) => void} warn
- * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
+ * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, legacyOf: (specifier: string) => 'module' | 'component' | undefined, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
  */
 export function contractOf(studioUiFile, warn) {
-	const noMap = { exportsOf: () => undefined, notProvided: new Set(), bundled: new Set() };
+	const noMap = { exportsOf: () => undefined, legacyOf: () => undefined, notProvided: new Set(), bundled: new Set() };
 	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
 	if (!file || !existsSync(file)) return noMap;
 	let exportsBySpecifier;
+	let legacyBySpecifier;
 	let notProvided;
 	let bundled;
 	try {
 		const {
 			modules,
+			legacy = {},
 			notProvided: unprovided = [],
 			bundled: bundledSubpaths = []
 		} = JSON.parse(readFileSync(file, 'utf8'));
 		if (!modules || typeof modules !== 'object') throw new Error('it has no "modules" object');
+		if (!legacy || typeof legacy !== 'object' || Object.values(legacy).some((kind) => !legacyKinds.has(kind))) {
+			throw new Error('its "legacy" is not an object of "module" or "component" kinds');
+		}
 		for (const [key, list] of [
 			['notProvided', unprovided],
 			['bundled', bundledSubpaths]
@@ -81,6 +97,7 @@ export function contractOf(studioUiFile, warn) {
 				return [specifier, names];
 			})
 		);
+		legacyBySpecifier = new Map(Object.entries(legacy));
 		notProvided = new Set(unprovided);
 		bundled = new Set(bundledSubpaths);
 	} catch (error) {
@@ -95,6 +112,7 @@ export function contractOf(studioUiFile, warn) {
 			const names = exportsBySpecifier.get(specifier);
 			return names ? [...names] : null;
 		},
+		legacyOf: (specifier) => legacyBySpecifier.get(specifier),
 		notProvided,
 		bundled
 	};

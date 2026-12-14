@@ -32,6 +32,14 @@ export interface StudioPluginOptions {
 	 */
 	contractExports?: (specifier: string) => string[] | null | undefined;
 	/**
+	 * Replaces what the contract map says Studio serves from its legacy `services`, `utils` and `components` global (the
+	 * `legacy` section of `contract.json`; see `src/contract.mjs`): `'module'` for a services or utils path, which is read
+	 * from Studio whole, `'component'` for a component, read from Studio only when the plugin imports just its default
+	 * and/or the export named like the file, and `undefined` for any other path. Only consulted for a path the contract
+	 * map lists as `null` (outside the contract).
+	 */
+	contractLegacy?: (specifier: string) => 'module' | 'component' | undefined;
+	/**
 	 * What to do with widget ids that start with neither `<descriptor id>.` (when the build can read the descriptor's
 	 * `id`) nor `<pluginId>.` (the id in `craftercms-plugin.yaml`). Default
 	 * `'warn'`: one build warning listing them. `'error'`: the build fails with the same list, to enforce the convention
