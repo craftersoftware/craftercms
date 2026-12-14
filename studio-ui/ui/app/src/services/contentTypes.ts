@@ -31,7 +31,9 @@ import {
 } from '../models/ContentType';
 import { LookupTable } from '../models/LookupTable';
 import { camelize, capitalize, ensureSingleSlash, isBlank, toColor } from '../utils/string';
-import { defer, Observable, of, Subscription, throwError } from 'rxjs';
+// `from` (not rxjs/internal/observable/innerFrom's `fromPromise`): Studio serves rxjs and only some subpaths to plugins,
+// so a plugin bundling this module would fail to load the internal one (#9655). `from(promise)` is that same function.
+import { defer, from, Observable, of, Subscription, throwError } from 'rxjs';
 import { CONTENT_TYPE_JSON, get, getBinary, getGlobalHeaders, post } from '../utils/ajax';
 import { catchError, finalize, map, switchMap } from 'rxjs/operators';
 import { createLookupTable, nou, toQueryString } from '../utils/object';
@@ -49,7 +51,6 @@ import { fetchConfigurationDOM, writeConfiguration } from './configuration';
 import { beautify, deserialize, entityEncodingTagValueProcessor, serialize } from '../utils/xml';
 import { Api2ResponseFormat } from '../models/ApiResponse';
 import { asArray, immutableEmptyArray } from '../utils/array';
-import { fromPromise } from 'rxjs/internal/observable/innerFrom';
 import AllowedContentTypesData from '../models/AllowedContentTypesData';
 import {
 	createFormDefinitionPathFromTypeId,
@@ -830,9 +831,7 @@ function associateTemplateNow(site: string, contentTypeId: string, displayTempla
 	return fetchConfigurationDOM(site, path, 'studio').pipe(
 		switchMap((doc) => {
 			setDisplayTemplateOnFormDefinition(doc, displayTemplate);
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }
@@ -888,9 +887,7 @@ function setJsControllerEnabledNow(site: string, contentTypeId: string, enabled:
 				form.insertBefore(controller, form.firstChild);
 			}
 			controller.textContent = enabled ? 'true' : 'false';
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }
@@ -907,9 +904,7 @@ function dissociateTemplateNow(site: string, contentTypeId: string): Observable<
 			if (!clearDisplayTemplateOnFormDefinition(doc)) {
 				return of(false);
 			}
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }

@@ -59,6 +59,14 @@ list order and the first one to answer wins. (`@rollup/plugin-node-resolve` 16 a
 other resolvers do not.) Plugins that compile TypeScript or JSX can be anywhere: `studio()` reads each module after
 all other transforms.
 
+Rollup builds also need `process.env.NODE_ENV` replaced, which only the Vite side of the preset does for you:
+dependencies such as `immer` read it, and `process` doesn't exist where Studio runs the plugin. With
+`@rollup/plugin-replace`:
+
+```js
+replace({ preventAssignment: true, values: { 'process.env.NODE_ENV': JSON.stringify('production') } });
+```
+
 The package is an ES module. A CommonJS config (`rollup.config.cjs`, as in the examples repository) takes its default
 export, which Node 22.12 and later (the package's minimum, the first 22.x that loads ES modules with `require`) can
 `require`:
@@ -154,6 +162,13 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   provides to plugins also stays bundled, and is reported in a warning. There is no contract map yet (it comes with the contract in craftersoftware/craftercms#9655), so today
   nothing is outside it: every studio-ui import is read from Studio, and the preset is silent about it. See "Contract
   map seam".
+- **`process.env.NODE_ENV` is defined** (Vite builds; craftersoftware/craftercms#9655). Vite's library mode leaves
+  `process.env.NODE_ENV` in the bundled code for the library's consumer to decide, but Studio loads the plugin file in
+  the browser as is, where `process` doesn't exist: a dependency that checks it (`immer`, through
+  `@reduxjs/toolkit`, for one) would stop the plugin at load with `ReferenceError: process is not defined`. The preset
+  defines it the way Vite does in an app build (`"production"` for a build, unless the build's environment sets
+  `NODE_ENV`). A `define` of your own for `process.env.NODE_ENV` (or `process.env`) wins. Rollup has no such hook:
+  add a replace plugin there ("Use it from Rollup").
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide

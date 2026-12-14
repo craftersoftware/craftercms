@@ -45,14 +45,21 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
 - **`versions.json`** (strategy decision 3) isn't in the repository yet. Until it is, a dry run only warns, and a real
   publish needs `--without-versions-file`.
 - **`@craftercms/vite-plugin-studio`** has never been published (`npm view` answers 404, which the script reads as
-  "new"). It publishes as `latest` and, being scoped, with `--access public`, which the script passes. Trusted
-  publishing can be configured on npmjs.com only for a package that exists, so its first publish is by hand.
+  "new"). Its first version is `1.0.0-alpha.0` (craftersoftware/craftercms#9655): npm gives the first version of a new
+  package the `latest` tag whatever tag it is published under (there is nothing else for `latest` to point at), so a
+  first version of `1.0.0` would make an unfinished preset the `latest` everyone installs. As a prerelease it goes to
+  `next` by the script's rule above; `latest` names the alpha until the first stable version moves it. Being scoped, it
+  publishes with `--access public`, which the script passes. Trusted publishing can be configured on npmjs.com only for a
+  package that exists, so its first publish is by hand.
 - **`@craftercms/uppy`**: the source version (`ui/uppy/package.json`, 4.2.0) is behind npm, which has 4.2.1, 4.2.2 and
   4.3.0. `--all` skips it as "already on npm", and naming it explicitly is refused. `@craftercms/studio-ui`'s build pins
   uppy to the source version, so a studio-ui published today depends on `@craftercms/uppy@4.2.0`, not 4.3.0. Setting
   uppy's version is a release decision (the `versions.json` backfill); the script doesn't change versions.
-- **`@craftercms/studio-ui` and `@craftercms/experience-builder`** are at `6.0.0-alpha.0` in source, which is on npm
-  already, so a release starts with bumping them.
+- **`@craftercms/studio-ui`** is at `6.0.0-alpha.1` in source: `6.0.0-alpha.0` is on npm already and predates the plugin
+  contract and `definePlugin`, which the preset needs (it reads `craftercms.modules` and imports `definePlugin`), so the
+  preset is released together with studio-ui `6.0.0-alpha.1`.
+- **`@craftercms/experience-builder`** is at `6.0.0-alpha.0` in source, which is on npm already, so a release of it
+  starts with bumping it. Nothing here needs it: the plugin preset and studio-ui don't depend on it.
 
 ## Releasing by hand
 

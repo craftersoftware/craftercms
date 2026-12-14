@@ -36,6 +36,8 @@
  * - Every wrapped entry has to be self-contained: shared and lazy chunks are imported by relative path, which needs the
  *   files served from the plugin's folder. `generateBundle` fails the build when an entry imports one
  *   (`checkEntriesAreSelfContained`), so each entry is built alone (README) until path-style plugin file URLs (#9656).
+ * - Vite only: the `config` hook defines `process.env.NODE_ENV` for the bundled dependencies, because Vite's library mode
+ *   leaves it in the code and `process` doesn't exist where Studio runs the plugin (#9655).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
@@ -268,6 +270,27 @@ export default function studioPlugin(options = {}) {
 		// Rollup runs resolvers in list order, so there list this plugin before any other that resolves bare imports
 		// (@rollup/plugin-node-resolve 16 runs after everything on its own, `order: 'post'`).
 		enforce: 'pre',
+		// Vite only (Rollup ignores it). Defines `process.env.NODE_ENV` for the code the plugin bundles (craftersoftware/craftercms#9655).
+		// Why: in library mode Vite deliberately leaves `process.env.*` alone, on the grounds that the library's consumer
+		// bundles it again and can still decide the value. A Studio plugin has no such consumer: Studio imports the file in the
+		// browser as is, where `process` doesn't exist, so a dependency's `process.env.NODE_ENV` check (immer, through
+		// @reduxjs/toolkit, is the one a real plugin hit) fails the whole plugin at load with "process is not defined".
+		// What: what Vite itself defines in an app build: the NODE_ENV of the environment the build runs in when set, else
+		// "production" (a build) or "development" (anything else).
+		// An author who set `process.env.NODE_ENV` (or all of `process.env`) in `define` keeps their value; Vite merges what
+		// this returns over the user's config, so it has to return nothing in that case. Plain Rollup has no such hook: a
+		// Rollup build defines it with its own replace plugin (README).
+		config(userConfig, env) {
+			const define = userConfig.define ?? {};
+			if ('process.env.NODE_ENV' in define || 'process.env' in define) return;
+			return {
+				define: {
+					'process.env.NODE_ENV': JSON.stringify(
+						process.env.NODE_ENV ?? (env.command === 'build' ? 'production' : 'development')
+					)
+				}
+			};
+		},
 		// Vite only: the directory the build is for, where the search for craftercms-plugin.yaml starts.
 		configResolved(config) {
 			root ??= config.root;
