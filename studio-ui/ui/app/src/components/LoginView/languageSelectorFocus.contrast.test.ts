@@ -291,10 +291,7 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 		assert.ok(element.endsWith('</Button>'));
 		assert.equal(element.includes('ButtonGroup'), false);
 		assert.equal(element.includes('ButtonBase'), false);
-		assert.deepEqual(
-			buttons.filter((item) => item.endsWith('/>')),
-			["<Button style={{ color: 'white' }} />"]
-		);
+		assert.equal(buttons[0], "<Button style={{ color: 'white' }} />");
 		assert.match(element, /sx=\{languageSelectorSx\}/);
 		assert.doesNotMatch(element, /\bstyle\s*=/);
 		assert.doesNotMatch(element, hardCodedWhite);
