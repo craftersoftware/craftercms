@@ -70,7 +70,8 @@
         - publish_cancel for roles that could write content or had cancel_publish on a rule that is not site-wide
           (never for the reviewer role: reviewers review, they do not cancel packages)
         - publish_request / publish_review according to the role name, and both for any role (built-in or custom)
-          that had publish on a site-wide rule; publish on a rule that is not site-wide does not count
+          that had publish on a site-wide rule; publish on a rule that is not site-wide does not count (the role gets a
+          comment about it, see the 'publish-not-carried-comment' template)
         - publish_get_queue for every role but '*'
      -->
     <xsl:function name="local:publish-permissions" as="xs:string*">
@@ -88,6 +89,21 @@
             if ($name = ('publisher', 'reviewer', 'admin')) then 'publish_review' else (),
             if ('publish' = $site-wide) then ('publish_request', 'publish_review') else (),
             if (not($role/@name = '*')) then 'publish_get_queue' else ()))"/>
+    </xsl:function>
+
+    <!--
+        True for a role that had publish only on rules that are not site-wide and gets neither publish_request nor
+        publish_review. Roles that never had publish, had it on a site-wide rule or get any of them (built-in roles by
+        name) are not marked.
+     -->
+    <xsl:function name="local:publish-not-carried" as="xs:boolean">
+        <xsl:param name="role" as="element()"/>
+        <xsl:variable name="site-wide" as="xs:string*"
+                      select="$role/rule[@regex = $site-wide-regexes]/allowed-permissions/permission/local:permission-name(.)"/>
+        <xsl:variable name="outside-site-wide" as="xs:string*"
+                      select="$role/rule[not(@regex = $site-wide-regexes)]/allowed-permissions/permission/local:permission-name(.)"/>
+        <xsl:sequence select="'publish' = $outside-site-wide and not('publish' = $site-wide)
+                              and not(('publish_request', 'publish_review') = local:publish-permissions($role))"/>
     </xsl:function>
 
     <!--
@@ -148,6 +164,31 @@
         </xsl:for-each>
     </xsl:template>
 
+    <!--
+        Comment for a role that had publish only on rules that are not site-wide: the 5.0 publish permissions are
+        site-wide, so they are not granted. The permission is already removed from the output, so this does not repeat
+        when the upgrade runs again.
+     -->
+    <xsl:template name="publish-not-carried-comment">
+        <xsl:param name="role" as="element(role)"/>
+        <xsl:if test="local:publish-not-carried($role)">
+            <xsl:comment>
+                <xsl:text> 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. </xsl:text>
+            </xsl:comment>
+        </xsl:if>
+    </xsl:template>
+
+    <!-- Roles with a site-wide rule: copied as they are, with the comment about publish that was not carried over -->
+    <xsl:template match="/permissions/role[rule[@regex = $site-wide-regexes]]">
+        <xsl:copy>
+            <xsl:copy-of select="@*"/>
+            <xsl:call-template name="publish-not-carried-comment">
+                <xsl:with-param name="role" select="."/>
+            </xsl:call-template>
+            <xsl:apply-templates/>
+        </xsl:copy>
+    </xsl:template>
+
     <!-- Roles without a site-wide rule get a '.*' rule, with the same permissions a site-wide rule would get -->
     <xsl:template match="/permissions/role[not(rule[@regex = $site-wide-regexes])]">
         <xsl:variable name="added" as="element(permission)*">
@@ -158,6 +199,9 @@
         </xsl:variable>
         <xsl:copy>
             <xsl:copy-of select="@*"/>
+            <xsl:call-template name="publish-not-carried-comment">
+                <xsl:with-param name="role" select="."/>
+            </xsl:call-template>
             <xsl:apply-templates/>
             <xsl:if test="exists($added)">
                 <xsl:element name="rule">

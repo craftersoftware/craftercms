@@ -72,7 +72,8 @@ public class XsltTest {
 		CUSTOM_CATALOG,
 		NO_TOP_LEVEL_WIDGET,
 		SHIPPED_UI,
-		TRIMMED_PERMISSIONS
+		TRIMMED_PERMISSIONS,
+		PATH_LIMITED_PUBLISH_COMMENTS
 	}
 
 	private final Scenario scenario;
@@ -119,6 +120,7 @@ public class XsltTest {
 		addScenario(rows, "contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget", Scenario.NO_TOP_LEVEL_WIDGET);
 		addScenario(rows, "shippedUiContainsContentTypeManagementCatalog", Scenario.SHIPPED_UI);
 		addScenario(rows, "upgradedPermissionNamesAreTrimmed", Scenario.TRIMMED_PERMISSIONS);
+		addScenario(rows, "pathLimitedPublishIsMarkedWithAComment", Scenario.PATH_LIMITED_PUBLISH_COMMENTS);
 		return rows;
 	}
 
@@ -145,6 +147,7 @@ public class XsltTest {
 			case NO_TOP_LEVEL_WIDGET -> contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget();
 			case SHIPPED_UI -> shippedUiContainsContentTypeManagementCatalog();
 			case TRIMMED_PERMISSIONS -> upgradedPermissionNamesAreTrimmed();
+			case PATH_LIMITED_PUBLISH_COMMENTS -> pathLimitedPublishIsMarkedWithAComment();
 			default -> throw new AssertionError(scenario);
 		}
 	}
@@ -554,6 +557,14 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/expected.xml"),
+						emptyMap()
+				},
+				// A custom role copied from the stock 4.x publisher (publish only on path-limited rules) gets neither
+				// publish_request nor publish_review, keeps its other permissions and is marked with a comment
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/expected.xml"),
 						emptyMap()
 				}
 		};
@@ -1161,6 +1172,40 @@ public class XsltTest {
 			String name = permissions.item(i).getTextContent();
 			assertEquals(name, name.trim(), "permission names must be trimmed");
 		}
+	}
+
+	/**
+	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
+	 * site-wide, and gets neither publish_request nor publish_review, is the only one marked with a comment, and that
+	 * running the upgrade again does not add another one.
+	 */
+	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
+		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
+		Map<String, Set<String>> expected = Map.of(
+			"stock-publisher-clone", Set.of("site-publisher", "site-only-publisher"),
+			"restricted-publish", Set.of("restricted-only"),
+			"roles", Set.of("custom-publisher"),
+			"no-wildcard-role", Set.of("custom-publisher"),
+			"known-roles-publish", Set.of());
+		for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
+			String upgraded = applyTemplates(readResource(base + entry.getKey() + "/input.xml"),
+				PERMISSIONS_5000_TEMPLATE);
+			assertEquals(commentedRoles(upgraded), entry.getValue(), entry.getKey());
+			assertEquals(applyTemplates(upgraded, PERMISSIONS_5000_TEMPLATE).split("<!--", -1).length,
+				upgraded.split("<!--", -1).length, entry.getKey() + " must not add the comment twice");
+		}
+	}
+
+	private Set<String> commentedRoles(String xml) throws Exception {
+		Set<String> roles = new HashSet<>();
+		NodeList nodes = parseXmlString(xml).getElementsByTagName("role");
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Node first = nodes.item(i).getFirstChild();
+			if (first != null && first.getNodeType() == Node.COMMENT_NODE) {
+				roles.add(((Element) nodes.item(i)).getAttribute("name"));
+			}
+		}
+		return roles;
 	}
 
 	private HierarchicalConfiguration productionUpgradeConfig() throws Exception {
