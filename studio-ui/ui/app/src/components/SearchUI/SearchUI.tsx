@@ -309,9 +309,10 @@ export function SearchUI(props: SearchUIProps) {
 						labelRowsPerPage={null}
 						labelDisplayedRows={({ from, to, count }) => (
 							<>
-								{/* The compact range stays on screen. It is hidden from assistive tech, and the same
-								    sentence the status region speaks is repeated here as static text, so moving onto
-								    the caption reads it out without announcing a second time when results change. */}
+								{/* The compact range stays on screen and is hidden from assistive tech. The spelled-out
+								    range is repeated here as static text, so moving onto the caption reads it without
+								    announcing a second time when results change. Skip it when there are no rows: that
+								    sentence is already in the status region and the empty-state heading. */}
 								<Box component="span" aria-hidden="true">
 									<FormattedMessage
 										id="search.resultsCaption"
@@ -326,7 +327,7 @@ export function SearchUI(props: SearchUIProps) {
 										}}
 									/>
 								</Box>
-								{resultsStatus && (
+								{(searchResults?.items.length ?? 0) > 0 && resultsStatus && (
 									<Box component="span" sx={visuallyHidden}>
 										{resultsStatus}
 									</Box>

@@ -229,6 +229,18 @@ describe('search results status', () => {
 		);
 	const page = (offset: number, count: number, total = 34) => ({ items: items(count), total, facets: [], offset });
 
+	it('does not repeat the no-results message in the caption', async () => {
+		const { host, update } = await mount({
+			searchParameters: { limit: 9, offset: 0 },
+			searchResults: page(0, 0, 0)
+		});
+		assert.equal(status(host), 'No Results Were Found.');
+		assert.equal(spokenCaption(host), undefined);
+		await update({ searchResults: page(0, 9) });
+		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
+		assert.equal(spokenCaption(host)?.textContent, 'Showing 1 to 9 of 34 results');
+	});
+
 	it('announces the range of the loaded response', async () => {
 		const { host } = await mount({ searchParameters: { limit: 9, offset: 9 }, searchResults: page(9, 9) });
 		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
