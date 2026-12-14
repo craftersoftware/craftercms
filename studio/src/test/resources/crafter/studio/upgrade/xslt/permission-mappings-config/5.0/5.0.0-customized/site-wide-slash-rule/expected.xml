@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>read_configuration</permission>
+                <permission>publish_get_queue</permission>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="publisher">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer">
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="custom-reader">
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>content_search</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>
