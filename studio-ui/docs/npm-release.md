@@ -29,10 +29,12 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
   repository (`repository.url` is `https://github.com/craftersoftware/craftercms`, with `directory` the package's folder; npm
   provenance compares it case-sensitively with the repository that publishes), and must not use
   `workspace:`/`file:` specifiers; a pinned `@craftercms/*` dependency must already be on npm or be released in the
-  same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder).
+  same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder). The file its
+  `main` names must exist too: uppy's `lib/index.js` is generated and git-ignored, so `--skip-build` over a checkout
+  that was never built is refused instead of publishing a package without its entry.
 - **Stops at the first problem.** A package refused by the version or dist-tag checks stops the run before anything
   is built; a failed build or a refused built package (including a missing required file, such as experience-builder's
-  `jquery/index.js`) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
+  `jquery/index.js`, or a missing `main` file) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
   published before it stay on npm. Retry the way the release was started: a run started with `--all` is run again
   with `--all`, which skips versions already on npm; a run that named packages is run again naming only the ones that
   weren't published (naming a published one is refused). `--all` after a named release would also select packages

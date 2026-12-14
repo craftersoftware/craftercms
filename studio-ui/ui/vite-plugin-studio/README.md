@@ -189,6 +189,9 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
     filled in) is copied and the copy is exported. An export that isn't a plain object (a function, a class), or an entry with neither form (a library), is
     left as it is. Don't write `build` yourself. Only script entries are wrapped: an `index.html` entry of a Vite app
     build is left to Vite.
+  - `version` in `craftercms-plugin.yaml` becomes `pluginVersion` (`major.minor.patch`). It must be `{ major, minor, patch }`
+    with whole numbers (`minor` and `patch` may be left out and count as 0); anything else is a build warning and
+    leaves `pluginVersion` out of the stamp.
   - `crafterCmsVersions` in `craftercms-plugin.yaml` is the single source for what the plugin supports. It lists
     releases, as everywhere in CrafterCMS (`4.0.0`, `4.0.1`, ...), but compatibility is decided by release line
     (`major.minor`): a plugin that lists `5.0.0` supports every `5.0.x`, so patch releases never cause a mismatch, and
@@ -208,15 +211,17 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   `craftercms-plugin.yaml`) links it to the package it is installed with. A descriptor without an `id` gets the YAML
   id. Widget ids should start with their descriptor's id or the plugin id, followed by a dot
   (`org.example.plugin.Panel`), so a widget's plugin shows in `ui.xml` and two plugins can't collide. The build reads
-  the keys of `widgets` and reports the ones that start with neither, in one list (when the descriptor's `id` isn't
-  written as a string, only the plugin id counts); it never renames them, because `ui.xml` (part of the site, not the
+  the keys of `widgets` and reports the ones that start with neither, in one list (the descriptor's `id` is read when
+  it is a string literal, or a top-level `const` holding one; written any other way, such as a call, it may be the very
+  prefix the widgets carry, so the widgets that don't start with the plugin id give a "cannot check" warning instead
+  of the list, also with `'error'`); it never renames them, because `ui.xml` (part of the site, not the
   plugin) references widgets by id and the build can't change it, so a renamed widget would no longer match its
   configuration. See the `widgetIdPrefix` option. A descriptor or `widgets` the build can't read statically
   (computed keys, spreads, values built at runtime, or a descriptor returned by a call other than `definePlugin`,
   `Object.freeze`, `Object.seal` or `Object.preventExtensions`, or a variable the file assigns to or changes after
   declaring it) gives a "cannot check" warning instead, also with `'error'`. The checked descriptor is the one Studio
   loads: the default export when `plugin` is `null` or `undefined`. A `plugin` an entry re-exports with `export * from`
-  is found too, as in ES: the entry's own export wins over the star's, and a name two stars both supply can't be told unless both lead to the same binding.
+  is found too, as in ES: the entry's own export wins over the star's, and a name two stars both supply can't be told unless both lead to the same binding (a barrel that imports it and exports the import leads to the same binding as the module that declares it), and a star that leads back to the entry is skipped.
   Without a YAML nothing is checked.
 
 ## The plugin descriptor export

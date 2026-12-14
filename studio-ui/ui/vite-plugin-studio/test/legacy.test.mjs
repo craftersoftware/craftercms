@@ -114,7 +114,7 @@ const projects = {
 };
 after(() => Object.values(projects).forEach((project) => project.dispose()));
 
-const run = async (build, project, entry, options) => {
+const run = async (build, project, entry) => {
 	const warnings = [];
 	const output = await build(project.root, entry, [studioPlugin({ root: project.root })], {
 		onwarn: (message) => warnings.push(message)
