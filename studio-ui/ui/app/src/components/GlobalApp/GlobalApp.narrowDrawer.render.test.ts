@@ -27,6 +27,7 @@ if (typeof globalThis.ShadowRoot === 'undefined') {
 	Object.defineProperty(globalThis, 'ShadowRoot', { value: window.ShadowRoot, configurable: true });
 }
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
 
 const React = await import('react');
@@ -132,7 +133,7 @@ function AuditPage() {
 	return React.createElement(GlobalAppToolbar, { title: 'Audit', showAppsButton: false });
 }
 
-async function renderShell(narrow: boolean) {
+async function renderShell(narrow: boolean, messages: Record<string, string> = {}, locale = 'en') {
 	const setNarrow = installMatchMedia(narrow);
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -144,7 +145,7 @@ async function renderShell(narrow: boolean) {
 				{ store },
 				React.createElement(
 					IntlProvider,
-					{ locale: 'en', messages: {}, onError() {} },
+					{ locale, messages, onError() {} },
 					React.createElement(
 						ThemeProvider,
 						{ theme: createTheme() },
@@ -301,6 +302,29 @@ describe('GlobalApp temporary drawer below sm', () => {
 		assert.notEqual(document.activeElement, document.body);
 		assert.equal(document.activeElement?.id, 'studioMainContent');
 		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+	});
+
+	it('names the dialog from the es, de and ko catalogs', async () => {
+		const catalogs = [
+			['es', 'Navegación global'],
+			['de', 'Globale Navigation'],
+			['ko', '글로벌 탐색']
+		] as const;
+		for (const [locale, label] of catalogs) {
+			const messages = JSON.parse(readFileSync(new URL(`../../translations/${locale}.json`, import.meta.url), 'utf8'));
+			window.localStorage.setItem(STORAGE_KEY, 'true');
+			await renderShell(true, messages, locale);
+			const toggle = document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+			assert.ok(toggle, 'sidebar toggle is rendered');
+			await act(async () => {
+				toggle.click();
+			});
+			assert.equal(sidebar()?.getAttribute('aria-label'), label);
+			const rendered = mounted.pop();
+			assert.ok(rendered);
+			await act(async () => rendered.unmount());
+			rendered.host.remove();
+		}
 	});
 
 	it('leaves the drawer open when a nav link is Ctrl-clicked', async () => {
