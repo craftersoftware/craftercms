@@ -60,6 +60,9 @@ registerHooks({
 
 Object.defineProperty(globalThis, 'ShadowRoot', { value: window.ShadowRoot, configurable: true, writable: true });
 
+// Per-site publishing status for the card's fetchStatus call. 'error' fails the request (the card retries once).
+const publishingStatusBySite: Record<string, object | 'error'> = {};
+
 class FakeXhr extends EventTarget {
 	status = 200;
 	statusText = 'OK';
@@ -68,7 +71,10 @@ class FakeXhr extends EventTarget {
 	response: unknown = null;
 	responseText = '';
 	upload = new EventTarget();
-	open() {}
+	url = '';
+	open(_method: string, url: string) {
+		this.url = url;
+	}
 	setRequestHeader() {}
 	getAllResponseHeaders() {
 		return 'content-type: application/json';
@@ -78,8 +84,25 @@ class FakeXhr extends EventTarget {
 	}
 	abort() {}
 	send() {
-		const permissions = { create_site: true, edit_site: true, delete_site: true, duplicate_site: true };
-		const body = { permissions };
+		const url = String(this.url);
+		const statusMatch = url.match(/\/publish\/([^/]+)\/status$/);
+		let body: unknown;
+		if (statusMatch) {
+			const status = publishingStatusBySite[statusMatch[1]];
+			if (!status || status === 'error') {
+				this.status = 500;
+				body = { message: 'failed' };
+			} else {
+				this.status = 200;
+				body = { response: { code: 0 }, publishingStatus: status };
+			}
+		} else if (url.includes('has_permissions')) {
+			this.status = 200;
+			body = { permissions: { create_site: true, edit_site: true, delete_site: true, duplicate_site: true } };
+		} else {
+			this.status = 404;
+			body = {};
+		}
 		this.response = this.responseType === 'json' ? body : JSON.stringify(body);
 		this.responseText = JSON.stringify(body);
 		setTimeout(() => this.dispatchEvent(new Event('load')), 0);
@@ -102,6 +125,7 @@ const { SiteManagement } = await import('./SiteManagement.tsx');
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 
 afterEach(async () => {
+	for (const key of Object.keys(publishingStatusBySite)) delete publishingStatusBySite[key];
 	for (const { unmount, host } of mounted.splice(0)) {
 		await act(async () => unmount());
 		host.remove();
@@ -110,14 +134,20 @@ afterEach(async () => {
 
 const wait = (ms: number) => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, ms))));
 
-async function mountPage() {
+async function mountPage(state: { sites?: Record<string, unknown>; publishing?: Record<string, unknown> } = {}) {
 	const initial = reducer(undefined, { type: '@@test/init' });
 	const store = configureStore({
 		reducer,
 		preloadedState: {
 			...initial,
 			user: { username: 'admin', rolesBySite: {}, permissionsBySite: {}, preferences: null } as never,
-			sites: { ...initial.sites, byId: {}, isFetching: false, active: null }
+			sites: {
+				...initial.sites,
+				byId: state.sites ?? {},
+				isFetching: false,
+				active: state.sites ? 'active-project' : null
+			},
+			...(state.publishing ? { publishing: state.publishing } : {})
 		},
 		middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false })
 	});
@@ -212,5 +242,73 @@ describe('SiteManagement dialogs while their code is downloading', () => {
 		await wait(20);
 		assert.equal(lastCreateSiteDialogRender()?.props.open, false);
 		assert.equal(loadingIndicatorMounted(), false);
+	});
+});
+
+const editorial = {
+	id: 'editorial',
+	uuid: 'editorial-uuid',
+	name: 'Editorial',
+	description: '',
+	state: 'READY'
+};
+// The active project's live status. A clicked card must not hand this to the dialog.
+const activeProjectStatus = { isFetching: false, enabled: true, published: true, currentTask: null };
+const editorialStatus = {
+	enabled: false,
+	published: false,
+	currentTask: {
+		taskId: { siteId: 'editorial', packageId: 7 },
+		type: 'publish',
+		startTime: '2026-12-02T00:00:00.000Z',
+		endTime: null,
+		state: 'IN_PROGRESS',
+		stages: []
+	}
+};
+
+const statusButton = (host: HTMLElement) =>
+	[...host.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+		button.getAttribute('aria-label')?.startsWith('Publishing Status')
+	);
+
+async function enabledStatusButton(host: HTMLElement) {
+	for (let attempt = 0; attempt < 40; attempt++) {
+		const button = statusButton(host);
+		if (button && !button.disabled) return button;
+		await wait(50);
+	}
+	assert.fail('the status button stayed disabled');
+}
+
+const lastPublishingStatusDialog = () =>
+	globals.__stubRenders.filter((render) => render.name === 'PublishingStatusDialog').at(-1);
+
+describe('SiteManagement publishing status dialog', () => {
+	it('passes the clicked card’s status when it differs from the active project', async () => {
+		publishingStatusBySite.editorial = editorialStatus;
+		const host = await mountPage({ sites: { editorial }, publishing: activeProjectStatus });
+		await click(await enabledStatusButton(host));
+		await wait(20);
+		const props = lastPublishingStatusDialog()?.props;
+		assert.ok(props, 'the publishing status dialog rendered');
+		assert.equal(props.open, true);
+		assert.equal(props.enabled, editorialStatus.enabled);
+		assert.equal(props.published, editorialStatus.published);
+		assert.deepEqual(props.currentTask, editorialStatus.currentTask);
+		assert.notEqual(props.enabled, activeProjectStatus.enabled);
+	});
+
+	it('passes null fields when the card’s status failed to load', async () => {
+		publishingStatusBySite.editorial = 'error';
+		const host = await mountPage({ sites: { editorial }, publishing: activeProjectStatus });
+		await click(await enabledStatusButton(host));
+		await wait(20);
+		const props = lastPublishingStatusDialog()?.props;
+		assert.ok(props, 'the publishing status dialog rendered');
+		assert.equal(props.open, true);
+		assert.equal(props.enabled, null);
+		assert.equal(props.published, null);
+		assert.equal(props.currentTask, null);
 	});
 });

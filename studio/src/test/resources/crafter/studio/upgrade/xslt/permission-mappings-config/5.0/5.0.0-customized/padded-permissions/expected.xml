@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>folder_create</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>s3_write</permission>
+                <permission>publish_get_queue</permission>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>read_configuration</permission>
+                <permission>content_search</permission>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

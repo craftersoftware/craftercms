@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Card from '@mui/material/Card';
 import CardHeader, { cardHeaderClasses } from '@mui/material/CardHeader';
 import IconButton from '@mui/material/IconButton';
@@ -43,6 +43,11 @@ import { catchError, delay, switchMap } from 'rxjs/operators';
 import cardTitleStyles, { cardSubtitleStyles } from '../../styles/card';
 import ItemPublishingTargetIcon from '../ItemPublishingTargetIcon';
 import { ItemStateMap } from '../../models';
+
+// Line-clamp clips extra lines, so a wrapped subtitle overflows vertically (scrollHeight).
+// scrollWidth covers a single line that overflows sideways.
+const isClipped = (el: HTMLElement | null) =>
+	Boolean(el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight));
 
 interface SiteCardProps {
 	site: Site;
@@ -77,6 +82,8 @@ export function SiteCard(props: SiteCardProps) {
 	const [publishingStatus, setPublishingStatus] = useState<PublishingStatus>();
 	const [isFetching, setIsFetching] = useState<boolean>(false);
 	const [actionsMenuAnchorEl, setActionsMenuAnchorEl] = useState<null | HTMLElement>(null);
+	const descriptionRef = useRef<HTMLHeadingElement>(null);
+	const [descriptionTooltipOpen, setDescriptionTooltipOpen] = useState(false);
 	const isSiteReady = site.state === 'READY';
 	const [dataUrl, fetch] = useProjectPreviewImage(site.id, fallbackImageSrc);
 	const color = useMemo(() => toColor(site.name), [site.name]);
@@ -135,8 +142,23 @@ export function SiteCard(props: SiteCardProps) {
 	}, [fetch]);
 
 	return (
-		<Card sx={{ width: '340px', position: 'relative', display: compact ? 'flex' : 'block' }}>
-			<CardActionArea onClick={() => onSiteClick(site)} component="div" disabled={disabled || !isSiteReady}>
+		<Card
+			sx={{
+				// Fill the grid cell, and stay 340px where the row is wider than that. A fixed 340px card
+				// plus the sidebar is wider than the 320px reflow viewport.
+				width: '100%',
+				maxWidth: 340,
+				minWidth: 0,
+				position: 'relative',
+				display: compact ? 'flex' : 'block'
+			}}
+		>
+			<CardActionArea
+				onClick={() => onSiteClick(site)}
+				component="div"
+				disabled={disabled || !isSiteReady}
+				sx={{ minWidth: 0 }}
+			>
 				<CardHeader
 					title={
 						<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -162,6 +184,7 @@ export function SiteCard(props: SiteCardProps) {
 					sx={{
 						height: '77px',
 						width: '100%',
+						boxSizing: 'border-box',
 						'& .cardTitle': {
 							...cardTitleStyles
 						},
@@ -178,8 +201,25 @@ export function SiteCard(props: SiteCardProps) {
 					}}
 					subheader={
 						site.description && (
-							<Tooltip title={site.description}>
-								<Typography color="textSecondary" component="h2" variant="subtitle2" className="cardSubtitle">
+							<Tooltip
+								describeChild
+								title={site.description}
+								open={descriptionTooltipOpen}
+								onOpen={() => {
+									// The heading already holds the full description. Open only when that text is clipped.
+									if (isClipped(descriptionRef.current)) setDescriptionTooltipOpen(true);
+								}}
+								onClose={() => setDescriptionTooltipOpen(false)}
+							>
+								{/* describeChild would set title while closed, and that repeats the heading. */}
+								<Typography
+									ref={descriptionRef}
+									title={undefined}
+									color="textSecondary"
+									component="h2"
+									variant="subtitle2"
+									className="cardSubtitle"
+								>
 									{site.description}
 								</Typography>
 							</Tooltip>
@@ -222,7 +262,10 @@ export function SiteCard(props: SiteCardProps) {
 					/>
 				)}
 			</CardActionArea>
-			<CardActions sx={[{ placeContent: 'center space-between' }, !compact && { minHeight: '64px' }]} disableSpacing>
+			<CardActions
+				sx={[{ placeContent: 'center space-between' }, compact ? { flexShrink: 0 } : { minHeight: '64px' }]}
+				disableSpacing
+			>
 				{isSiteReady && (
 					<PublishingStatusButtonUI
 						isFetching={isFetching}
@@ -232,7 +275,7 @@ export function SiteCard(props: SiteCardProps) {
 						variant="icon"
 						size={compact ? 'small' : 'medium'}
 						onClick={(e) => onPublishButtonClick(e, site, publishingStatus)}
-						disabled={disabled}
+						disabled={disabled || isFetching}
 					/>
 				)}
 				{!compact && isSiteReady && onEditSiteClick && (

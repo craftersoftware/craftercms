@@ -21,6 +21,7 @@ import LookupTable from '../models/LookupTable';
 import { generatePlaceholderImageDataUrl } from './content';
 import { ensureSingleSlash, isEmpty, toColor } from './string';
 import { getRepeatMinimum } from './countLimits';
+import { itemListWithJsonDefaultExtractor } from './itemList';
 import { darken } from '@mui/material/styles';
 import type { ObjectTypeOption } from '../components/ContentTypeFilter/ContentTypesFilter';
 import { ContentItem } from '../models/Item';
@@ -157,7 +158,13 @@ export function getFieldsByType(contentType: ContentType, fieldType): ContentTyp
 // TODO: See variable.js for additional case items to possibly include here
 export function getDefaultValue(field: ContentTypeField): string | number | boolean | any[] {
 	if (field.defaultValue) {
-		return field.defaultValue;
+		if (field.type === 'repeat' || field.type === 'node-selector') {
+			if (typeof field.defaultValue !== 'string' || field.defaultValue.trim() !== '') {
+				return itemListWithJsonDefaultExtractor(field.defaultValue, { field });
+			}
+		} else {
+			return field.defaultValue;
+		}
 	}
 	// Prefill to minCount.value (the validation object is not the count). See utils/countLimits.ts.
 	if (field.type === 'repeat') {

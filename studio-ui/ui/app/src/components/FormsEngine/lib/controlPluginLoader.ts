@@ -25,6 +25,7 @@ import { getRegisteredControlContribution, type RegisteredControlContribution } 
 import type { DataSourceBinding } from '../dataSources/types';
 import type { AnyValue, ControlProps } from '../types';
 import { XmlKeys } from './formConsts';
+import { itemListWithJsonDefaultExtractor } from './valueRetrievers';
 
 export interface LoadedControlPlugin {
 	/** Resolved control Component + bindings; `url` is the plugin file URL used for cache/errors. */
@@ -63,8 +64,18 @@ function toItemList(value: unknown): unknown[] {
 }
 
 /**
+ * Item list of a repeat or node-selector field: the stored value when there is one, otherwise the JSON default.
+ * Same precedence as `retrieveFieldValue`.
+ */
+function collectionItemsOf(field: ContentTypeField, currentValues?: LookupTable<unknown> | null): unknown[] {
+	const stored = currentValues?.[field.id];
+	return stored != null ? toItemList(stored) : itemListWithJsonDefaultExtractor(field.defaultValue, { field });
+}
+
+/**
  * Collects unique form-definition plugin locators from a field tree (including repeat nested fields
- * and node-selector embedded content types when `values` + `contentTypesLookup` are provided).
+ * and node-selector embedded content types when `contentTypesLookup` is provided).
+ * Embedded components come from the stored values, or from the JSON default when nothing is stored.
  * "Which plugin files does this form need?"
  */
 export function collectControlPluginLocators(
@@ -74,6 +85,22 @@ export function collectControlPluginLocators(
 ): FormDefinitionPlugin[] {
 	const out: FormDefinitionPlugin[] = [];
 	const seen = new Set<string>();
+	// Defaults being walked. A default that embeds its own content type would otherwise recurse forever.
+	const defaultsInProgress = new Set<ContentTypeField>();
+	const forEachItem = (
+		field: ContentTypeField,
+		currentValues: LookupTable<unknown> | null | undefined,
+		visit: (items: unknown[]) => void
+	) => {
+		const fromDefault = currentValues?.[field.id] == null;
+		if (fromDefault && defaultsInProgress.has(field)) return;
+		if (fromDefault) defaultsInProgress.add(field);
+		try {
+			visit(collectionItemsOf(field, currentValues));
+		} finally {
+			if (fromDefault) defaultsInProgress.delete(field);
+		}
+	};
 	const walk = (list: ContentTypeField[], currentValues?: LookupTable<unknown> | null) => {
 		for (const field of list) {
 			const plugin = field.properties?.plugin as FormDefinitionPlugin | undefined;
@@ -88,26 +115,30 @@ export function collectControlPluginLocators(
 				const nestedFields = toFieldList(field.fields);
 				// Always walk nested field defs once so type-level plugins are found without values.
 				walk(nestedFields);
-				// With values, walk each repeat item so nested node-selectors can resolve embeds.
-				if (field.type === 'repeat' && currentValues) {
-					for (const item of toItemList(currentValues[field.id])) {
-						if (item && typeof item === 'object') {
-							walk(nestedFields, item as LookupTable<unknown>);
+				// Walk each repeat item so nested node-selectors can resolve embeds.
+				if (field.type === 'repeat') {
+					forEachItem(field, currentValues, (items) => {
+						for (const item of items) {
+							if (item && typeof item === 'object') {
+								walk(nestedFields, item as LookupTable<unknown>);
+							}
 						}
-					}
+					});
 				}
 			}
 			// Mirror createParsedValueForField: embedded node-selector components use another content type's fields.
-			if (field.type === 'node-selector' && currentValues && contentTypesLookup) {
-				for (const item of toItemList(currentValues[field.id])) {
-					const component = (item as { component?: LookupTable<unknown> } | null | undefined)?.component;
-					if (!component) continue;
-					const contentTypeId = (component[XmlKeys.contentTypeId] as string | undefined)?.trim();
-					const contentType = contentTypeId ? contentTypesLookup[contentTypeId] : undefined;
-					if (contentType?.fields) {
-						walk(toFieldList(contentType.fields), component);
+			if (field.type === 'node-selector' && contentTypesLookup) {
+				forEachItem(field, currentValues, (items) => {
+					for (const item of items) {
+						const component = (item as { component?: LookupTable<unknown> } | null | undefined)?.component;
+						if (!component) continue;
+						const contentTypeId = (component[XmlKeys.contentTypeId] as string | undefined)?.trim();
+						const contentType = contentTypeId ? contentTypesLookup[contentTypeId] : undefined;
+						if (contentType?.fields) {
+							walk(toFieldList(contentType.fields), component);
+						}
 					}
-				}
+				});
 			}
 		}
 	};
