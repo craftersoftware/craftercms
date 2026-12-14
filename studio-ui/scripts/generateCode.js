@@ -24,6 +24,9 @@ const rootPath = __dirname.replace('/scripts', '');
 const appSrcPath = `${rootPath}/ui/app/src`;
 const componentsPath = `${appSrcPath}/components`;
 const isDirectoryFilter = (directory) => directory.isDirectory();
+const isComponentDir = (dirPath, name) =>
+	/^[A-Z]/.test(name) && (fs.existsSync(`${dirPath}/index.ts`) || fs.existsSync(`${dirPath}/index.tsx`));
+const isTestFile = (fileName) => /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(fileName);
 const withFileTypes = true;
 const args = process.argv.slice(2);
 
@@ -37,13 +40,13 @@ function muiIcons(iconSetName) {
 		`export default function register() {`
 	];
 	const outFile = `${rootPath}/ui/app/src/env/register${iconSetName}Icons.ts`;
-	fs.readFile(`${rootPath}/node_modules/@mui/icons-material/esm/index.js`, 'utf8', (error, input) => {
+	fs.readFile(`${rootPath}/node_modules/@mui/icons-material/index.mjs`, 'utf8', (error, input) => {
 		if (error) {
 			return console.log(error);
 		}
 		let icons = input
 			.replace(/\/\*(.|\n)+?\*\/\n?/, '')
-			.replace(/export \{.+?\} from '\.\/(.+)';/g, '$1')
+			.replace(/export \{.+?\} from ['"]\.\/(.+?)(?:\.mjs)?['"];/g, '$1')
 			.split('\n')
 			.filter((iconName) => iconName.includes(iconSetName))
 			.map((iconName) => `@mui/icons-material/${iconName}`)
@@ -69,9 +72,9 @@ function studioUI() {
 		`${name}: lazy(() => import('../${type === 'component' ? 'components' : 'icons'}/${path}')),`;
 
 	builder.push(fs.readFileSync('./copyright.js'));
-	builder.push(`import { lazy } from 'react';`);
+	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
-		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			services.push(name);
 			builder.push(`import * as ${name}Service from '../services/${name}';`);
@@ -79,6 +82,8 @@ function studioUI() {
 	});
 	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
 		if (
+			!file.isDirectory() &&
+			!isTestFile(file.name) &&
 			![
 				'index.ts',
 				'.DS_Store',
@@ -93,7 +98,8 @@ function studioUI() {
 				'encrypt.ts',
 				'mui.ts',
 				'xml.ts',
-				'resource.ts'
+				'resource.ts',
+				'lazyWithRetry.ts'
 			].includes(file.name)
 		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
@@ -106,17 +112,21 @@ function studioUI() {
 		.filter(isDirectoryFilter)
 		.forEach((directory) => {
 			const path = directory.name;
-			builder.push(createComponentEntry({ path, name: directory.name }));
+			if (isComponentDir(`${componentsPath}/${path}`, directory.name)) {
+				builder.push(createComponentEntry({ path, name: directory.name }));
+			}
 			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
 				.filter(isDirectoryFilter)
 				.forEach((subdirectory) => {
-					builder.push(createComponentEntry({ path: `${path}/${subdirectory.name}`, name: subdirectory.name }));
+					if (isComponentDir(`${componentsPath}/${path}/${subdirectory.name}`, subdirectory.name)) {
+						builder.push(createComponentEntry({ path: `${path}/${subdirectory.name}`, name: subdirectory.name }));
+					}
 				});
 		});
 	builder.push('};');
 	builder.push(`export const icons = {`);
 	fs.readdirSync(`${appSrcPath}/icons`, { withFileTypes }).forEach((file) => {
-		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			const path = name;
 			builder.push(createComponentEntry({ path, name, type: 'icon' }));
@@ -147,11 +157,15 @@ function componentsIndex() {
 		.filter(isDirectoryFilter)
 		.forEach((directory) => {
 			const path = directory.name;
-			builder.push(createExport(path));
+			if (isComponentDir(`${componentsPath}/${path}`, directory.name)) {
+				builder.push(createExport(path));
+			}
 			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
 				.filter(isDirectoryFilter)
 				.forEach((subdirectory) => {
-					builder.push(createExport(`${path}/${subdirectory.name}`));
+					if (isComponentDir(`${componentsPath}/${path}/${subdirectory.name}`, subdirectory.name)) {
+						builder.push(createExport(`${path}/${subdirectory.name}`));
+					}
 				});
 		});
 
@@ -176,7 +190,7 @@ function iconsIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(iconsPath).forEach((file) => {
-		if (!['index.ts', '.DS_Store'].includes(file)) {
+		if (!['index.ts', '.DS_Store'].includes(file) && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -204,11 +218,11 @@ function modelsIndex() {
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
 		if (file.isDirectory()) {
 			fs.readdirSync(`${modelsPath}/${file.name}`, { withFileTypes }).forEach((subFile) => {
-				if (!subFile.isDirectory() && !['index.ts', '.DS_Store'].includes(subFile.name)) {
+				if (!subFile.isDirectory() && !['index.ts', '.DS_Store'].includes(subFile.name) && !isTestFile(subFile.name)) {
 					builder.push(createExport(`${file.name}/${subFile.name.replace(/(\.ts|\.tsx)$/, '')}`));
 				}
 			});
-		} else if (!['index.ts', '.DS_Store'].includes(file.name)) {
+		} else if (!['index.ts', '.DS_Store'].includes(file.name) && !isTestFile(file.name)) {
 			builder.push(createExport(file.name.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -234,7 +248,7 @@ function xbReactIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
-		if (!['index.ts', '.DS_Store', 'package.json'].includes(file)) {
+		if (!['index.ts', '.DS_Store', 'package.json'].includes(file) && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
