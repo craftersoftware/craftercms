@@ -169,7 +169,8 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				showBrokenReferencesDialog.type,
 				showRenameAssetDialog.type,
 				showDeleteDialog.type,
-				showFolderMoveAlertDialog.type
+				showFolderMoveAlertDialog.type,
+				showItemMenu.type
 			),
 			withLatestFrom(state$),
 			map(([{ payload, type }, state]) => {
