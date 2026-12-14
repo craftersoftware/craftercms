@@ -221,6 +221,8 @@ describe('GlobalApp temporary drawer below sm', () => {
 		assert.ok(dialog, 'the sidebar paper is mounted');
 		assert.equal(dialog.getAttribute('role'), 'dialog');
 		assert.equal(dialog.getAttribute('aria-modal'), 'true');
+		assert.equal(dialog.getAttribute('aria-label'), 'Global navigation');
+		assert.equal(dialog.querySelector('nav')?.getAttribute('aria-label'), 'Global');
 		assert.equal(getComputedStyle(dialog).position, 'fixed');
 		assert.equal(getComputedStyle(dialog).top, '0px');
 		assert.equal(host.getAttribute('aria-hidden'), 'true');
@@ -263,13 +265,41 @@ describe('GlobalApp temporary drawer below sm', () => {
 		await act(async () => {
 			toggle.click();
 		});
+		const link = sidebar()?.querySelector('a');
+		assert.ok(link, 'the drawer has a nav link');
+		await act(async () => {
+			link.focus();
+		});
+		assert.equal(sidebar()?.contains(document.activeElement), true);
 		const go = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Go to audit');
 		assert.ok(go);
 		await act(async () => {
-			go.click();
+			go.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
 		});
 		assert.equal(document.querySelector('h1')?.textContent, 'Audit');
 		assert.equal(toggleButton().getAttribute('aria-expanded'), 'false');
+		assert.notEqual(document.activeElement, document.body);
+		assert.equal(document.activeElement?.id, 'studioMainContent');
+		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
+	});
+
+	it('closes when the current page is chosen again and moves focus to main', async () => {
+		window.localStorage.setItem(STORAGE_KEY, 'true');
+		await renderShell(true);
+		const toggle = toggleButton();
+		await act(async () => {
+			toggle.click();
+		});
+		const link = sidebar()?.querySelector('a');
+		assert.ok(link);
+		await act(async () => {
+			link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+			link.click();
+		});
+		assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+		assert.equal(document.querySelector('h1')?.textContent, 'Users');
+		assert.notEqual(document.activeElement, document.body);
+		assert.equal(document.activeElement?.id, 'studioMainContent');
 		assert.equal(window.localStorage.getItem(STORAGE_KEY), 'true');
 	});
 

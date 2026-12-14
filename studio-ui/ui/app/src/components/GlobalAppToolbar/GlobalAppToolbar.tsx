@@ -26,12 +26,6 @@ import { GLOBAL_APP_REFLOW_QUERY, GLOBAL_APP_SIDEBAR_ID } from '../GlobalApp/glo
 import { PartialSxRecord } from '../../models';
 import Box from '@mui/material/Box';
 import { typographyClasses } from '@mui/material';
-import { SxProps } from '@mui/system';
-import { Theme } from '@mui/material/styles';
-
-function plainSx(sx: SxProps<Theme> | undefined): Record<string, unknown> {
-	return sx && typeof sx === 'object' && !Array.isArray(sx) ? (sx as Record<string, unknown>) : {};
-}
 
 export type GlobalAppToolbarClassKey =
 	ViewToolbarClassKey | 'headings' | 'subtitle' | 'leftContent' | 'rightContent' | 'ellipsis';
@@ -84,20 +78,22 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 			classes={props.classes}
 			sxs={{
 				appBar: sxs?.appBar,
-				toolbar: {
-					...plainSx(sxs?.toolbar),
-					// The projects toolbar (title, Create Project, view toggle) does not fit on one line below sm.
-					[GLOBAL_APP_REFLOW_QUERY]: {
-						flexWrap: 'wrap',
-						height: 'auto',
-						maxWidth: '100%',
-						rowGap: 0.5,
-						// space-between pins the title to the far end of a wrapped first row (toggle + title).
-						// Pack to the start instead. rightContent's margin-left: auto still keeps the actions
-						// at the end of their row, including when 480 to 599px still fits on one line.
-						justifyContent: 'flex-start'
+				toolbar: [
+					sxs?.toolbar,
+					{
+						// The projects toolbar (title, Create Project, view toggle) does not fit on one line below sm.
+						[GLOBAL_APP_REFLOW_QUERY]: {
+							flexWrap: 'wrap',
+							height: 'auto',
+							maxWidth: '100%',
+							rowGap: 0.5,
+							// space-between pins the title to the far end of a wrapped first row (toggle + title).
+							// Pack to the start instead. rightContent's margin-left: auto still keeps the actions
+							// at the end of their row, including when 480 to 599px still fits on one line.
+							justifyContent: 'flex-start'
+						}
 					}
-				}
+				]
 			}}
 		>
 			{showHamburgerMenuButton && Boolean(setState) && (
@@ -116,25 +112,29 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 				<Box
 					component="section"
 					className={props.classes?.headings}
-					sx={{
-						marginLeft: '10px',
-						display: 'flex',
-						flexDirection: 'column',
-						alignItems: 'flex-start!important',
-						overflow: 'hidden',
-						[`& .${typographyClasses.root}`]: {
+					sx={[
+						{
+							marginLeft: '10px',
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'flex-start!important',
 							overflow: 'hidden',
-							textOverflow: 'ellipsis',
-							whiteSpace: 'nowrap'
+							[`& .${typographyClasses.root}`]: {
+								overflow: 'hidden',
+								textOverflow: 'ellipsis',
+								whiteSpace: 'nowrap'
+							}
 						},
-						...plainSx(sxs?.headings),
-						[GLOBAL_APP_REFLOW_QUERY]: {
-							// Shrink and ellipsis instead of widening the page. Don't grow, so a short title
-							// stays beside the toggle when the row wraps.
-							minWidth: 0,
-							flex: '0 1 auto'
+						sxs?.headings,
+						{
+							[GLOBAL_APP_REFLOW_QUERY]: {
+								// Shrink and ellipsis instead of widening the page. Don't grow, so a short title
+								// stays beside the toggle when the row wraps.
+								minWidth: 0,
+								flex: '0 1 auto'
+							}
 						}
-					}}
+					]}
 				>
 					{title && (
 						<Typography
@@ -167,25 +167,29 @@ export const GlobalAppToolbar = React.memo<GlobalAppToolbarProps>(function (prop
 			<Box
 				component="section"
 				className={props.classes?.leftContent}
-				sx={{
-					marginLeft: '25px',
-					display: 'flex',
-					alignItems: 'center',
-					whiteSpace: 'nowrap',
-					...plainSx(sxs?.leftContent),
-					[GLOBAL_APP_REFLOW_QUERY]: {
-						maxWidth: '100%',
-						whiteSpace: 'normal',
-						// An empty section still carried a 25px margin, which wrapped toolbars that fit on
-						// one line (Audit, Encryption).
-						'&:empty': { marginLeft: 0 },
-						'& .MuiButton-root': {
+				sx={[
+					{
+						marginLeft: '25px',
+						display: 'flex',
+						alignItems: 'center',
+						whiteSpace: 'nowrap'
+					},
+					sxs?.leftContent,
+					{
+						[GLOBAL_APP_REFLOW_QUERY]: {
 							maxWidth: '100%',
 							whiteSpace: 'normal',
-							height: 'auto'
+							// An empty section still carried a 25px margin, which wrapped toolbars that fit on
+							// one line (Audit, Encryption).
+							'&:empty': { marginLeft: 0 },
+							'& .MuiButton-root': {
+								maxWidth: '100%',
+								whiteSpace: 'normal',
+								height: 'auto'
+							}
 						}
 					}
-				}}
+				]}
 			>
 				{leftContent}
 			</Box>
