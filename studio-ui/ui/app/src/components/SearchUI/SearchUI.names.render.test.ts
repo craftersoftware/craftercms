@@ -235,7 +235,7 @@ describe('search results status', () => {
 			searchResults: page(0, 0, 0)
 		});
 		assert.equal(status(host), 'No Results Were Found.');
-		assert.equal(spokenCaption(host), undefined);
+		assert.equal(spokenCaption(host)?.textContent, undefined);
 		await update({ searchResults: page(0, 9) });
 		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
 		assert.equal(spokenCaption(host)?.textContent, 'Showing 1 to 9 of 34 results');
@@ -257,7 +257,7 @@ describe('search results status', () => {
 		assert.match(visibleCaption(host)?.textContent ?? '', /10-18 of 34 results/);
 		await update({ searchParameters: { limit: 9, offset: 9 }, isFetching: true });
 		assert.equal(status(host), '');
-		assert.equal(spokenCaption(host), undefined);
+		assert.equal(spokenCaption(host)?.textContent, undefined);
 		await update({ searchParameters: { limit: 9, offset: 9 }, searchResults: page(9, 9) });
 		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
 	});
