@@ -540,6 +540,14 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/expected.xml"),
 						emptyMap()
+				},
+				// Built-in roles with publish keep it as publish_request and publish_review,
+				// built-in roles without it only get the permissions of their role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/expected.xml"),
+						emptyMap()
 				}
 		};
 	}

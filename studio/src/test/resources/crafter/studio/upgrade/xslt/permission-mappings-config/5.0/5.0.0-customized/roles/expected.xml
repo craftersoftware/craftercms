@@ -11,6 +11,7 @@
             <allowed-permissions>
                 <permission>read_configuration</permission>
                 <permission>publish_review</permission>
+                <permission>publish_request</permission>
                 <permission>publish_get_queue</permission>
             </allowed-permissions>
         </rule>

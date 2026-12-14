@@ -69,7 +69,7 @@
         Publish permissions a role gets on its site-wide rule:
         - publish_cancel for roles that could write content or had cancel_publish on a rule that is not site-wide
           (never for the reviewer role: reviewers review, they do not cancel packages)
-        - publish_request / publish_review according to the role
+        - publish_request / publish_review according to the role name, and both for any role that had publish
         - publish_get_queue for every role but '*'
      -->
     <xsl:function name="local:publish-permissions" as="xs:string*">
@@ -78,13 +78,12 @@
         <xsl:variable name="all" as="xs:string*" select="$role/rule/allowed-permissions/permission/local:permission-name(.)"/>
         <xsl:variable name="outside-site-wide" as="xs:string*"
                       select="$role/rule[not(@regex = $site-wide-regexes)]/allowed-permissions/permission/local:permission-name(.)"/>
-        <xsl:variable name="known-role" select="$name = ('author', 'publisher', 'reviewer', 'admin', 'developer')"/>
         <xsl:sequence select="distinct-values((
             if ($name != 'reviewer' and ('content_write' = $all or 'cancel_publish' = $outside-site-wide))
                 then 'publish_cancel' else (),
             if ($name = ('author', 'publisher', 'admin', 'developer')) then 'publish_request' else (),
             if ($name = ('publisher', 'reviewer', 'admin')) then 'publish_review' else (),
-            if (not($known-role) and 'publish' = $all) then ('publish_request', 'publish_review') else (),
+            if ('publish' = $all) then ('publish_request', 'publish_review') else (),
             if (not($role/@name = '*')) then 'publish_get_queue' else ()))"/>
     </xsl:function>
 

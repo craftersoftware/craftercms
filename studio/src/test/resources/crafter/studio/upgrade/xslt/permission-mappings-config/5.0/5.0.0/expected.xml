@@ -111,6 +111,7 @@
                 <permission>set_item_states</permission>
                 <permission>publish_get_queue</permission>
                 <permission>publish_request</permission>
+                <permission>publish_review</permission>
             </allowed-permissions>
         </rule>
     </role>
@@ -164,6 +165,7 @@
                 <permission>read_configuration</permission>
                 <permission>publish_get_queue</permission>
                 <permission>publish_review</permission>
+                <permission>publish_request</permission>
             </allowed-permissions>
         </rule>
     </role>
