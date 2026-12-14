@@ -27,21 +27,29 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
-// GlobalDialogManager lazy-loads the dialogs and menus it hosts. None take part in the connection handling, and
-// they pull in editors that do not load under node:test, so each one resolves to an empty component.
+// GlobalDialogManager lazy-loads the menus it hosts. None take part in the connection handling, and they pull in
+// editors that do not load under node:test, so each one resolves to a stub component.
 const lazyModules = ['ItemMegaMenu', 'AuthMonitor', 'UIBlocker'];
-const emptyComponent = 'data:text/javascript,export default () => null;';
+const stubPrefix = 'data:text/javascript,';
+const stubMarker = 'gdm-menu-stub';
+// Names of the lazy menus rendered so far. Each stub records its render, so this shows which menus are mounted.
+const renderedMenus = new Set<string>();
+Object.assign(globalThis, { renderedMenus });
+const stubUrl = (name: string) =>
+	stubPrefix +
+	encodeURIComponent(
+		`/* ${stubMarker} */ export default function Menu() { globalThis.renderedMenus?.add('${name}'); return null; }`
+	);
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		const resolved = nextResolve(specifier, context);
 		const importedByManager = context.parentURL?.endsWith('/GlobalDialogManager/GlobalDialogManager.tsx');
-		return importedByManager && lazyModules.some((name) => specifier === `../${name}`)
-			? { url: emptyComponent, shortCircuit: true }
-			: resolved;
+		const name = importedByManager ? lazyModules.find((lazyName) => specifier === `../${lazyName}`) : undefined;
+		return name ? { url: stubUrl(name), shortCircuit: true } : nextResolve(specifier, context);
 	},
 	load(url, context, nextLoad) {
-		return url === emptyComponent
-			? { format: 'module', source: 'export default () => null;', shortCircuit: true }
+		// Other data: URLs (such as the empty placeholder registerTsLoader gives every .svg import) are not stubs.
+		return url.startsWith(stubPrefix) && url.includes(stubMarker)
+			? { format: 'module', source: decodeURIComponent(url.slice(stubPrefix.length)), shortCircuit: true }
 			: nextLoad(url, context);
 	}
 });
@@ -201,5 +209,13 @@ describe('connection lost handling in GlobalDialogManager', () => {
 		assert.equal(blockedActions().length, 0, 'the UI is not blocked');
 		assert.equal(toast(), false);
 		assert.equal(unblocks, 1, 'cleanup unblocks the UI when no toast was shown');
+	});
+});
+
+describe('menus GlobalDialogManager always hosts', () => {
+	it('still renders the lazy menus (ItemMegaMenu, AuthMonitor, UIBlocker) when it mounts', async () => {
+		renderedMenus.clear();
+		await mountManager();
+		assert.deepEqual([...renderedMenus].sort(), [...lazyModules].sort());
 	});
 });

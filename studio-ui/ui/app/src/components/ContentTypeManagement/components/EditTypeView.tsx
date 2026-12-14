@@ -92,7 +92,6 @@ import { asArray } from '../../../utils/array';
 import { fetchContentItem } from '../../../services/content';
 import { queueFormDefinitionWrite } from '../../../services/contentTypes';
 import { batchActions } from '../../../state/actions/misc';
-import { fetchItemVersions } from '../../../state/actions/versions';
 import { getRootPath } from '../../../utils/path';
 import { XmlViewerDialog } from './XmlViewerDialog';
 import {

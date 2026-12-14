@@ -14,11 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ContentItem } from './Item';
-import ApiResponse from './ApiResponse';
-import ContentInstance from './ContentInstance';
 import Person from './Person';
-import LookupTable from './LookupTable';
 
 export interface ItemHistoryEntry {
 	author: Person;
@@ -34,30 +30,4 @@ export interface ItemHistoryEntry {
 export interface FetchContentVersion {
 	path: string;
 	versionNumber: string;
-}
-
-export interface CompareVersionsBranch {
-	compareVersions: ContentInstance[];
-	isFetching: Boolean;
-	error: ApiResponse;
-}
-
-export interface VersionsStateProps {
-	byId: LookupTable<ItemHistoryEntry>;
-	item: ContentItem;
-	rootPath?: string;
-	isConfig?: boolean;
-	environment?: string;
-	module?: string;
-	error: ApiResponse;
-	isFetching: Boolean;
-	current: string;
-	versions: ItemHistoryEntry[];
-	allVersions: ItemHistoryEntry[];
-	count: number;
-	page: number;
-	limit: number;
-	selected: string[];
-	previous: string;
-	compareVersionsBranch: CompareVersionsBranch;
 }

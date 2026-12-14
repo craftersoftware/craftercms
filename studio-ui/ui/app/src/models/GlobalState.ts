@@ -26,7 +26,6 @@ import { ErrorDialogStateProps } from '../components/ErrorDialog/ErrorDialog';
 import { NewContentDialogStateProps } from '../components/NewContentDialog/utils';
 import { EntityState } from './EntityState';
 import { ApiResponse } from './ApiResponse';
-import { VersionsStateProps } from './Version';
 import QuickCreateItem from './content/QuickCreateItem';
 import { PathNavigatorStateProps } from '../components/PathNavigator';
 import { ContentItem } from './Item';
@@ -230,7 +229,6 @@ export interface GlobalState {
 		// Flags when the back/forwards buttons were pressed (null otherwise) to determinate how to modify history stacks.
 		historyNavigationType: 'back' | 'forward';
 	};
-	versions: VersionsStateProps;
 	dialogStack: {
 		ids: string[];
 		byId: LookupTable<DialogStackItem<unknown>>;

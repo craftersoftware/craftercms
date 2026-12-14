@@ -45,7 +45,6 @@ import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import informationGraphicUrl from '../../assets/information.svg';
 import Typography from '@mui/material/Typography';
 import { useDispatch } from 'react-redux';
-import { fetchItemVersions } from '../../state/actions/versions';
 import { fetchItemByPath } from '../../services/content';
 import SearchBar from '../SearchBar/SearchBar';
 import Alert, { alertClasses } from '@mui/material/Alert';

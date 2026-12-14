@@ -17,7 +17,7 @@
 import { DialogHeaderStateAction } from '../DialogHeader';
 import StandardAction from '../../models/StandardAction';
 import ApiResponse from '../../models/ApiResponse';
-import { ItemHistoryEntry, VersionsStateProps } from '../../models/Version';
+import { ItemHistoryEntry } from '../../models/Version';
 import { ContentTypeField } from '../../models/ContentType';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { EnhancedDialogState } from '../../hooks/useEnhancedDialogState';
@@ -55,7 +55,6 @@ export interface CompareVersionsDialogProps extends CompareVersionsDialogBasePro
 	subtitle?: ReactNode;
 	item?: ContentItem;
 	versions?: [ItemHistoryEntry, ItemHistoryEntry];
-	versionsBranch?: VersionsStateProps;
 	selectedA?: ItemHistoryEntry;
 	selectedB?: ItemHistoryEntry;
 	selectionContent?: {
@@ -81,7 +80,7 @@ export interface CompareVersionsDialogContainerProps
 		CompareVersionsDialogBaseProps,
 		Pick<
 			CompareVersionsDialogProps,
-			'item' | 'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
+			'item' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
 		> {
 	compareXml: boolean;
 }

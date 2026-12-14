@@ -50,23 +50,13 @@ import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const {
-		item: itemProp,
-		selectedA,
-		selectedB,
-		selectionContent: preFetchedContent,
-		fields,
-		versionsBranch,
-		compareXml,
-		error
-	} = props;
+	const { item, selectedA, selectedB, selectionContent: preFetchedContent, fields, compareXml, error } = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
 	useLayoutEffect(() => {
 		fieldsViewStateRef.current = fieldsViewState;
 	}, [fieldsViewState]);
-	const item = itemProp ?? versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
 	const [fetchError, setFetchError] = useState<ApiResponse>(null);
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
@@ -104,7 +94,9 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		} else if (isAsset) {
 			return selectionContent.a.content && selectionContent.b.content;
 		} else {
-			return contentTypesBranch?.byId && item?.contentTypeId && selectionContent.a.content && selectionContent.b.content;
+			return (
+				contentTypesBranch?.byId && item?.contentTypeId && selectionContent.a.content && selectionContent.b.content
+			);
 		}
 	}, [preFetchedContent, isAsset, contentTypesBranch?.byId, item?.contentTypeId, selectionContent]);
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);

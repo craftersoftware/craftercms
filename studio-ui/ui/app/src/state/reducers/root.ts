@@ -22,7 +22,6 @@ import preview from './preview';
 import previewNavigation from './previewNavigation';
 import contentTypes from './contentTypes';
 import dialogs from './dialogs';
-import versions from './versions';
 import content from './content';
 import pathNavigator from './pathNavigator';
 import pathNavigatorTree from './pathNavigatorTree';
@@ -47,7 +46,6 @@ const combined = combineReducers({
 	contentTypes,
 	dialogs,
 	dialogStack,
-	versions,
 	content,
 	pathNavigator,
 	pathNavigatorTree,

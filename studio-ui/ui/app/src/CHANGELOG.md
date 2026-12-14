@@ -4,6 +4,9 @@
 * [GlobalDialogManager]
   * Removed the `minimizedTabs` dialog state slice (`state.dialogs.minimizedTabs`) and the static minimized tabs mount. Minimized dialogs are shown by their own `MinimizedBar`.
   * Removed the `useMinimizeTab` hook and the `pushTab`, `popTab` and `updateTab` actions.
+* [versions] Removed the `versions` state slice (`state.versions`) and its actions and epics in `state/actions/versions.ts` and `state/epics/itemVersions.ts`, including `fetchItemVersions`, `compareBothVersions`, `compareToPreviousVersion`, `revertContent`, `revertToPreviousVersion`, `versionsChangePage`, `versionsChangeLimit`, `versionsChangeItem` and `resetVersionsState`. Only `revertContentComplete` remains.
+  * `HistoryDialog` and `CompareVersionsDialog` no longer take a `versionsBranch` prop. They load their own data from the props they are given: `item`, `rootPath`, `isConfig`, `environment` and `module` for `HistoryDialog`, and `item` and `versions` for `CompareVersionsDialog`.
+  * The `VersionsStateProps` and `CompareVersionsBranch` types have been removed from `models/Version.ts`.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.

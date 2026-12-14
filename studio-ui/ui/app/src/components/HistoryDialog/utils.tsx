@@ -18,7 +18,7 @@ import { MessageDescriptor } from 'react-intl';
 import translations from './translations';
 import React from 'react';
 import { ContextMenuOption } from '../ContextMenu';
-import { ItemHistoryEntry, VersionsStateProps } from '../../models/Version';
+import { ItemHistoryEntry } from '../../models/Version';
 import StandardAction from '../../models/StandardAction';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { EnhancedDialogState } from '../../hooks/useEnhancedDialogState';
@@ -39,17 +39,14 @@ export interface HistoryDialogBaseProps {
 	error?: ApiResponse;
 }
 
-export interface HistoryDialogProps extends HistoryDialogBaseProps, EnhancedDialogProps {
-	versionsBranch?: VersionsStateProps;
-}
+export type HistoryDialogProps = HistoryDialogBaseProps & EnhancedDialogProps;
 
 export interface HistoryDialogStateProps extends HistoryDialogBaseProps, EnhancedDialogState {
 	onClose?: StandardAction;
 	onClosed?: StandardAction;
 }
 
-export interface HistoryDialogContainerProps
-	extends HistoryDialogBaseProps, Pick<HistoryDialogProps, 'versionsBranch'> {}
+export type HistoryDialogContainerProps = HistoryDialogBaseProps;
 
 export interface PaginationProps {
 	count: number;
