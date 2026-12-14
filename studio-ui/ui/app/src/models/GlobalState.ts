@@ -23,7 +23,6 @@ import { ElasticParams, MediaItem } from './Search';
 import ContentInstance from './ContentInstance';
 import { ContentTypeDropTarget } from './ContentTypeDropTarget';
 import { ErrorDialogStateProps } from '../components/ErrorDialog/ErrorDialog';
-import { MinimizedDialogsStateProps } from './MinimizedTab';
 import { NewContentDialogStateProps } from '../components/NewContentDialog/utils';
 import { EntityState } from './EntityState';
 import { ApiResponse } from './ApiResponse';
@@ -237,7 +236,6 @@ export interface GlobalState {
 		byId: LookupTable<DialogStackItem<unknown>>;
 	};
 	dialogs: {
-		minimizedTabs: MinimizedDialogsStateProps;
 		itemMegaMenu: ItemMegaMenuStateProps;
 		launcher: LauncherStateProps;
 		uiBlocker: UIBlockerStateProps;

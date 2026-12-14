@@ -1,6 +1,9 @@
 # Changelog
 
 ## 5.0.0
+* [GlobalDialogManager]
+  * Removed the `minimizedTabs` dialog state slice (`state.dialogs.minimizedTabs`) and the static minimized tabs mount. Minimized dialogs are shown by their own `MinimizedBar`.
+  * Removed the `useMinimizeTab` hook and the `pushTab`, `popTab` and `updateTab` actions.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.

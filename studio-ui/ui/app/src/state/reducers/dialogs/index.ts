@@ -15,13 +15,11 @@
  */
 
 import { combineReducers } from 'redux';
-import minimizedTabs from './minimizedTabs';
 import itemMegaMenu from './itemMegaMenu';
 import launcher from './launcher';
 import uiBlocker from './uiBlocker';
 
 export default combineReducers({
-	minimizedTabs,
 	itemMegaMenu,
 	launcher,
 	uiBlocker

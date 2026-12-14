@@ -22,7 +22,6 @@ import { getHostToHostBus } from '../../utils/subjects';
 import { blockUI, newProjectReady, showSystemNotification, unblockUI } from '../../state/actions/system';
 import Launcher from '../Launcher/Launcher';
 import useSelection from '../../hooks/useSelection';
-import MinimizedBar from '../MinimizedBar';
 import { FormattedMessage, useIntl } from 'react-intl';
 import Button from '@mui/material/Button';
 import { getSystemLink } from '../../utils/system';
@@ -208,19 +207,6 @@ function GlobalDialogManager() {
 
 				{/* region Launcher */}
 				<Launcher {...state.launcher} />
-				{/* endregion */}
-
-				{/* region Minimized Tabs */}
-				{Object.values(state.minimizedTabs).map((tab) => (
-					<MinimizedBar
-						key={tab.id}
-						open={tab.minimized}
-						title={tab.title}
-						subtitle={tab.subtitle}
-						status={tab.status}
-						onMaximize={createCallback(tab.onMaximized, dispatch)}
-					/>
-				))}
 				{/* endregion */}
 
 				{/* region UIBlocker */}
