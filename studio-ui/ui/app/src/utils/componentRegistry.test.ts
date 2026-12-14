@@ -15,8 +15,10 @@
  */
 
 // Covers the lazy icon table behind the component registry (craftersoftware/craftercms#9658):
-// ids unchanged from when icons were registered eagerly, one shared table load on the first `get()`, a warned-once
-// fallback for unknown ids, and the exact `resolves()` answer that Widget uses to fall back to a widget's plugin.
+// ids unchanged from when icons were registered eagerly, a committed table in sync with the installed
+// @mui/icons-material (W11: fails when MUI is bumped without re-running the generator), one shared table load on the
+// first `get()`, a warned-once fallback for unknown ids, and the exact `resolves()` answer that Widget uses to fall back
+// to a widget's plugin.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,6 +27,8 @@ import '../../test/registerTsLoader.mjs';
 
 const { ComponentRegistry } = await import('./componentRegistry.ts');
 const { default: iconLoaders } = await import('../env/iconLoaders.ts');
+// The generator's own id list (the same module `node scripts/generateCode.js mui-icons` writes the table from).
+const { generateCommand, installedIconIds } = await import('../../scripts/muiIconIds.mjs');
 
 // Ids registered by registerRoundedIcons.ts and registerOutlinedIcons.ts at e03b2fc47 (develop), sorted.
 const baselineIconIds: string[] = JSON.parse(
@@ -68,11 +72,21 @@ describe('iconLoaders', () => {
 		assert.ok(baselineIconIds.length > 4000);
 	});
 
-	it('only has Rounded and Outlined icon ids', () => {
-		const unexpected = Object.keys(iconLoaders).filter(
-			(id) => !id.startsWith('@mui/icons-material/') || !/Rounded|Outlined/.test(id)
+	// The table is committed and generated from the installed @mui/icons-material (#9658 W11). Without this check, bumping
+	// MUI and forgetting to regenerate is silent: the new icons just never resolve. Comparing ids (not the file text)
+	// keeps the check independent of Prettier and of the header wording; the ids are the only part that comes from MUI.
+	// It replaces an "only Rounded and Outlined ids" check: the generator applies that filter, so equality implies it.
+	it('lists exactly the icons the installed @mui/icons-material has, so an MUI upgrade cannot leave it stale', () => {
+		const committed = new Set(Object.keys(iconLoaders));
+		const installed = new Set(installedIconIds());
+		const missing = [...installed].filter((id) => !committed.has(id));
+		const extra = [...committed].filter((id) => !installed.has(id));
+		const examples = (ids: string[]) => (ids.length ? ` (e.g. ${ids.slice(0, 5).join(', ')})` : '');
+		assert.ok(
+			missing.length === 0 && extra.length === 0,
+			`env/iconLoaders.ts is stale for the installed @mui/icons-material: ${missing.length} icon(s) missing${examples(missing)}, ` +
+				`${extra.length} extra${examples(extra)}. Run \`${generateCommand}\` from studio-ui and commit the result.`
 		);
-		assert.deepEqual(unexpected, []);
 	});
 });
 
