@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>read_configuration</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="publisher">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>cancel_publish</permission>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>content_search</permission>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer">
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>cancel_publish</permission>
+                <permission>content_search</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="custom-reader">
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+                <permission>content_search</permission>
+                <permission>get_publishing_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

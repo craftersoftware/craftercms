@@ -1251,11 +1251,8 @@
 	"siteConfig.controlNotAvailable": "제어 할 수 없음",
 	"siteConfig.insertExpressionMessage": "식 삽입",
 	"siteConfig.invalidNumber": "\"{value}\"은 (는) 유효한 숫자가 아닙니다.",
-	"siteConfig.landingMessage": "왼쪽에서 도구를 선택하십시오.",
-	"siteConfig.loadModuleError": "\"{tool}\" kann nicht geladen werden. Überprüfen Sie die Konfiguration der Projektwerkzeuge.",
 	"siteConfig.postfixes": "접미사",
 	"siteConfig.switchToMessage": " {type}으로 전환",
-	"siteConfig.toolNotFound": "\"{tool}\" 도구를 찾을 수 없습니다.",
 	"siteConfigurationManagement.activeEnvironment": "{environment} 환경",
 	"siteConfigurationManagement.configurationFiles": "구성 파일",
 	"siteConfigurationManagement.confTabAssetProcessing": "자산 처리",
@@ -1792,6 +1789,5 @@
 	"zFHoFZ": "섹션 전환",
 	"JNpzUr": "도구 모음 왼쪽 작업 더보기",
 	"ssyQFl": "도구 모음 오른쪽 작업 더보기",
-	"nGvC9U": "잘못된 항목",
-	"Qv97pC": "잘못된 항목{br}{details}"
+	"fR05cC": "이 항목의 이름을 \"{path}\"(으)로 바꾸거나 이동할 권한이 없습니다."
 }
