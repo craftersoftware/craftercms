@@ -126,11 +126,13 @@ function preFlightCheck() {
 		exit 4
 	fi
 
-	# Older patch builds of the required major still start. Warn, and do not exit.
-	# An empty parse is skipped so the message is not printed with a blank version.
+	# 25.0.5 is the first JDK 25 update whose SunJSSE default named groups lead with X25519MLKEM768.
+	# An older build does not implement that group, so do not start.
+	# An empty parse is skipped so a blank version string does not abort after the major check.
 	full_version=$("$_java" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	if [[ -n "$full_version" ]] && ! javaVersionAtLeast "$full_version" "$MIN_JAVA_VERSION"; then
-		cecho "The detected JDK version $full_version should be upgraded to >= $MIN_JAVA_VERSION. Earlier builds do not implement the SunJSSE named group X25519MLKEM768.\n" "warning"
+		cecho "The detected JDK version $full_version is below $MIN_JAVA_VERSION. SunJSSE does not implement X25519MLKEM768, aborting.\n" "error"
+		exit 4
 	fi
 
 	# Check if JAVA_HOME is set, and set to the correct Java version
@@ -147,13 +149,14 @@ function preFlightCheck() {
 		exit 6
 	fi
 
-	# Same warning for the JAVA_HOME JDK. Do not exit. Skip an empty parse, and
-	# skip when this is the same binary or the same version already checked above.
+	# Same refusal for a different JAVA_HOME JDK. Skip an empty parse, and skip when
+	# this is the same binary or the same version already checked above.
 	javahome_full_version=$("$_java_in_javahome" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	path_java=$(type -p java)
 	if [[ "$path_java" != "$_java_in_javahome" && "$javahome_full_version" != "$full_version" ]]; then
 		if [[ -n "$javahome_full_version" ]] && ! javaVersionAtLeast "$javahome_full_version" "$MIN_JAVA_VERSION"; then
-			cecho "The detected JDK version $javahome_full_version should be upgraded to >= $MIN_JAVA_VERSION. Earlier builds do not implement the SunJSSE named group X25519MLKEM768.\n" "warning"
+			cecho "The detected JDK version $javahome_full_version is below $MIN_JAVA_VERSION. SunJSSE does not implement X25519MLKEM768, aborting.\n" "error"
+			exit 4
 		fi
 	fi
 
