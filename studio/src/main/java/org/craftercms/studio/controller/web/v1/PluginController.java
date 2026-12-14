@@ -47,6 +47,7 @@ import org.springframework.web.util.UriUtils;
 
 import java.beans.ConstructorProperties;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -67,7 +68,10 @@ import static org.craftercms.studio.controller.rest.ValidationUtils.validateValu
  *
  * <p>The file path is relative to the root folder of the plugin, not to a {@code type}/{@code name} folder (for example
  * {@code control/my-control/index.js}): entries import by relative path chunks that are shared between them or loaded
- * lazily, and those live outside of the entry folders (#9656).</p>
+ * lazily, and those live outside of the entry folders (#9656). A plugin has a root folder only when the plugin folder
+ * pattern ({@code studio.configuration.plugin.base.pattern}) ends in {@code /${type}/${name}}, as the default does; with
+ * another pattern only paths that start with the {@code type} and the {@code name} can be read, also for plugins with
+ * an id.</p>
  *
  * <p>Plugin file URLs are listed in {@code crafter.engine.header.etag.include.urls} (see
  * {@code overlay-config.properties}) so they are served with an ETag and revalidated by the browser. Authentication is
@@ -177,8 +181,8 @@ public class PluginController {
 		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException {
 		Resource resource = configurationService.getPluginFile(siteId, pluginId, type, name, filename);
 		// The filename is optional in the 4.x URL, and without it the lookup finds the folder of the entry. A folder
-		// has no content or content type to send (resolving the type of a null filename failed with a 500), so it is
-		// not found as a file, the same as when the folder doesn't exist.
+		// has no content to send and no content type to resolve, so it is reported as not found, the same as a
+		// folder that doesn't exist.
 		if (isEmpty(filename)) {
 			throw new ContentNotFoundException(
 				String.join("/", type, name), siteId, "A filename is required to read a plugin file");
@@ -193,10 +197,15 @@ public class PluginController {
 		return createResponse(resource, filename);
 	}
 
+	/**
+	 * The content type is looked up from the lower-cased file name: the MIME table only lists lower-case extensions, so
+	 * {@code index.JS} would otherwise be sent as {@code application/octet-stream}, which browsers refuse to run as a
+	 * module script. Only the lookup is lower-cased; the file is read with the name as requested.
+	 */
 	private ResponseEntity<Resource> createResponse(Resource resource, String filename) {
 		return ResponseEntity
 			.ok()
-			.header(HttpHeaders.CONTENT_TYPE, StudioUtils.getMimeType(filename))
+			.header(HttpHeaders.CONTENT_TYPE, StudioUtils.getMimeType(filename.toLowerCase(Locale.ROOT)))
 			.body(resource);
 	}
 
