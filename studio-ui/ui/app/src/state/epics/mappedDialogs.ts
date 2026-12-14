@@ -24,6 +24,7 @@ import {
 	closeCodeEditorDialog,
 	closeCompareVersionsDialog,
 	closeConfirmDialog,
+	closeViewVersionDialog,
 	closeCreateFileDialog,
 	closeCreateFolderDialog,
 	closeDeleteDialog,
@@ -54,6 +55,7 @@ import {
 	showCodeEditorDialog,
 	showCompareVersionsDialog,
 	showConfirmDialog,
+	showViewVersionDialog,
 	showCreateFileDialog,
 	showCreateFolderDialog,
 	showDeleteDialog,
@@ -117,6 +119,7 @@ const dialogsMap = {
 	[showHistoryDialog.type]: 'craftercms.components.HistoryDialog',
 	[showPublishingStatusDialog.type]: 'craftercms.components.PublishingStatusDialog',
 	[showCompareVersionsDialog.type]: 'craftercms.components.CompareVersionsDialog',
+	[showViewVersionDialog.type]: 'craftercms.components.ViewVersionDialog',
 	[showPathSelectionDialog.type]: 'craftercms.components.PathSelectionDialog',
 	[showCodeEditorDialog.type]: 'craftercms.components.CodeEditorDialog',
 	[showPublishingPackageReviewDialog.type]: 'craftercms.components.PublishPackageReviewDialog',
@@ -154,6 +157,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				showPreviewDialog.type,
 				showHistoryDialog.type,
 				showCompareVersionsDialog.type,
+				showViewVersionDialog.type,
 				showWidgetDialog.type,
 				showPublishingStatusDialog.type,
 				showPathSelectionDialog.type,
@@ -180,6 +184,15 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 					if (value?.type) {
 						dialogProps[key] = createCallback(value as StandardAction, store.dispatch);
 					}
+				});
+				// SHOW_COMPARE_VERSIONS_DIALOG and SHOW_VIEW_VERSION_DIALOG pass a serialized onClick inside leftActions and rightActions. The walk above only converts top-level props.
+				const headerProps = dialogProps as unknown as Record<string, Array<{ onClick?: StandardAction }> | undefined>;
+				(['leftActions', 'rightActions'] as const).forEach((key) => {
+					const actions = headerProps[key];
+					if (!Array.isArray(actions)) return;
+					headerProps[key] = actions.map((action) =>
+						action?.onClick?.type ? { ...action, onClick: createCallback(action.onClick, store.dispatch) } : action
+					) as typeof actions;
 				});
 
 				const isDialogOpen = Boolean(state.dialogStack.byId[dialogId]);
@@ -255,6 +268,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeHistoryDialog.type,
 				closePublishingStatusDialog.type,
 				closeCompareVersionsDialog.type,
+				closeViewVersionDialog.type,
 				closePathSelectionDialog.type,
 				closeCodeEditorDialog.type,
 				closePublishingPackageReviewDialog.type,
