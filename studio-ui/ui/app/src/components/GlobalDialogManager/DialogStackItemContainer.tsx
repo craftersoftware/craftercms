@@ -49,7 +49,7 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 					open={open}
 					onClose={handlePop}
 					body={
-						<FormattedMessage defaultMessage="This dialog could not be loaded. Try again." />
+						<FormattedMessage defaultMessage="This dialog could not be loaded. Check your connection and try again." />
 					}
 					buttons={
 						<>
