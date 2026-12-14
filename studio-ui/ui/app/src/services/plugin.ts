@@ -39,6 +39,7 @@ import { controlMap as descriptorControlMap } from '../components/ContentTypeMan
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
 import { CONTROL_API_VERSION, type AnyValue, type ControlProps } from '../components/FormsEngine/types';
 import type { Validator } from '../components/FormsEngine/lib/validators';
+import { InvalidPluginDescriptorError } from '../utils/pluginErrors';
 
 const DEFAULT_FILE_NAME = 'index.js';
 
@@ -182,7 +183,7 @@ export function importPlugin(
 	return importFile(...args).then((module) => {
 		const plugin: PluginDescriptor = module.plugin ?? module.default;
 		if (!plugin?.id || typeof plugin.id !== 'string') {
-			throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
+			throw new InvalidPluginDescriptorError(url);
 		}
 		// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 		// registerPlugin still installs any new FE controls/dataSources contributions.

@@ -14,13 +14,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { type ComponentType, use } from 'react';
+import { type ComponentType, createElement, use } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type ContentType from '../../../models/ContentType';
 import type { ContentTypeField, FormDefinitionPlugin } from '../../../models/ContentType';
 import type PluginDescriptor from '../../../models/PluginDescriptor';
 import type LookupTable from '../../../models/LookupTable';
 import { buildFileUrl, importPlugin } from '../../../services/plugin';
+import { InvalidPluginDescriptorError } from '../../../utils/pluginErrors';
 import { getRegisteredControlContribution, type RegisteredControlContribution } from '../controls/registry';
 import type { DataSourceBinding } from '../dataSources/types';
 import type { AnyValue, ControlProps } from '../types';
@@ -39,6 +40,21 @@ export interface LoadedControlPlugin {
 	/** `sx` for the default wrapper. */
 	fieldSx?: SxProps<Theme>;
 	url: string;
+}
+
+/**
+ * Why a control plugin resolved to the load-error placeholder. Decides the message of the in-place field error.
+ * - `migration`: the import rejected or the module has no `PluginDescriptor` export. A Forms Engine v1 control (a
+ *   classic script, or a module that calls APIs that no longer exist) fails this way, so it may have been built for
+ *   the previous forms engine and need to be migrated.
+ * - `load`: the file could not be fetched (404, network, permissions). Nothing points at the control's code.
+ * - `contribution`: the descriptor loaded but doesn't contribute the control type.
+ */
+export type ControlPluginLoadErrorKind = 'migration' | 'load' | 'contribution';
+
+/** Extra props of the load-error placeholder, on top of the {@link ControlProps} of any control. */
+export interface ControlPluginErrorProps {
+	errorKind: ControlPluginLoadErrorKind;
 }
 
 /** Cache of in-flight / completed importPlugin calls, keyed by plugin file URL. */
@@ -79,6 +95,7 @@ function collectionItemsOf(field: ContentTypeField, currentValues?: LookupTable<
  * "Which plugin files does this form need?"
  */
 export function collectControlPluginLocators(
+	siteId: string,
 	fields: LookupTable<ContentTypeField> | ContentTypeField[] | undefined | null,
 	values?: LookupTable<unknown> | null,
 	contentTypesLookup?: LookupTable<ContentType> | null
@@ -104,8 +121,8 @@ export function collectControlPluginLocators(
 	const walk = (list: ContentTypeField[], currentValues?: LookupTable<unknown> | null) => {
 		for (const field of list) {
 			const plugin = field.properties?.plugin as FormDefinitionPlugin | undefined;
-			if (plugin?.pluginId && plugin.type && plugin.name && plugin.filename) {
-				const key = `${plugin.pluginId}|${plugin.type}|${plugin.name}|${plugin.filename}`;
+			if (isControlPluginLocator(plugin)) {
+				const key = pluginLocatorKey(siteId, plugin);
 				if (!seen.has(key)) {
 					seen.add(key);
 					out.push(plugin);
@@ -146,9 +163,27 @@ export function collectControlPluginLocators(
 	return out;
 }
 
-/** Locator identity used to match preload failures back to form fields. */
-function pluginLocatorKey(plugin: FormDefinitionPlugin): string {
-	return `${plugin.pluginId}|${plugin.type}|${plugin.name}|${plugin.filename}`;
+/**
+ * Whether a field's `plugin` property is enough to load a control: the type, name and filename. `pluginId` is
+ * optional, as it always was in Forms Engine v1 and in the backend (`_` in the plugin file URL, see `buildFileUrl`):
+ * a plugin installed without an id lives in the site's plugin folder. Requiring it here (added with the preload in
+ * #8882, with no reason stated) left those controls out of preload, so their `valueRetriever` / `valueSerializer` /
+ * `validator` were missing at parse and save. The upgrade manager copies `<plugin>` entries unchanged into v5, so
+ * sites that upgrade have them. See #9656 (W10).
+ */
+export function isControlPluginLocator(
+	plugin: Partial<FormDefinitionPlugin> | undefined | null
+): plugin is FormDefinitionPlugin {
+	return Boolean(plugin?.type && plugin.name && plugin.filename);
+}
+
+/**
+ * Locator identity, shared by preload (dedupe, failure-to-field mapping) and render: the plugin file URL. It is the
+ * key of the importPlugin cache and what a failure reports, so an entry without `pluginId` and one with it can't be
+ * confused, and two locators are the same only when they load the same file.
+ */
+function pluginLocatorKey(siteId: string, plugin: FormDefinitionPlugin): string {
+	return buildControlPluginUrl(siteId, plugin);
 }
 
 /** A control plugin that failed to import during form bootstrap preload. */
@@ -193,7 +228,7 @@ export function preloadControlPluginsForFields(
 	values?: LookupTable<unknown> | null,
 	contentTypesLookup?: LookupTable<ContentType> | null
 ): Promise<ControlPluginPreloadFailure[]> {
-	const locators = collectControlPluginLocators(fields, values, contentTypesLookup);
+	const locators = collectControlPluginLocators(siteId, fields, values, contentTypesLookup);
 	if (!locators.length) return Promise.resolve([]);
 	// Load in parallel; convert each rejection into a failure object so siblings still finish.
 	return Promise.all(
@@ -231,20 +266,21 @@ export function preloadControlPluginsForFields(
  * (including nested repeat / node-selector embed fields when values are provided).
  */
 export function collectAffectedPluginControlFields(
+	siteId: string,
 	fields: LookupTable<ContentTypeField> | ContentTypeField[] | undefined | null,
 	failures: ControlPluginPreloadFailure[],
 	values?: LookupTable<unknown> | null,
 	contentTypesLookup?: LookupTable<ContentType> | null
 ): AffectedPluginControlField[] {
 	if (!failures.length) return [];
-	const failedKeys = new Set(failures.map((failure) => pluginLocatorKey(failure.plugin)));
+	const failedKeys = new Set(failures.map((failure) => pluginLocatorKey(siteId, failure.plugin)));
 	const out: AffectedPluginControlField[] = [];
 	const seenFieldIds = new Set<string>();
 	const collectFromFields = (list: ContentTypeField[], currentValues?: LookupTable<unknown> | null) => {
 		for (const field of list) {
 			const plugin = field.properties?.plugin as FormDefinitionPlugin | undefined;
-			if (plugin?.pluginId && plugin.type && plugin.name && plugin.filename) {
-				if (failedKeys.has(pluginLocatorKey(plugin)) && !seenFieldIds.has(field.id)) {
+			if (isControlPluginLocator(plugin)) {
+				if (failedKeys.has(pluginLocatorKey(siteId, plugin)) && !seenFieldIds.has(field.id)) {
 					seenFieldIds.add(field.id);
 					out.push({ fieldId: field.id, fieldName: field.name });
 				}
@@ -282,9 +318,34 @@ export function buildControlPluginUrl(siteId: string, plugin: FormDefinitionPlug
 	return buildFileUrl(siteId, plugin.type, plugin.name, plugin.filename, plugin.pluginId);
 }
 
-function errorPlugin(errorComponent: ComponentType<ControlProps>, url: string): LoadedControlPlugin {
+type ControlPluginErrorComponent = ComponentType<ControlProps & ControlPluginErrorProps>;
+
+function errorPlugin(
+	errorComponent: ControlPluginErrorComponent,
+	url: string,
+	errorKind: ControlPluginLoadErrorKind
+): LoadedControlPlugin {
+	// The failure reason travels to the placeholder as a prop, so the host renders every control the same way. The
+	// result is cached per plugin URL + control type, which keeps this component's identity stable across renders.
+	const Component = (props: ControlProps) => createElement(errorComponent, { ...props, errorKind });
 	// The placeholder wraps itself in FormsEngineField, so the host must not wrap it again.
-	return { Component: errorComponent, bindings: [], fieldChrome: false, url };
+	return { Component, bindings: [], fieldChrome: false, url };
+}
+
+/**
+ * Why `importPlugin` failed, from what the failure itself says (there is no per-control-type knowledge here):
+ * - The browser couldn't fetch the module (404, network, blocked): a generic load failure. Browsers report it as a
+ *   `TypeError` with an engine-specific message (Chrome/Edge "Failed to fetch dynamically imported module", Firefox
+ *   "error loading dynamically imported module", Safari "Importing a module script failed").
+ * - Anything else means the file was found but isn't a Forms Engine v2 plugin: the module threw while evaluating (a
+ *   v1 control calls globals or APIs that don't exist anymore), failed to parse, or has no `PluginDescriptor` export.
+ *   Controls in that state were most likely built for the previous forms engine and need to be migrated.
+ */
+export function classifyControlPluginImportFailure(reason: unknown): 'migration' | 'load' {
+	if (reason instanceof InvalidPluginDescriptorError) return 'migration';
+	const isFetchFailure =
+		reason instanceof TypeError && /dynamically imported module|importing a module script failed/i.test(reason.message);
+	return isFetchFailure ? 'load' : 'migration';
 }
 
 /**
@@ -296,14 +357,14 @@ export function toLoadedControlPlugin(
 	contribution: RegisteredControlContribution | undefined,
 	controlType: string,
 	url: string,
-	errorComponent: ComponentType<ControlProps>
+	errorComponent: ControlPluginErrorComponent
 ): LoadedControlPlugin {
 	if (!contribution) {
 		console.error(
 			`Plugin "${descriptor.id}" loaded from "${url}" does not contribute control type "${controlType}". ` +
 				`Add it to PluginDescriptor.controls.`
 		);
-		return errorPlugin(errorComponent, url);
+		return errorPlugin(errorComponent, url, 'contribution');
 	}
 	// Compare against the descriptor we just loaded — not the form-definition locator id.
 	if (contribution.pluginId !== descriptor.id) {
@@ -311,7 +372,7 @@ export function toLoadedControlPlugin(
 			`Control type "${controlType}" is registered by plugin "${contribution.pluginId}", but the bundle at ` +
 				`"${url}" has PluginDescriptor.id "${descriptor.id}". Refusing to use the mismatched contribution.`
 		);
-		return errorPlugin(errorComponent, url);
+		return errorPlugin(errorComponent, url, 'contribution');
 	}
 	return {
 		Component: contribution.Component,
@@ -339,7 +400,7 @@ export function loadControlPluginModule(
 	siteId: string,
 	plugin: FormDefinitionPlugin,
 	controlType: string,
-	errorComponent: ComponentType<ControlProps>
+	errorComponent: ControlPluginErrorComponent
 ): Promise<LoadedControlPlugin> {
 	const builder = {
 		site: siteId,
@@ -362,9 +423,13 @@ export function loadControlPluginModule(
 		loading = importPlugin(builder).catch((reason) => {
 			controlPluginCache.delete(url);
 			loadedControlPluginCache.delete(cacheKey);
+			const kind = classifyControlPluginImportFailure(reason);
+			const pluginRef = `plugin "${plugin.name}"${plugin.pluginId ? ` (id "${plugin.pluginId}")` : ''}`;
 			console.error(
-				// TODO: Docs or internal URL
-				`An error occurred loading the control. The form attempted to load the control from \`${url}\`. Forms Engine v1 controls are not compatible with this version. If you haven't migrated this control, please check the migration guide at https://docs.craftercms.org/.\n\n`,
+				kind === 'migration'
+					? // TODO: Docs or internal URL
+						`The control ${pluginRef} could not be loaded from \`${url}\`. It was probably built for the previous forms engine (Forms Engine v1 controls are not compatible with this version) and must be migrated. If you haven't migrated this control, please check the migration guide at https://docs.craftercms.org/.\n\n`
+					: `The control ${pluginRef} could not be fetched from \`${url}\`. Check that the file exists and is readable.\n\n`,
 				reason
 			);
 			throw reason;
@@ -376,7 +441,7 @@ export function loadControlPluginModule(
 		.then((descriptor) =>
 			toLoadedControlPlugin(descriptor, getRegisteredControlContribution(controlType), controlType, url, errorComponent)
 		)
-		.catch(() => errorPlugin(errorComponent, url));
+		.catch((reason) => errorPlugin(errorComponent, url, classifyControlPluginImportFailure(reason)));
 
 	loadedControlPluginCache.set(cacheKey, result);
 	return result;
@@ -390,7 +455,7 @@ export function useControlPluginModule(
 	siteId: string,
 	plugin: FormDefinitionPlugin,
 	controlType: string,
-	errorComponent: ComponentType<ControlProps>
+	errorComponent: ControlPluginErrorComponent
 ): LoadedControlPlugin {
 	return use(loadControlPluginModule(siteId, plugin, controlType, errorComponent));
 }

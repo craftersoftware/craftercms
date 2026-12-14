@@ -144,13 +144,18 @@ describe('loaded control plugin', () => {
 		assert.equal(loaded.fieldChrome, false);
 	});
 
+	// The loader renders the placeholder with the reason it failed, so Component is a thin wrapper around it.
+	const placeholderOf = (loaded: { Component: ComponentType<AnyValue> }) =>
+		(loaded.Component as unknown as (props: object) => { type: unknown; props: { errorKind: string } })({});
+
 	it('never wraps the load-error placeholder', () => {
 		const quiet = () => undefined;
 		const originalError = console.error;
 		console.error = quiet;
 		try {
 			const missing = toLoadedControlPlugin({ id: 'org.example.none' }, undefined, 'none', url, ErrorPlaceholder);
-			assert.equal(missing.Component, ErrorPlaceholder);
+			assert.equal(placeholderOf(missing).type, ErrorPlaceholder);
+			assert.equal(placeholderOf(missing).props.errorKind, 'contribution');
 			assert.equal(missing.fieldChrome, false);
 			const contribution = register('org.example.loaded-owner', 'loaded-owner');
 			const mismatch = toLoadedControlPlugin(
@@ -160,7 +165,7 @@ describe('loaded control plugin', () => {
 				url,
 				ErrorPlaceholder
 			);
-			assert.equal(mismatch.Component, ErrorPlaceholder);
+			assert.equal(placeholderOf(mismatch).type, ErrorPlaceholder);
 			assert.equal(mismatch.fieldChrome, false);
 		} finally {
 			console.error = originalError;

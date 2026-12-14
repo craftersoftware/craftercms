@@ -1325,17 +1325,17 @@ export function extractPluginLocatorFromConfigEntry(
 	const name = raw.name;
 	const filename = raw.filename ?? raw.fileName ?? raw.file;
 	const pluginId = raw.pluginId ?? raw.id;
+	// Same rule as the Forms Engine preload (isControlPluginLocator): type, name and filename are enough. Entries
+	// without an id are plugins in the site's plugin folder, which FE1 and the backend always supported (#9656, W10).
 	if (
 		typeof type === 'string' &&
 		typeof name === 'string' &&
 		typeof filename === 'string' &&
-		typeof pluginId === 'string' &&
 		type &&
 		name &&
-		filename &&
-		pluginId
+		filename
 	) {
-		return { type, name, filename, pluginId };
+		return { type, name, filename, ...(typeof pluginId === 'string' && pluginId ? { pluginId } : {}) };
 	}
 	return undefined;
 }

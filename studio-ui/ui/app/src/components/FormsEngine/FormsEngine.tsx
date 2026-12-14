@@ -540,6 +540,7 @@ function FormBootstrap(props: FormsEngineProps) {
 			stableFormContextRef.current.itemMeta = itemMeta;
 			stableFormContextRef.current.affectedPluginControlFields = (() => {
 				const affected = collectAffectedPluginControlFields(
+					siteId,
 					itemMeta.contentType.fields,
 					pluginPreloadFailures,
 					values,
