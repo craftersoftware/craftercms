@@ -16,6 +16,7 @@
 
 import { getStoreSync } from '../state/store';
 import type { ApiResponse } from '../models/ApiResponse';
+import type { MediaItem } from '../models/Search';
 import {
 	openContentFormHelper,
 	openConfirmDialogHelper,
@@ -152,11 +153,22 @@ export function openPathSelector(options: OpenPathSelectorOptions): Promise<stri
 }
 
 /**
- * Lets the user pick files under `path` in Studio's file browser (#9655, spec W5). Resolves with the picked item (an
- * array of them with `multiSelect`), `undefined` on cancel. `contentTypes` and `mimeTypes` limit what is listed;
- * `preselectedPaths` start selected; `allowUpload` (default `false`) shows the upload button. Use this rather than
- * importing `BrowseFilesDialog`: a bundled copy of the dialog has no session with Studio and its requests get 401.
+ * Lets the user pick files under `path` in Studio's file browser (#9655, spec W5). Resolves with the picked item, or an
+ * array of them with `multiSelect: true` (the dialog's own rule: `onSuccess` in BrowseFilesDialogContainer), and
+ * `undefined` on cancel. The overloads give each case its type, so a plugin needs no cast. `contentTypes` and
+ * `mimeTypes` limit what is listed; `preselectedPaths` start selected; `allowUpload` (default `false`) shows the
+ * upload button. Use this rather than importing `BrowseFilesDialog`: a bundled copy of the dialog has no session with
+ * Studio and its requests get 401.
  */
+export function openBrowseFilesDialog(
+	options: OpenBrowseFilesDialogOptions & { multiSelect: true }
+): Promise<MediaItem[] | undefined>;
+export function openBrowseFilesDialog(
+	options: OpenBrowseFilesDialogOptions & { multiSelect?: false }
+): Promise<MediaItem | undefined>;
+export function openBrowseFilesDialog(
+	options: OpenBrowseFilesDialogOptions
+): Promise<BrowseFilesDialogResult | undefined>;
 export function openBrowseFilesDialog(
 	options: OpenBrowseFilesDialogOptions
 ): Promise<BrowseFilesDialogResult | undefined> {
