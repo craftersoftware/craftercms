@@ -23,6 +23,7 @@ import useSpreadState from '../../hooks/useSpreadState';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { forkJoin } from 'rxjs';
 import { fetchContentByCommitId } from '../../services/content';
+import { extractErrorPayload } from '../../utils/ajax';
 import { fromString } from '../../utils/xml';
 import { getContentInstanceXmlValueFromProp, parseContentXML } from '../../utils/content';
 import { ApiResponseErrorState } from '../ApiResponseErrorState';
@@ -170,8 +171,8 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 						});
 					}
 				},
-				error: ({ response }) => {
-					setFetchError(response);
+				error: (err) => {
+					setFetchError(extractErrorPayload(err));
 				}
 			});
 			return () => subscription.unsubscribe();
