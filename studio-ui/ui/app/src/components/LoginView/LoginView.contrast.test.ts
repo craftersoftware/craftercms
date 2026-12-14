@@ -210,14 +210,18 @@ async function renderSignIn(mode: 'light' | 'dark') {
 	const paper = document.querySelector<HTMLElement>('.MuiDialog-paper');
 	assert.ok(paper, 'sign-in paper');
 	assert.ok(theme, 'theme');
+	return { theme, paper };
+}
+
+it('keeps the reflow and focus-scroll rules', async () => {
+	const { paper } = await renderSignIn('light');
 	// MUI 9 marks scroll="body" on the container (`MuiDialog-scrollBody`), not on the paper.
 	const scroller = paper.parentElement;
 	assert.ok(
 		scroller instanceof HTMLElement && scroller.classList.contains('MuiDialog-scrollBody'),
 		scroller?.className
 	);
-	const scrollerStyle = getComputedStyle(scroller);
-	assert.equal(scrollerStyle.display, 'flex');
+	assert.equal(getComputedStyle(scroller).display, 'flex');
 	// jsdom keeps the `center` fallback. The safe-center rule is what has to be in the stylesheet:
 	// accepting either computed value still passes if that `@supports` block is removed.
 	// Emotion inserts with insertRule, so the style tag's text stays empty.
@@ -240,8 +244,7 @@ async function renderSignIn(mode: 'light' | 'dark') {
 	// A 300px floor at 320 CSS px forces horizontal overflow. The sheet drops the calc() wrapper, so
 	// the inserted declaration is `min(300px, 100% - 64px)`. A bare `min-width:300px` does not match.
 	assert.match(css, /min-width:\s*min\(\s*300px\s*,\s*100%\s*-\s*64px\s*\)/, 'missing panel min() width');
-	return { theme, paper };
-}
+});
 
 /** Rules Emotion inserted. `textContent` is empty when the sheet uses insertRule. */
 function collectedCss() {
