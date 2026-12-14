@@ -47,8 +47,9 @@ task preFlightCheck() {
 	description = 'Checks dependencies'
 	dependsOn = ["splash"]
 	doFirst {
-		if (JavaVersion.current() != JavaVersion.VERSION_21) {
-			throw new GradleException("The java version used ${JavaVersion.current()} is not the expected version ${project.targetCompatibility}.")
+		def requiredJavaVersion = JavaVersion.toVersion(project.property('javaVersion'))
+		if (JavaVersion.current() != requiredJavaVersion) {
+			throw new GradleException("The java version used ${JavaVersion.current()} is not the expected version ${requiredJavaVersion}.")
 		}
 
 		def lsofCheck = "lsof -v"

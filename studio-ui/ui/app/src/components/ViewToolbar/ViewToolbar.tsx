@@ -64,9 +64,9 @@ const ViewToolbar = forwardRef<HTMLDivElement, ViewToolbarProps>(function (props
 						'& > section': {
 							display: 'flex',
 							alignItems: 'center'
-						},
-						...(sxs?.toolbar as SystemStyleObject<Theme>)
+						}
 					}),
+					sxs?.toolbar,
 					slotProps?.toolbar?.sx
 				)}
 			>
