@@ -132,13 +132,15 @@ export interface ShowContentFormProps {
 }
 
 export function showContentFormAction(props: ShowContentFormProps) {
+	const formProps = formsEnginePropsFromLaunch(props);
 	return pushDialog({
 		component: createComponentId('FormsEngineDialog'),
+		singletonKey: formProps.update?.path ? `FormsEngineDialog:${formProps.update.path}` : undefined,
 		allowFullScreen: true,
 		allowMinimize: true,
 		props: {
 			formProps: {
-				...formsEnginePropsFromLaunch(props),
+				...formProps,
 				onSave(result) {
 					if (isPreviewAppUrl()) {
 						const params = new URLSearchParams(window.location.hash.replace(/^#\/?\?/, ''));

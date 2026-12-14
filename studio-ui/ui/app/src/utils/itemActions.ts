@@ -899,6 +899,7 @@ export const itemActionDispatcher = ({
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
+						singletonKey: item.path ? `CodeEditorDialog:${item.path}` : undefined,
 						allowMinimize: true,
 						allowFullScreen: true,
 						props: {

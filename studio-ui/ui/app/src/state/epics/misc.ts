@@ -101,6 +101,7 @@ const epics = [
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
+						singletonKey: path ? `CodeEditorDialog:${path}` : undefined,
 						allowFullScreen: true,
 						allowMinimize: true,
 						props: {

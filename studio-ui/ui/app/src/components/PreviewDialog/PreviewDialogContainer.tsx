@@ -124,6 +124,7 @@ export function PreviewDialogContainer(props: PreviewDialogContainerProps) {
 				pushDialog({
 					id: codeEditorDialogId,
 					component: createComponentId('CodeEditorDialog'),
+					singletonKey: url ? `CodeEditorDialog:${url}` : undefined,
 					allowMinimize: true,
 					allowFullScreen: true,
 					props: {

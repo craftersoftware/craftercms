@@ -219,15 +219,17 @@ function EditFormPanelBody(props: EditFormPanelBodyProps) {
 			);
 		} else {
 			const dialogId = nanoid();
+			const path =
+				type === 'template'
+					? contentType.displayTemplate
+					: `/scripts/pages/${popPiece(selectedContentTypeId, '/')}.groovy`;
 			dispatch(
 				pushDialog({
 					id: dialogId,
 					component: createComponentId('CodeEditorDialog'),
+					singletonKey: path ? `CodeEditorDialog:${path}` : undefined,
 					props: {
-						path:
-							type === 'template'
-								? contentType.displayTemplate
-								: `/scripts/pages/${popPiece(selectedContentTypeId, '/')}.groovy`,
+						path,
 						contentType: selectedContentTypeId,
 						mode: type === 'template' ? 'ftl' : 'groovy',
 						onClose: () => dispatch(popCodeEditorDialog({ id: dialogId }))

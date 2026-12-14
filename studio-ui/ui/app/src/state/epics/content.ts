@@ -330,6 +330,7 @@ const content: CrafterCMSEpic[] = [
 											pushDialog({
 												id: dialogId,
 												component: createComponentId('CodeEditorDialog'),
+												singletonKey: path ? `CodeEditorDialog:${path}` : undefined,
 												props: {
 													authoringBase: state.env.authoringBase,
 													site: state.sites.active,

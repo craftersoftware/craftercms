@@ -983,6 +983,7 @@ export const openItemEditor = (
 			pushDialog({
 				id: dialogId,
 				component: createComponentId('CodeEditorDialog'),
+				singletonKey: item.path ? `CodeEditorDialog:${item.path}` : undefined,
 				props: {
 					site: siteId,
 					authoringBase,

@@ -14,13 +14,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { type DialogStackItem, GlobalState } from '../../models/GlobalState';
+import { GlobalState } from '../../models/GlobalState';
 import { createReducer } from '@reduxjs/toolkit';
 import { nanoid } from 'nanoid';
 import { WidgetDialogProps } from '../../components/WidgetDialog/utils';
 import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialogState } from '../actions/dialogStack';
-import type { CodeEditorDialogProps } from '../../components/CodeEditorDialog';
-import type { FormsEngineDialogProps } from '../../components/FormsEngine';
 
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
@@ -29,39 +27,22 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 	},
 	(builder) => {
 		builder.addCase(pushDialog, (state, { payload }) => {
-			const component = payload.component;
-			// If the dialog is a CodeEditorDialog or FormsEngineDialog, we run extra verification.
-			// If the same type of dialog is already open for the same path, we set minimized to false.
-			if (
-				component === 'craftercms.components.CodeEditorDialog' ||
-				component === 'craftercms.components.FormsEngineDialog'
-			) {
-				const payloadProps = payload.props as CodeEditorDialogProps;
-				const dialogState = Object.values(state.byId).find((dialog) => {
-					if (dialog.component === 'craftercms.components.FormsEngineDialog') {
-						return (
-							dialog.component === component &&
-							(dialog.props as FormsEngineDialogProps).formProps.update?.path ===
-								(payload.props as FormsEngineDialogProps).formProps.update?.path
-						);
-					} else {
-						const dialogProps = dialog.props as CodeEditorDialogProps;
-						return dialog.component === component && dialogProps.path === payloadProps.path;
-					}
-				});
-				if (dialogState) {
-					const byIdState = state.byId[dialogState.id] as
-						DialogStackItem<CodeEditorDialogProps> | DialogStackItem<FormsEngineDialogProps>;
-					state.byId[dialogState.id].props = {
-						...byIdState.props,
+			if (payload.singletonKey) {
+				const existing = Object.values(state.byId).find((dialog) => dialog.singletonKey === payload.singletonKey);
+				if (existing) {
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
 						isMinimized: false
 					};
-					return state;
+					return;
 				}
 			}
 
 			const id = payload.id ?? nanoid();
-			state.ids.push(id);
+			if (!state.ids.includes(id)) {
+				state.ids.push(id);
+			}
 			state.byId[id] = {
 				id,
 				...payload,
@@ -80,6 +61,12 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			delete state.byId[payload.id];
 		});
 		builder.addCase(updateDialogState, (state, { payload }) => {
+			if (!state.byId[payload.id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] updateDialogState called for unknown dialog id "${payload.id}".`);
+				}
+				return;
+			}
 			state.byId[payload.id].props = {
 				// @ts-expect-error TS2698: TypeScript doesn't think the WritableDraft can be spread.
 				...state.byId[payload.id].props,
@@ -89,7 +76,9 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 		});
 		builder.addCase(pushNonDialog, (state, { payload }) => {
 			const id = payload.id ?? nanoid();
-			state.ids.push(id);
+			if (!state.ids.includes(id)) {
+				state.ids.push(id);
+			}
 			state.byId[id] = {
 				id,
 				component: 'craftercms.components.WidgetDialog',
@@ -108,6 +97,12 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			};
 		});
 		builder.addCase(updateNonDialogState, (state, { payload }) => {
+			if (!state.byId[payload.id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] updateNonDialogState called for unknown dialog id "${payload.id}".`);
+				}
+				return;
+			}
 			const target = (state.byId[payload.id].props as WidgetDialogProps).widget;
 			target.configuration = {
 				...target.configuration,
