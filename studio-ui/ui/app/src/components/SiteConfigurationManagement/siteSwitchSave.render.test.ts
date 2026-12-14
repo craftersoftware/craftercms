@@ -63,9 +63,9 @@ class FakeXHR {
 	getAllResponseHeaders() {
 		return '';
 	}
-	respond(response: unknown) {
+	respond(response: unknown, status = 200) {
 		this.readyState = 4;
-		this.status = 200;
+		this.status = status;
 		this.response = response;
 		for (const listener of this.listeners.load ?? []) listener({ type: 'load' });
 	}
@@ -419,6 +419,100 @@ describe('configuration save completion', () => {
 		await act(async () => editor.setValue(newerXml));
 		await act(async () => editors.at(-1).setValue(restored));
 		assert.equal(saveButton(host).disabled, false, 'the restored text still differs from the server file');
+	});
+
+	/** Answers the pending requests that match with an error status, as a gateway or the API would. */
+	async function fail(predicate: (request: FakeXHR) => boolean, response: unknown, status: number) {
+		const requests = pending(predicate);
+		assert.ok(requests.length > 0, 'expected a pending request');
+		await act(async () => requests.forEach((request) => request.respond(response, status)));
+	}
+	const restoredText = '<site-config><project>A</project><restored/></site-config>';
+	const restoreSession = () =>
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: restoredText, selectedConfigFile: siteConfigFile })
+		);
+	const isWrite = (request: FakeXHR) => request.url.includes('/write_configuration');
+
+	it('saves again after a write fails without a response body', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		await act(async () => editor.setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// A gateway timeout or a dropped connection has no parsed body.
+		await fail(isWrite, null, 502);
+		await flush();
+
+		await act(async () => editors.at(-1).commands.byName.saveToCrafter.exec(editors.at(-1)));
+		assert.equal(writes().length, 2, 'the failed write does not block the next save');
+	});
+
+	it('saves another file while a write of the previous one is still pending', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const store = createStore();
+		const host = await mountTool(store);
+		await act(async () => editors.at(-1).setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// Project B loads while project A's write is pending, and its own save is not held back by it.
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_B }));
+		await flush();
+		await answer(isConfigRead(SITE_B, 'site-config.xml'), { content: xmlB });
+		await flush();
+		await act(async () => editors.at(-1).setValue(editedXmlB));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 2);
+		assert.ok(writes()[1].url.includes(`/configuration/${SITE_B}/write_configuration`));
+	});
+
+	it('recomputes the pending state when the server text arrives after the author returned to the restored text', async () => {
+		restoreSession();
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		await act(async () => editor.setValue(newerXml));
+		await act(async () => editors.at(-1).setValue(restoredText));
+		assert.equal(saveButton(host).disabled, true, 'against the restored text there is nothing to save yet');
+
+		await answer(isConfigRead(SITE_A, 'site-config.xml'), { content: xmlA });
+		await flush();
+		assert.equal(saveButton(host).disabled, false, 'the restored text differs from the server file');
+	});
+
+	it('turns Save off when the author reaches the server text before it arrives', async () => {
+		restoreSession();
+		const host = await mountTool(createStore());
+		assert.equal(saveButton(host).disabled, false);
+		await act(async () => editors.at(-1).setValue(xmlA));
+
+		await answer(isConfigRead(SITE_A, 'site-config.xml'), { content: xmlA });
+		await flush();
+		assert.equal(saveButton(host).disabled, true, 'the editor already holds the server text');
+	});
+
+	it('uses an empty baseline when the restored file does not exist on the server', async () => {
+		restoreSession();
+		const host = await mountTool(createStore());
+		await fail(isConfigRead(SITE_A, 'site-config.xml'), { response: { code: 7000, message: 'File not found' } }, 404);
+		await flush();
+		await act(async () => editors.at(-1).setValue(newerXml));
+		await act(async () => editors.at(-1).setValue(restoredText));
+		assert.equal(saveButton(host).disabled, false, 'the restored text differs from a missing file');
+	});
+
+	it('keeps the restored text as the baseline when the server text cannot be read', async () => {
+		restoreSession();
+		const host = await mountTool(createStore());
+		await fail(isConfigRead(SITE_A, 'site-config.xml'), { response: { code: 1, message: 'Unavailable' } }, 500);
+		await flush();
+		await act(async () => editors.at(-1).setValue(newerXml));
+		assert.equal(saveButton(host).disabled, false);
+		await act(async () => editors.at(-1).setValue(restoredText));
+		assert.equal(saveButton(host).disabled, true, 'back to the restored text, which is the baseline');
 	});
 
 	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {

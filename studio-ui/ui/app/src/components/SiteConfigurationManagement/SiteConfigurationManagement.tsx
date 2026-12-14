@@ -174,9 +174,10 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	// Content the server holds when it differs from `selectedConfigFileXml`, the editor's value. That happens when the
 	// author kept typing while a write was pending: the editor keeps its text, so its bound value stays the pre-save one.
 	const savedXmlRef = useRef<string>(null);
-	// A write is in flight. Saves are serialized, including the Ace keyboard shortcut, which does not look at the button,
-	// so the responses of two writes cannot arrive out of order and replace a newer baseline with an older one.
-	const writeInFlightRef = useRef(false);
+	// The editing session of the write that is in flight, or null. Saves of that session are serialized, including the Ace
+	// keyboard shortcut, which does not look at the button, so the responses of two writes cannot arrive out of order and
+	// replace a newer baseline with an older one. Another file or a reload is a new session and can save meanwhile.
+	const writeInFlightRef = useRef<number>(null);
 	// Counts completed writes, so a baseline fetched in the background is not applied over one a write just set.
 	const writesCompletedRef = useRef(0);
 	const dispatch = useDispatch();
@@ -317,6 +318,14 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				const applyServerBaseline = (xml: string) => {
 					if (editorSessionRef.current === session && writesCompletedRef.current === writesCompleted) {
 						savedXmlRef.current = xml;
+						// The author may have edited before the server text arrived, so the pending state was computed against
+						// the restored text. Compute it again against the baseline that applies now.
+						const current = editorRef.current?.getValue?.();
+						if (typeof current === 'string') {
+							const pending = current !== xml;
+							setDisabledSaveButton(!pending);
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: pending });
+						}
 					}
 				};
 				const baselineSubscription = fetchConfigurationXML(
@@ -602,7 +611,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 
 	const onSave = () => {
 		// The editor may still hold the XML of a previous site, file or environment while the current one loads.
-		if (!editorMatchesSelection || writeInFlightRef.current) {
+		if (!editorMatchesSelection || writeInFlightRef.current === editorSessionRef.current) {
 			return;
 		}
 		const savedTargetKey = loadedTargetKey;
@@ -633,7 +642,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		} else {
 			if (unencryptedItems.length === 0) {
 				functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: true });
-				writeInFlightRef.current = true;
+				writeInFlightRef.current = savedEditorSession;
 				writeConfiguration(
 					site,
 					selectedConfigFile.path,
@@ -642,7 +651,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					ignoreEnv ? null : environment
 				).subscribe({
 					next: () => {
-						writeInFlightRef.current = false;
+						if (writeInFlightRef.current === savedEditorSession) writeInFlightRef.current = null;
 						writesCompletedRef.current += 1;
 						dispatch(
 							showSystemNotification({
@@ -672,10 +681,11 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 							}
 						}
 					},
-					error: ({ response: { response } }) => {
-						writeInFlightRef.current = false;
+					error: (error) => {
+						// Reset before anything that can throw. A gateway error or a network failure has no parsed body.
+						if (writeInFlightRef.current === savedEditorSession) writeInFlightRef.current = null;
 						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
-						dispatch(pushErrorDialog({ props: { error: response } }));
+						dispatch(pushErrorDialog({ props: { error: error?.response?.response } }));
 					}
 				});
 			} else {
