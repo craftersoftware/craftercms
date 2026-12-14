@@ -221,7 +221,7 @@ Resources:
                     CloudFrontDefaultCertificate: !If [ CloudFrontCertificateArnSpecified, !Ref 'AWS::NoValue', true ]
                     AcmCertificateArn: !If [ CloudFrontCertificateArnSpecified, !Ref CloudFrontCertificateArn, !Ref 'AWS::NoValue' ]
                     SslSupportMethod: !If [ CloudFrontCertificateArnSpecified, 'sni-only', !Ref 'AWS::NoValue' ]
-                    MinimumProtocolVersion: TLSv1.3_2025
+                    MinimumProtocolVersion: TLSv1.2_2025
 
 Outputs:
     CloudFrontDistributionId:

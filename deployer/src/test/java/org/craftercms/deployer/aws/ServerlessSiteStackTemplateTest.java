@@ -33,7 +33,7 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 
 /**
- * Asserts the serverless delivery CloudFront template uses viewer policy TLSv1.3_2025
+ * Asserts the serverless delivery CloudFront template uses viewer policy TLSv1.2_2025
  * and origin protocol TLSv1.2.
  */
 public class ServerlessSiteStackTemplateTest {
@@ -50,7 +50,7 @@ public class ServerlessSiteStackTemplateTest {
 		Map<String, Object> config = (Map<String, Object>) properties.get("DistributionConfig");
 		Map<String, Object> viewerCertificate = (Map<String, Object>) config.get("ViewerCertificate");
 
-		assertEquals("TLSv1.3_2025", viewerCertificate.get("MinimumProtocolVersion"));
+		assertEquals("TLSv1.2_2025", viewerCertificate.get("MinimumProtocolVersion"));
 
 		List<Map<String, Object>> origins = (List<Map<String, Object>>) config.get("Origins");
 		List<List<String>> originSslProtocols = new ArrayList<>();
