@@ -40,7 +40,6 @@ import DialogStackItemContainer from './DialogStackItemContainer';
 import { createCallback } from './createCallback';
 
 // region const ... = lazy(() => import('...'));
-const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
 const AuthMonitor = lazy(() => import('../AuthMonitor'));
 const UIBlocker = lazy(() => import('../UIBlocker'));
@@ -197,10 +196,6 @@ function GlobalDialogManager() {
 			<Suspense fallback="">
 				{/* region Auth Monitor */}
 				<AuthMonitor />
-				{/* endregion */}
-
-				{/* region Item Menu */}
-				<ItemMenu {...state.itemMenu} onClose={createCallback(state.itemMenu.onClose, dispatch)} />
 				{/* endregion */}
 
 				{/* region Item Mega Menu */}

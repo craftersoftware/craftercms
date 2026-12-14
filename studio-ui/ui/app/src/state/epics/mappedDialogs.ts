@@ -32,6 +32,7 @@ import {
 	closeErrorDialog,
 	closeFolderMoveAlertDialog,
 	closeHistoryDialog,
+	closeItemMenu,
 	closeNewContentDialog,
 	closePackageDetailsDialog,
 	closePathSelectionDialog,
@@ -61,6 +62,7 @@ import {
 	showErrorDialog,
 	showFolderMoveAlertDialog,
 	showHistoryDialog,
+	showItemMenu,
 	showNewContentDialog,
 	showPackageDetailsDialog,
 	showPathSelectionDialog,
@@ -128,7 +130,8 @@ const dialogsMap = {
 	[showBrokenReferencesDialog.type]: 'craftercms.components.BrokenReferencesDialog',
 	[showRenameAssetDialog.type]: 'craftercms.components.RenameAssetDialog',
 	[showDeleteDialog.type]: 'craftercms.components.DeleteDialog',
-	[showFolderMoveAlertDialog.type]: 'craftercms.components.FolderMoveAlertDialog'
+	[showFolderMoveAlertDialog.type]: 'craftercms.components.FolderMoveAlertDialog',
+	[showItemMenu.type]: 'craftercms.components.ItemActionsMenu'
 };
 
 const allowMinimizeDialogs = [showPreviewDialog.type, showCodeEditorDialog.type, showWidgetDialog.type];
@@ -188,6 +191,9 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 					allowMinimize: allowMinimizeDialogs.includes(type),
 					allowFullScreen: allowFullScreenDialogs.includes(type),
 					props: {
+						...(type === showItemMenu.type
+							? { anchorReference: 'anchorPosition', anchorPosition: { top: 0, left: 0 } }
+							: undefined),
 						onClose: () => store.dispatch(popDialog({ id: dialogId })),
 						...dialogProps
 					}
@@ -261,7 +267,8 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeBrokenReferencesDialog.type,
 				closeRenameAssetDialog.type,
 				closeDeleteDialog.type,
-				closeFolderMoveAlertDialog.type
+				closeFolderMoveAlertDialog.type,
+				closeItemMenu.type
 			),
 			withLatestFrom(state$),
 			map(([{ type }]) => {

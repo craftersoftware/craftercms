@@ -33,7 +33,6 @@ import { PathNavigatorStateProps } from '../components/PathNavigator';
 import { ContentItem } from './Item';
 import { PathSelectionDialogStateProps } from '../components/PathSelectionDialog/PathSelectionDialog';
 import { WidgetDescriptor } from './WidgetDescriptor';
-import { ItemMenuStateProps } from '../components/ItemActionsMenu';
 import { ItemMegaMenuStateProps } from '../components/ItemMegaMenu';
 import { LauncherStateProps } from '../components/Launcher';
 import { PublishingStatusDialogStateProps } from '../components/PublishingStatusDialog';
@@ -239,7 +238,6 @@ export interface GlobalState {
 	};
 	dialogs: {
 		minimizedTabs: MinimizedDialogsStateProps;
-		itemMenu: ItemMenuStateProps;
 		itemMegaMenu: ItemMegaMenuStateProps;
 		launcher: LauncherStateProps;
 		uiBlocker: UIBlockerStateProps;
