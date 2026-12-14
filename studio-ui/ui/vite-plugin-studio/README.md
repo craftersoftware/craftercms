@@ -344,7 +344,7 @@ A path in neither list keeps the behaviour above. Prefer the contract's modules:
 The contract is one file, `ui/app/src/env/pluginContract.mjs`. To add a module:
 
 1. Add `{ path, since, exports }` to `contract` (`exports` lists every name, `default` included).
-2. Run `yarn contract:generate` in `ui/app`. It rewrites `src/env/contractModules.generated.ts` (the static imports and
+2. Run `yarn contract:generate` in `ui/app` (the `contract` command of `studio-ui/scripts/generateCode.js`, with the other code generators). It rewrites `src/env/contractModules.generated.ts` (the static imports and
    the table `craftercms.modules` serves; also the legacy paths' file-name exceptions, from `studioUI.ts`).
 3. Commit both. `env/pluginContract.test.ts` regenerates the file in memory and fails, with that command, when the
    committed one is stale; the npm `exports` map and `contract.json` come from the contract at packaging time.
