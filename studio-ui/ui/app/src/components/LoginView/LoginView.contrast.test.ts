@@ -321,9 +321,7 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			const linkRatio = ratio(linkColor, worst);
 			const hoverWash = paint(theme.alpha(linkColor, theme.palette.action.hoverOpacity), worst);
 			const hoverRatio = ratio(linkColor, hoverWash);
-			if (mode === 'dark') {
-				assert.equal(signInLinkHover(theme).textDecoration, 'underline');
-			}
+			assert.equal(signInLinkHover(theme).textDecoration, 'underline');
 			// Focus does not change the text colour. The indicator is this outline, drawn on the tint.
 			const ring = ratio(String(theme.focusVisible?.outlineColor), worst);
 			const helperColor = usedColor(helper, 'color');
@@ -403,11 +401,28 @@ function signInLabelColor(theme: Theme) {
 	return (typeof rule === 'object' && (rule.color as string)) || theme.palette.error.main;
 }
 
+/**
+ * Focused floating label on the paper. The recover view leaves it on the bare tint.
+ * Falls back to primary.main if the paper rule is removed, which fails the floor.
+ */
+function signInFocusedLabelColor(theme: Theme) {
+	const rule = paperRules(theme)['& .MuiInputLabel-root.Mui-focused'];
+	return (typeof rule === 'object' && (rule.color as string)) || theme.palette.primary.main;
+}
+
+/** Error helper text on the tint. Falls back to error.main if the paper rule is removed. */
+function signInErrorHelperColor(theme: Theme) {
+	const rule = paperRules(theme)['& .MuiFormHelperText-root.Mui-error'];
+	return (typeof rule === 'object' && (rule.color as string)) || theme.palette.error.main;
+}
+
 /** Pairs on the tint, over one backdrop. Text must clear 4.5; non-text must clear 3. */
 function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 	const surface = paint(theme.alpha(theme.palette.background.paper, alpha), backdrop);
 	const link = signInLinkColor(theme);
 	const label = signInLabelColor(theme);
+	const focusedLabel = signInFocusedLabelColor(theme);
+	const errorHelper = signInErrorHelperColor(theme);
 	const border = signInFieldBorder(theme);
 	const hover = paint(theme.alpha(link, theme.palette.action.hoverOpacity), surface);
 	const field = theme.palette.background.paper;
@@ -423,7 +438,13 @@ function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 		text('link', ratio(link, surface)),
 		text('link hover', ratio(link, hover)),
 		text('link focus', ratio(link, surface)),
+		text('focused label', ratio(focusedLabel, surface)),
+		// A focused error label matches both rules. The error rule is listed later, so it keeps labelColor.
+		text('focused error label', ratio(label, surface)),
 		text('helper', ratio(label, surface)),
+		text('error helper', ratio(errorHelper, surface)),
+		// Placeholder is text.secondary on the opaque field fill, not on the tint.
+		text('placeholder on field', ratio(theme.palette.text.secondary, field)),
 		text('label on field', ratio(label, field)),
 		text('error banner', ratio(bannerText, bannerFill)),
 		text('Log In', ratio(theme.palette.primary.contrastText, theme.palette.primary.main)),

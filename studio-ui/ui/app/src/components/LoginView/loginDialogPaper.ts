@@ -24,9 +24,9 @@ import { alpha } from '@mui/material/styles';
  * Light binds on the error outline (`error.main`, not recolored): 3.01:1 over pure black at 0.78,
  * and 2.92:1 at 0.77. The recovery link is `primary.dark` and the error label is `error.dark`.
  * Dark binds on the resting field border (`border.control`): 3.13:1 over pure white at 0.80, and
- * 2.99:1 at 0.79. The recovery link and the error label are `text.primary`; the link underlines on
- * hover because the colour does not change. The focus ring and the focused border stay `primary.main`.
- * The light outline stays `text.secondary`.
+ * 2.99:1 at 0.79. The recovery link and the error label are `text.primary`. Both themes underline the
+ * link on hover. The focused field label uses the link colour. The focus ring and the focused border
+ * stay `primary.main`. The light outline stays `text.secondary`.
  */
 export const loginDialogPaperAlpha = { light: 0.78, dark: 0.8 } as const;
 
@@ -61,12 +61,23 @@ export const loginDialogPaperProps: Pick<PaperProps, 'sx' | 'style'> = {
 				'@media (hover: hover)': {
 					'&:hover': {
 						'--variant-textBg': alpha(linkColor, theme.palette.action.hoverOpacity),
-						// Dark rest and hover are both text.primary, so the wash does not show hover.
-						...(theme.palette.mode === 'dark' && { textDecoration: 'underline' })
+						// Rest and hover share a colour in both modes, and the wash alone is 1.06:1 in light.
+						textDecoration: 'underline'
 					}
 				}
 			},
+			// The recover view's autofocused label floats on the bare tint. `primary.main` there is 3.11:1
+			// light and 4.00:1 dark. The error rule is listed after this one, so a focused error label
+			// keeps `labelColor`.
+			'& .MuiInputLabel-root.Mui-focused': {
+				color: linkColor
+			},
 			'& .MuiInputLabel-root.Mui-error': {
+				color: labelColor
+			},
+			// Password-mismatch helper text sits on the tint. `error.main` there is the same miss as the
+			// old error label. Placeholder text is `text.secondary` on the opaque field, which already passes.
+			'& .MuiFormHelperText-root.Mui-error': {
 				color: labelColor
 			},
 			// No blur, reduced transparency, or forced colours: the opaque paper, which already passes.

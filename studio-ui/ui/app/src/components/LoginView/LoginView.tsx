@@ -519,6 +519,7 @@ function HeaderView({
 	// paint still draws the banner, hidden from assistive tech, so the box is there for autofocus.
 	const [spoken, setSpoken] = useState(false);
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- the announce-once role="alert" node has to be inserted after mount
 		setSpoken(true);
 	}, []);
 	// A lock alert's visible text is the message. The starting duration is visually hidden inside
