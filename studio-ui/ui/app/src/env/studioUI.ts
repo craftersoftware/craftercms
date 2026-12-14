@@ -414,7 +414,7 @@ export const services = {
 	auth: authService,
 	aws: awsService,
 	configuration: configurationService,
-	content: contentService,
+	content: contentApiService,
 	contentApi: contentApiService,
 	contentTypes: contentTypesService,
 	contentUpload: contentUploadService,

@@ -73,6 +73,7 @@ function studioUI() {
 
 	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
+	const serviceAliases = { content: 'contentApi' };
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
 		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
@@ -141,7 +142,9 @@ function studioUI() {
 		}
 	});
 	builder.push('};');
-	builder.push(`export const services = { ${services.map((name) => `${name}: ${name}Service`).join(',')} };`);
+	builder.push(
+		`export const services = { ${services.map((name) => `${name}: ${serviceAliases[name] ?? name}Service`).join(',')} };`
+	);
 	builder.push(`export const utils = { ${utils.map((name) => `${name}: ${name}Util`).join(',')} };`);
 	const outFile = `${rootPath}/ui/app/src/env/studioUI.ts`;
 	fs.writeFile(outFile, builder.join(''), 'utf8', () => {
