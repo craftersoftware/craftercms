@@ -251,7 +251,7 @@ export function SiteCard(props: SiteCardProps) {
 						variant="icon"
 						size={compact ? 'small' : 'medium'}
 						onClick={(e) => onPublishButtonClick(e, site, publishingStatus)}
-						disabled={disabled}
+						disabled={disabled || isFetching}
 					/>
 				)}
 				{!compact && isSiteReady && onEditSiteClick && (

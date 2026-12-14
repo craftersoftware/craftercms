@@ -67,7 +67,7 @@ import {
 } from '../actions/publishingStatus';
 import { fetchStatus } from '../../services/publishing';
 import { catchAjaxError } from '../../utils/ajax';
-import { EMPTY, interval, Observable } from 'rxjs';
+import { EMPTY, interval, Observable, timer } from 'rxjs';
 import { sessionTimeout } from '../actions/user';
 import { sharedWorkerUnauthenticated } from '../actions/auth';
 import { fetchGlobalMenuItems } from '../../services/configuration';
@@ -403,6 +403,9 @@ const systemEpics: CrafterCMSEpic[] = [
 			filter(([, state]) => Boolean(state.sites.active)),
 			exhaustMap(([, state]) =>
 				fetchStatus(state.sites.active).pipe(
+					// Completing this inner observable frees exhaustMap, so the fetch started for the new
+					// project is not dropped, and this response cannot fill the reset slice.
+					takeUntil(action$.pipe(ofType(changeSiteComplete.type))),
 					switchMap((response) => {
 						let actions = [fetchPublishingStatusComplete(response)];
 						const publishingStatusState = getPublishingStatusState(response);
@@ -423,8 +426,9 @@ const systemEpics: CrafterCMSEpic[] = [
 			withLatestFrom(state$),
 			filter(([, state]) => Boolean(state.sites.active)),
 			switchMap(() =>
-				interval(150000).pipe(
-					startWith(0), // To fetch status immediately
+				// The first tick is deferred. changeSiteComplete unsubscribes an in-flight fetch while this
+				// action is still being delivered; a synchronous fetch would be dropped by exhaustMap.
+				timer(0, 150000).pipe(
 					map(() => fetchPublishingStatus()),
 					takeUntil(
 						action$.pipe(
@@ -449,6 +453,7 @@ const systemEpics: CrafterCMSEpic[] = [
 						action$.pipe(
 							ofType(
 								fetchPublishingStatusProcessingComplete.type,
+								changeSiteComplete.type,
 								sessionTimeout.type,
 								sharedWorkerUnauthenticated.type
 							)

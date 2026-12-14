@@ -281,3 +281,87 @@ describe('configuration save after the project changes', () => {
 		});
 	});
 });
+
+describe('configuration save completion', () => {
+	async function mountTool(store: ReturnType<typeof createStore>) {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => {
+			root.render(
+				React.createElement(
+					Provider,
+					{ store },
+					React.createElement(
+						RawIntlProvider,
+						{ value: intl },
+						React.createElement(
+							ThemeProvider,
+							{ theme: createTheme() },
+							React.createElement(SiteConfigurationManagement, { embedded: true })
+						)
+					)
+				)
+			);
+		});
+		mounted.push({ unmount: () => root.unmount(), host });
+		await answer((request) => request.url.includes('active_environment'), { environment: ENVIRONMENT });
+		await answer(isConfigRead(SITE_A, '/administration/config-list.xml'), { content: configList });
+		await flush();
+		return host;
+	}
+
+	const sessionKey = (site: string) => `craftercms.ann.projectToolsConfigurationData.${site}`;
+	const savedXml = '<site-config><project>A</project><saved/></site-config>';
+	const newerXml = '<site-config><project>A</project><newer/></site-config>';
+
+	it('keeps edits made while the write is pending, and keeps them pending', async () => {
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: savedXml, selectedConfigFile: siteConfigFile })
+		);
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), savedXml);
+
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// The author keeps typing while the write is in flight.
+		await act(async () => editor.setValue(newerXml));
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		assert.equal(editors.at(-1)?.getValue(), newerXml, 'the newer edit is not replaced by the saved content');
+		assert.equal(saveButton(host).disabled, false, 'the newer edit is still unsaved');
+	});
+
+	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: savedXml, selectedConfigFile: siteConfigFile })
+		);
+		const store = createStore();
+		const host = await mountTool(store);
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// Away to project B and back to project A before the write completes.
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_B }));
+		await flush();
+		await act(async () => store.dispatch({ type: 'test/changeSite', payload: SITE_A }));
+		await flush();
+		await answer(isConfigRead(SITE_A, 'site-config.xml'), { content: xmlA });
+		await flush();
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), xmlA);
+		await act(async () => editor.setValue(newerXml));
+		assert.equal(saveButton(host).disabled, false);
+
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+
+		assert.equal(editors.at(-1)?.getValue(), newerXml, 'the newer edit is not replaced by the earlier save');
+		assert.equal(saveButton(host).disabled, false, 'the newer edit is still unsaved');
+	});
+});
