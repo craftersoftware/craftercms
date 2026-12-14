@@ -126,8 +126,8 @@ function preFlightCheck() {
 		exit 4
 	fi
 
-	# 25.0.5 is the first JDK 25 update whose SunJSSE implements X25519MLKEM768.
-	# An older build rejects that as the only named group and fails TLS setup, so do not start.
+	# 25.0.5 is the first JDK 25 update whose SunJSSE default named groups lead with X25519MLKEM768.
+	# An older build does not implement that group, so do not start.
 	# An empty parse is skipped so a blank version string does not abort after the major check.
 	full_version=$("$_java" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	if [[ -n "$full_version" ]] && ! javaVersionAtLeast "$full_version" "$MIN_JAVA_VERSION"; then
