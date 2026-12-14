@@ -167,7 +167,11 @@ export default function studioPlugin(options = {}) {
 	// being the file's name, so it is read from Studio only when the plugin takes no other name; otherwise the whole
 	// module is bundled, because a name the registry lacks would be `undefined` at runtime.
 	function legacyIsRead(context, importer, specifier, kind) {
-		const provided = `"${specifier}" is provided by Studio's legacy namespaces, not by the stable plugin contract, and may change or go away in a later release`;
+		// Wording of the 14 Dec 2026 decision that legacy paths are "provided but not promised" (Studio serves them from its
+		// legacy namespaces, outside the stable contract), as the README says in "Imports outside the contract". The
+		// real-plugin round-2 test (14 Dec) found this warning saying "may change or go away" while the docs said "provided
+		// but not promised"; keep the build output, the README and the migration docs on the same words.
+		const provided = `"${specifier}" is a legacy path, provided by Studio but not promised: it is not part of the stable plugin contract and may change in any release`;
 		if (kind === 'module') {
 			warnOnce(context, `${provided}; it is read from Studio, not bundled.`);
 			return true;

@@ -331,8 +331,9 @@ So Studio's registry also answers the paths of its legacy `craftercms.services`,
 ```
 
 - `module` (services and utils): left external and read from Studio, with the full module. The build warns once per path
-  that it is provided by Studio but is not part of the stable plugin contract and may change. `services/content` and
-  `services/contentUpload` are answered with the `services/contentApi` module, which re-exports both.
+  that it is a legacy path, provided by Studio but not promised: it is not part of the stable plugin contract and may
+  change in any release. `services/content` and `services/contentUpload` are answered with the `services/contentApi`
+  module, which re-exports both.
 - `component`: Studio gives a lazy wrapper, as `{ default, [Name] }` where `Name` is the file's name
   (`components/Foo/Bar` has `Bar`). It is left external only when the plugin imports just the default and/or the
   same-named export. With any other name, or a namespace, dynamic import or `export *` (the names can't be told), the

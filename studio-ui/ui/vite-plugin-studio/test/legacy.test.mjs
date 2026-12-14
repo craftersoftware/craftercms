@@ -123,8 +123,8 @@ for (const [name, build] of Object.entries(tools)) {
 			assert.ok(code.includes(`("${specifier('services/contentApi')}")`), 'read from the registry');
 			assert.ok(!code.includes(markers.studioUi), 'not bundled');
 			assert.equal(warnings.length, 1);
-			assert.match(warnings[0], /services\/contentApi" is provided by Studio's legacy namespaces/);
-			assert.match(warnings[0], /not by the stable plugin contract, and may change/);
+			assert.match(warnings[0], /services\/contentApi" is a legacy path, provided by Studio but not promised/);
+			assert.match(warnings[0], /not part of the stable plugin contract and may change in any release/);
 			const { default: descriptor } = await evaluate(projects.module, output, {
 				[specifier('services/contentApi')]: { fetchAll: 'studio service' }
 			});
