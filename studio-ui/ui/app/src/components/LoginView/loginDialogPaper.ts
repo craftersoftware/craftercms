@@ -20,10 +20,13 @@ import { alpha } from '@mui/material/styles';
 
 /**
  * Sign-in surface. A tint of `background.paper`, with the dark elevation overlay removed.
- * 0.97. Floor 0.963: the light field border on that tint over pure black is 3.02:1, and 0.96 puts it
- * under 3:1. At 0.97 it is 3.04:1. Dark mode's floor is 0.868 (the hovered recovery link over white).
+ * Light 0.96, dark 0.87. Rounded up from 0.955 and 0.868. The binding pair in both themes is the
+ * hovered recovery link: 4.55:1 on the light tint over pure black, 4.53:1 on the dark tint over pure
+ * white. One hundredth down fails it. The light outlined border is `text.secondary`; `border.control`
+ * on that tint is under 3:1 below 0.97. Dark keeps `border.control` (3.99:1 at 0.87). A darker grey
+ * there drops under 3:1 on the tint over white.
  */
-export const loginDialogPaperAlpha = 0.97;
+export const loginDialogPaperAlpha = { light: 0.96, dark: 0.87 } as const;
 
 const frostBlur = 'blur(16px) saturate(1.2)';
 
@@ -33,10 +36,18 @@ export const loginDialogPaperProps: Pick<PaperProps, 'sx' | 'style'> = {
 		// Below that (320 CSS px) the floor would force horizontal overflow.
 		minWidth: 'min(300px, calc(100% - 64px))',
 		overflow: 'visible',
-		backgroundColor: alpha(theme.palette.background.paper, loginDialogPaperAlpha),
+		backgroundColor: alpha(theme.palette.background.paper, loginDialogPaperAlpha[theme.palette.mode]),
 		backgroundImage: 'none',
 		backdropFilter: frostBlur,
 		WebkitBackdropFilter: frostBlur,
+		// Resting outline only. Hover stays `text.primary` and focus stays `primary.main` (MUI),
+		// and the error outline stays `error.main`. Those already clear 3:1 at the alphas above.
+		// Dark mode's `border.control` already clears; a darker grey does not, once the tint sits on white.
+		...(theme.palette.mode === 'light' && {
+			'& .MuiOutlinedInput-notchedOutline': {
+				borderColor: theme.palette.text.secondary
+			}
+		}),
 		// No blur, reduced transparency, or forced colours: the opaque paper, which already passes.
 		'@supports not (backdrop-filter: blur(1px))': {
 			backgroundColor: theme.palette.background.paper

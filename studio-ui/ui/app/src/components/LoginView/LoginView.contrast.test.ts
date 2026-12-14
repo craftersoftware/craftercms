@@ -286,7 +286,7 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			const background = surface.backgroundColor;
 			assert.equal(paper.style.getPropertyValue('--Paper-overlay'), 'none');
 			assert.equal(surface.backgroundImage, 'none', surface.backgroundImage);
-			const tint = theme.alpha(theme.palette.background.paper, loginDialogPaperAlpha);
+			const tint = theme.alpha(theme.palette.background.paper, loginDialogPaperAlpha[mode]);
 			assert.deepEqual(parse(background), parse(tint));
 			// Pure black behind light paper, pure white behind dark paper. Blur is not part of this.
 			const worst = paint(background, mode === 'light' ? '#000000' : '#ffffff');
@@ -324,7 +324,13 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			const helperRatio = ratio(usedColor(helper, 'color'), worst);
 			const primaryText = ratio(theme.palette.text.primary, worst);
 			const secondaryText = ratio(theme.palette.text.secondary, worst);
-			const borderRatio = ratio(getComputedStyle(outline).borderTopColor, worst);
+			// ?error=1 paints the error outline. The resting border is the paper rule (light) or the theme (dark).
+			assert.deepEqual(parse(getComputedStyle(outline).borderTopColor), parse(theme.palette.error.main));
+			const restingBorder = signInFieldBorder(theme);
+			assert.equal(restingBorder, mode === 'light' ? theme.palette.text.secondary : theme.palette.border.control);
+			const borderRatio = ratio(restingBorder, worst);
+			const borderHoverRatio = ratio(theme.palette.text.primary, worst);
+			const borderFocusRatio = ratio(theme.palette.primary.main, worst);
 			const submitColor = usedColor(submit, 'color');
 			const submitFill = usedColor(submit, 'backgroundColor');
 			const submitRatio = ratio(submitColor, submitFill);
@@ -339,6 +345,8 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			assert.ok(hoverRatio > 4.5, `${mode} link hover on ${hoverWash} is ${hoverRatio.toFixed(2)}:1`);
 			assert.ok(ring >= 3, `${mode} focus ring is ${ring.toFixed(2)}:1`);
 			assert.ok(borderRatio >= 3, `${mode} field border on ${worst} is ${borderRatio.toFixed(2)}:1`);
+			assert.ok(borderHoverRatio >= 3, `${mode} hovered field border is ${borderHoverRatio.toFixed(2)}:1`);
+			assert.ok(borderFocusRatio >= 3, `${mode} focused field border is ${borderFocusRatio.toFixed(2)}:1`);
 			assert.ok(helperRatio > 4.5, `${mode} error helper is ${helperRatio.toFixed(2)}:1`);
 			assert.ok(primaryText > 4.5, `${mode} text.primary is ${primaryText.toFixed(2)}:1`);
 			assert.ok(secondaryText > 4.5, `${mode} text.secondary is ${secondaryText.toFixed(2)}:1`);
@@ -358,10 +366,19 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 const TEXT = 4.5;
 const NON_TEXT = 3;
 
+/** The resting sign-in outline. Light overrides it on the paper; dark keeps the theme border. */
+function signInFieldBorder(theme: Theme) {
+	const sx = loginDialogPaperProps.sx;
+	const style = (typeof sx === 'function' ? sx(theme) : sx) as Record<string, { borderColor?: string } | string>;
+	const rule = style['& .MuiOutlinedInput-notchedOutline'];
+	return (typeof rule === 'object' && rule?.borderColor) || theme.palette.border.control;
+}
+
 /** Pairs on the tint, over one backdrop. Text must clear 4.5; non-text must clear 3. */
 function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 	const surface = paint(theme.alpha(theme.palette.background.paper, alpha), backdrop);
 	const link = theme.palette.primary.main;
+	const border = signInFieldBorder(theme);
 	const hover = paint(theme.alpha(link, theme.palette.action.hoverOpacity), surface);
 	const field = theme.palette.background.paper;
 	const bannerFill = theme.palette.error.main;
@@ -381,8 +398,11 @@ function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 		text('error banner', ratio(bannerText, bannerFill)),
 		text('Log In', ratio(theme.palette.primary.contrastText, theme.palette.primary.main)),
 		text('Log In hover', ratio(theme.palette.primary.contrastText, submitHover)),
-		mark('border', ratio(theme.palette.border.control, surface)),
-		mark('border on field', ratio(theme.palette.border.control, field)),
+		mark('border', ratio(border, surface)),
+		mark('border hover', ratio(theme.palette.text.primary, surface)),
+		mark('border focus', ratio(theme.palette.primary.main, surface)),
+		mark('border error', ratio(theme.palette.error.main, surface)),
+		mark('border on field', ratio(border, field)),
 		mark('focus ring', ratio(String(theme.focusVisible?.outlineColor), surface)),
 		mark('icon on field', ratio(theme.palette.action.active, field)),
 		mark('banner icon', ratio(bannerText, bannerFill))
@@ -399,30 +419,29 @@ describe('sign-in tint floor', () => {
 		for (const mode of ['light', 'dark'] as const) {
 			themes.push((await renderSignIn(mode)).theme);
 		}
-		const backdrops = ['#000000', '#ffffff'];
-		let floor = 1;
-		let binding = '';
-		for (let step = 500; step <= 1000; step++) {
-			const alpha = step / 1000;
-			const failing = themes.flatMap((theme) =>
-				backdrops.flatMap((backdrop) =>
-					tintPairs(theme, alpha, backdrop)
-						.filter((pair) => !pairPasses(pair))
-						.map((pair) => `${theme.palette.mode} ${backdrop} ${pair.name} ${pair.value.toFixed(2)}:1`)
-				)
-			);
-			if (failing.length === 0) {
-				floor = alpha;
-				break;
+		for (const theme of themes) {
+			const mode = theme.palette.mode;
+			// Light over pure black, dark over pure white.
+			const backdrop = mode === 'light' ? '#000000' : '#ffffff';
+			const chosen = loginDialogPaperAlpha[mode];
+			let floor = 1;
+			let binding = '';
+			for (let step = 500; step <= 1000; step++) {
+				const alpha = step / 1000;
+				const failing = tintPairs(theme, alpha, backdrop)
+					.filter((pair) => !pairPasses(pair))
+					.map((pair) => `${pair.name} ${pair.value.toFixed(2)}:1`);
+				if (failing.length === 0) {
+					floor = alpha;
+					break;
+				}
+				binding = failing[0];
 			}
-			binding = failing[0];
+			assert.ok(chosen >= floor, `${mode} tint ${chosen} is below ${floor} (${binding})`);
+			const below = Math.round((chosen - 0.01) * 100) / 100;
+			const stillFailing = tintPairs(theme, below, backdrop).some((pair) => !pairPasses(pair));
+			assert.ok(stillFailing, `${mode} still passed at ${below}`);
 		}
-		assert.ok(loginDialogPaperAlpha >= floor, `tint ${loginDialogPaperAlpha} is below ${floor} (${binding})`);
-		const below = Math.round((floor - 0.001) * 1000) / 1000;
-		const stillFailing = themes.some((theme) =>
-			backdrops.some((backdrop) => tintPairs(theme, below, backdrop).some((pair) => !pairPasses(pair)))
-		);
-		assert.ok(stillFailing, `nothing failed at ${below}`);
 	});
 });
 
