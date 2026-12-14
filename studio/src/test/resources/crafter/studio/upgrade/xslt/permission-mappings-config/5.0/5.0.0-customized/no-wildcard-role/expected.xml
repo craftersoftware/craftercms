@@ -68,8 +68,6 @@
                 <permission>content_search</permission>
                 <permission>publish_status</permission>
                 <permission>list_plugins</permission>
-                <permission>publish_request</permission>
-                <permission>publish_review</permission>
                 <permission>publish_get_queue</permission>
             </allowed-permissions>
         </rule>

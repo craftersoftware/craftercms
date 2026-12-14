@@ -64,8 +64,6 @@
         <rule regex=".*">
             <allowed-permissions>
                 <permission>list_plugins</permission>
-                <permission>publish_request</permission>
-                <permission>publish_review</permission>
                 <permission>publish_get_queue</permission>
             </allowed-permissions>
         </rule>

@@ -193,8 +193,6 @@
                 <permission>read_configuration</permission>
                 <permission>publish_get_queue</permission>
                 <permission>publish_cancel</permission>
-                <permission>publish_request</permission>
-                <permission>publish_review</permission>
             </allowed-permissions>
         </rule>
     </role>

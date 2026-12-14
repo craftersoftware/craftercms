@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="developer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>read_configuration</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="restricted-only">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="restricted-and-site-wide">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="slash-site-wide">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>publish</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

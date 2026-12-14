@@ -548,6 +548,13 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/expected.xml"),
 						emptyMap()
+				},
+				// Only publish on a site-wide rule counts: publish on a restricted rule gives nothing extra
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/expected.xml"),
+						emptyMap()
 				}
 		};
 	}
