@@ -46,6 +46,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Collection;
 import java.util.List;
@@ -1176,18 +1177,25 @@ public class XsltTest {
 
 	/**
 	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
-	 * site-wide, and gets neither publish_request nor publish_review, is the only one marked with a comment, and that
-	 * running the upgrade again does not add another one.
+	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
+	 * the permissions that were not granted, and that running the upgrade again does not add another one.
 	 */
 	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
 		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
-		Map<String, Set<String>> expected = Map.of(
-			"stock-publisher-clone", Set.of("site-publisher", "site-only-publisher"),
-			"restricted-publish", Set.of("restricted-only"),
-			"roles", Set.of("custom-publisher"),
-			"no-wildcard-role", Set.of("custom-publisher"),
-			"known-roles-publish", Set.of());
-		for (Map.Entry<String, Set<String>> entry : expected.entrySet()) {
+		String neither = "5.0 upgrade: publish_request and publish_review were not granted because publish was only "
+			+ "on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to "
+			+ "publish.";
+		String reviewOnly = "5.0 upgrade: publish_review was not granted because publish was only on path-limited "
+			+ "rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish "
+			+ "directly.";
+		Map<String, Map<String, String>> expected = Map.of(
+			"stock-publisher-clone", Map.of("site-publisher", neither, "site-only-publisher", neither),
+			// developer and author still get publish_request by name, but not publish_review
+			"restricted-publish", Map.of("restricted-only", neither, "developer", reviewOnly, "author", reviewOnly),
+			"roles", Map.of("custom-publisher", neither),
+			"no-wildcard-role", Map.of("custom-publisher", neither),
+			"known-roles-publish", Map.of());
+		for (Map.Entry<String, Map<String, String>> entry : expected.entrySet()) {
 			String upgraded = applyTemplates(readResource(base + entry.getKey() + "/input.xml"),
 				PERMISSIONS_5000_TEMPLATE);
 			assertEquals(commentedRoles(upgraded), entry.getValue(), entry.getKey());
@@ -1196,13 +1204,14 @@ public class XsltTest {
 		}
 	}
 
-	private Set<String> commentedRoles(String xml) throws Exception {
-		Set<String> roles = new HashSet<>();
+	/** Role name to the text of the comment that opens the role (trimmed), for the roles that have one */
+	private Map<String, String> commentedRoles(String xml) throws Exception {
+		Map<String, String> roles = new HashMap<>();
 		NodeList nodes = parseXmlString(xml).getElementsByTagName("role");
 		for (int i = 0; i < nodes.getLength(); i++) {
 			Node first = nodes.item(i).getFirstChild();
 			if (first != null && first.getNodeType() == Node.COMMENT_NODE) {
-				roles.add(((Element) nodes.item(i)).getAttribute("name"));
+				roles.put(((Element) nodes.item(i)).getAttribute("name"), first.getNodeValue().trim());
 			}
 		}
 		return roles;

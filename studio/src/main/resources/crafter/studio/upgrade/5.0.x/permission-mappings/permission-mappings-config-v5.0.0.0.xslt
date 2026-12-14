@@ -71,7 +71,7 @@
           (never for the reviewer role: reviewers review, they do not cancel packages)
         - publish_request / publish_review according to the role name, and both for any role (built-in or custom)
           that had publish on a site-wide rule; publish on a rule that is not site-wide does not count (the role gets a
-          comment about it, see the 'publish-not-carried-comment' template)
+          comment about what it does not get, see the 'publish-not-carried-comment' template)
         - publish_get_queue for every role but '*'
      -->
     <xsl:function name="local:publish-permissions" as="xs:string*">
@@ -92,9 +92,9 @@
     </xsl:function>
 
     <!--
-        True for a role that had publish only on rules that are not site-wide and gets neither publish_request nor
-        publish_review. Roles that never had publish, had it on a site-wide rule or get any of them (built-in roles by
-        name) are not marked.
+        True for a role that had publish only on rules that are not site-wide and does not get publish_review.
+        Built-in roles can still get publish_request by name, but they lose the ability to approve and publish
+        directly. Roles that never had publish, had it on a site-wide rule or get publish_review are not marked.
      -->
     <xsl:function name="local:publish-not-carried" as="xs:boolean">
         <xsl:param name="role" as="element()"/>
@@ -103,7 +103,7 @@
         <xsl:variable name="outside-site-wide" as="xs:string*"
                       select="$role/rule[not(@regex = $site-wide-regexes)]/allowed-permissions/permission/local:permission-name(.)"/>
         <xsl:sequence select="'publish' = $outside-site-wide and not('publish' = $site-wide)
-                              and not(('publish_request', 'publish_review') = local:publish-permissions($role))"/>
+                              and not('publish_review' = local:publish-permissions($role))"/>
     </xsl:function>
 
     <!--
@@ -166,14 +166,21 @@
 
     <!--
         Comment for a role that had publish only on rules that are not site-wide: the 5.0 publish permissions are
-        site-wide, so they are not granted. The permission is already removed from the output, so this does not repeat
-        when the upgrade runs again.
+        site-wide, so the ones the role does not get by name are not granted, and the comment names only those.
+        The permission is already removed from the output, so this does not repeat when the upgrade runs again.
      -->
     <xsl:template name="publish-not-carried-comment">
         <xsl:param name="role" as="element(role)"/>
         <xsl:if test="local:publish-not-carried($role)">
             <xsl:comment>
-                <xsl:text> 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. </xsl:text>
+                <xsl:choose>
+                    <xsl:when test="'publish_request' = local:publish-permissions($role)">
+                        <xsl:text> 5.0 upgrade: publish_review was not granted because publish was only on path-limited rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish directly. </xsl:text>
+                    </xsl:when>
+                    <xsl:otherwise>
+                        <xsl:text> 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. </xsl:text>
+                    </xsl:otherwise>
+                </xsl:choose>
             </xsl:comment>
         </xsl:if>
     </xsl:template>

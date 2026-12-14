@@ -2,6 +2,7 @@
 <permissions>
     <version>4.3.0.0</version>
     <role name="developer">
+        <!-- 5.0 upgrade: publish_review was not granted because publish was only on path-limited rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish directly. -->
         <rule regex="/site/website/.*">
             <allowed-permissions/>
         </rule>
@@ -27,6 +28,7 @@
         </rule>
     </role>
     <role name="author">
+        <!-- 5.0 upgrade: publish_review was not granted because publish was only on path-limited rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish directly. -->
         <rule regex="/site/website/.*">
             <allowed-permissions/>
         </rule>
