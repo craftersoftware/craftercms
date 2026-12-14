@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Card from '@mui/material/Card';
 import CardHeader, { cardHeaderClasses } from '@mui/material/CardHeader';
 import IconButton from '@mui/material/IconButton';
@@ -43,6 +43,11 @@ import { catchError, delay, switchMap } from 'rxjs/operators';
 import cardTitleStyles, { cardSubtitleStyles } from '../../styles/card';
 import ItemPublishingTargetIcon from '../ItemPublishingTargetIcon';
 import { ItemStateMap } from '../../models';
+
+// Line-clamp clips extra lines, so a wrapped subtitle overflows vertically (scrollHeight).
+// scrollWidth covers a single line that overflows sideways.
+const isClipped = (el: HTMLElement | null) =>
+	Boolean(el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight));
 
 interface SiteCardProps {
 	site: Site;
@@ -77,6 +82,8 @@ export function SiteCard(props: SiteCardProps) {
 	const [publishingStatus, setPublishingStatus] = useState<PublishingStatus>();
 	const [isFetching, setIsFetching] = useState<boolean>(false);
 	const [actionsMenuAnchorEl, setActionsMenuAnchorEl] = useState<null | HTMLElement>(null);
+	const descriptionRef = useRef<HTMLHeadingElement>(null);
+	const [descriptionTooltipOpen, setDescriptionTooltipOpen] = useState(false);
 	const isSiteReady = site.state === 'READY';
 	const [dataUrl, fetch] = useProjectPreviewImage(site.id, fallbackImageSrc);
 	const color = useMemo(() => toColor(site.name), [site.name]);
@@ -194,8 +201,25 @@ export function SiteCard(props: SiteCardProps) {
 					}}
 					subheader={
 						site.description && (
-							<Tooltip title={site.description}>
-								<Typography color="textSecondary" component="h2" variant="subtitle2" className="cardSubtitle">
+							<Tooltip
+								describeChild
+								title={site.description}
+								open={descriptionTooltipOpen}
+								onOpen={() => {
+									// The heading already holds the full description. Open only when that text is clipped.
+									if (isClipped(descriptionRef.current)) setDescriptionTooltipOpen(true);
+								}}
+								onClose={() => setDescriptionTooltipOpen(false)}
+							>
+								{/* describeChild would set title while closed, and that repeats the heading. */}
+								<Typography
+									ref={descriptionRef}
+									title={undefined}
+									color="textSecondary"
+									component="h2"
+									variant="subtitle2"
+									className="cardSubtitle"
+								>
 									{site.description}
 								</Typography>
 							</Tooltip>
