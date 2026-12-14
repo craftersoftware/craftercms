@@ -48,59 +48,95 @@ public class SshSessionFactoryKeyExchangeTest {
 
 	private static final String MLKEM768_X25519_SHA256 = BuiltinDHFactories.mlkem768x25519.getName();
 
+	private static final String CURVE25519_SHA256 = BuiltinDHFactories.curve25519.getName();
+
+	private static final String CURVE25519_SHA256_LIBSSH = BuiltinDHFactories.curve25519_libssh.getName();
+
+	private static final String ECDH_SHA2_NISTP256 = BuiltinDHFactories.ecdhp256.getName();
+
 	private static final String ECDH_SHA2_NISTP384 = BuiltinDHFactories.ecdhp384.getName();
 
+	private static final String ECDH_SHA2_NISTP521 = BuiltinDHFactories.ecdhp521.getName();
+
+	private static final String DIFFIE_HELLMAN_GROUP14_SHA256 = BuiltinDHFactories.dhg14_256.getName();
+
+	private static final String OFFERED_KEY_EXCHANGE = String.join(",",
+		MLKEM768_X25519_SHA256,
+		CURVE25519_SHA256,
+		CURVE25519_SHA256_LIBSSH,
+		ECDH_SHA2_NISTP256,
+		ECDH_SHA2_NISTP384,
+		ECDH_SHA2_NISTP521);
+
 	/**
-	 * The bundled Git server offers only {@code mlkem768x25519-sha256}. The client uses the strict list.
+	 * The bundled Git server offers only {@code mlkem768x25519-sha256}. The client prefers that algorithm.
 	 */
 	@Test(timeout = 20000)
 	public void bundledGitServerNegotiatesMlkem768x25519() throws Exception {
 		String[] result = negotiate(sshConfig("Host *", "StrictHostKeyChecking no"), BuiltinDHFactories.mlkem768x25519);
 		assertEquals(MLKEM768_X25519_SHA256, result[0]);
-		assertEquals(MLKEM768_X25519_SHA256, keyExchangeNames(result[1]));
+		assertEquals(OFFERED_KEY_EXCHANGE, keyExchangeNames(result[1]));
 	}
 
 	/**
-	 * {@code ecdh-sha2-nistp384} is negotiated only when the connected host sets the per-remote flag.
+	 * A server that offers only {@code curve25519-sha256} negotiates that algorithm.
 	 */
 	@Test(timeout = 20000)
-	public void perRemoteFlagNegotiatesEcdhSha2Nistp384() throws Exception {
-		String[] result = negotiate(sshConfig(
-			"Host 127.0.0.1",
-			"StrictHostKeyChecking no",
-			SshSessionFactory.ALLOW_ECDH_SHA2_NISTP384 + " yes"), BuiltinDHFactories.ecdhp384);
-		assertEquals(ECDH_SHA2_NISTP384, result[0]);
-		assertEquals(MLKEM768_X25519_SHA256 + "," + ECDH_SHA2_NISTP384, keyExchangeNames(result[1]));
+	public void curve25519ServerNegotiatesCurve25519Sha256() throws Exception {
+		assertNegotiated(BuiltinDHFactories.curve25519, CURVE25519_SHA256);
 	}
 
 	/**
-	 * A {@code KexAlgorithms} entry cannot add P-384 when the per-remote flag is unset.
+	 * A server that offers only the libssh name for Curve25519 negotiates that name.
 	 */
 	@Test(timeout = 20000)
-	public void strictListIgnoresKexAlgorithmsEcdhSha2Nistp384() throws Exception {
-		assertEcdhRefused(sshConfig(
-			"Host *",
-			"StrictHostKeyChecking no",
-			"KexAlgorithms " + ECDH_SHA2_NISTP384));
+	public void libsshCurve25519ServerNegotiatesCurve25519Sha256Libssh() throws Exception {
+		assertNegotiated(BuiltinDHFactories.curve25519_libssh, CURVE25519_SHA256_LIBSSH);
 	}
 
 	/**
-	 * The flag on a different host does not apply to this remote.
+	 * A server that offers only {@code ecdh-sha2-nistp256} negotiates that algorithm.
 	 */
 	@Test(timeout = 20000)
-	public void flagForAnotherHostDoesNotAllowEcdhSha2Nistp384() throws Exception {
-		assertEcdhRefused(sshConfig(
-			"Host github.example",
-			SshSessionFactory.ALLOW_ECDH_SHA2_NISTP384 + " yes",
-			"Host *",
-			"StrictHostKeyChecking no"));
+	public void nistp256ServerNegotiatesEcdhSha2Nistp256() throws Exception {
+		assertNegotiated(BuiltinDHFactories.ecdhp256, ECDH_SHA2_NISTP256);
 	}
 
-	private void assertEcdhRefused(File sshDir) throws Exception {
+	/**
+	 * {@code ecdh-sha2-nistp384} is in the default offer. No per-remote flag is required.
+	 */
+	@Test(timeout = 20000)
+	public void nistp384ServerNegotiatesEcdhSha2Nistp384() throws Exception {
+		assertNegotiated(BuiltinDHFactories.ecdhp384, ECDH_SHA2_NISTP384);
+	}
+
+	/**
+	 * {@code ecdh-sha2-nistp521} is in the default offer.
+	 */
+	@Test(timeout = 20000)
+	public void nistp521ServerNegotiatesEcdhSha2Nistp521() throws Exception {
+		assertNegotiated(BuiltinDHFactories.ecdhp521, ECDH_SHA2_NISTP521);
+	}
+
+	/**
+	 * A {@code KexAlgorithms} entry cannot add an algorithm outside this factory's list.
+	 */
+	@Test(timeout = 20000)
+	public void kexAlgorithmsCannotAddDiffieHellmanGroup14Sha256() throws Exception {
 		AtomicReference<String> negotiated = new AtomicReference<>();
 		assertThrows(TransportException.class,
-			() -> connect(sshDir, BuiltinDHFactories.ecdhp384, negotiated));
-		assertNotEquals(ECDH_SHA2_NISTP384, negotiated.get());
+			() -> connect(sshConfig(
+				"Host *",
+				"StrictHostKeyChecking no",
+				"KexAlgorithms " + DIFFIE_HELLMAN_GROUP14_SHA256),
+				BuiltinDHFactories.dhg14_256, negotiated));
+		assertNotEquals(DIFFIE_HELLMAN_GROUP14_SHA256, negotiated.get());
+	}
+
+	private void assertNegotiated(BuiltinDHFactories serverKex, String expected) throws Exception {
+		String[] result = negotiate(sshConfig("Host *", "StrictHostKeyChecking no"), serverKex);
+		assertEquals(expected, result[0]);
+		assertEquals(OFFERED_KEY_EXCHANGE, keyExchangeNames(result[1]));
 	}
 
 	/**

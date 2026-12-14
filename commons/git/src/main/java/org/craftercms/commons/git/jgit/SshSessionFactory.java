@@ -66,9 +66,9 @@ import java.util.function.Supplier;
 /**
  * Extension of {@link SshdSessionFactory} that overrides the default SSH configuration.
  * <p>
- * Key exchange is Apache SSHD {@code mlkem768x25519-sha256}. {@code ecdh-sha2-nistp384} is added only when the
- * remote's SSH config sets {@value #ALLOW_ECDH_SHA2_NISTP384} to {@code yes}. The bundled Git server does not set
- * that flag, so those connections stay on the strict list.
+ * Key exchange offers {@code mlkem768x25519-sha256} first, then {@code curve25519-sha256}, its libssh name, and
+ * the NIST P-256, P-384, and P-521 curves. A server that supports the hybrid algorithm selects it. A server that
+ * does not can still use Curve25519 or those NIST curves.
  *
  * @author joseross
  * @since 4.0.0
@@ -76,10 +76,16 @@ import java.util.function.Supplier;
 public class SshSessionFactory extends SshdSessionFactory {
 
 	/**
-	 * Per-remote SSH config flag. {@code yes} allows {@code ecdh-sha2-nistp384} in addition to
-	 * {@code mlkem768x25519-sha256} for hosts matched by that entry.
+	 * Client key-exchange offer, most preferred first. Names come from Apache SSHD.
 	 */
-	public static final String ALLOW_ECDH_SHA2_NISTP384 = "AllowEcdhSha2Nistp384";
+	private static final BuiltinDHFactories[] KEY_EXCHANGE = {
+		BuiltinDHFactories.mlkem768x25519,
+		BuiltinDHFactories.curve25519,
+		BuiltinDHFactories.curve25519_libssh,
+		BuiltinDHFactories.ecdhp256,
+		BuiltinDHFactories.ecdhp384,
+		BuiltinDHFactories.ecdhp521
+	};
 
 	/**
 	 * The folder for the SSH configuration
@@ -91,8 +97,8 @@ public class SshSessionFactory extends SshdSessionFactory {
 	}
 
 	/**
-	 * Opens a session whose key-exchange factories are {@code mlkem768x25519-sha256}, plus
-	 * {@code ecdh-sha2-nistp384} when this remote's SSH config sets {@link #ALLOW_ECDH_SHA2_NISTP384}.
+	 * Opens a session whose key-exchange factories are {@code mlkem768x25519-sha256}, then Curve25519 and the
+	 * NIST P-256, P-384, and P-521 curves.
 	 * <p>
 	 * JGit builds the Apache SSHD client inside {@link SshdSessionFactory#getSession} and does not expose that
 	 * client. {@link SshdSession}'s constructor and {@code connect} are package-private, so this override builds
@@ -143,7 +149,6 @@ public class SshSessionFactory extends SshdSessionFactory {
 			sshDir = new File(home, SshConstants.SSH_DIR);
 		}
 		SshConfigStore store = createSshConfigStore(home, getSshConfig(sshDir), getLocalUserName());
-		boolean allowEcdhSha2Nistp384 = allowEcdhSha2Nistp384(store, uri);
 		Supplier<KeyPasswordProvider> keyPasswordProvider = newKeyPasswordProvider(credentialsProvider);
 		FilePasswordProvider filePasswordProvider = new PasswordProviderWrapper(keyPasswordProvider);
 		Iterable<KeyPair> keys = getDefaultKeys(sshDir);
@@ -158,7 +163,7 @@ public class SshSessionFactory extends SshdSessionFactory {
 			.signatureFactories(signatureFactories())
 			.compressionFactories(new ArrayList<>(BuiltinCompressions.VALUES))
 			.build();
-		client.setKeyExchangeFactories(keyExchangeFactories(allowEcdhSha2Nistp384));
+		client.setKeyExchangeFactories(keyExchangeFactories());
 		client.setUserInteraction(new JGitUserInteraction(credentialsProvider));
 		client.setUserAuthFactories(userAuthFactories());
 		client.setKeyIdentityProvider(defaultKeysProvider);
@@ -187,50 +192,39 @@ public class SshSessionFactory extends SshdSessionFactory {
 
 	/**
 	 * Pins {@code KexAlgorithms} to this factory's list so an ssh-config {@code KexAlgorithms} line cannot put
-	 * any other algorithm back into the proposal. The P-384 flag is read from the entry before that pin.
+	 * any other algorithm into the proposal.
 	 */
 	private HostConfigEntryResolver hostConfigResolver(SshConfigStore store) {
 		HostConfigEntryResolver delegate = new JGitSshConfig(store);
 		return (host, port, localAddress, username, proxyJump, attributes) -> {
 			HostConfigEntry entry = delegate.resolveEffectiveHost(
 				host, port, localAddress, username, proxyJump, attributes);
-			boolean allowEcdhSha2Nistp384 = entry != null && isEnabled(entry.getProperty(ALLOW_ECDH_SHA2_NISTP384));
 			if (entry == null) {
 				int resolvedPort = port > 0 ? port : SshConstants.SSH_DEFAULT_PORT;
 				entry = new HostConfigEntry(host, host, resolvedPort, username);
 			}
-			entry.setProperty(SshConstants.KEX_ALGORITHMS, kexAlgorithmList(allowEcdhSha2Nistp384));
+			entry.setProperty(SshConstants.KEX_ALGORITHMS, kexAlgorithmList());
 			return entry;
 		};
 	}
 
-	private boolean allowEcdhSha2Nistp384(SshConfigStore store, URIish uri) {
-		if (store == null || uri.getHost() == null) {
-			return false;
-		}
-		String value = store.lookup(uri.getHost(), uri.getPort(), uri.getUser()).getValue(ALLOW_ECDH_SHA2_NISTP384);
-		return isEnabled(value);
-	}
-
-	private static boolean isEnabled(String value) {
-		return "yes".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value);
-	}
-
-	private static List<KeyExchangeFactory> keyExchangeFactories(boolean allowEcdhSha2Nistp384) {
+	private static List<KeyExchangeFactory> keyExchangeFactories() {
 		List<KeyExchangeFactory> factories = new ArrayList<>();
-		factories.add(ClientBuilder.DH2KEX.apply(BuiltinDHFactories.mlkem768x25519));
-		if (allowEcdhSha2Nistp384) {
-			factories.add(ClientBuilder.DH2KEX.apply(BuiltinDHFactories.ecdhp384));
+		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
+			factories.add(ClientBuilder.DH2KEX.apply(factory));
 		}
 		return factories;
 	}
 
-	private static String kexAlgorithmList(boolean allowEcdhSha2Nistp384) {
-		String algorithms = BuiltinDHFactories.mlkem768x25519.getName();
-		if (allowEcdhSha2Nistp384) {
-			algorithms = algorithms + "," + BuiltinDHFactories.ecdhp384.getName();
+	private static String kexAlgorithmList() {
+		StringBuilder algorithms = new StringBuilder();
+		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
+			if (algorithms.length() > 0) {
+				algorithms.append(',');
+			}
+			algorithms.append(factory.getName());
 		}
-		return algorithms;
+		return algorithms.toString();
 	}
 
 	private Supplier<KeyPasswordProvider> newKeyPasswordProvider(CredentialsProvider credentialsProvider) {
