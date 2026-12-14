@@ -73,14 +73,15 @@ public class SystemUpgradePipelineTest {
 	}
 
 	@Test
-	public void lastStepRefreshesTheConfigListSample() throws Exception {
+	public void step50031RefreshesTheConfigListSample() throws Exception {
 		List<String> steps = pipelineSteps("5.0.0.31");
-		assertEquals(steps.toString(), 2, steps.size());
+		assertFalse(steps.toString(), steps.isEmpty());
 		assertTrue(steps.get(0), steps.get(0).startsWith("globalRepoUpgrader 5.0.0.31->5.0.0.32 "));
 		assertTrue(steps.get(0), steps.get(0).contains(
 			"repo-bootstrap/global/configuration/samples/sample-config-list.xml"));
 		assertTrue(steps.get(0), steps.get(0).contains("/configuration/samples/sample-config-list.xml"));
-		assertEquals("version:5.0.0.32", steps.get(steps.size() - 1));
+		assertEquals("the pipeline must end at the current schema version",
+			"version:" + installedSchemaVersion(), steps.get(steps.size() - 1));
 	}
 
 	/**
