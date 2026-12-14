@@ -2277,7 +2277,8 @@ paths:
 
                     - It creates the staging branch from live.
                     - It copies the blob-store assets from live. Read-only blob stores are skipped.
-                    - Serverless delivery creates a staging target.
+
+                    With serverless delivery, it also creates a staging target, whether or not the site was published to live.
 
                     Duplicating a site with enableStaging=true works differently:
 
