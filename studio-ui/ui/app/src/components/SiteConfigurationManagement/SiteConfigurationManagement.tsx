@@ -534,17 +534,15 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	const onShowHistory = () => {
 		fetchItemByPath(site, `/config/${selectedConfigFile.module}/${selectedConfigFile.path}`).subscribe((item) => {
 			dispatch(
-				batchActions([
-					fetchItemVersions({
+				pushDialog({
+					component: createComponentId('HistoryDialog'),
+					props: {
 						isConfig: true,
-						environment: environment,
+						environment,
 						module: selectedConfigFile.module,
 						item
-					}),
-					pushDialog({
-						component: createComponentId('HistoryDialog')
-					})
-				])
+					}
+				})
 			);
 		});
 	};

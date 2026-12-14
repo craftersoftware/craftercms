@@ -114,7 +114,6 @@ export default [
 				return of(
 					batchActions([
 						emitSystemEvent(itemReverted({ target: payload.path })),
-						fetchItemVersions(),
 						showRevertItemSuccessNotification(),
 						reloadContentItem({ path: payload.path })
 					])

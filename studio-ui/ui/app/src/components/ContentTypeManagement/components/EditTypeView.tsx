@@ -819,15 +819,13 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 			case 'history': {
 				fetchContentItem(site, `${CONTENT_TYPES_BASE_PATH}${type.id}/form-definition.xml`).subscribe((item) => {
 					dispatch(
-						batchActions([
-							fetchItemVersions({
+						pushDialog({
+							component: 'craftercms.components.HistoryDialog',
+							props: {
 								item,
 								rootPath: getRootPath(item.path)
-							}),
-							pushDialog({
-								component: 'craftercms.components.HistoryDialog'
-							})
-						])
+							}
+						})
 					);
 				});
 				break;

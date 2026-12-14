@@ -839,15 +839,13 @@ export const itemActionDispatcher = ({
 			}
 			case 'history': {
 				dispatch(
-					batchActions([
-						fetchItemVersions({
+					pushDialog({
+						component: createComponentId('HistoryDialog'),
+						props: {
 							item,
 							rootPath: getRootPath(item.path)
-						}),
-						pushDialog({
-							component: createComponentId('HistoryDialog')
-						})
-					])
+						}
+					})
 				);
 				break;
 			}
