@@ -35,7 +35,9 @@ import useLocale from '../../hooks/useLocale';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { PagedArray } from '../../models';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
-import { PackageDetailsDialog } from '../PackageDetailsDialog';
+import { useDispatch } from 'react-redux';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { publishEvent } from '../../state/actions/system';
 import { getHostToHostBus } from '../../utils/subjects';
 import { filter } from 'rxjs/operators';
@@ -43,7 +45,7 @@ import LoadingIconButton from '../LoadingIconButton';
 import { fetchPackages, FetchPackagesResponse } from '../../services/publishing';
 import Box from '@mui/material/Box';
 import { asLocalizedDateTime } from '../../utils/datetime';
-import { nnou, reversePluckProps } from '../../utils/object';
+import { reversePluckProps } from '../../utils/object';
 import IconButton from '@mui/material/IconButton';
 import { COMPLETED_MASK, PACKAGE_TYPE_INITIAL_PUBLISH } from '../../utils/constants';
 import ListItem from '@mui/material/ListItem';
@@ -59,7 +61,6 @@ interface RecentlyPublishedDashletState {
 	total: number;
 	limit: number;
 	offset: number;
-	packageDetailsDialogId: number;
 }
 
 const messages = defineMessages({
@@ -69,15 +70,15 @@ const messages = defineMessages({
 
 export function RecentlyPublishedDashlet(props: RecentlyPublishedDashletProps) {
 	const { borderLeftColor = palette.blue.tint } = props;
-	const [{ publishingPackages, total, loading, loadingSkeleton, limit, offset, packageDetailsDialogId }, setState] =
+	const dispatch = useDispatch();
+	const [{ publishingPackages, total, loading, loadingSkeleton, limit, offset }, setState] =
 		useSpreadState<RecentlyPublishedDashletState>({
 			publishingPackages: null,
 			total: null,
 			loading: false,
 			loadingSkeleton: true,
 			limit: 50,
-			offset: 0,
-			packageDetailsDialogId: null
+			offset: 0
 		});
 	const currentPage = offset / limit;
 	const totalPages = total ? Math.ceil(total / limit) : 0;
@@ -116,9 +117,12 @@ export function RecentlyPublishedDashlet(props: RecentlyPublishedDashletProps) {
 	};
 
 	const onPackageClick = (packageId: number) => {
-		setState({
-			packageDetailsDialogId: packageId
-		});
+		dispatch(
+			pushDialog({
+				component: createComponentId('PackageDetailsDialog'),
+				props: { packageId }
+			})
+		);
 	};
 
 	const onPackageMouseOver = (packageId: number) => {
@@ -284,11 +288,6 @@ export function RecentlyPublishedDashlet(props: RecentlyPublishedDashletProps) {
 					/>
 				</DashletEmptyMessage>
 			)}
-			<PackageDetailsDialog
-				open={nnou(packageDetailsDialogId)}
-				onClose={() => setState({ packageDetailsDialogId: null })}
-				packageId={packageDetailsDialogId}
-			/>
 			{contextMenu?.contextMenuElement}
 		</DashletCard>
 	);
