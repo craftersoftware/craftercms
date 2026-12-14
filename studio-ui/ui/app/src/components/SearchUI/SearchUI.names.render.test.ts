@@ -220,6 +220,13 @@ describe('search results status', () => {
 			snippets: {}
 		}));
 	const status = (host: HTMLElement) => host.querySelector('[role="status"]')?.textContent;
+	const displayedRows = (host: HTMLElement) => host.querySelector('.MuiTablePagination-displayedRows');
+	const visibleCaption = (host: HTMLElement) => displayedRows(host)?.querySelector<HTMLElement>('[aria-hidden="true"]');
+	// The compact range is aria-hidden. This is the static copy a screen reader gets on the caption itself.
+	const spokenCaption = (host: HTMLElement) =>
+		Array.from(displayedRows(host)?.querySelectorAll<HTMLElement>(':scope > span') ?? []).find(
+			(el) => el.getAttribute('aria-hidden') !== 'true'
+		);
 	const page = (offset: number, count: number, total = 34) => ({ items: items(count), total, facets: [], offset });
 
 	it('announces the range of the loaded response', async () => {
@@ -233,8 +240,12 @@ describe('search results status', () => {
 		// Paging forward: the offset parameter changes before the request starts, so the old items are still shown.
 		await update({ searchParameters: { limit: 9, offset: 9 } });
 		assert.equal(status(host), 'Showing 1 to 9 of 34 results');
+		assert.equal(spokenCaption(host)?.textContent, 'Showing 1 to 9 of 34 results');
+		assert.equal(spokenCaption(host)?.getAttribute('role'), null);
+		assert.match(visibleCaption(host)?.textContent ?? '', /10-18 of 34 results/);
 		await update({ searchParameters: { limit: 9, offset: 9 }, isFetching: true });
 		assert.equal(status(host), '');
+		assert.equal(spokenCaption(host), undefined);
 		await update({ searchParameters: { limit: 9, offset: 9 }, searchResults: page(9, 9) });
 		assert.equal(status(host), 'Showing 10 to 18 of 34 results');
 	});
@@ -274,11 +285,16 @@ describe('search results status', () => {
 			searchResults: { ...page(0, 21, 733), keywords: 'content' }
 		});
 		assert.equal(status(host), 'Showing 1 to 21 of 733 results for content');
-		const caption = host.querySelector('.MuiTablePagination-root')?.textContent ?? '';
-		assert.match(caption, /1-21 of 733 results/);
-		assert.match(caption, /“content”/);
-		assert.doesNotMatch(caption, /Showing/);
-		assert.doesNotMatch(caption, /1 to 21/);
+		assert.equal(host.querySelectorAll('[role="status"]').length, 1);
+		const shown = visibleCaption(host);
+		assert.equal(shown?.getAttribute('aria-hidden'), 'true');
+		assert.match(shown?.textContent ?? '', /1-21 of 733 results/);
+		assert.match(shown?.textContent ?? '', /“content”/);
+		assert.doesNotMatch(shown?.textContent ?? '', /Showing/);
+		assert.doesNotMatch(shown?.textContent ?? '', /1 to 21/);
+		const spoken = spokenCaption(host);
+		assert.equal(spoken?.textContent, 'Showing 1 to 21 of 733 results for content');
+		assert.equal(spoken?.getAttribute('role'), null);
 	});
 
 	it('keeps the loaded keyword while the field is typed ahead', async () => {
@@ -292,6 +308,9 @@ describe('search results status', () => {
 		await update({ keyword: 'ab' });
 		await update({ keyword: 'abc' });
 		assert.equal(status(host), 'Showing 1 to 21 of 733 results for a');
+		assert.match(visibleCaption(host)?.textContent ?? '', /“a”/);
+		assert.doesNotMatch(visibleCaption(host)?.textContent ?? '', /abc/);
+		assert.equal(spokenCaption(host)?.textContent, 'Showing 1 to 21 of 733 results for a');
 	});
 
 	it('uses one result for a single hit and drops a blank keyword', async () => {
@@ -303,6 +322,8 @@ describe('search results status', () => {
 			searchResults: { ...page(0, 21, 733), keywords: '   ' }
 		});
 		assert.equal(status(blank.host), 'Showing 1 to 21 of 733 results');
+		assert.doesNotMatch(visibleCaption(blank.host)?.textContent ?? '', /for/);
+		assert.equal(spokenCaption(blank.host)?.textContent, 'Showing 1 to 21 of 733 results');
 	});
 });
 

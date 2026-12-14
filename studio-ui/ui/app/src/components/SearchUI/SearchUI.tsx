@@ -40,6 +40,7 @@ import { LoadingState } from '../LoadingState';
 import Box from '@mui/material/Box';
 import { drawerClasses } from '@mui/material';
 import Tooltip from '@mui/material/Tooltip';
+import { visuallyHidden } from '@mui/utils';
 import PoliteStatus from '../PoliteStatus/PoliteStatus';
 import SkipToMainContent, { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
 
@@ -131,6 +132,9 @@ export function SearchUI(props: SearchUIProps) {
 
 	const { formatMessage } = useIntl();
 	const itemsPerPageLabel = formatMessage({ id: 'pagination.itemsPerPage', defaultMessage: 'Items per page' });
+	// `keyword` changes on every keystroke, 400 ms before the request starts. The caption and the status both
+	// use the keywords the loaded response was requested with.
+	const keywords = (searchResults?.keywords ?? searchParameters.keywords ?? '').trim();
 	// Built from the loaded response: `searchResults.offset` is the offset that response was requested with.
 	// `searchParameters.offset` changes as soon as the user pages, but the request starts in a later effect, so
 	// it only stands in for callers whose response carries no `offset` (plain `SearchResult`s from outside Studio).
@@ -142,11 +146,9 @@ export function SearchUI(props: SearchUIProps) {
 			resultsStatus = formatMessage(translations.noResults);
 		} else if (searchResults.items.length > 0) {
 			// Count the rows that are rendered, not the requested page window.
-			// The visible caption stays "1-21". VoiceOver drops that hyphen and reads it as one number,
-			// so this region spells the range out. The keyword is spoken without the caption's quotes.
+			// The compact caption stays "1-21". VoiceOver drops that hyphen and reads it as one number,
+			// so this sentence spells the range out. The keyword is spoken without the caption's quotes.
 			const offset = searchResults.offset ?? searchParameters.offset ?? 0;
-			// `keyword` changes on every keystroke, 400 ms before the request starts. Use what the response was requested with.
-			const keywords = (searchResults.keywords ?? searchParameters.keywords ?? '').trim();
 			resultsStatus = formatMessage(
 				{
 					defaultMessage:
@@ -307,18 +309,28 @@ export function SearchUI(props: SearchUIProps) {
 						labelRowsPerPage={null}
 						labelDisplayedRows={({ from, to, count }) => (
 							<>
-								<FormattedMessage
-									id="search.resultsCaption"
-									defaultMessage="{from}-{to} of {count} results {keywordLength, plural, =0 {}other{ for <b>“{keyword}”</b>}}"
-									values={{
-										from,
-										to,
-										count,
-										keyword: keyword.length > 18 ? keyword.substring(0, 15).trim() + '...' : keyword,
-										keywordLength: keyword.length,
-										b: (content: ReactNode[]) => <strong key={content[0] as string}>{content[0]}</strong>
-									}}
-								/>
+								{/* The compact range stays on screen. It is hidden from assistive tech, and the same
+								    sentence the status region speaks is repeated here as static text, so moving onto
+								    the caption reads it out without announcing a second time when results change. */}
+								<Box component="span" aria-hidden="true">
+									<FormattedMessage
+										id="search.resultsCaption"
+										defaultMessage="{from}-{to} of {count} results {keywordLength, plural, =0 {}other{ for <b>“{keyword}”</b>}}"
+										values={{
+											from,
+											to,
+											count,
+											keyword: keywords.length > 18 ? keywords.substring(0, 15).trim() + '...' : keywords,
+											keywordLength: keywords.length,
+											b: (content: ReactNode[]) => <strong key={content[0] as string}>{content[0]}</strong>
+										}}
+									/>
+								</Box>
+								{resultsStatus && (
+									<Box component="span" sx={visuallyHidden}>
+										{resultsStatus}
+									</Box>
+								)}
 								{(Object.keys(checkedFilters).length > 0 || Boolean(selectedPath)) && (
 									<strong>
 										<FormattedMessage
