@@ -33,8 +33,9 @@ import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndic
 export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogProps>) {
 	const { id, component } = props;
 	const dispatch = useDispatch();
+	const isUnknownComponent = typeof component === 'string' && !components.has(component);
 	const DialogComponent = useMemo(() => pickDialogComponent(component), [component]);
-	const callbackProps = useCreateCallbackProps(props);
+	const callbackProps = useCreateCallbackProps(props, isUnknownComponent);
 	const [attempt, setAttempt] = useState(0);
 	const open = props.props?.open ?? true;
 	const handlePop = () => dispatch(popDialog({ id }));
@@ -97,7 +98,10 @@ function createUnknownComponent(component: string) {
 	);
 }
 
-/* private */ function useCreateCallbackProps(props: DialogStackItem<EnhancedDialogProps>) {
+/* private */ function useCreateCallbackProps(
+	props: DialogStackItem<EnhancedDialogProps>,
+	isUnknownComponent: boolean
+) {
 	const { id, allowMinimize = false, allowFullScreen = false } = props;
 	const dispatch = useDispatch();
 	const propsRef = useUpdateRefs(props.props);
@@ -105,7 +109,7 @@ function createUnknownComponent(component: string) {
 		const onClose: EnhancedDialogProps['onClose'] = (e, reason) => {
 			if (propsRef.current?.onClose) {
 				propsRef.current.onClose(e, reason);
-			} else if (propsRef.current?.isMinimized) {
+			} else if (propsRef.current?.isMinimized || isUnknownComponent) {
 				dispatch(popDialog({ id }));
 			} else {
 				dispatch(closeDialog({ id }));
@@ -161,7 +165,7 @@ function createUnknownComponent(component: string) {
 			onWithPendingChangesCloseRequest,
 			updateSubmittingOrHasPendingChanges
 		};
-	}, [id, allowFullScreen, allowMinimize, dispatch, propsRef]);
+	}, [id, allowFullScreen, allowMinimize, dispatch, propsRef, isUnknownComponent]);
 }
 
 export default DialogStackItemContainer;
