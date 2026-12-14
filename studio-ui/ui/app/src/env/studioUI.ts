@@ -365,7 +365,10 @@ export const components = {
 	WidgetDialogIconButton: lazy(() => import('../components/WidgetDialogIconButton')),
 	WidgetsAccordion: lazy(() => import('../components/WidgetsAccordion')),
 	WidgetsGrid: lazy(() => import('../components/WidgetsGrid')),
-	WorkflowStateManagement: lazy(() => import('../components/WorkflowStateManagement'))
+	WorkflowStateManagement: lazy(() => import('../components/WorkflowStateManagement')),
+	BrowseExternalAssetDialog: lazy(() => import('../components/BrowseS3Dialog')),
+	FormsEngineDialog: lazy(() => import('../components/FormsEngine/FormsEngineDialog')),
+	StudioMainContent: lazy(() => import('../components/SkipToMainContent/StudioMainContent'))
 };
 export const icons = {
 	About: lazy(() => import('../icons/About')),

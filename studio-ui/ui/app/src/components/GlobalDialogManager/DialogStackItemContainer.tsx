@@ -24,10 +24,9 @@ import infoImgUrl from '../../assets/information.svg';
 import PrimaryButton from '../PrimaryButton';
 import SecondaryButton from '../SecondaryButton';
 import { FormattedMessage } from 'react-intl';
-import { popDialog, updateDialogState } from '../../state/actions/dialogStack';
+import { closeDialog, popDialog, updateDialogState } from '../../state/actions/dialogStack';
 import { displayWithPendingChangesConfirm } from '../../utils/ui';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
-import { batchActions } from '../../state/actions/misc';
 import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
 
@@ -103,10 +102,15 @@ function createUnknownComponent(component: string) {
 	const dispatch = useDispatch();
 	const propsRef = useUpdateRefs(props.props);
 	return useMemo(() => {
-		const onClose: EnhancedDialogProps['onClose'] = (e) =>
-			propsRef.current?.onClose
-				? props.props.onClose(e, null)
-				: dispatch(batchActions([updateDialogState({ id, props: { open: false } }), popDialog({ id })]));
+		const onClose: EnhancedDialogProps['onClose'] = (e, reason) => {
+			if (propsRef.current?.onClose) {
+				propsRef.current.onClose(e, reason);
+			} else if (propsRef.current?.isMinimized) {
+				dispatch(popDialog({ id }));
+			} else {
+				dispatch(closeDialog({ id }));
+			}
+		};
 
 		const onMaximize: EnhancedDialogProps['onMaximize'] = allowMinimize
 			? () => dispatch(updateDialogState({ id, props: { isMinimized: false } }))

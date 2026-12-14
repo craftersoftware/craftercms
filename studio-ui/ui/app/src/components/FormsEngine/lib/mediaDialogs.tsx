@@ -22,7 +22,7 @@ import type { BrowseFilesDialogProps } from '../../BrowseFilesDialog';
 import type { BrowseExternalAssetDialogProps } from '../../BrowseS3Dialog';
 import type { ExternalAssetUploadDialogProps } from '../../ExternalAssetUploadDialog';
 import { nanoid } from 'nanoid';
-import { popDialog, pushDialog, pushNonDialog } from '../../../state/actions/dialogStack';
+import { closeDialog, pushDialog, pushNonDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
 import type { SearchProps } from '../../Search';
 import type { ImageRestrictions } from '../../ImageEditorDialog/types';
@@ -74,11 +74,11 @@ export const showBrowseFilesDialog = ({
 				preselectedPaths,
 				initialParameters,
 				onClose: () => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onClose?.();
 				},
 				onSuccess(items) {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onSuccess(items);
 				}
 			} as Partial<BrowseFilesDialogProps>
@@ -120,11 +120,11 @@ export const showBrowseExternalAssetDialog = ({
 				multiSelect,
 				preselectedPaths,
 				onClose: () => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onClose?.();
 				},
 				onSuccess(items) {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onSuccess?.(items);
 				}
 			} as Partial<BrowseExternalAssetDialogProps>
@@ -170,11 +170,11 @@ export const showSearchDialog = ({
 				},
 				preselectedPaths,
 				onClose: () => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onClose?.();
 				},
 				onAcceptSelection(paths, items) {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onAcceptSelection(paths, items);
 				}
 			} as Partial<SearchProps>
@@ -208,7 +208,7 @@ export const showSingleFileUploadDialog = ({
 				fileTypes,
 				onFileAdded,
 				onUploadComplete: (result: FileUploadResult) => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onUploadComplete?.(result);
 				}
 			} as SingleFileUploadDialogProps
@@ -253,11 +253,11 @@ export const showExternalAssetUploadDialog = ({
 				fileTypes,
 				transcode,
 				onClose: () => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onClose?.();
 				},
 				onUploadComplete: (result) => {
-					dispatch(popDialog({ id }));
+					dispatch(closeDialog({ id }));
 					onUploadComplete?.(result);
 				}
 			} as Partial<ExternalAssetUploadDialogProps>
@@ -294,7 +294,7 @@ export const showImageCropDialog = ({
 				restrictions,
 				writeContent: canWriteContent,
 				onCrop: (blob: Blob, newPath: string) => {
-					dispatch(popDialog({ id: dialogId }));
+					dispatch(closeDialog({ id: dialogId }));
 					onCrop?.(blob, newPath);
 				}
 			}
