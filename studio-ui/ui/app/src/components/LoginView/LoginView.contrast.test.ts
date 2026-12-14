@@ -204,6 +204,18 @@ async function renderSignIn(mode: 'light' | 'dark') {
 	const paper = document.querySelector<HTMLElement>('.MuiDialog-paper');
 	assert.ok(paper, 'sign-in paper');
 	assert.ok(theme, 'theme');
+	// MUI 9 marks scroll="body" on the container (`MuiDialog-scrollBody`), not on the paper.
+	const scroller = paper.parentElement;
+	assert.ok(
+		scroller instanceof HTMLElement && scroller.classList.contains('MuiDialog-scrollBody'),
+		scroller?.className
+	);
+	const scrollerStyle = getComputedStyle(scroller);
+	assert.equal(scrollerStyle.display, 'flex');
+	assert.ok(
+		scrollerStyle.justifyContent === 'safe center' || scrollerStyle.justifyContent === 'center',
+		scrollerStyle.justifyContent
+	);
 	return { theme, paper };
 }
 

@@ -173,12 +173,18 @@ function LoginView(props: SubViewProps) {
 	} = props;
 	const [username, setUsername] = useState(() => localStorage.getItem('username') ?? '');
 	const [password, setPassword] = useState('');
-	const [error, setError] = useState('');
+	// Present on the first layout, so autofocus scrolls the username field once the banner
+	// is already taking space. Adding the banner afterwards leaves the field below the fold.
+	const qsError = queryString.parse(window.location.search).error;
+	const rejectedCredentials = Boolean(qsError) && !lockedErrorMessage;
+	const [error, setError] = useState(() =>
+		rejectedCredentials ? formatMessage(translations.incorrectCredentialsMessage) : ''
+	);
 	const [errorDetail, setErrorDetail] = useState('');
 	// Starting lock duration, announced once from visually hidden text. It does not change every second.
 	const [errorAnnouncement, setErrorAnnouncement] = useState('');
 	// Only a rejected login marks the fields invalid. The locked-account message is not a field error.
-	const [credentialsFailed, setCredentialsFailed] = useState(false);
+	const [credentialsFailed, setCredentialsFailed] = useState(rejectedCredentials);
 	const initialLockAnnouncement = useRef<string | null>(null);
 	const lockedTimer = useTimer(lockedTimeSeconds);
 	const username$ = useDebouncedInput(
@@ -196,7 +202,6 @@ function LoginView(props: SubViewProps) {
 	useMount(() => {
 		username$.next(username);
 	});
-	const qsError = queryString.parse(window.location.search).error;
 	useEffect(() => {
 		if (lockedErrorMessage && nnou(lockedTimer)) {
 			if (lockedTimer === 0) {
@@ -583,14 +588,7 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 			<Button
 				ref={buttonRef}
 				onClick={() => setOpenMenu(true)}
-				style={{
-					position: 'absolute',
-					bottom: -50,
-					width: '100%',
-					color: 'white',
-					// Focus scrolls the border box into view. The ring is an outline, so keep its reach clear.
-					scrollMarginBottom: focusRingWidth + focusRingOffset
-				}}
+				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
 				startIcon={<LanguageRounded />}
 			>
 				{formatMessage(translations.languageDropDownLabel)}
@@ -724,6 +722,13 @@ export function LoginViewContainer(props: LoginViewProps) {
 				sx={(theme) => ({
 					transition: 'all 600ms ease',
 					'& .MuiInput-input': { backgroundColor: theme.palette.background.paper },
+					// Focus scrolls a control's border box to the viewport edge, which clips the
+					// outline. One rule covers every button in this dialog, including the language
+					// control under the panel. The spacer on that control is what gives the margin
+					// room to scroll into.
+					'& .MuiButtonBase-root': {
+						scrollMarginBlock: `${focusRingWidth + focusRingOffset}px`
+					},
 					'& .MuiFormControl-root, & .MuiButton-root': {
 						marginBottom: theme.spacing(1),
 						'&.last-before-button': { marginBottom: theme.spacing(2) }
