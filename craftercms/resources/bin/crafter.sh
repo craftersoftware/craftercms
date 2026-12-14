@@ -1135,7 +1135,7 @@ function stopTomcat() {
   fi
 	stopModule "Tomcat" "$TOMCAT_HTTP_PORT" "$CATALINA_PID" "\$0/apache-tomcat/bin/shutdown.sh 50 -force" "$CRAFTER_BIN_DIR"
   if [ "$waitForDb" = true ] && ! waitForMariaDbPortToClose 120 "$dbPids"; then
-    cecho "The embedded DB port $MARIADB_PORT is still in use 120 seconds after stopping Tomcat\n" "warning"
+    cecho "The embedded DB did not stop within 120 seconds after stopping Tomcat\n" "warning"
   fi
 }
 
