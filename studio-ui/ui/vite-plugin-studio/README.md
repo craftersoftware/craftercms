@@ -159,7 +159,8 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
 - **`@reduxjs/toolkit` stays bundled**, because Studio only provides `createAction` of it.
 - **`@mui/icons-material` stays bundled.** Studio holds no icons synchronously.
 - **Other dependencies stay bundled**, silently. A `@craftercms/studio-ui` import that is outside the contract Studio
-  provides to plugins also stays bundled, and is reported in a warning. The contract is the `contract.json` of the
+  provides to plugins also stays bundled, and is reported in a warning, except the ones Studio still serves from its
+  legacy namespaces (see "Imports outside the contract"). The contract is the `contract.json` of the
   installed `@craftercms/studio-ui` (craftersoftware/craftercms#9655); a studio-ui without one leaves every studio-ui
   import read from Studio, with no warning. See "Contract map".
 - **`process.env.NODE_ENV` is defined** (Vite builds; craftersoftware/craftercms#9655). Vite's library mode leaves
@@ -287,8 +288,8 @@ build stamp describes; `src/contract.mjs`). Studio generates that file from its 
 own. For a `@craftercms/studio-ui` specifier the map gives:
 
 - the names it exports, when it is in the contract. They are added to the names found in the importing modules.
-- `null`, when it is outside the contract: it stays bundled and is reported. Until Studio serves the modules behind the
-  legacy `craftercms.services`, `utils` and `components` namespaces from the registry, those paths are outside it too.
+- `null`, when it is outside the contract: it stays bundled and is reported, unless it is in the `legacy` section (see
+  "Imports outside the contract").
 - `undefined`, when the installed studio-ui has no `contract.json` (published before the contract): nothing is
   reported and every studio-ui import is read from Studio. An unreadable `contract.json` is a warning and counts as
   none.
@@ -307,7 +308,51 @@ Studio owns both lists, and there is no option to add to them: whether a subpath
 library version Studio ships, and an author option would switch off the check that catches a stateful module bundled
 next to Studio's copy.
 
-The `contractExports` option replaces the map's exported names (not `notProvided` or `bundled`); the tests use it.
+The `contractExports` option replaces the map's exported names (not `notProvided` or `bundled`), and `contractLegacy`
+the answers of the `legacy` section; the tests use them.
+
+### Imports outside the contract
+
+A `@craftercms/studio-ui` path that is not in the contract and not in the `legacy` section is **bundled into the plugin,
+with a warning**. That is safe for pure helpers, but not for anything that holds state: a bundled copy of a service
+calls its own `utils/ajax`, and Studio sets the auth headers (`setJwt`, `setRequestForgeryToken` in `utils/auth.ts`)
+only on its own instance, so every request answers 401.
+
+So Studio's registry also answers the paths of its legacy `craftercms.services`, `utils` and `components` namespaces
+(`env/studioUI.ts`; decided 14 Dec 2026: the "legacy bucket" is available before GA, with no separate legacy chunk).
+`contract.json` lists them in `legacy`, by specifier, with the kind of module:
+
+```json
+"legacy": {
+  "@craftercms/studio-ui/services/contentApi": "module",
+  "@craftercms/studio-ui/utils/ajax": "module",
+  "@craftercms/studio-ui/components/ConfirmDialog": "component"
+}
+```
+
+- `module` (services and utils): left external and read from Studio, with the full module. The build warns once per path
+  that it is provided by Studio but is not part of the stable plugin contract and may change.
+- `component`: Studio gives a lazy wrapper, as `{ default, [Name] }` where `Name` is the file's name
+  (`components/Foo/Bar` has `Bar`). It is left external only when the plugin imports just the default and/or the
+  same-named export. With any other name, or a namespace, dynamic import or `export *` (the names can't be told), the
+  whole module is bundled, with a warning that says why: the registry has nothing else to give.
+
+A path in neither list keeps the behaviour above. Prefer the contract's modules: legacy paths can change in any release.
+
+## Adding to the contract
+
+The contract is one file, `ui/app/src/env/pluginContract.mjs`. To add a module:
+
+1. Add `{ path, since, exports }` to `contract` (`exports` lists every name, `default` included).
+2. Run `yarn contract:generate` in `ui/app`. It rewrites `src/env/contractModules.generated.ts` (the static imports and
+   the table `craftercms.modules` serves; also the legacy paths' file-name exceptions, from `studioUI.ts`).
+3. Commit both. `env/pluginContract.test.ts` regenerates the file in memory and fails, with that command, when the
+   committed one is stale; the npm `exports` map and `contract.json` come from the contract at packaging time.
+
+`lazy: true` on an entry makes it a component-only module: no static import is generated, and each export is a
+`React.lazy` wrapper that loads the module on first render, so its code stays out of Studio's startup bundle. Only
+components can be lazy (a hook or function is called while the plugin renders): the contract test checks that every
+listed export of the real module is a component. `contract.json` marks it `"lazy": true`; the preset needs nothing more.
 
 ## Dialogs and the message bus
 
