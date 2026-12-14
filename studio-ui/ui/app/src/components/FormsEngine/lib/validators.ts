@@ -533,7 +533,7 @@ export function isEmptyValue(field: ContentTypeField, currentValue: unknown): bo
  * Every other control uses {@link isEmptyValue}.
  */
 export function isFieldValueEmpty(field: ContentTypeField, value: unknown): boolean {
-	if (field.type === 'checkbox') return value !== true;
+	if (field.type === 'checkbox' || field.type === 'forcehttps') return value !== true;
 	if (field.type === 'rte') return measureRteValue(value) === '';
 	return isEmptyValue(field, value);
 }
