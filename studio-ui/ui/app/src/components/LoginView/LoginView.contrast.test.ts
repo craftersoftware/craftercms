@@ -316,12 +316,19 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 			assert.ok(link && submit && helper && banner && outline);
 
 			const linkColor = usedColor(link, 'color');
+			const expectedLink = signInLinkColor(theme);
+			assert.deepEqual(parse(linkColor), parse(expectedLink));
 			const linkRatio = ratio(linkColor, worst);
-			const hoverWash = paint(theme.alpha(theme.palette.primary.main, theme.palette.action.hoverOpacity), worst);
+			const hoverWash = paint(theme.alpha(linkColor, theme.palette.action.hoverOpacity), worst);
 			const hoverRatio = ratio(linkColor, hoverWash);
+			if (mode === 'dark') {
+				assert.equal(signInLinkHover(theme).textDecoration, 'underline');
+			}
 			// Focus does not change the text colour. The indicator is this outline, drawn on the tint.
 			const ring = ratio(String(theme.focusVisible?.outlineColor), worst);
-			const helperRatio = ratio(usedColor(helper, 'color'), worst);
+			const helperColor = usedColor(helper, 'color');
+			assert.deepEqual(parse(helperColor), parse(signInLabelColor(theme)));
+			const helperRatio = ratio(helperColor, worst);
 			const primaryText = ratio(theme.palette.text.primary, worst);
 			const secondaryText = ratio(theme.palette.text.secondary, worst);
 			// ?error=1 paints the error outline. The resting border is the paper rule (light) or the theme (dark).
@@ -366,18 +373,41 @@ describe('sign-in paper contrast (WCAG 2.1 AA)', () => {
 const TEXT = 4.5;
 const NON_TEXT = 3;
 
+function paperRules(theme: Theme) {
+	const sx = loginDialogPaperProps.sx;
+	return (typeof sx === 'function' ? sx(theme) : sx) as Record<string, Record<string, unknown> | string>;
+}
+
 /** The resting sign-in outline. Light overrides it on the paper; dark keeps the theme border. */
 function signInFieldBorder(theme: Theme) {
-	const sx = loginDialogPaperProps.sx;
-	const style = (typeof sx === 'function' ? sx(theme) : sx) as Record<string, { borderColor?: string } | string>;
-	const rule = style['& .MuiOutlinedInput-notchedOutline'];
-	return (typeof rule === 'object' && rule?.borderColor) || theme.palette.border.control;
+	const rule = paperRules(theme)['& .MuiOutlinedInput-notchedOutline'];
+	return (typeof rule === 'object' && (rule.borderColor as string)) || theme.palette.border.control;
+}
+
+/** Recovery link on the paper. Falls back to primary.main if the paper rule is removed. */
+function signInLinkColor(theme: Theme) {
+	const rule = paperRules(theme)['& form .MuiButton-text'];
+	return (typeof rule === 'object' && (rule.color as string)) || theme.palette.primary.main;
+}
+
+function signInLinkHover(theme: Theme) {
+	const rule = paperRules(theme)['& form .MuiButton-text'];
+	const media = typeof rule === 'object' ? (rule['@media (hover: hover)'] as Record<string, unknown>) : undefined;
+	const hover = media?.['&:hover'];
+	return (typeof hover === 'object' && hover ? hover : {}) as { textDecoration?: string };
+}
+
+/** Error label on the paper. Falls back to error.main if the paper rule is removed. */
+function signInLabelColor(theme: Theme) {
+	const rule = paperRules(theme)['& .MuiInputLabel-root.Mui-error'];
+	return (typeof rule === 'object' && (rule.color as string)) || theme.palette.error.main;
 }
 
 /** Pairs on the tint, over one backdrop. Text must clear 4.5; non-text must clear 3. */
 function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 	const surface = paint(theme.alpha(theme.palette.background.paper, alpha), backdrop);
-	const link = theme.palette.primary.main;
+	const link = signInLinkColor(theme);
+	const label = signInLabelColor(theme);
 	const border = signInFieldBorder(theme);
 	const hover = paint(theme.alpha(link, theme.palette.action.hoverOpacity), surface);
 	const field = theme.palette.background.paper;
@@ -393,8 +423,8 @@ function tintPairs(theme: Theme, alpha: number, backdrop: string) {
 		text('link', ratio(link, surface)),
 		text('link hover', ratio(link, hover)),
 		text('link focus', ratio(link, surface)),
-		text('helper', ratio(theme.palette.error.main, surface)),
-		text('label on field', ratio(theme.palette.error.main, field)),
+		text('helper', ratio(label, surface)),
+		text('label on field', ratio(label, field)),
 		text('error banner', ratio(bannerText, bannerFill)),
 		text('Log In', ratio(theme.palette.primary.contrastText, theme.palette.primary.main)),
 		text('Log In hover', ratio(theme.palette.primary.contrastText, submitHover)),
