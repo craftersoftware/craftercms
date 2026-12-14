@@ -82,7 +82,8 @@ const fakePackages = {
 };
 
 // `entry` is one file (a string) or several (an object of name to file); `build` resolves to the generated files, and
-// `output` adds Rollup output options (`inlineDynamicImports`, say).
+// `output` adds Rollup output options (`inlineDynamicImports`, say). The Vite tools also take `define` (Vite's own
+// option, which Rollup has no equivalent of).
 const entriesOf = (root, entry) =>
 	typeof entry === 'string'
 		? join(root, entry)
@@ -116,7 +117,7 @@ export const tools = {
 	vite8: (root, entry, plugins, options) => viteBuildTool(rolldownViteBuild, root, entry, plugins, options)
 };
 
-async function viteBuildTool(build, root, entry, plugins, { external, onwarn, output } = {}) {
+async function viteBuildTool(build, root, entry, plugins, { external, onwarn, output, define } = {}) {
 	const logger = {
 		info() {},
 		error() {},
@@ -131,6 +132,7 @@ async function viteBuildTool(build, root, entry, plugins, { external, onwarn, ou
 		logLevel: 'silent',
 		customLogger: { ...logger, warn: (message) => onwarn?.(message) },
 		plugins,
+		define,
 		build: {
 			write: false,
 			minify: false,
