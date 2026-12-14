@@ -61,8 +61,10 @@ import {
 	STAGING_SUCCESS_MASK
 } from '../../utils/constants';
 import { getPackageStateLabel, isReady } from '../PublishPackageReviewDialog/utils';
-import { BulkCancelPackageDialog } from '../BulkCancelPackageDialog';
-import useEnhancedDialogState from '../../hooks/useEnhancedDialogState';
+import { useDispatch } from 'react-redux';
+import { nanoid } from 'nanoid';
+import { closeDialog, pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 
 const messages = {
 	...defineMessages({
@@ -210,7 +212,7 @@ function PublishingQueue(props: PublishingQueueProps) {
 	const hasReadyForLivePackages =
 		(packages || []).filter((item: PublishPackage) => isReady(item.packageState)).length > 0;
 	const areThereItemsSelected = Object.values(selected).some((value) => value);
-	const bulkCancelPackageDialogState = useEnhancedDialogState();
+	const dispatch = useDispatch();
 
 	const getPackages = useCallback(
 		(siteId: string) => {
@@ -283,14 +285,23 @@ function PublishingQueue(props: PublishingQueueProps) {
 			}
 		});
 		setPending(_pending);
-		bulkCancelPackageDialogState.onOpen();
+		const dialogId = nanoid();
+		dispatch(
+			pushDialog({
+				id: dialogId,
+				component: createComponentId('BulkCancelPackageDialog'),
+				props: {
+					packages: selectedPackages,
+					onSuccess: () => {
+						clearSelected();
+						getPackages(siteId);
+						dispatch(closeDialog({ id: dialogId }));
+					},
+					onClosed: onCancelDialogClosed
+				}
+			})
+		);
 	}
-
-	const onCancelDialogSuccess = () => {
-		clearSelected();
-		getPackages(siteId);
-		bulkCancelPackageDialogState.onClose();
-	};
 
 	const onCancelDialogClosed = () => {
 		const _pending: Selected = {};
@@ -509,14 +520,6 @@ function PublishingQueue(props: PublishingQueueProps) {
 				}}
 				onPageChange={handleChangePage}
 				onRowsPerPageChange={handleChangeRowsPerPage}
-			/>
-			<BulkCancelPackageDialog
-				open={bulkCancelPackageDialogState.open}
-				onSuccess={onCancelDialogSuccess}
-				onClose={bulkCancelPackageDialogState.onClose}
-				onClosed={onCancelDialogClosed}
-				isSubmitting={bulkCancelPackageDialogState.isSubmitting}
-				packages={selectedPackages}
 			/>
 		</div>
 	);
