@@ -60,7 +60,7 @@ function accountMessageIds(): string[] {
 	return [...ids];
 }
 
-// words.clear and words.git are the shared verb and product name. They are explicit ids, so the page extract does not see them.
+// words.clear and words.git aren't used on this page. They're pinned here because this PR fixed their Korean.
 const ids = [...new Set([...accountMessageIds(), 'words.clear', 'words.git'])];
 
 describe('Account page message catalogs', () => {
