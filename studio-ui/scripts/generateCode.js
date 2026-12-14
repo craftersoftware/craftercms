@@ -123,6 +123,14 @@ function studioUI() {
 					}
 				});
 		});
+	const extraComponents = [
+		{ name: 'BrowseExternalAssetDialog', path: 'BrowseS3Dialog' },
+		{ name: 'FormsEngineDialog', path: 'FormsEngine/FormsEngineDialog' },
+		{ name: 'StudioMainContent', path: 'SkipToMainContent/StudioMainContent' }
+	];
+	extraComponents.forEach((entry) => {
+		builder.push(createComponentEntry(entry));
+	});
 	builder.push('};');
 	builder.push(`export const icons = {`);
 	fs.readdirSync(`${appSrcPath}/icons`, { withFileTypes }).forEach((file) => {

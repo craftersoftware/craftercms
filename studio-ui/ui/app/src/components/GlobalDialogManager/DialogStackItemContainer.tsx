@@ -17,22 +17,58 @@
 import { DialogStackItem } from '../../models';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { useDispatch } from 'react-redux';
-import React, { createElement, ElementType, useMemo } from 'react';
+import React, { createElement, ElementType, Suspense, useMemo, useState } from 'react';
 import { components } from '../../utils/constants';
 import AlertDialog from '../AlertDialog';
 import infoImgUrl from '../../assets/information.svg';
 import PrimaryButton from '../PrimaryButton';
+import SecondaryButton from '../SecondaryButton';
 import { FormattedMessage } from 'react-intl';
 import { popDialog, updateDialogState } from '../../state/actions/dialogStack';
 import { displayWithPendingChangesConfirm } from '../../utils/ui';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import { batchActions } from '../../state/actions/misc';
+import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
+import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
 
 export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogProps>) {
-	const { component } = props;
+	const { id, component } = props;
+	const dispatch = useDispatch();
 	const DialogComponent = useMemo(() => pickDialogComponent(component), [component]);
 	const callbackProps = useCreateCallbackProps(props);
-	return createElement(DialogComponent, { ...props.props, ...callbackProps });
+	const [attempt, setAttempt] = useState(0);
+	const open = props.props?.open ?? true;
+	const handlePop = () => dispatch(popDialog({ id }));
+
+	return (
+		<LoadFailureBoundary
+			key={attempt}
+			retryWhen={open}
+			fallback={
+				<AlertDialog
+					open={open}
+					onClose={handlePop}
+					body={
+						<FormattedMessage defaultMessage="This dialog could not be loaded. Try again." />
+					}
+					buttons={
+						<>
+							<PrimaryButton fullWidth onClick={() => setAttempt((n) => n + 1)}>
+								<FormattedMessage id="words.retry" defaultMessage="Retry" />
+							</PrimaryButton>
+							<SecondaryButton fullWidth onClick={handlePop}>
+								<FormattedMessage defaultMessage="Close" />
+							</SecondaryButton>
+						</>
+					}
+				/>
+			}
+		>
+			<Suspense fallback={open ? <DialogLoadingIndicator onCancel={handlePop} /> : null}>
+				{createElement(DialogComponent, { ...props.props, ...callbackProps })}
+			</Suspense>
+		</LoadFailureBoundary>
+	);
 }
 
 function pickDialogComponent(component: string | ElementType) {

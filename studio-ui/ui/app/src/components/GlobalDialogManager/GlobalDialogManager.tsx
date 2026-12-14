@@ -192,9 +192,7 @@ function GlobalDialogManager() {
 	return (
 		<>
 			{stack.ids.map((id) => (
-				<Suspense key={id} fallback={<UIBlocker open />}>
-					<DialogStackItemContainer {...(stack.byId[id] as DialogStackItem<EnhancedDialogProps>)} />
-				</Suspense>
+				<DialogStackItemContainer key={id} {...(stack.byId[id] as DialogStackItem<EnhancedDialogProps>)} />
 			))}
 			<Suspense fallback="">
 				{/* region Auth Monitor */}
