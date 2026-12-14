@@ -21,17 +21,24 @@ import org.junit.Test;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 
-import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /**
- * SunJSSE named groups come from the {@code jdk.tls.namedGroups} system property.
- * The test task sets that property to {@code X25519MLKEM768}, matching the runtime JVMs.
+ * JDK 25.0.5 SunJSSE leads its default named groups with {@code X25519MLKEM768}, then the classical groups.
+ * {@code jdk.tls.namedGroups} stays unset here so the assertion covers that default.
  */
 public class SunJsseNamedGroupsTest {
 
 	@Test
-	public void sslParametersNamedGroupsContainOnlyX25519MLKEM768() throws Exception {
+	public void sslParametersNamedGroupsStartWithX25519MLKEM768() throws Exception {
+		assertNull(System.getProperty("jdk.tls.namedGroups"));
 		SSLParameters parameters = SSLContext.getDefault().getDefaultSSLParameters();
-		assertArrayEquals(new String[] { "X25519MLKEM768" }, parameters.getNamedGroups());
+		String[] namedGroups = parameters.getNamedGroups();
+		assertNotNull(namedGroups);
+		assertTrue(namedGroups.length > 0);
+		assertEquals("X25519MLKEM768", namedGroups[0]);
 	}
 }

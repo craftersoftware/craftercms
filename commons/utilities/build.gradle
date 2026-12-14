@@ -147,11 +147,6 @@ tasks.named('assemble') {
 	dependsOn tasks.named('shadowJar')
 }
 
-tasks.withType(Test).configureEach {
-	// Same pin as CATALINA_OPTS and DEPLOYER_JAVA_OPTS. SunJSSE reads it at JVM start.
-	systemProperty 'jdk.tls.namedGroups', 'X25519MLKEM768'
-}
-
 afterEvaluate {
 	publishing.publications.named('maven').configure {
 		artifact(tasks.named('shadowJar'))
