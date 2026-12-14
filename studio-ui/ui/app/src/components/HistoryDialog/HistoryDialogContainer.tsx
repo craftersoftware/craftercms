@@ -452,6 +452,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 						selectedItem={item}
 						onItemClicked={(nextItem) => {
 							setOpenSelector(false);
+							// If the selected item has changed, we need to reset the versions list.
+							if (nextItem?.path !== selectedItem?.path) setAllVersions(null);
 							setSelectedItem(nextItem);
 							setPage(0);
 							setSelectedCompareVersions([]);
