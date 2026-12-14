@@ -43,23 +43,32 @@ import { getStudioContentInternalFields } from '../../utils/contentType';
 import { FieldAccordionPanel } from './FieldAccordionPanel';
 import FieldVersionToolbar from './FieldVersionToolbar';
 import { initialFieldViewState, useVersionsDialogContext, VersionsDialogContextProps } from './VersionsDialogContext';
-import { ContentInstance, ContentTypeField } from '../../models';
+import { ApiResponse, ContentInstance, ContentTypeField } from '../../models';
 import { getCompareVersionDialogViewModes, setCompareVersionDialogViewModes } from '../../utils/state';
 import useActiveUser from '../../hooks/useActiveUser';
 import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
 import CompareAssetPanel from './CompareAssetPanel';
 
 export function CompareVersionsDialogContainer(props: CompareVersionsDialogContainerProps) {
-	const { selectedA, selectedB, selectionContent: preFetchedContent, fields, versionsBranch, compareXml } = props;
+	const {
+		item: itemProp,
+		selectedA,
+		selectedB,
+		selectionContent: preFetchedContent,
+		fields,
+		versionsBranch,
+		compareXml,
+		error
+	} = props;
 	const [{ fieldsViewState, viewSlideOutState, compareSlideOutState }, contextApiRef] = useVersionsDialogContext();
 	const disableKeyboardNavigation = viewSlideOutState.open || compareSlideOutState.open;
 	const fieldsViewStateRef = useRef<VersionsDialogContextProps['fieldsViewState']>(undefined);
 	useLayoutEffect(() => {
 		fieldsViewStateRef.current = fieldsViewState;
 	}, [fieldsViewState]);
-	const compareVersionsBranch = versionsBranch?.compareVersionsBranch;
-	const item = versionsBranch?.item;
+	const item = itemProp ?? versionsBranch?.item;
 	const isAsset = item?.systemType === 'asset';
+	const [fetchError, setFetchError] = useState<ApiResponse>(null);
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
 	const contentTypesBranch = useSelection((state) => state.contentTypes);
 	const { formatMessage } = useIntl();
@@ -93,23 +102,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 				selectionContent.b.xml === preFetchedContent.b.xml
 			);
 		} else if (isAsset) {
-			return compareVersionsBranch?.compareVersions && selectionContent.a.content && selectionContent.b.content;
+			return selectionContent.a.content && selectionContent.b.content;
 		} else {
-			return (
-				compareVersionsBranch?.compareVersions &&
-				contentTypesBranch?.byId &&
-				item?.contentTypeId &&
-				selectionContent.a.content &&
-				selectionContent.b.content
-			);
+			return contentTypesBranch?.byId && item?.contentTypeId && selectionContent.a.content && selectionContent.b.content;
 		}
-	}, [
-		preFetchedContent,
-		compareVersionsBranch?.compareVersions,
-		contentTypesBranch?.byId,
-		item?.contentTypeId,
-		selectionContent
-	]);
+	}, [preFetchedContent, isAsset, contentTypesBranch?.byId, item?.contentTypeId, selectionContent]);
 	const [selectedField, setSelectedField] = useState<ContentTypeField>(null);
 	const selectedFieldRef = useRef(null);
 	selectedFieldRef.current = selectedField;
@@ -157,26 +154,32 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 		// - selected versions of the history of an item, so we need to fetch the content we're going to diff
 		// - pre-fetched content (and the fields of the content) so we don't need to fetch anything.
 		if (!preFetchedContent && selectedA && selectedB) {
+			setFetchError(null);
 			const subscription = forkJoin([
 				fetchContentByCommitId(siteId, selectedA.path, selectedA.versionNumber),
 				fetchContentByCommitId(siteId, selectedB.path, selectedB.versionNumber)
-			]).subscribe(([contentA, contentB]) => {
-				if (isAsset) {
-					setSelectionContent({
-						a: { content: contentA as string },
-						b: { content: contentB as string }
-					});
-				} else {
-					setSelectionContent({
-						a: {
-							content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypesBranch.byId, {}),
-							xml: contentA as string
-						},
-						b: {
-							content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypesBranch.byId, {}),
-							xml: contentB as string
-						}
-					});
+			]).subscribe({
+				next: ([contentA, contentB]) => {
+					if (isAsset) {
+						setSelectionContent({
+							a: { content: contentA as string },
+							b: { content: contentB as string }
+						});
+					} else {
+						setSelectionContent({
+							a: {
+								content: parseContentXML(fromString(contentA as string), selectedA.path, contentTypesBranch.byId, {}),
+								xml: contentA as string
+							},
+							b: {
+								content: parseContentXML(fromString(contentB as string), selectedB.path, contentTypesBranch.byId, {}),
+								xml: contentB as string
+							}
+						});
+					}
+				},
+				error: ({ response }) => {
+					setFetchError(response);
 				}
 			});
 			return () => subscription.unsubscribe();
@@ -231,10 +234,10 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 					...(!selectedField && { display: 'flex', justifyContent: 'center', alignItems: 'center' })
 				}}
 			>
-				{!isCompareDataReady ? (
+				{fetchError || error || contentTypesBranch?.error ? (
+					<ApiResponseErrorState error={fetchError ?? error ?? contentTypesBranch.error} />
+				) : !isCompareDataReady ? (
 					<LoadingState />
-				) : compareVersionsBranch?.error || contentTypesBranch?.error ? (
-					<ApiResponseErrorState error={compareVersionsBranch.error ?? contentTypesBranch.error} />
 				) : compareXml ? (
 					<TextDiffView aXml={selectionContent.a.xml} bXml={selectionContent.b.xml} editorProps={{ height: '100%' }} />
 				) : (
@@ -383,13 +386,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 													<CompareFieldPanel
 														a={{
 															...selectedA,
-															...compareVersionsBranch?.compareVersions?.[0],
 															content: selectionContent.a.content,
 															xml: selectionContent.a.xml
 														}}
 														b={{
 															...selectedB,
-															...compareVersionsBranch?.compareVersions?.[1],
 															content: selectionContent.b.content,
 															xml: selectionContent.b.xml
 														}}
@@ -417,13 +418,11 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 										<CompareFieldPanel
 											a={{
 												...selectedA,
-												...compareVersionsBranch?.compareVersions?.[0],
 												content: selectionContent.a.content,
 												xml: selectionContent.a.xml
 											}}
 											b={{
 												...selectedB,
-												...compareVersionsBranch?.compareVersions?.[1],
 												content: selectionContent.b.content,
 												xml: selectionContent.b.xml
 											}}

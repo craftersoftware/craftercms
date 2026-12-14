@@ -25,7 +25,6 @@ import Slide from '@mui/material/Slide';
 import { translations } from './translations';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import useLocale from '../../hooks/useLocale';
-import useSelection from '../../hooks/useSelection';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrowsRounded';
 import { ViewVersionDialogProps } from '../ViewVersionDialog/utils';
 import { Backdrop } from '@mui/material';
@@ -46,11 +45,13 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 	// region const { ... } = props
 	const {
 		subtitle,
+		item,
+		versions,
 		selectedA: selectedAProp,
 		selectedB: selectedBProp,
 		leftActions,
 		rightActions,
-		versionsBranch: versionsBranchProp,
+		versionsBranch,
 		isFetching,
 		error,
 		disableItemSwitching,
@@ -62,12 +63,14 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 		...rest
 	} = props;
 	// endregion
-	const storeVersionsBranch = useSelection((state) => state.versions);
-	const versionsBranch = versionsBranchProp ?? storeVersionsBranch;
 	const selectedA =
-		selectedAProp ?? (versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null);
+		selectedAProp ??
+		versions?.[0] ??
+		(versionsBranch?.selected?.[0] ? versionsBranch.byId?.[versionsBranch.selected[0]] : null);
 	const selectedB =
-		selectedBProp ?? (versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null);
+		selectedBProp ??
+		versions?.[1] ??
+		(versionsBranch?.selected?.[1] ? versionsBranch.byId?.[versionsBranch.selected[1]] : null);
 	const [compareXml, setCompareXml] = useState(false);
 	const { formatMessage } = useIntl();
 	const largeHeightScreen = useMediaQuery('(min-height: 880px)');
@@ -179,6 +182,7 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 		>
 			<VersionsDialogContext.Provider value={context}>
 				<CompareVersionsDialogContainer
+					item={item}
 					versionsBranch={versionsBranch}
 					isFetching={isFetching}
 					error={error}

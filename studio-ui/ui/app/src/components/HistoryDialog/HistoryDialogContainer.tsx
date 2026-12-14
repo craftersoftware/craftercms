@@ -29,7 +29,7 @@ import { fetchContentTypes } from '../../state/actions/preview';
 import { fetchContentByCommitId, fetchItemHistory as getContentHistory, revertTo as revertToService } from '../../services/content';
 import { fetchHistory as getConfigurationHistory } from '../../services/configuration';
 import { getEditorMode, isImage, isPreviewable } from '../PathNavigator/utils';
-import { compareBothVersions, compareToPreviousVersion, revertContentComplete } from '../../state/actions/versions';
+import { revertContentComplete } from '../../state/actions/versions';
 import { asDayMonthDateTime } from '../../utils/datetime';
 import DialogBody from '../DialogBody/DialogBody';
 import SingleItemSelector from '../SingleItemSelector';
@@ -194,15 +194,22 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		}
 	}, [error, dispatch]);
 
-	const compareVersionDialogWithActions = () => {
+	const openCompareVersionsDialog = (versionsToCompare: [ItemHistoryEntry, ItemHistoryEntry]) => {
 		setCompareMode(false);
 		setSelectedCompareVersions([]);
-		return pushDialog({
-			component: createComponentId('CompareVersionsDialog'),
-			props: {
-				disableItemSwitching: true
-			}
-		});
+		dispatch(
+			batchActions([
+				fetchContentTypes(),
+				pushDialog({
+					component: createComponentId('CompareVersionsDialog'),
+					props: {
+						item,
+						versions: versionsToCompare,
+						disableItemSwitching: true
+					}
+				})
+			])
+		);
 	};
 	const handleViewItem = (version: ItemHistoryEntry) => {
 		const versionPath = Boolean(version.path) && path !== version.path ? version.path : path;
@@ -247,29 +254,20 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	};
 
 	const compareBoth = (selected: string[]) => {
-		const selectedADate = new Date(byId[selected[0]].modifiedDate);
-		const selectedBDate = new Date(byId[selected[1]].modifiedDate);
+		const versionA = byId[selected[0]];
+		const versionB = byId[selected[1]];
+		const selectedADate = new Date(versionA.modifiedDate);
+		const selectedBDate = new Date(versionB.modifiedDate);
 		// When comparing versions, we want to show what the new version did to the old. For that, we check for the most
 		// recent version and add it first in the list of versions to compare.
-		dispatch(
-			batchActions([
-				fetchContentTypes(),
-				compareBothVersions({
-					versions: selectedADate > selectedBDate ? [selected[0], selected[1]] : [selected[1], selected[0]]
-				}),
-				compareVersionDialogWithActions()
-			])
-		);
+		openCompareVersionsDialog(selectedADate > selectedBDate ? [versionA, versionB] : [versionB, versionA]);
 	};
 
 	const compareToPrevious = (versionNumber: string) => {
-		dispatch(
-			batchActions([
-				fetchContentTypes(),
-				compareToPreviousVersion({ id: versionNumber }),
-				compareVersionDialogWithActions()
-			])
-		);
+		const versionA = byId[versionNumber];
+		const versionB = getPreviousBranch(versionA);
+		if (!versionA || !versionB) return;
+		openCompareVersionsDialog([versionA, versionB]);
 	};
 
 	const executeRevert = (versionNumber: string) => {

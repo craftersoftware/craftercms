@@ -24,7 +24,7 @@ import { EnhancedDialogState } from '../../hooks/useEnhancedDialogState';
 import { DialogHeaderActionProps } from '../DialogHeaderAction';
 import ContentInstance from '../../models/ContentInstance';
 import { ElementType, ReactNode } from 'react';
-import { LookupTable } from '../../models';
+import { ContentItem, LookupTable } from '../../models';
 import RepeatGroupItems, { ItemDiffState } from './FieldsTypesDiffViews/RepeatGroupItems';
 import { fromString, serialize } from '../../utils/xml';
 import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
@@ -41,8 +41,8 @@ import type { BuiltInControlType } from '../FormsEngine/lib/controlMap';
 import { TransitionProps } from '@mui/material/transitions';
 
 export interface CompareVersionsDialogBaseProps {
-	error: ApiResponse;
-	isFetching: boolean;
+	error?: ApiResponse;
+	isFetching?: boolean;
 	disableItemSwitching?: boolean;
 }
 
@@ -53,6 +53,8 @@ export interface SelectionContentVersion {
 
 export interface CompareVersionsDialogProps extends CompareVersionsDialogBaseProps, EnhancedDialogProps {
 	subtitle?: ReactNode;
+	item?: ContentItem;
+	versions?: [ItemHistoryEntry, ItemHistoryEntry];
 	versionsBranch?: VersionsStateProps;
 	selectedA?: ItemHistoryEntry;
 	selectedB?: ItemHistoryEntry;
@@ -79,7 +81,7 @@ export interface CompareVersionsDialogContainerProps
 		CompareVersionsDialogBaseProps,
 		Pick<
 			CompareVersionsDialogProps,
-			'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
+			'item' | 'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
 		> {
 	compareXml: boolean;
 }
