@@ -38,12 +38,14 @@ ext['netty.version'] = libs.versions.netty.get()
 ext['jackson-bom.version'] = libs.versions.jackson3.get()
 ext['jackson-2-bom.version'] = libs.versions.jackson.asProvider().get()
 ext['groovy.version'] = libs.versions.groovy.get()
+ext['mongodb.version'] = libs.versions.mongo.get()
+ext['jaxen.version'] = libs.versions.jaxen.get()
+ext['httpclient5.version'] = libs.versions.httpclient5.get()
+ext['jakarta-xml-bind.version'] = libs.versions.jakarta.xml.bind.api.get()
+ext['mockito.version'] = libs.versions.mockito.get()
 
 // Fail the build when Spring Boot's dependency management replaces a version pinned in a version catalog
 ext.pinnedVersionGroups = ['org.apache.tomcat': libs.versions.tomcat.get()]
-ext.allowedVersionDifferences = [
-	'org.mongodb:bson': 'MongoDB version managed by Spring Boot, kept on purpose'
-]
 apply from: "${rootDir}/gradle/verify-pinned-versions.gradle"
 
 dependencies {

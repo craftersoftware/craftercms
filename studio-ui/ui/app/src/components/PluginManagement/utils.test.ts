@@ -17,14 +17,15 @@
 /**
  * Plugin Management finds a plugin's build manifest among the files the plugin installed, so it can show what the
  * plugin was built for without loading the plugin's code (craftersoftware/craftercms#9655): which manifest is used,
- * and which plugins are asked for one at all.
+ * and which plugins are asked for one at all. For a plugin whose code is loaded, the build info is matched to the
+ * installed plugin by the id in its stamp, since the descriptor id is the author's (D-55).
  */
 // utils.ts reads Studio's default entry file name from utils/constants.ts, whose extensionless imports need the loader.
 import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-const { getPluginStampBuilder, loadManifestBuilds } = await import('./utils.ts');
+const { getPluginStampBuilder, loadedBuildOfInstall, loadManifestBuilds } = await import('./utils.ts');
 
 const plugin = (...paths: string[]) => pluginWithId('org.example.apod', ...paths);
 const pluginWithId = (id: string, ...paths: string[]) => ({
@@ -86,6 +87,31 @@ describe('getPluginStampBuilder', () => {
 			getPluginStampBuilder('editorial', pluginWithId('org.ex+ample', '/x/org/exxample/control/a/index.js.stamp.json')),
 			undefined
 		);
+	});
+});
+
+describe('loadedBuildOfInstall', () => {
+	const stamp = (pluginId: string | null) => ({
+		pluginId,
+		pluginVersion: '1.0.0',
+		crafterCmsVersions: [],
+		studioUi: '6.0.0',
+		productVersions: ['5.0']
+	});
+
+	// A bundle keeps its author's descriptor id (D-55), so the registry key says nothing about the install.
+	it("finds a loaded file by the installed plugin's id in its stamp, whatever its descriptor id", () => {
+		const build = stamp('org.example.apod');
+		assert.equal(loadedBuildOfInstall([{ id: 'Apod widgets', build }], 'org.example.apod'), build);
+	});
+
+	it("ignores a descriptor that uses the install's id but was built for another package", () => {
+		const loaded = [{ id: 'org.example.apod', build: stamp('org.other.plugin') }];
+		assert.equal(loadedBuildOfInstall(loaded, 'org.example.apod'), undefined);
+	});
+
+	it('finds nothing for a plugin built without the preset', () => {
+		assert.equal(loadedBuildOfInstall([{ id: 'org.example.apod' }], 'org.example.apod'), undefined);
 	});
 });
 

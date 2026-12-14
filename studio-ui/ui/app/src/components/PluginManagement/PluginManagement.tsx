@@ -68,7 +68,7 @@ import { styled } from '@mui/material/styles';
 import { pushErrorDialog } from '../../utils/system';
 import { plugins as loadedPlugins } from '../../utils/constants';
 import { PluginBuild } from './PluginBuild';
-import { loadManifestBuilds } from './utils';
+import { loadedBuildOfInstall, loadManifestBuilds } from './utils';
 import { fetchPluginStamp, forgetPluginStamps } from '../../services/plugin';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { useSystemVersion } from '../../hooks/useSystemVersion';
@@ -91,6 +91,10 @@ const messages = defineMessages({
 const StyledTableCell = styled(TableCell)(() => ({
 	padding: '5px'
 }));
+
+// The build info a loaded plugin file stamped for the installed plugin `id`. The registry is keyed by descriptor id,
+// which the author chooses (D-55), so the lookup goes by the installed plugin's id in `build.pluginId`.
+const loadedBuildOf = (id: string) => loadedBuildOfInstall(loadedPlugins.values(), id);
 
 export interface PluginManagementProps {
 	embedded?: boolean;
@@ -149,14 +153,12 @@ export const PluginManagement = (props: PluginManagementProps) => {
 		}
 	}, [dispatch, listPluginsPermission, refresh, siteId]);
 
-	// The build info of a plugin whose code is loaded is in the registry; for the others it comes from the manifest
-	// beside the entry file, without loading plugin code (see loadManifestBuilds).
+	// The build info of a plugin whose code is loaded is in the registry (see loadedBuildOf); for the others it comes
+	// from the manifest beside the entry file, without loading plugin code (see loadManifestBuilds).
 	const [manifestBuilds, setManifestBuilds] = useState<LookupTable<PluginBuildInfo>>({});
 	useEffect(
 		() =>
-			plugins
-				? loadManifestBuilds(siteId, plugins, (id) => loadedPlugins.get(id)?.build, fetchPluginStamp, setManifestBuilds)
-				: undefined,
+			plugins ? loadManifestBuilds(siteId, plugins, loadedBuildOf, fetchPluginStamp, setManifestBuilds) : undefined,
 		[plugins, siteId]
 	);
 
@@ -310,7 +312,7 @@ export const PluginManagement = (props: PluginManagementProps) => {
 										</StyledTableCell>
 										<StyledTableCell align="left">
 											<PluginBuild
-												build={loadedPlugins.get(plugin.id)?.build ?? manifestBuilds[plugin.id]}
+												build={loadedBuildOf(plugin.id) ?? manifestBuilds[plugin.id]}
 												studioVersion={studioVersion}
 											/>
 										</StyledTableCell>

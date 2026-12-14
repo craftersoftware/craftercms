@@ -17,7 +17,7 @@
 // Covers the build stamp (craftersoftware/craftercms#9655, spec W2): `craftercms-plugin.yaml` and the installed
 // studio-ui are read, a mismatch or a missing file only warns, one `<entry>.stamp.json` manifest is written beside
 // each entry file with the shared imports of the entry, and the
-// default export carries the same info (test/entry.test.mjs covers how). Runs on Rollup 4, Vite 7 and Vite 8.
+// default export carries the same info (test/entry.test.mjs covers how). Runs on Rollup 4, Vite 6, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';

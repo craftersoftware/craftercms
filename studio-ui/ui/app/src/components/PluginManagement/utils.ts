@@ -21,7 +21,7 @@
  */
 import type { PluginRecord } from '../../models/Plugin';
 import type PluginFileBuilder from '../../models/PluginFileBuilder';
-import type { PluginBuildInfo } from '../../models/PluginDescriptor';
+import type { PluginBuildInfo, PluginDescriptor } from '../../models/PluginDescriptor';
 import { DEFAULT_PLUGIN_FILE_NAME } from '../../utils/constants';
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -42,6 +42,21 @@ export function getPluginStampBuilder(site: string, plugin: PluginRecord): Plugi
 		return match ? [{ site, type: match[1], name: match[2], file: match[3], id: plugin.id }] : [];
 	});
 	return builders.find((builder) => builder.file === DEFAULT_PLUGIN_FILE_NAME) ?? builders[0];
+}
+
+/**
+ * The build info of a loaded plugin file that belongs to the installed plugin `installId` (the id of its
+ * `craftercms-plugin.yaml`, which Plugin Management lists), found by the `build.pluginId` the preset stamps rather
+ * than by descriptor id. A bundle keeps the id its author wrote (decision D-55), so one package can register under
+ * other ids than its own, and another package's descriptor can use this one's id. A plugin built without the preset
+ * has no build info, loaded or not.
+ */
+export function loadedBuildOfInstall(
+	loaded: Iterable<PluginDescriptor>,
+	installId: string
+): PluginBuildInfo | undefined {
+	for (const descriptor of loaded) if (descriptor.build?.pluginId === installId) return descriptor.build;
+	return undefined;
 }
 
 /**

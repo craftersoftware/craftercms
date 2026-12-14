@@ -30,7 +30,13 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
   provenance compares it case-sensitively with the repository that publishes), and must not use
   `workspace:`/`file:` specifiers; a pinned `@craftercms/*` dependency must already be on npm or be released in the
   same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder).
-- **All or nothing.** One refused package stops the run before anything is built or published.
+- **Stops at the first problem.** A package refused by the version or dist-tag checks stops the run before anything
+  is built; a failed build or a refused built package (including a missing required file, such as experience-builder's
+  `jquery/index.js`) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
+  published before it stay on npm. Retry the way the release was started: a run started with `--all` is run again
+  with `--all`, which skips versions already on npm; a run that named packages is run again naming only the ones that
+  weren't published (naming a published one is refused). `--all` after a named release would also select packages
+  that were not part of it, such as a `@craftercms/vite-plugin-studio` whose version is new.
 - **No secrets.** The script never reads a token. npm authenticates as usual: `npm login` by hand, or trusted
   publishing (OIDC) in CI.
 

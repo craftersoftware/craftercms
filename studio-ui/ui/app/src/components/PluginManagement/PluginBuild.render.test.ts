@@ -95,7 +95,7 @@ describe('PluginBuild', () => {
 		const host = await render(React.createElement(PluginBuild, { build, studioVersion: '4.5.0' }));
 		assert.match(host.textContent, /CrafterCMS 5\.0\.0/);
 		const explanation =
-			"This plugin doesn't list CrafterCMS 4.5 among the versions it supports, and this Studio runs 4.5.0. It is loaded anyway, but it may not work.";
+			"This plugin doesn't list CrafterCMS 4.5 among the versions it supports, and this Studio runs 4.5.0. Studio doesn't block it from loading, but it may not work.";
 		// Named before any tooltip opens, so keyboard and screen reader users hear the explanation on focus.
 		assert.equal(host.querySelector(WARNING)?.getAttribute('aria-label'), explanation);
 		await hoverWarning(host);

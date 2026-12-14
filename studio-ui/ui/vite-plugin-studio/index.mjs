@@ -20,8 +20,8 @@
  * code runs:
  *
  * - It only uses Rollup hooks (`buildStart`, `resolveId`, `load`, `transform`, `watchChange`, `generateBundle`), so
- *   Rollup 4, Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`, `configResolved`)
- *   are ignored by Rollup.
+ *   Rollup 4, Vite 6 and Vite 7 (both Rollup) and Vite 8 (Rolldown) run it unchanged. Vite-only keys (`enforce`,
+ *   `configResolved`) are ignored by Rollup.
  * - Shared imports become virtual modules (`\0studio-module:<specifier>#<names>`) that read Studio's copy from the
  *   `craftercms.modules` registry, which Studio creates before it imports any plugin (#9655). The names are in the
  *   module id because Rolldown has no `syntheticNamedExports` and `@craftercms/studio-ui/...` can't be introspected in
@@ -73,7 +73,7 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
 
 /**
  * Builds a CrafterCMS Studio plugin against Studio's shared libraries. It only uses Rollup hooks, so Rollup 4,
- * Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged.
+ * Vite 6 and Vite 7 (Rollup) and Vite 8 (Rolldown) run it unchanged.
  *
  * Shared imports (React, MUI, emotion, `@craftercms/studio-ui`) are not bundled: each becomes a small module that
  * reads Studio's copy from `globalThis.craftercms.modules` when the plugin file evaluates.
@@ -82,9 +82,10 @@ const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1
  * @returns {import('rollup').Plugin & { enforce: 'pre' }}
  */
 export default function studioPlugin(options = {}) {
-	// What to do with widget ids that don't start with `<pluginId>.` (#9655, spec W15). The build can't rewrite the
-	// site's ui.xml, which references widgets by id, so it never renames them; 'warn' tells the author, and 'error' lets
-	// a team enforce the convention in CI.
+	// What to do with widget ids that start with neither `<descriptor id>.` nor `<pluginId>.` (#9655, spec W15, D-55:
+	// one package may ship several plugins, each with its own id, so either one names the widget's plugin). The build
+	// can't rewrite the site's ui.xml, which references widgets by id, so it never renames them; 'warn' tells the
+	// author, and 'error' lets a team enforce the convention in CI.
 	const widgetIdPrefix = options.widgetIdPrefix ?? 'warn';
 	if (widgetIdPrefix !== 'warn' && widgetIdPrefix !== 'error') {
 		throw new Error(`[studio] widgetIdPrefix must be 'warn' or 'error', not ${JSON.stringify(widgetIdPrefix)}.`);
@@ -116,7 +117,8 @@ export default function studioPlugin(options = {}) {
 	// names). A changed module is transformed again, which replaces its entry; a deleted one is dropped in `watchChange`
 	// (D-43).
 	const transformed = new Map();
-	// Per entry file, the widget ids that don't start with the plugin id; reported together in generateBundle.
+	// Per entry file, the widget ids that start with neither its descriptor id nor the plugin id; reported together in
+	// generateBundle.
 	const foreignWidgetIds = new Map();
 
 	function warnOnce(context, message) {
@@ -152,10 +154,17 @@ export default function studioPlugin(options = {}) {
 	async function loadEntry(context, entryId) {
 		const { exports } = await context.load({ id: entryId });
 		const source = JSON.stringify(entryId);
+		// A `plugin` re-exported with `export * from './descriptor.js'` is listed by Rollup as `*`, not by name, and would
+		// otherwise go unstamped (Studio then rejects a descriptor that relied on the YAML id). `default` never comes
+		// through `export *`, so only `plugin` is looked for behind it.
+		const pluginThroughStar =
+			!exports.includes('plugin') && exports.includes('*') && (await exportsThroughStar(context, entryId, 'plugin'));
 		// Studio loads the named `plugin` export when there is one, else the default (`pluginExportOf` in
 		// src/runtime.mjs), so the stamp goes on whichever of the two the entry has; an entry with neither (a library) is
 		// passed through. The wrapper's own `plugin` and `default` take precedence over the `export *`.
-		const forms = ['plugin', 'default'].filter((name) => exports.includes(name));
+		const forms = ['plugin', 'default'].filter(
+			(name) => exports.includes(name) || (name === 'plugin' && pluginThroughStar)
+		);
 		if (!forms.length) return `export * from ${source};`;
 		if (forms.length === 2) await checkPluginExports(context, entryId);
 		if (build.pluginId) await checkWidgetIds(context, entryId, forms[0]);
@@ -168,6 +177,30 @@ export default function studioPlugin(options = {}) {
 				name === 'plugin' ? `export const plugin = __stamped.plugin;` : `export default __stamped.default;`
 			)
 		].join('\n');
+	}
+
+	// Whether `name` reaches `moduleId` through one of its `export * from` declarations, following them as ES does (a
+	// module re-exported with `export *` can itself re-export with `export *`). Each module is read once: `seen` stops
+	// cycles. Only the plugin's own modules are followed; a shared or external one (`\0` ids, `external`) is not a
+	// place a descriptor comes from. Code that can't be parsed counts as not exporting it.
+	async function exportsThroughStar(context, moduleId, name, seen = new Set()) {
+		if (seen.has(moduleId)) return false;
+		seen.add(moduleId);
+		let body;
+		try {
+			body = context.parse(transformed.get(moduleId) ?? '').body;
+		} catch {
+			return false;
+		}
+		for (const node of body) {
+			if (node.type !== 'ExportAllDeclaration' || node.exported) continue;
+			const resolved = await context.resolve(node.source.value, moduleId);
+			if (!resolved || resolved.external || resolved.id.startsWith('\0')) continue;
+			const { exports } = await context.load({ id: resolved.id });
+			if (exports.includes(name)) return true;
+			if (exports.includes('*') && (await exportsThroughStar(context, resolved.id, name, seen))) return true;
+		}
+		return false;
 	}
 
 	// An entry that exports two different descriptors as `plugin` and `default` gets only `plugin` loaded (and stamped)
@@ -187,10 +220,12 @@ export default function studioPlugin(options = {}) {
 		if (result.status === 'unknown') {
 			warnOnce(
 				context,
-				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with "${build.pluginId}.".`
+				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with the descriptor id or "${build.pluginId}.".`
 			);
 		} else if (result.status === 'ids') {
-			const foreign = result.ids.filter((id) => !id.startsWith(`${build.pluginId}.`));
+			// The descriptor id when the build can read it, and always the package's YAML id.
+			const prefixes = [result.descriptorId, build.pluginId].filter(Boolean).map((id) => `${id}.`);
+			const foreign = result.ids.filter((id) => !prefixes.some((prefix) => id.startsWith(prefix)));
 			if (foreign.length) foreignWidgetIds.set(name, foreign);
 		}
 	}
@@ -326,14 +361,18 @@ export default function studioPlugin(options = {}) {
 			if (!id.startsWith(PREFIX)) return null;
 			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
 			// Runs when the plugin file evaluates (src/registry.mjs: one registry check and error text per plugin file).
+			// Each name is read into a private binding and exported under its own name in one `export { ... as name }`:
+			// an export name never declares a local, so a name the plugin imports can't collide with the module's own
+			// bindings (`readShared`, `__module`), and a reserved word that is a legal export name (`delete`) still works.
+			const exported = names.split(',').filter((name) => identifier.test(name));
 			return [
-				`import { readShared } from ${JSON.stringify(REGISTRY_ID)};`,
-				`const __module = readShared(${JSON.stringify(specifier)});`,
+				`import { readShared as __readShared } from ${JSON.stringify(REGISTRY_ID)};`,
+				`const __module = __readShared(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
-				...names
-					.split(',')
-					.filter((name) => identifier.test(name))
-					.map((name) => `export const ${name} = __module[${JSON.stringify(name)}];`)
+				...exported.map((name, index) => `const __export${index} = __module[${JSON.stringify(name)}];`),
+				...(exported.length
+					? [`export { ${exported.map((name, index) => `__export${index} as ${name}`).join(', ')} };`]
+					: [])
 			].join('\n');
 		},
 		// Checks every chunk first, so a plugin that would run wrong never gets written; then writes the manifests.
@@ -376,7 +415,7 @@ export default function studioPlugin(options = {}) {
 			}
 			if (foreignWidgetIds.size) {
 				const list = [...foreignWidgetIds].map(([file, ids]) => `${file}: ${ids.join(', ')}`).join('\n');
-				const message = `Widget ids should start with the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
+				const message = `Widget ids should start with their descriptor's id or the plugin id "${build.pluginId}." so that a widget's plugin shows in ui.xml and two plugins can't collide:\n${list}\nThe build doesn't rename them, because it can't change the site's ui.xml: rename them in the plugin and in ui.xml.`;
 				if (widgetIdPrefix === 'error') this.error(message);
 				this.warn(`${message} Set widgetIdPrefix: 'error' to fail the build instead.`);
 			}

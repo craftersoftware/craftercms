@@ -47,7 +47,8 @@ export type DescriptorControlType =
 	| 'rte'
 	| 'delete-dependencies'
 	| 'copy-dependencies'
-	| 'sort-dropdown';
+	| 'sort-dropdown'
+	| 'json-custom-value';
 
 const DataSourceMultiSelector = lazy(() => import('./controls/DataSourceMultiSelector'));
 const DataSourceSingleSelector = lazy(() => import('./controls/DataSourceSingleSelector'));
@@ -83,5 +84,6 @@ export const controlMap: Record<DescriptorControlType, ElementType> = {
 	rte: lazy(() => import('./controls/RichTextEditor')),
 	'delete-dependencies': lazy(() => import('./controls/DeleteDependencies')),
 	'copy-dependencies': lazy(() => import('./controls/CopyDependencies')),
-	'sort-dropdown': lazy(() => import('./controls/SortDropdown'))
+	'sort-dropdown': lazy(() => import('./controls/SortDropdown')),
+	'json-custom-value': lazy(() => import('./controls/JsonCustomValue'))
 };

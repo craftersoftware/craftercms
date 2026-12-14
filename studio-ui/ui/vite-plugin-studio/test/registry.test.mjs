@@ -18,7 +18,7 @@
 // the registry check and its error text exist once per plugin file however many shared imports it has (a plugin with
 // 11 shared specifiers had 27 copies of the check and its message), each specifier is looked up once per file, and a
 // Studio without `craftercms.modules`, or without one specifier, fails with a message that says so. Runs on Rollup 4,
-// Vite 7 and Vite 8.
+// Vite 6, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';

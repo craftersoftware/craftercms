@@ -5,7 +5,9 @@ react-intl, rxjs and `@craftercms/studio-ui` are not bundled into the plugin: th
 there is one React in the page and the bundle stays small. The output needs CrafterCMS 5.0 or later (Studio provides
 `craftercms.modules` from 5.0).
 
-It is a plain Rollup plugin (it only uses Rollup hooks), so it works in Vite 7, Vite 8 (Rolldown) and Rollup 4.
+It is a plain Rollup plugin (it only uses Rollup hooks), so it works in Vite 6, Vite 7, Vite 8 (Rolldown) and Rollup 4.
+Vite 6 is accepted for projects that haven't moved yet, but it only gets security fixes now
+([Vite releases](https://vite.dev/releases)); use Vite 7 or later for new plugins.
 
 ## Use it from Vite
 
@@ -27,11 +29,12 @@ export default defineConfig({
 
 | Vite | `@vitejs/plugin-react` |
 | ---- | ---------------------- |
+| 6    | `^5`                   |
 | 7    | `^5`                   |
 | 8    | `^6`                   |
 
-(`yarn add -D vite@^7 @vitejs/plugin-react@^5`. A plain `yarn add @vitejs/plugin-react` on Vite 7 installs 6.x, which
-asks for Vite 8.)
+(`yarn add -D vite@^7 @vitejs/plugin-react@^5`. A plain `yarn add @vitejs/plugin-react` on Vite 6 or 7 installs 6.x,
+which asks for Vite 8.)
 
 The plugin sets `enforce: 'pre'`. Keep it: without it Vite's own resolver runs first and silently bundles React and
 MUI. The build fails if that happens (see "What fails the build").
@@ -57,7 +60,8 @@ other resolvers do not.) Plugins that compile TypeScript or JSX can be anywhere:
 all other transforms.
 
 The package is an ES module. A CommonJS config (`rollup.config.cjs`, as in the examples repository) takes its default
-export, which Node 22 and later can `require`:
+export, which Node 22.12 and later (the package's minimum, the first 22.x that loads ES modules with `require`) can
+`require`:
 
 ```js
 // rollup.config.cjs
@@ -165,8 +169,8 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
     descriptor export" below), whether or not you call
     `definePlugin` (from `@craftercms/studio-ui/utils/definePlugin`, a typing helper that does nothing at runtime).
     The properties are set on your own object, so it stays the same object, with its getters, and later changes to it
-    are what Studio sees. An object that can't take them (frozen, sealed, a read-only `id`) is copied and the copy is
-    exported. An export that isn't a plain object (a function, a class), or an entry with neither form (a library), is
+    are what Studio sees. An object that can't take them (frozen, sealed, or a read-only `id` when the id has to be
+    filled in) is copied and the copy is exported. An export that isn't a plain object (a function, a class), or an entry with neither form (a library), is
     left as it is. Don't write `build` yourself. Only script entries are wrapped: an `index.html` entry of a Vite app
     build is left to Vite.
   - `crafterCmsVersions` in `craftercms-plugin.yaml` is the single source for what the plugin supports. It lists
@@ -183,16 +187,20 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   - A missing `craftercms-plugin.yaml`, a YAML that does not list a release of the studio-ui line, a YAML that lists
     releases before 5.0 (the output reads `craftercms.modules`, which Studio provides from 5.0, so on those it fails to
     load), or a missing `@craftercms/studio-ui` is a warning. It never fails the build.
-- **The descriptor id is the plugin id, and widget ids are checked** (craftersoftware/craftercms#9655). The descriptor
-  `id` becomes the `id` of `craftercms-plugin.yaml`. Widget ids should start with `<pluginId>.`
+- **Descriptor ids are kept, and widget ids are checked** (craftersoftware/craftercms#9655). One package may ship
+  several plugins: each bundle keeps the descriptor `id` you wrote, and `build.pluginId` (the `id` of
+  `craftercms-plugin.yaml`) links it to the package it is installed with. A descriptor without an `id` gets the YAML
+  id. Widget ids should start with their descriptor's id or the plugin id, followed by a dot
   (`org.example.plugin.Panel`), so a widget's plugin shows in `ui.xml` and two plugins can't collide. The build reads
-  the keys of `widgets` and reports the ones that don't, in one list; it never renames them, because `ui.xml` (part of
-  the site, not the plugin) references widgets by id and the build can't change it, so a renamed widget would no longer
-  match its configuration. See the `widgetIdPrefix` option. A descriptor or `widgets` the build can't read statically
+  the keys of `widgets` and reports the ones that start with neither, in one list (when the descriptor's `id` isn't
+  written as a string, only the plugin id counts); it never renames them, because `ui.xml` (part of the site, not the
+  plugin) references widgets by id and the build can't change it, so a renamed widget would no longer match its
+  configuration. See the `widgetIdPrefix` option. A descriptor or `widgets` the build can't read statically
   (computed keys, spreads, values built at runtime, or a descriptor returned by a call other than `definePlugin`,
   `Object.freeze`, `Object.seal` or `Object.preventExtensions`, or a variable the file assigns to or changes after
   declaring it) gives a "cannot check" warning instead, also with `'error'`. The checked descriptor is the one Studio
-  loads: the default export when `plugin` is `null`.
+  loads: the default export when `plugin` is `null` or `undefined`. A `plugin` an entry re-exports with `export * from`
+  is found too, as in ES: the entry's own export wins over the star's, and a name two stars both supply can't be told unless both lead to the same binding.
   Without a YAML nothing is checked.
 
 ## The plugin descriptor export
@@ -212,7 +220,7 @@ export const plugin = definePlugin({ id: 'org.example.plugin', widgets: { 'org.e
 ```
 
 Studio loads `plugin` when it has a value and the default export otherwise. It has done so since Studio 3.2. The
-preset applies the same rule, so the build info and the id go on the descriptor Studio loads. Exporting one object
+preset applies the same rule, so the build info (and the id, when it is missing) go on the descriptor Studio loads. Exporting one object
 under both names is fine. Two different objects under the two names is a mistake: Studio loads `plugin` and ignores
 the default export. The build warns about it when it can tell from the code, and Studio warns once per plugin file at
 runtime.
@@ -222,8 +230,8 @@ runtime.
 - `root`: where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory.
   The installed `@craftercms/studio-ui` is looked up from `root` too, and, when it isn't found there, from the directory
   the build runs in.
-- `widgetIdPrefix: 'warn' | 'error'` (default `'warn'`): what to do with widget ids that don't start with
-  `<pluginId>.`. `'warn'` gives one build warning listing them; `'error'` fails the build with the same list, so a team
+- `widgetIdPrefix: 'warn' | 'error'` (default `'warn'`): what to do with widget ids that start with neither
+  `<descriptor id>.` nor `<pluginId>.`. `'warn'` gives one build warning listing them; `'error'` fails the build with the same list, so a team
   can enforce the convention in CI.
 - `contractExports`: replaces the contract map (see "Contract map"); the tests use it.
 
@@ -237,7 +245,7 @@ runtime.
   `contract.json` lists them as `notProvided`.
 - An entry file imports another file of the build (a build with several entries, or `import()` split into a chunk).
   See "One build per entry".
-- With `widgetIdPrefix: 'error'`, a widget id doesn't start with `<pluginId>.`.
+- With `widgetIdPrefix: 'error'`, a widget id starts with neither `<descriptor id>.` nor `<pluginId>.`.
 
 ## Runtime contract
 
@@ -351,4 +359,4 @@ only when they come from the preview's origin, the one Studio loads the preview 
 yarn workspace @craftercms/vite-plugin-studio test
 ```
 
-Every fixture is built with Rollup 4, Vite 7 and Vite 8.
+Every fixture is built with Rollup 4, Vite 6, Vite 7 and Vite 8.

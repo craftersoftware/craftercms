@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="Reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>cancel_publish</permission>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>cancel_publish</permission>
+                <permission>content_write</permission>
+                <permission>publish</permission>
+                <permission>read_configuration</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

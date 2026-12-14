@@ -19,8 +19,8 @@
 // filled stay empty. Also covers the two checks of the preset's inputs: a YAML that lists CrafterCMS releases before 5.0
 // (the output needs Studio 5's craftercms.modules) is a warning, and `root` (where the YAML is searched from) never
 // hides an installed studio-ui. A version component that isn't a whole number is rejected as Studio's manifest reader
-// would (`minor` and `patch` may be omitted), and the YAML is registered as a watch file so a change to it alone
-// rebuilds the stamp.
+// would (`minor` and `patch` may be omitted), a plugin id that isn't a string is reported and not stamped, and the YAML
+// is registered as a watch file so a change to it alone rebuilds the stamp.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,6 +80,16 @@ describe('createBuildInfo', () => {
 			assert.match(warnings[0], /Could not read .*studio-ui[\\/]package\.json/);
 		});
 	}
+
+	it('warns and stamps no plugin id when the YAML id is not a string, and still reads the rest', () => {
+		const { build, warnings } = read(
+			projectWith({ 'craftercms-plugin.yaml': yaml.replace('id: org.example.plugin', 'id: 1') })
+		);
+		assert.equal(build.pluginId, null);
+		assert.deepEqual(build.crafterCmsVersions, [{ major: 5, minor: 0, patch: 0 }]);
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0], /plugin\.id must be a string, not 1/);
+	});
 
 	it('warns and leaves the versions empty when crafterCmsVersions is malformed', () => {
 		const { build, warnings } = read(

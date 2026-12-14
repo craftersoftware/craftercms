@@ -18,7 +18,7 @@
 // several entries to a shared chunk, and a lazy import() to a chunk of its own, each imported by relative path, which
 // needs the files served from the plugin's folder. The build fails, naming the entries and the files they import, and
 // pointing at the one-build-per-entry pattern of the README. An entry that doesn't import anything of the build,
-// `inlineDynamicImports` and an `index.html` app build are fine. Runs on Rollup 4, Vite 7 and Vite 8. Each entry is
+// `inlineDynamicImports` and an `index.html` app build are fine. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8. Each entry is
 // built alone until path-style plugin file URLs (#9656).
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,7 +91,7 @@ for (const [name, run] of Object.entries(tools)) {
 
 // The check is about plugin files; a Vite app build with an index.html has chunks and no plugin entry.
 const require = createRequire(import.meta.url);
-for (const name of ['vite7', 'vite8']) {
+for (const name of ['vite6', 'vite7', 'vite8']) {
 	describe(`an index.html app build with a split import() on ${name}`, () => {
 		it('is not an error', async () => {
 			const { build: viteBuild } = await import(pathToFileURL(require.resolve(name)).href);

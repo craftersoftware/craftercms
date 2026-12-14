@@ -20,7 +20,7 @@
 // that can't take new properties (frozen) is copied instead and left alone. A default export that isn't a plain
 // object is passed through, and an entry without one (a library) is untouched. Also covers which entries are wrapped
 // (scripts only, so a Vite app build with an index.html still works) and that the stamping code in the bundle is
-// self-contained. Runs on Rollup 4, Vite 7 and Vite 8.
+// self-contained. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -143,7 +143,7 @@ for (const [name, run] of Object.entries(tools)) {
 
 // Vite's HTML plugin finds the chunk of an HTML entry by the HTML file's id, so a wrapped HTML entry breaks the build.
 const require = createRequire(import.meta.url);
-for (const name of ['vite7', 'vite8']) {
+for (const name of ['vite6', 'vite7', 'vite8']) {
 	describe(`an index.html entry on ${name}`, () => {
 		it('is not wrapped, and the app build still works', async () => {
 			const { build } = await import(pathToFileURL(require.resolve(name)).href);

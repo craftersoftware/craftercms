@@ -15,12 +15,13 @@
  */
 
 // Covers what src/runtime.mjs does to the descriptor and the plugin and widget ids (craftersoftware/craftercms#9655,
-// spec W15). A built plugin's descriptor id is the plugin id of craftercms-plugin.yaml. Widget ids are never renamed:
-// the ones that don't start with `<pluginId>.` give one build warning listing them, or fail the build with
+// spec W15, D-55). A built plugin keeps the descriptor id its author wrote; one without an id gets the plugin id of
+// craftercms-plugin.yaml, and `build.pluginId` always names the package. Widget ids are never renamed: the ones that
+// start with neither `<descriptor id>.` nor `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
 // or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
-// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 7 and Vite 8; a rebuild from Rollup's
-// cache, as in watch mode, is checked like a cold build.
+// notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from
+// Rollup's cache, as in watch mode, is checked like a cold build.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
@@ -40,11 +41,20 @@ const build = {
 };
 
 describe('applyBuildInfo', () => {
-	it('attaches the build info and sets the plugin id, and leaves the widgets as they are', () => {
+	it("attaches the build info and keeps the author's id and widgets as they are", () => {
 		const widgets = { Panel: () => null };
 		const result = applyBuildInfo({ id: 'something-else', locales: {}, widgets }, build);
-		assert.deepEqual(result, { id: 'org.example.plugin', locales: {}, widgets, build });
+		assert.deepEqual(result, { id: 'something-else', locales: {}, widgets, build });
 		assert.equal(result.widgets, widgets);
+	});
+
+	it('fills in the plugin id when the descriptor has none', () => {
+		for (const descriptor of [{}, { id: undefined }, { id: null }, { id: '' }]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.equal(result, descriptor, 'stamped in place');
+			assert.equal(result.id, 'org.example.plugin');
+			assert.equal(result.build, build);
+		}
 	});
 
 	it('stamps the object it is given, so its identity is kept', () => {
@@ -55,18 +65,11 @@ describe('applyBuildInfo', () => {
 		assert.equal(applyBuildInfo(bare, build), bare);
 	});
 
-	it('stamps a copy of an object that cannot take the properties, and leaves it alone', () => {
+	it('stamps a copy of an object that cannot take the build info, and leaves it alone', () => {
 		for (const descriptor of [
 			Object.freeze({ id: 'x' }),
 			Object.seal({ id: 'x' }),
-			Object.defineProperty({}, 'id', { value: 'x', enumerable: true }),
-			// A setter is no promise that the value is stored (here it is dropped), so these get a copy too.
-			{
-				get id() {
-					return 'old';
-				},
-				set id(value) {}
-			},
+			// A setter is no promise that the value is stored (here it is dropped), so this gets a copy too.
 			{
 				id: 'x',
 				get build() {
@@ -78,9 +81,54 @@ describe('applyBuildInfo', () => {
 			const result = applyBuildInfo(descriptor, build);
 			assert.notEqual(result, descriptor);
 			assert.equal(result.build, build);
-			assert.equal(result.id, 'org.example.plugin');
+			assert.equal(result.id, 'x');
+			assert.equal(descriptor.build, undefined);
+		}
+	});
+
+	it("keeps the author's id on the copy when the id is not enumerable", () => {
+		// A frozen descriptor whose id was defined with Object.defineProperty (non-enumerable by default): the copy's spread
+		// would drop it, and Studio rejects a descriptor without an id.
+		const descriptor = Object.freeze(Object.defineProperty({ widgets: {} }, 'id', { value: 'org.example.other' }));
+		const result = applyBuildInfo(descriptor, build);
+		assert.notEqual(result, descriptor);
+		assert.equal(result.id, 'org.example.other');
+		assert.equal(result.build, build);
+		assert.equal(descriptor.build, undefined);
+	});
+
+	it('stamps a copy when the missing id cannot be filled in, and leaves the object alone', () => {
+		for (const descriptor of [
+			Object.freeze({}),
+			Object.defineProperty({}, 'id', { value: '', enumerable: true }),
+			{
+				get id() {
+					return undefined;
+				},
+				set id(value) {}
+			}
+		]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.notEqual(result, descriptor);
+			assert.equal(result.build, build);
 			assert.equal(descriptor.build, undefined);
 			assert.equal(Object.getOwnPropertyDescriptor(result, 'id').value, 'org.example.plugin', 'a plain data property');
+		}
+	});
+
+	it('stamps in place an object whose id it keeps, even when that id is read-only or an accessor', () => {
+		for (const descriptor of [
+			Object.defineProperty({}, 'id', { value: 'x', enumerable: true }),
+			{
+				get id() {
+					return 'x';
+				}
+			}
+		]) {
+			const result = applyBuildInfo(descriptor, build);
+			assert.equal(result, descriptor);
+			assert.equal(result.id, 'x');
+			assert.equal(result.build, build);
 		}
 	});
 
@@ -133,6 +181,53 @@ const project = createProject({
 		export default descriptor;
 	`,
 	'src/descriptor.js': `export default { id: 'org.example.plugin', widgets: { Imported: 'imported' } };`,
+	// One package, several plugins (D-55): a bundle with its own id; its widgets may start with it or with the YAML id.
+	'src/own-id.js': `
+		export default {
+			id: 'org.example.other',
+			widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared', 'com.foreign.Panel': 'foreign' }
+		};
+	`,
+	// An id the build can't read as a string: only the YAML id counts.
+	'src/unread-id.js': `
+		const id = 'org.example.other';
+		export default { id, widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared' } };
+	`,
+	'src/no-id.js': `export default { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
+	// A \`plugin\` that reaches the entry only through \`export *\` (Rollup lists the entry's exports as \`*\`), directly and
+	// through a second \`export *\`; an entry whose \`export *\` brings no descriptor stays a library.
+	'src/star.js': `export * from './star-descriptor.js';`,
+	'src/star-descriptor.js': `export const plugin = { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
+	'src/star-nested.js': `export * from './star.js';`,
+	'src/star-library.js': `export * from './star-helpers.js';`,
+	'src/star-helpers.js': `export const helper = { widgets: {} };`,
+	// The descriptor Studio loads behind an \`export *\` is the one checked (widget-ids.mjs follows the star as ES does): a
+	// \`plugin\` that is null there hands the check over to the default export, a name the entry declares itself wins over
+	// the star's, and a name two stars both supply is ambiguous, so it can't be told.
+	'src/star-foreign.js': `export * from './star-foreign-descriptor.js';`,
+	'src/star-foreign-descriptor.js': `export const plugin = { widgets: { Panel: 'panel' } };`,
+	'src/star-nullish.js': `
+		export * from './star-nullish-plugin.js';
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	'src/star-nullish-plugin.js': `export const plugin = null;`,
+	'src/star-own.js': `
+		export * from './star-foreign-descriptor.js';
+		export const plugin = { id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': 'panel' } };
+	`,
+	'src/star-ambiguous.js': `
+		export * from './star-foreign-descriptor.js';
+		export * from './star-other-descriptor.js';
+	`,
+	'src/star-other-descriptor.js': `export const plugin = { widgets: { Other: 'other' } };`,
+	// Two stars that lead to one binding (two barrels re-exporting the same \`plugin\`) are not ambiguous in ES, which
+	// resolves the name to that binding, so its widget ids are checked. Each barrel reaches the binding in its own way.
+	'src/star-same-binding.js': `
+		export * from './star-left.js';
+		export * from './star-right.js';
+	`,
+	'src/star-left.js': `export { plugin } from './star-foreign-descriptor.js';`,
+	'src/star-right.js': `export * from './star-foreign-descriptor.js';`,
 	// \`__proto__: value\` sets the widgets map's prototype and creates no key (ES B.3.1), so it is no widget; a shorthand or
 	// a method named \`__proto__\` does create one.
 	'src/proto-setter.js': `
@@ -172,6 +267,17 @@ const project = createProject({
 	// Studio loads the default export when \`plugin\` is null, so that is the descriptor to check.
 	'src/nullish.js': `
 		export const plugin = null;
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// \`plugin\` declared without a value and never written is undefined, so the default export is the one to check too.
+	'src/uninitialised.js': `
+		export let plugin;
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// Written after the declaration: the value Studio reads can't be told.
+	'src/assigned-later.js': `
+		export let plugin;
+		plugin = { id: 'org.example.plugin', widgets: { Other: 'other' } };
 		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
 	`,
 	// Writes after the declaration: the first map is not what Studio receives.
@@ -215,10 +321,10 @@ for (const [name, run] of Object.entries(tools)) {
 	};
 
 	describe(`ids in a built plugin on ${name}`, () => {
-		it('gives the descriptor the YAML id and leaves the widget ids as written', async () => {
+		it("keeps the author's descriptor id and the widget ids as written", async () => {
 			const { output } = await build('src/index.js');
 			const { default: descriptor } = await evaluate(project, output, registry);
-			assert.equal(descriptor.id, 'org.example.plugin');
+			assert.equal(descriptor.id, 'Yoast');
 			assert.deepEqual(Object.keys(descriptor.widgets), ['Panel', 'org.example.plugin.Other', 'org.example.pluginX']);
 			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
 		});
@@ -237,6 +343,64 @@ for (const [name, run] of Object.entries(tools)) {
 			);
 		});
 
+		it('gives a descriptor without an id the YAML id', async () => {
+			const { output, warnings } = await build('src/no-id.js', { widgetIdPrefix: 'error' });
+			const { default: descriptor } = await evaluate(project, output, registry);
+			assert.equal(descriptor.id, 'org.example.plugin');
+			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
+			assert.deepEqual(warnings, []);
+		});
+
+		for (const file of ['src/star.js', 'src/star-nested.js']) {
+			it(`stamps a plugin export that comes through export * (${file})`, async () => {
+				const { output } = await build(file);
+				const { plugin } = await evaluate(project, output, registry);
+				assert.equal(plugin.id, 'org.example.plugin');
+				assert.equal(plugin.build.pluginId, 'org.example.plugin');
+			});
+		}
+
+		it('checks the widget ids of a plugin that comes through export *', async () => {
+			const { warnings } = await build('src/star-foreign.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-foreign\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-foreign.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-foreign\.js: Panel/
+			);
+		});
+
+		it('checks the default descriptor when the plugin export behind export * is null', async () => {
+			const { warnings } = await build('src/star-nullish.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-nullish\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-nullish.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-nullish\.js: Panel/
+			);
+		});
+
+		it("prefers the entry's own plugin export to the one behind export *", async () => {
+			const { warnings } = await build('src/star-own.js', { widgetIdPrefix: 'error' });
+			assert.deepEqual(warnings, []);
+		});
+
+		it('cannot check a plugin export that two export * declarations both supply', async () => {
+			const { warnings } = await build('src/star-ambiguous.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
+		});
+
+		it('checks a plugin export that two export * declarations lead to through one binding', async () => {
+			const { warnings } = await build('src/star-same-binding.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-same-binding\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-same-binding.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-same-binding\.js: Panel/
+			);
+		});
+
 		it('does not count a __proto__ prototype setter as a widget, but counts a shorthand or method of that name', async () => {
 			for (const file of ['proto-setter', 'proto-setter-bare']) {
 				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
@@ -248,6 +412,28 @@ for (const [name, run] of Object.entries(tools)) {
 					new RegExp(`src[\\\\/]${file}\\.js: __proto__`)
 				);
 			}
+		});
+
+		it('passes through an entry whose export * brings no descriptor', async () => {
+			const { output } = await build('src/star-library.js');
+			const { helper, plugin } = await evaluate(project, output, registry);
+			assert.equal(plugin, undefined);
+			assert.equal(helper.build, undefined);
+		});
+
+		it('accepts widget ids that start with the descriptor id or the plugin id, and lists the others', async () => {
+			const { output, warnings } = await build('src/own-id.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]own-id\.js: com\.foreign\.Panel\n/);
+			const { default: descriptor } = await evaluate(project, output, registry);
+			assert.equal(descriptor.id, 'org.example.other');
+			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
+		});
+
+		it('checks against the plugin id alone when the descriptor id is not written as a string', async () => {
+			const { warnings } = await build('src/unread-id.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]unread-id\.js: org\.example\.other\.Panel\n/);
 		});
 
 		it('says nothing when every widget id starts with the plugin id', async () => {
@@ -285,11 +471,22 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]overridden\.js/);
 		});
 
-		it('checks the default descriptor when the plugin export is null', async () => {
-			const { warnings } = await build('src/nullish.js');
+		for (const file of ['nullish', 'uninitialised']) {
+			it(`checks the default descriptor when the plugin export is null or undefined (${file})`, async () => {
+				const { warnings } = await build(`src/${file}.js`);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], new RegExp(`src[\\\\/]${file}\\.js: Panel\n`));
+				await assert.rejects(
+					build(`src/${file}.js`, { widgetIdPrefix: 'error' }),
+					new RegExp(`src[\\\\/]${file}\\.js: Panel`)
+				);
+			});
+		}
+
+		it('cannot check a plugin export assigned after an empty declaration', async () => {
+			const { warnings } = await build('src/assigned-later.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
-			assert.match(warnings[0], /src[\\/]nullish\.js: Panel\n/);
-			await assert.rejects(build('src/nullish.js', { widgetIdPrefix: 'error' }), /src[\\/]nullish\.js: Panel/);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]assigned-later\.js/);
 		});
 
 		for (const file of ['reassigned', 'mutated', 'assigned']) {
