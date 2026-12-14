@@ -31,11 +31,10 @@
  *   registry's own lookup table. The list is read from the TEXT of studioUI.ts, not by importing it: importing it would
  *   load Studio's whole service layer into Node, which needs a browser. The file is regular (one `import * as x from`
  *   per module, one `key: x` or `key: lazy(() => import('...'))` per member); {@link legacyOf} throws on anything else,
- *   so a new shape fails loudly instead of silently leaving a module out. Why not `scanStudioUI` of
- *   scripts/generateCode.js, the folder walk that writes studioUI.ts: the committed file has drifted from a fresh scan
- *   (hand-kept keys such as `services.content` for `services/contentApi`, `BrowseExternalAssetDialog` for
- *   `components/BrowseS3Dialog`, and about 20 folders the scan finds that it lacks), and a path taken from the scan
- *   could be answered with the wrong module. What the registry serves has to be what the file really holds.
+ *   so a new shape fails loudly instead of silently leaving a module out. Why not a folder scan: `generateCode.js studio-ui`
+ *   would not write today's file (about 19 utils and 4 services are not on the global, and its exclusion list is stale;
+ *   the owner has not decided how to fix it), so the source of truth is what studioUI.ts ACTUALLY exports.
+ *   env/modules.test.ts checks the list against the keys of the runtime global.
  *
  * Plain JavaScript with no dependencies, like the contract file: run by the `contract` command of `studio-ui/scripts/generateCode.js`
  * (`yarn contract:generate` in ui/app, next to the other code generators), by `scripts/package.js` and by the tests.

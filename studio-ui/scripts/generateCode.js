@@ -23,12 +23,11 @@ const appSrcPath = `${rootPath}/ui/app/src`;
 const componentsPath = `${appSrcPath}/components`;
 const isDirectoryFilter = (directory) => directory.isDirectory();
 const withFileTypes = true;
-const copyright = () => fs.readFileSync(`${__dirname}/copyright.js`);
 const args = process.argv.slice(2);
 
 function muiIcons(iconSetName) {
 	const builder = [
-		copyright(),
+		fs.readFileSync(`${__dirname}/copyright.js`),
 		'\n',
 		`import { lazy } from 'react';`,
 		`import { components } from '../utils/constants';`,
@@ -60,85 +59,70 @@ function muiIcons(iconSetName) {
 	});
 }
 
-// Files of services/ and utils/ that are not modules of the legacy namespaces: tests, and the ones the exclusion list
-// names. The legacy global (src/env/studioUI.ts) is written from what `scanStudioUI` finds, so this is its filter.
-const notLegacyUtils = [
-	'index.ts',
-	'.DS_Store',
-	'codebase-bridge.tsx',
-	'craftercms.ts',
-	'i18n-legacy.ts',
-	'registerComponents.ts',
-	'registerOutlinedIcons.ts',
-	'registerRoundedIcons.ts',
-	'studioUI.ts',
-	'hljs.ts',
-	'encrypt.ts',
-	'mui.ts',
-	'xml.ts',
-	'resource.ts'
-];
-const moduleName = (file) => file.name.replace(/(\.ts|\.tsx)$/, '');
-const isTest = (file) => /\.test\.tsx?$/.test(file.name);
-
-/**
- * The one walk of the folders behind the legacy global (`craftercms.services`, `utils`, `components` and `icons`, i.e.
- * `src/env/studioUI.ts`): services and utils by file, components by folder and sub-folder (the key is the LAST folder's
- * name), icons by file. `studioUI()` writes the file from it, and `ui/app/scripts/contractModules.mjs` can use the same
- * result to say which paths those namespaces serve (craftersoftware/craftercms#9655, owner's decision of 14 Dec 2026).
- *
- * Returns `{ services, utils, components, icons }`, each a list of `{ key, path, kind }` where `path` is the import path
- * inside the package (`components/FormsEngine/lib`) and `kind` is `module` (services, utils) or `component` (components,
- * icons: lazy wrappers). Two folders can share a last name (`FormsEngine/components` and
- * `ContentTypeManagement/components`): in the generated object literal the later key overwrites the earlier one, so the
- * list keeps one entry per key, the one that survives, in object order.
- * @param {string} [srcPath] the app's `src` folder; the tests pass a fixture.
- */
-function scanStudioUI(srcPath = appSrcPath) {
-	const filesOf = (folder) =>
-		fs
-			.readdirSync(`${srcPath}/${folder}`, { withFileTypes })
-			.filter((file) => file.isFile() && !['index.ts', '.DS_Store'].includes(file.name) && !isTest(file));
-	const directoriesOf = (folder) => fs.readdirSync(`${srcPath}/${folder}`, { withFileTypes }).filter(isDirectoryFilter);
-	// A later entry with the same key replaces the earlier one, as in an object literal, and keeps the first one's position.
-	const lastWins = (entries) => [...new Map(entries.map((entry) => [entry.key, entry])).values()];
-	const byFile = (folder, kind, excluded = []) =>
-		filesOf(folder)
-			.filter((file) => !excluded.includes(file.name))
-			.map((file) => ({ key: moduleName(file), path: `${folder}/${moduleName(file)}`, kind }));
-	const components = (folder) =>
-		directoriesOf(folder).flatMap((directory) => [
-			{ key: directory.name, path: `${folder}/${directory.name}`, kind: 'component' },
-			...directoriesOf(`${folder}/${directory.name}`).map((subdirectory) => ({
-				key: subdirectory.name,
-				path: `${folder}/${directory.name}/${subdirectory.name}`,
-				kind: 'component'
-			}))
-		]);
-	return {
-		services: lastWins(byFile('services', 'module')),
-		utils: lastWins(byFile('utils', 'module', notLegacyUtils)),
-		components: lastWins(components('components')),
-		icons: lastWins(byFile('icons', 'component'))
-	};
-}
-
 function studioUI() {
-	const { services, utils, components, icons } = scanStudioUI();
 	const builder = [];
-	const componentEntry = ({ key, path }) => `${key}: lazy(() => import('../${path}')),`;
-	builder.push(copyright());
+	const services = [];
+	const utils = [];
+	const createComponentEntry = ({ name, path, type = 'component' }) =>
+		`${name}: lazy(() => import('../${type === 'component' ? 'components' : 'icons'}/${path}')),`;
+
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push(`import { lazy } from 'react';`);
-	services.forEach(({ key, path }) => builder.push(`import * as ${key}Service from '../${path}';`));
-	utils.forEach(({ key, path }) => builder.push(`import * as ${key}Util from '../${path}';`));
+	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
+		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
+			services.push(name);
+			builder.push(`import * as ${name}Service from '../services/${name}';`);
+		}
+	});
+	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
+		if (
+			![
+				'index.ts',
+				'.DS_Store',
+				'codebase-bridge.tsx',
+				'craftercms.ts',
+				'i18n-legacy.ts',
+				'registerComponents.ts',
+				'registerOutlinedIcons.ts',
+				'registerRoundedIcons.ts',
+				'studioUI.ts',
+				'hljs.ts',
+				'encrypt.ts',
+				'mui.ts',
+				'xml.ts',
+				'resource.ts'
+			].includes(file.name)
+		) {
+			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
+			utils.push(name);
+			builder.push(`import * as ${name}Util from '../utils/${name}';`);
+		}
+	});
 	builder.push(`export const components = {`);
-	components.forEach((entry) => builder.push(componentEntry(entry)));
+	fs.readdirSync(componentsPath, { withFileTypes })
+		.filter(isDirectoryFilter)
+		.forEach((directory) => {
+			const path = directory.name;
+			builder.push(createComponentEntry({ path, name: directory.name }));
+			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
+				.filter(isDirectoryFilter)
+				.forEach((subdirectory) => {
+					builder.push(createComponentEntry({ path: `${path}/${subdirectory.name}`, name: subdirectory.name }));
+				});
+		});
 	builder.push('};');
 	builder.push(`export const icons = {`);
-	icons.forEach((entry) => builder.push(componentEntry(entry)));
+	fs.readdirSync(`${appSrcPath}/icons`, { withFileTypes }).forEach((file) => {
+		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
+			const path = name;
+			builder.push(createComponentEntry({ path, name, type: 'icon' }));
+		}
+	});
 	builder.push('};');
-	builder.push(`export const services = { ${services.map(({ key }) => `${key}: ${key}Service`).join(',')} };`);
-	builder.push(`export const utils = { ${utils.map(({ key }) => `${key}: ${key}Util`).join(',')} };`);
+	builder.push(`export const services = { ${services.map((name) => `${name}: ${name}Service`).join(',')} };`);
+	builder.push(`export const utils = { ${utils.map((name) => `${name}: ${name}Util`).join(',')} };`);
 	const outFile = `${rootPath}/ui/app/src/env/studioUI.ts`;
 	fs.writeFile(outFile, builder.join(''), 'utf8', () => {
 		childProcess.exec(`node ${rootPath}/node_modules/.bin/prettier --write ${outFile}`, (error, stdout, stderr) => {
@@ -154,13 +138,16 @@ function studioUI() {
  * Writes `ui/app/src/env/contractModules.generated.ts`, the static imports and table `craftercms.modules` serves
  * (craftersoftware/craftercms#9655), from the plugin contract and the legacy global. Run it with
  * `yarn contract:generate` in ui/app (the same as `node scripts/generateCode.js contract`) after editing
- * `src/env/pluginContract.mjs` or regenerating `studioUI.ts`. See `ui/app/scripts/contractModules.mjs`.
+ * `src/env/pluginContract.mjs` or `studioUI.ts`. The legacy paths are read from what the committed `studioUI.ts`
+ * exports, not from a folder scan: the file has drifted from what `studioUI()` would write. See
+ * `ui/app/scripts/contractModules.mjs`. Not part of `all`: it reads the file `studioUI()` writes asynchronously.
  */
 async function contractModules() {
 	const { pathToFileURL } = require('url');
-	const appScripts = `${rootPath}/ui/app/scripts`;
 	const { contract } = await import(pathToFileURL(`${appSrcPath}/env/pluginContract.mjs`).href);
-	const { generatedFile, generatedOf } = await import(pathToFileURL(`${appScripts}/contractModules.mjs`).href);
+	const { generatedFile, generatedOf } = await import(
+		pathToFileURL(`${rootPath}/ui/app/scripts/contractModules.mjs`).href
+	);
 	const { source, legacy } = generatedOf({
 		contract,
 		studioUISource: fs.readFileSync(`${appSrcPath}/env/studioUI.ts`, 'utf8')
@@ -173,7 +160,7 @@ function componentsIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(copyright());
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push('\n');
 
 	fs.readdirSync(componentsPath, { withFileTypes })
@@ -205,7 +192,7 @@ function iconsIndex() {
 	const builder = [];
 	const createExport = (name) => `export { default as ${name} } from './${name}';`;
 
-	builder.push(copyright());
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push('\n');
 
 	fs.readdirSync(iconsPath).forEach((file) => {
@@ -231,7 +218,7 @@ function modelsIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(copyright());
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push('\n');
 
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
@@ -263,7 +250,7 @@ function xbReactIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(copyright());
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
@@ -299,7 +286,7 @@ function muiExport() {
 		}
 	});
 
-	builder.push(copyright());
+	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
 	builder.push(`import { lazy } from 'react';`);
 	builder.push(`import { ${utilities.join(', ')} } from '@mui/material';\n\n`);
 	builder.push(`// region Components\n`);
@@ -382,5 +369,3 @@ if (require.main === module) {
 	process.chdir(__dirname);
 	main(...args);
 }
-
-module.exports = { scanStudioUI };

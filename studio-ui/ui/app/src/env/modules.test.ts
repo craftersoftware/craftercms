@@ -223,6 +223,31 @@ describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', 
 		);
 	});
 
+	it('lists exactly the keys the runtime global has (studioUI.ts as it really is, not as the generator would write it)', () => {
+		const legacy = legacyOf(readFileSync(new URL('./studioUI.ts', import.meta.url), 'utf8'), contract);
+		const listed = legacy.map(({ namespace, key }) => `${namespace}.${key}`).sort();
+		const contractPaths = new Set(contract.map(({ path }) => path));
+		// A member whose module is in the contract is answered by the contract (`utils.subjects`), so it is not legacy.
+		const inContract = (namespace: string, key: string) => {
+			const member = (studioUI as Record<string, Record<string, unknown>>)[namespace][key];
+			return [...contractPaths].some((path) => modules.get(specifierOf(path)) === member);
+		};
+		const runtime = (['services', 'utils', 'components'] as const)
+			.flatMap((namespace) =>
+				Object.keys(studioUI[namespace])
+					.filter((key) => !inContract(namespace, key))
+					.map((key) => `${namespace}.${key}`)
+			)
+			.sort();
+		assert.deepEqual(listed, runtime);
+		// And each listed path is served with the member of its own key.
+		for (const { path, namespace, key } of legacy) {
+			const member = (studioUI as Record<string, Record<string, unknown>>)[namespace][key];
+			const module = get(specifierOf(path));
+			assert.ok(module === member || module.default === member, path);
+		}
+	});
+
 	it('serves exactly the legacy paths contract.json lists, with the kind it lists', () => {
 		const { legacy } = contractJsonOf({
 			contract,
