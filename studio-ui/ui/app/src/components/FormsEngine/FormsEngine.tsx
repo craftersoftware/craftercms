@@ -1316,7 +1316,8 @@ function FormOrchestrator(props: FormsEngineProps) {
 				});
 				if (next) {
 					carryReplacedItem(itemKeys, current as unknown[], next as unknown[], resolvedIndex);
-					store.set(itemsAtom, next);
+					// Tag the discard restore so the parent repeat doesn't offer an Undo that brings the discarded edit back.
+					duringRollback(parentEntry ? [parentEntry] : [], () => store.set(itemsAtom, next));
 				}
 			}
 		}
