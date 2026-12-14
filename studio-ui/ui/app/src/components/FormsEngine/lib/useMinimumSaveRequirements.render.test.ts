@@ -263,6 +263,7 @@ describe('useMinimumSaveRequirements', () => {
 			await act(async () => pause(invalidFieldReadDebounceMs + 50));
 			assert.deepEqual(latest(), ['fileName']);
 			const logged = error.mock.callCount();
+			assert.equal(logged, 1, 'the failed run is logged once');
 			const settled = renders();
 
 			await act(async () => {
