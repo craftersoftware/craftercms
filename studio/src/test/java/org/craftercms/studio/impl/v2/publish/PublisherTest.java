@@ -866,6 +866,9 @@ public class PublisherTest {
 	 * Make the mocked transaction manager drive transaction synchronization like a real one. The outermost
 	 * transaction starts it. Completing that transaction runs the after-commit callbacks only if it was not marked
 	 * rollback-only, runs the after-completion callbacks, and then ends the synchronization.
+	 * <p>
+	 * Every nesting level shares one mocked transaction status and so one rollback flag, so this does not model a
+	 * savepoint rollback; don't use it for tests that fail inside a nested transaction.
 	 */
 	private void simulateTransactionSynchronization() {
 		AtomicInteger depth = new AtomicInteger();
