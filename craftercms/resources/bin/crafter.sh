@@ -735,7 +735,57 @@ function waitForMariaDbPort() {
 
 ########################################################################################################################
 ################################################### DB #################################################################
+# Wait until nothing listens on the embedded DB port and none of the PIDs in $2 is alive, up to $1 seconds
+# (default 120). Returns 1 on timeout.
+function waitForMariaDbPortToClose() {
+  local timeout=${1:-120}
+  local pids=$2
+  local waited=0
+  local pid
+  local alive
+  while true; do
+    alive=false
+    for pid in $pids; do
+      if kill -0 "$pid" 2>/dev/null; then
+        alive=true
+      fi
+    done
+    if [ "$alive" = false ] && [ -z "$(getPidByPort "$MARIADB_PORT")" ]; then
+      return 0
+    fi
+    if [ $waited -ge $timeout ]; then
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+# Stop the temporary DB started by doUpgradeDB. The port can close before the process exits, so wait for both,
+# up to 120 seconds in total, then fall back to killProcess.
+function stopTemporaryDb() {
+  local pid=$1
+  local timeout=120
+  local waited=0
+  banner "Stopping DB"
+  kill "$pid" 2>/dev/null
+  while [ -n "$(getPidByPort "$MARIADB_PORT")" ] || kill -0 "$pid" 2>/dev/null; do
+    if [ $waited -ge $timeout ]; then
+      cecho "The embedded DB (PID $pid) did not stop within $timeout seconds, killing it\n" "warning"
+      killProcess "$pid"
+      return
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
 function doUpgradeDB() {
+  local DB_STARTED=false
+  local DB_PID=""
+  local UPGRADE_EXIT_CODE=0
+  local WAIT_EXIT_CODE=0
+
   banner "Starting upgrade of embedded database $MARIADB_DATA_DIR"
 
   # Upgrade database
@@ -762,14 +812,15 @@ function doUpgradeDB() {
     banner "Upgrading embedded DB"
     export MYSQL_PWD=$MARIADB_ROOT_PASSWD
     $CRAFTER_BIN_DIR/dbms/bin/mariadb-upgrade --user=$MARIADB_ROOT_USER --host=$MARIADB_HOST --port=$MARIADB_PORT --protocol=tcp
-    abortOnError
+    UPGRADE_EXIT_CODE=$?
 
     if [ "$DB_STARTED" = true ]; then
-      # Stop DB
-      banner "Stopping DB"
-      kill $(cat mariadb4j.pid)
-      sleep 10
+      # Stop the DB this function started, also when the upgrade failed, so it doesn't block the next start
+      stopTemporaryDb "$DB_PID"
     fi
+
+    (exit $UPGRADE_EXIT_CODE)
+    abortOnError
 
     cecho "> Upgrade database completed\n" "strong"
   else
@@ -1020,6 +1071,9 @@ function searchStatus() {
 
 function startTomcat() {
   cd $CRAFTER_BIN_DIR
+  # Every path that starts Tomcat (start, restart, start_tomcat, restart_tomcat...) must upgrade the embedded DB
+  # first, otherwise Studio runs new DB binaries on an old data dir. Runs before the DB port check below.
+  doUpgradeDBIfNeeded
   if [[ ! -d "$CRAFTER_BIN_DIR/dbms" ]] || [[ -z $(getPidByPort "$MARIADB_PORT") ]]; then
     module="Tomcat"
     executable="$CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh start"
@@ -1044,6 +1098,8 @@ function startTomcat() {
 
 function debugTomcat() {
   cd $CRAFTER_BIN_DIR
+  # See startTomcat
+  doUpgradeDBIfNeeded
   if [[ ! -d "$CRAFTER_BIN_DIR/dbms" ]] || [[ -z $(getPidByPort "$MARIADB_PORT") ]] ;then
     module="Tomcat"
     executable="$CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh jpda start"
@@ -1070,7 +1126,20 @@ function debugTomcat() {
 }
 
 function stopTomcat() {
+  # Studio's embedded DB keeps shutting down after Tomcat stops. If Tomcat and the DB were up, wait for the DB port
+  # to close and the DB process to exit, so a following start (restart, restart_tomcat, stop then start) doesn't see
+  # a live DB.
+  local waitForDb=false
+  local dbPids=""
+  if [ -d "$CRAFTER_BIN_DIR/dbms" ] && [ -n "$MARIADB_PORT" ] && [ -n "$(getPidByPort "$MARIADB_PORT")" ] \
+    && { [ -s "$CATALINA_PID" ] || [ -n "$(getPidByPort "$TOMCAT_HTTP_PORT")" ]; }; then
+    waitForDb=true
+    dbPids=$(getPidByPort "$MARIADB_PORT")
+  fi
 	stopModule "Tomcat" "$TOMCAT_HTTP_PORT" "$CATALINA_PID" "\$0/apache-tomcat/bin/shutdown.sh 50 -force" "$CRAFTER_BIN_DIR"
+  if [ "$waitForDb" = true ] && ! waitForMariaDbPortToClose 120 "$dbPids"; then
+    cecho "The embedded DB did not stop within 120 seconds after stopping Tomcat\n" "warning"
+  fi
 }
 
 function skipSearch() {
@@ -1125,6 +1194,9 @@ function tailTomcatLog() {
 }
 
 function start() {
+  # Upgrade the embedded DB before starting anything, so a failed upgrade doesn't leave Deployer and Search running.
+  # startTomcat checks again, which is a no-op after a successful upgrade.
+  doUpgradeDBIfNeeded
   startDeployer
 
   if ! skipSearch "$@"; then
@@ -1141,6 +1213,8 @@ function start() {
 }
 
 function debug() {
+  # See start
+  doUpgradeDBIfNeeded
   debugDeployer
   if ! skipSearch "$@"; then
     debugSearch
@@ -1212,13 +1286,11 @@ function executeAction() {
     debug)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       debug "$@"
     ;;
     start)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       start "$@"
     ;;
     stop)
@@ -1267,13 +1339,11 @@ function executeAction() {
     debug_tomcat)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       debugTomcat
     ;;
     start_tomcat)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       startTomcat start
     ;;
     stop_tomcat)
