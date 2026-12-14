@@ -184,7 +184,6 @@ import SocketEventBase from '../../models/SocketEvent';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import { useTheme } from '@mui/material/styles';
 import { createCustomDocumentEventListener } from '../../utils/dom';
-import BrowseFilesDialog from '../BrowseFilesDialog';
 import { ContentItem, MediaItem } from '../../models';
 import DataSourcesActionsList, { DataSourcesActionsListProps } from '../DataSourcesActionsList/DataSourcesActionsList';
 import { editControllerActionCreator, itemActionDispatcher } from '../../utils/itemActions';
@@ -198,7 +197,7 @@ import { ActionCreatorWithOptionalPayload } from '@reduxjs/toolkit';
 import { ItemMegaMenuStateProps } from '../ItemMegaMenu';
 import StandardAction from '../../models/StandardAction';
 import { createComponentId, showContentFormAction } from '../../utils/system';
-import { popDialog, pushDialog } from '../../state/actions/dialogStack';
+import { closeDialog, popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { ImageRestrictionSubtitle } from '../FormsEngine/lib/mediaDialogs';
 import { getCurrentLocale } from '../../utils/i18n';
@@ -379,9 +378,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const rteConfig = useRTEConfig();
 	const keyboardShortcutsDialogState = useEnhancedDialogState();
 	const theme = useTheme();
-	const browseFilesDialogState = useEnhancedDialogState();
-	const [browseFilesDialogPath, setBrowseFilesDialogPath] = useState('/');
-	const [browseFilesDialogMimeTypes, setBrowseFilesDialogMimeTypes] = useState([]);
 	const [dataSourceActionsListState, setDataSourceActionsListState] = useSpreadState<DataSourcesActionsListProps>(
 		dataSourceActionsListInitialState
 	);
@@ -436,7 +432,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		setDataSourceActionsListState,
 		showToolsPanel,
 		toolsPanelWidth,
-		browseFilesDialogState,
 		openRteDataSourcePicker,
 		cancelActiveRteDataSourcePicker,
 		dialogs,
@@ -1427,8 +1422,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case showRtePickerActions.type: {
 					const typedPayload: ShowRtePickerActionsPayload = payload;
-					const { setDataSourceActionsListState, showToolsPanel, toolsPanelWidth, browseFilesDialogState } =
-						upToDateRefs.current;
+					const { setDataSourceActionsListState, showToolsPanel, toolsPanelWidth } = upToDateRefs.current;
 					const onShowSingleFileUploadDialog = (path: string, type: 'image' | 'audio' | 'video') => {
 						setDataSourceActionsListState(dataSourceActionsListInitialState);
 
@@ -1476,9 +1470,25 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 						setDataSourceActionsListState(dataSourceActionsListInitialState);
 
 						if (path) {
-							setBrowseFilesDialogPath(path);
-							setBrowseFilesDialogMimeTypes(mimeTypes);
-							browseFilesDialogState.onOpen();
+							const dialogId = nanoid();
+							dispatch(
+								pushDialog({
+									id: dialogId,
+									component: createComponentId('BrowseFilesDialog'),
+									props: {
+										path,
+										mimeTypes,
+										onSuccess: (response: MediaItem) => {
+											dispatch(closeDialog({ id: dialogId }));
+											onRtePickerResult({ path: response.path, name: response.name });
+										},
+										onClose: () => {
+											dispatch(closeDialog({ id: dialogId }));
+											onRtePickerResult();
+										}
+									}
+								})
+							);
 						} else {
 							dispatch(
 								showSystemNotification({
@@ -1722,22 +1732,6 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				hasPendingChanges={keyboardShortcutsDialogState.hasPendingChanges}
 				shortcuts={previewKeyboardShortcuts}
 				isSubmitting={keyboardShortcutsDialogState.isSubmitting}
-			/>
-			<BrowseFilesDialog
-				open={browseFilesDialogState.open}
-				path={browseFilesDialogPath}
-				mimeTypes={browseFilesDialogMimeTypes}
-				onSuccess={(response: MediaItem) => {
-					browseFilesDialogState.onClose();
-					onRtePickerResult({ path: response.path, name: response.name });
-				}}
-				onClose={() => {
-					browseFilesDialogState.onClose();
-					onRtePickerResult();
-				}}
-				hasPendingChanges={browseFilesDialogState.hasPendingChanges}
-				isMinimized={browseFilesDialogState.isMinimized}
-				isSubmitting={browseFilesDialogState.isSubmitting}
 			/>
 			<DataSourcesActionsList
 				{...dataSourceActionsListState}
