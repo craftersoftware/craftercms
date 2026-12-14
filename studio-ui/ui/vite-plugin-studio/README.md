@@ -315,18 +315,23 @@ Two contract modules let a plugin work with Studio without Redux (#9655, spec W5
 
 `@craftercms/studio-ui/utils/dialogs` opens Studio's dialogs and returns a Promise:
 
-| Helper                                                  | Resolves with                                                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `openContentForm({ path, readonly?, selectedFields? })` | `{ saved: true, path }` when the form closes after a save, else `undefined` |
-| `openConfirmDialog({ title, body })`                    | `true` on OK, `false` otherwise                                             |
-| `openErrorDialog(error)`                                | `undefined`, when the dialog closes                                         |
-| `openCodeEditor({ path, mode?, readonly? })`            | `undefined`, when the editor closes                                         |
-| `openWidgetDialog({ title, widget })`                   | `undefined`, when the dialog closes                                         |
-| `openPublishDialog({ items })`                          | the publish response, or `undefined` on cancel                              |
-| `openHistoryDialog({ item })`                           | `undefined`, when the dialog closes                                         |
-| `openDependenciesDialog({ item })`                      | `undefined`, when the dialog closes                                         |
-| `openPreviewDialog({ type, title, url })`               | `undefined`, when the dialog closes                                         |
-| `openPathSelector({ rootPath })`                        | the selected path, or `undefined` on cancel                                 |
+| Helper                                                      | Resolves with                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `openContentForm({ path, readonly?, selectedFields? })`     | `{ saved: true, path }` when the form closes after a save, else `undefined` |
+| `openConfirmDialog({ title, body })`                        | `true` on OK, `false` otherwise                                             |
+| `openErrorDialog(error)`                                    | `undefined`, when the dialog closes                                         |
+| `openCodeEditor({ path, mode?, readonly? })`                | `undefined`, when the editor closes                                         |
+| `openWidgetDialog({ title, widget })`                       | `undefined`, when the dialog closes                                         |
+| `openPublishDialog({ items })`                              | the publish response, or `undefined` on cancel                              |
+| `openHistoryDialog({ item })`                               | `undefined`, when the dialog closes                                         |
+| `openDependenciesDialog({ item })`                          | `undefined`, when the dialog closes                                         |
+| `openPreviewDialog({ type, title, url })`                   | `undefined`, when the dialog closes                                         |
+| `openPathSelector({ rootPath })`                            | the selected path, or `undefined` on cancel                                 |
+| `openBrowseFilesDialog({ path, multiSelect?, mimeTypes? })` | the picked file (an array with `multiSelect`), or `undefined` on cancel     |
+
+`openBrowseFilesDialog` also takes `contentTypes`, `preselectedPaths` and `allowUpload` (default `false`). Pick
+files with it rather than importing `components/BrowseFilesDialog`: that path isn't in the contract, so the preset
+bundles a copy of the dialog, and the copy's requests go out without Studio's session and get 401.
 
 Each Promise resolves exactly once, when the dialog leaves: on its result, cancel, close, or anything else that removes
 it, such as a navigation. It never rejects for a cancel. Studio keeps one content form or code editor per path: when one

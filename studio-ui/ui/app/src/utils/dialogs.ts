@@ -27,6 +27,7 @@ import {
 	openDependenciesDialogHelper,
 	openPreviewDialogHelper,
 	openPathSelectorHelper,
+	openBrowseFilesDialogHelper,
 	openDialog,
 	ContentFormError
 } from './dialogSessions';
@@ -41,7 +42,9 @@ import type {
 	OpenHistoryDialogOptions,
 	OpenDependenciesDialogOptions,
 	OpenPreviewDialogOptions,
-	OpenPathSelectorOptions
+	OpenPathSelectorOptions,
+	OpenBrowseFilesDialogOptions,
+	BrowseFilesDialogResult
 } from './dialogSessions';
 
 export { ContentFormError };
@@ -56,7 +59,9 @@ export type {
 	OpenHistoryDialogOptions,
 	OpenDependenciesDialogOptions,
 	OpenPreviewDialogOptions,
-	OpenPathSelectorOptions
+	OpenPathSelectorOptions,
+	OpenBrowseFilesDialogOptions,
+	BrowseFilesDialogResult
 };
 
 // `generateDialogId` lives in `utils/dialogSessions.ts`, which Studio's dialog epics import it from: this module reads the
@@ -144,5 +149,19 @@ export function openPreviewDialog(options: OpenPreviewDialogOptions): Promise<vo
  */
 export function openPathSelector(options: OpenPathSelectorOptions): Promise<string | undefined> {
 	return openDialog(getStoreSync(), openPathSelectorHelper, options) as Promise<string | undefined>;
+}
+
+/**
+ * Lets the user pick files under `path` in Studio's file browser (#9655, spec W5). Resolves with the picked item (an
+ * array of them with `multiSelect`), `undefined` on cancel. `contentTypes` and `mimeTypes` limit what is listed;
+ * `preselectedPaths` start selected; `allowUpload` (default `false`) shows the upload button. Use this rather than
+ * importing `BrowseFilesDialog`: a bundled copy of the dialog has no session with Studio and its requests get 401.
+ */
+export function openBrowseFilesDialog(
+	options: OpenBrowseFilesDialogOptions
+): Promise<BrowseFilesDialogResult | undefined> {
+	return openDialog(getStoreSync(), openBrowseFilesDialogHelper, options) as Promise<
+		BrowseFilesDialogResult | undefined
+	>;
 }
 // endregion

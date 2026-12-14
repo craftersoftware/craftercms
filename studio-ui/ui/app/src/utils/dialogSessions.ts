@@ -29,6 +29,8 @@ import type { PublishDialogBaseProps, PublishDialogProps } from '../components/P
 import type { DependenciesDialogBaseProps } from '../components/DependenciesDialog/utils';
 import type { PreviewDialogBaseProps } from '../components/PreviewDialog/utils';
 import type { PathSelectionDialogBaseProps } from '../components/PathSelectionDialog/PathSelectionDialog';
+import type { BrowseFilesDialogBaseProps } from '../components/BrowseFilesDialog/utils';
+import type { MediaItem } from '../models/Search';
 import { popDialog, pushDialog } from '../state/actions/dialogStack';
 import { popCodeEditorDialog, showHistoryDialog } from '../state/actions/dialogs';
 import { fetchItemVersions } from '../state/actions/versions';
@@ -163,7 +165,7 @@ function openOnStack<Options, Result, Checked>(
  *   (`showContentForm`), so they can change without breaking plugins. An unknown option is rejected rather than ignored,
  *   so a plugin that relies on one finds out at once.
  * - **Outcomes resolve, failures reject.** What the user chose is an outcome: saved (`{ saved: true, path }`), or closed
- *   or navigated away without saving (`undefined`), the same shape as the other nine helpers. What stops the form from
+ *   or navigated away without saving (`undefined`), the same shape as the other helpers. What stops the form from
  *   doing its job is a failure, and rejects with a {@link ContentFormError} whose `code` says which: a plugin can't tell
  *   "the user cancelled" from "the item doesn't exist" when both resolve `undefined`, and a form that opens only to show
  *   an error leaves the plugin waiting on a dialog that could never save. Not "never reject": that hid failures.
@@ -441,6 +443,46 @@ export const openPathSelectorHelper: DialogHelper<OpenPathSelectorOptions, strin
 				...props,
 				onOk({ path }: { path: string }) {
 					session.setResult(path);
+					session.close();
+				}
+			}
+		})
+};
+
+/**
+ * File picker options (#9655, spec W5): the folder to browse and what may be picked. A subset of the dialog's props, so
+ * the internal knobs (`numOfLoaderItems`, the search engine's `initialParameters`, `disableChangePreselected`) stay free
+ * to change.
+ */
+export type OpenBrowseFilesDialogOptions = Pick<
+	BrowseFilesDialogBaseProps,
+	'path' | 'multiSelect' | 'contentTypes' | 'mimeTypes' | 'preselectedPaths' | 'allowUpload'
+>;
+
+/**
+ * What the file picker resolves with: what `BrowseFilesDialog` hands its `onSuccess`, one item, or an array with
+ * `multiSelect`.
+ */
+export type BrowseFilesDialogResult = MediaItem | MediaItem[];
+
+/**
+ * Opens Studio's own `BrowseFilesDialog` on the stack, as the forms engine's media controls do (`showBrowseFilesDialog`
+ * in components/FormsEngine/lib/mediaDialogs.tsx). A plugin has to go through Studio's instance: a copy of the dialog
+ * bundled into the plugin runs a second copy of `utils/ajax` that never got Studio's token or anti-forgery header
+ * (`setJwt`, `setRequestForgeryToken`, set on Studio's copy at boot), so its searches fail with 401 (#9655).
+ * `allowUpload` defaults to `false`, as with every Studio caller of this dialog (the dialog's own default is `true`).
+ * Closing goes through the stack's own close (`DialogStackItemContainer`), as for the path selector.
+ */
+export const openBrowseFilesDialogHelper: DialogHelper<OpenBrowseFilesDialogOptions, BrowseFilesDialogResult> = {
+	open: ({ allowUpload = false, ...props }, session) =>
+		pushDialog({
+			id: session.id,
+			component: createComponentId('BrowseFilesDialog'),
+			props: {
+				...props,
+				allowUpload,
+				onSuccess(items: BrowseFilesDialogResult) {
+					session.setResult(items);
 					session.close();
 				}
 			}

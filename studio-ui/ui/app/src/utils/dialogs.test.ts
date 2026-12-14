@@ -122,6 +122,15 @@ const cases: Array<{
 		helper: 'openPathSelectorHelper',
 		options: { rootPath: '/site/website' },
 		confirm: { callback: 'onOk', output: { path: '/site/website/about' }, result: '/site/website/about' }
+	},
+	{
+		helper: 'openBrowseFilesDialogHelper',
+		options: { path: '/static-assets/images', multiSelect: true },
+		confirm: {
+			callback: 'onSuccess',
+			output: [{ path: '/static-assets/images/logo.png' }],
+			result: [{ path: '/static-assets/images/logo.png' }]
+		}
 	}
 ];
 
@@ -399,6 +408,34 @@ describe('dialog helpers: each resolves exactly once', () => {
 		}
 	});
 
+	describe('openBrowseFilesDialogHelper', () => {
+		// Studio's own instance of the dialog, from the component registry: a copy bundled into a plugin has no session
+		// with Studio (its requests get 401), which is why the helper exists (#9655).
+		it("opens Studio's BrowseFilesDialog with the plugin's options, upload off unless asked", async () => {
+			const options = {
+				path: '/static-assets/images',
+				mimeTypes: ['image/png'],
+				preselectedPaths: ['/static-assets/a.png']
+			};
+			const { store, id, props } = await open('openBrowseFilesDialogHelper', options);
+			assert.equal(store.getState().dialogStack.byId[id].component, 'craftercms.components.BrowseFilesDialog');
+			assert.equal(props.path, options.path);
+			assert.deepEqual(props.mimeTypes, options.mimeTypes);
+			assert.deepEqual(props.preselectedPaths, options.preselectedPaths);
+			assert.equal(props.allowUpload, false);
+		});
+		it('shows the upload button when asked', async () => {
+			const { props } = await open('openBrowseFilesDialogHelper', { path: '/static-assets', allowUpload: true });
+			assert.equal(props.allowUpload, true);
+		});
+		it('resolves with the single item when not multi-select', async () => {
+			const { promise, props } = await open('openBrowseFilesDialogHelper', { path: '/static-assets' });
+			const picked = { path: '/static-assets/logo.png' };
+			props.onSuccess(picked);
+			assert.deepEqual(await promise, picked);
+		});
+	});
+
 	describe('openHistoryDialogHelper', () => {
 		// The history dialog lives in its own state slice, not on the stack.
 		it('opens the dialog as Studio\'s "History" item action does', () => {
@@ -423,6 +460,7 @@ describe('dialog helpers: contract module', () => {
 	it('resolves as dismissed, without throwing, when Studio has not started', async () => {
 		assert.equal(await dialogs.openConfirmDialog({ title: 'Sure?' }), false);
 		assert.equal(await dialogs.openPathSelector({ rootPath: '/site/website' }), undefined);
+		assert.equal(await dialogs.openBrowseFilesDialog({ path: '/static-assets' }), undefined);
 	});
 	it('openContentForm resolves undefined when Studio has not started, but still rejects bad options', async () => {
 		assert.equal(await dialogs.openContentForm({ path: '/site/website/index.xml' }), undefined);
