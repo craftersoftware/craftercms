@@ -176,19 +176,59 @@ async function renderSelector(mode: 'light' | 'dark') {
 const hardCodedWhite =
 	/color:\s*(?:['"](?:white|#fff(?:fff)?|rgba?\(\s*255\s*,\s*255\s*,\s*255\b[^'"]*)['"]|rgba?\(\s*255\s*,\s*255\s*,\s*255\b|['"]?[\w?.]*common\.white)/i;
 
+/** Index of the `>` that ends the opening tag at `open`. Skips `>` inside strings and `{...}`. */
+function openingTagEnd(source: string, open: number): number {
+	let brace = 0;
+	let quote = '';
+	for (let i = open + 1; i < source.length; i++) {
+		const char = source[i];
+		if (quote) {
+			if (char === '\\') {
+				i++;
+			} else if (char === quote) {
+				quote = '';
+			}
+			continue;
+		}
+		if (char === '"' || char === "'" || char === '`') {
+			quote = char;
+			continue;
+		}
+		if (char === '{') {
+			brace++;
+			continue;
+		}
+		if (char === '}') {
+			brace = Math.max(0, brace - 1);
+			continue;
+		}
+		if (char === '>' && brace === 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/** `<Button>` elements. `<ButtonGroup>` and `<ButtonBase>` are not included; `<Button />` ends at `/>`. */
 function buttonElements(source: string): string[] {
 	const elements: string[] = [];
-	const end = '</Button>';
-	let from = 0;
-	while (from < source.length) {
-		const open = source.indexOf('<Button', from);
-		if (open < 0) {
-			break;
+	const openTag = /<Button\b/g;
+	const closeTag = '</Button>';
+	let match: RegExpExecArray | null;
+	while ((match = openTag.exec(source))) {
+		const open = match.index;
+		const tagEnd = openingTagEnd(source, open);
+		assert.ok(tagEnd > open, 'Button opening tag');
+		if (source[tagEnd - 1] === '/') {
+			elements.push(source.slice(open, tagEnd + 1));
+			openTag.lastIndex = tagEnd + 1;
+			continue;
 		}
-		const close = source.indexOf(end, open);
-		assert.ok(close > open);
-		elements.push(source.slice(open, close + end.length));
-		from = close + end.length;
+		const close = source.indexOf(closeTag, tagEnd);
+		assert.ok(close > tagEnd, 'Button closing tag');
+		const end = close + closeTag.length;
+		elements.push(source.slice(open, end));
+		openTag.lastIndex = end;
 	}
 	return elements;
 }
@@ -240,10 +280,21 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 
 	it('the language button uses this ring and has no inline style', () => {
 		const source = readFileSync(new URL('./LoginView.tsx', import.meta.url), 'utf8');
-		const buttons = buttonElements(source);
+		// These sit ahead of the Language Button. A prefix match or a self-closing tag that runs to the
+		// next `</Button>` would pull them into its slice.
+		const ahead =
+			"<ButtonGroup><ButtonBase style={{ color: 'white' }} /></ButtonGroup>\n<Button style={{ color: 'white' }} />\n";
+		const buttons = buttonElements(ahead + source);
 		const language = buttons.filter((element) => element.includes('sx={languageSelectorSx}'));
 		assert.equal(language.length, 1, 'Language Button using languageSelectorSx');
 		const [element] = language;
+		assert.ok(element.endsWith('</Button>'));
+		assert.equal(element.includes('ButtonGroup'), false);
+		assert.equal(element.includes('ButtonBase'), false);
+		assert.deepEqual(
+			buttons.filter((item) => item.endsWith('/>')),
+			["<Button style={{ color: 'white' }} />"]
+		);
 		assert.match(element, /sx=\{languageSelectorSx\}/);
 		assert.doesNotMatch(element, /\bstyle\s*=/);
 		assert.doesNotMatch(element, hardCodedWhite);
