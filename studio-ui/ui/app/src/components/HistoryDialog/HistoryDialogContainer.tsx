@@ -136,7 +136,6 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	useEffect(() => {
 		return () => {
 			clearTimeout(timeoutRef.current);
-			revertSubscriptionRef.current?.unsubscribe();
 		};
 	}, []);
 
