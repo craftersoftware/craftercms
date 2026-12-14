@@ -28,14 +28,22 @@
  * What it answers, keyed by the import specifier a plugin wrote:
  * - the shared libraries (D3), as the module namespace Studio imports itself, so `useState` and every other member is
  *   the same function in the plugin and in Studio. Compare members, not namespace objects: bundlers may wrap them;
- * - the contract modules (D1): the `@craftercms/studio-ui/...` paths a plugin may import, as listed in
- *   env/pluginContract.mjs (the file the npm `exports` map and `contract.json` are generated from too);
+ * - the contract modules (D1): the `@craftercms/studio-ui` paths a plugin may import, as listed in
+ *   env/pluginContract.mjs (the file the npm `exports` map and `contract.json` are generated from too). Their static
+ *   imports and the table live in `env/contractModules.generated.ts`, which `yarn contract:generate` writes from that
+ *   file, so a path is added in one place; a `lazy: true` entry is served as `React.lazy` wrappers instead (components
+ *   only), so its code stays out of the startup bundle;
+ * - the legacy namespaces (`craftercms.services`, `utils` and `components`, env/studioUI.ts), by path, for imports
+ *   outside the contract (`fromLegacy` below). Owner's decision of 14 Dec 2026: the D15 "legacy bucket" is pulled
+ *   forward from W8 to before GA, and the D17 separate "legacy chunk" is DROPPED: services and utils are only ~61 KB raw
+ *   / 18 KB gzip of startup and `templates/web/plugin.ftl` and `common-api.js` read them synchronously, so they stay
+ *   on the global, eagerly. `contract.json` lists these paths (its `legacy` section) so the preset knows them;
  * - deep imports of the packages Studio ships as one barrel (`@mui/material/Button`), derived from that barrel.
  *
- * The registry is synchronous because the plugin reads it while it evaluates, so everything it serves is imported by
- * this file and is therefore already in Studio's main bundle. Making that lazy, and adding the legacy namespaces
- * (`craftercms.services`, `utils` and `components`) behind it, is W8; `get` returns `undefined` for anything it does not
- * provide, which the preset turns into an error naming the specifier.
+ * The registry is synchronous because the plugin reads it while it evaluates, so everything it serves is either
+ * imported by this file (and therefore already in Studio's main bundle) or a `React.lazy` wrapper that renders after the
+ * plugin loaded. `get` returns `undefined` for anything it does not provide, which the preset turns into an error
+ * naming the specifier.
  *
  * It is a member of the `craftercms` global (`env/craftercms.ts`), published with it before any plugin is imported.
  */
@@ -64,22 +72,9 @@ import * as emotionStyledBase from '@emotion/styled/base';
 import * as emotionCss from '@emotion/css';
 import * as emotionCssCreateInstance from '@emotion/css/create-instance';
 import * as emotionCache from '@emotion/cache';
-import * as useActiveSiteId from '../hooks/useActiveSiteId';
-import * as useActiveSite from '../hooks/useActiveSite';
-import * as useActiveUser from '../hooks/useActiveUser';
-import * as useEnv from '../hooks/useEnv';
-import * as useCurrentPreviewItem from '../hooks/useCurrentPreviewItem';
-import * as usePreviewGuest from '../hooks/usePreviewGuest';
-import * as useContentTypes from '../hooks/useContentTypes';
-import * as useContentTypeList from '../hooks/useContentTypeList';
-import * as useContentItem from '../hooks/useContentItem';
-import * as useRoles from '../hooks/useRoles';
-import * as usePermissionsBySite from '../hooks/usePermissionsBySite';
-import * as useSiteList from '../hooks/useSiteList';
-import * as subjects from '../utils/subjects';
-import * as dialogs from '../utils/dialogs';
-import * as definePlugin from '../utils/definePlugin';
 import { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
+import { contractModules, legacyFiles } from './contractModules.generated';
+import { components, services, utils } from './studioUI';
 
 /** A module namespace object: what `import * as x from '...'` gives, or an object shaped like one. */
 export type PluginModule = Record<string, unknown>;
@@ -89,27 +84,6 @@ export interface PluginModuleRegistry {
 	get(specifier: string): PluginModule | undefined;
 	has(specifier: string): boolean;
 }
-
-// The namespace of each contract path (env/pluginContract.mjs). The imports have to be static, so that the modules are
-// in the main bundle when a plugin reads them synchronously, which is why the paths appear here a second time; the
-// contract test fails when this table and the contract file list different paths. Exported for that test only.
-export const contractModules: Readonly<Record<string, PluginModule>> = {
-	'hooks/useActiveSiteId': useActiveSiteId,
-	'hooks/useActiveSite': useActiveSite,
-	'hooks/useActiveUser': useActiveUser,
-	'hooks/useEnv': useEnv,
-	'hooks/useCurrentPreviewItem': useCurrentPreviewItem,
-	'hooks/usePreviewGuest': usePreviewGuest,
-	'hooks/useContentTypes': useContentTypes,
-	'hooks/useContentTypeList': useContentTypeList,
-	'hooks/useContentItem': useContentItem,
-	'hooks/useRoles': useRoles,
-	'hooks/usePermissionsBySite': usePermissionsBySite,
-	'hooks/useSiteList': useSiteList,
-	'utils/subjects': subjects,
-	'utils/dialogs': dialogs,
-	'utils/definePlugin': definePlugin
-};
 
 // Every module served by its exact specifier (a Map, so `constructor` and the like are not found). Both parts are what
 // plugins may rely on, so adding an entry is a public API decision (spec D1 for the contract, D3 for the libraries) and
@@ -151,6 +125,34 @@ const provided = new Map<string, PluginModule>([
 	// instance, which is what makes the store-backed hooks work under Studio's providers.
 	...contract.map(({ path }): [string, PluginModule] => [`${studioUiPackageName}/${path}`, contractModules[path]])
 ]);
+
+// What each legacy namespace of `env/studioUI.ts` gives for a path (owner's decision of 14 Dec 2026: the D15 "legacy
+// bucket" is pulled forward from W8 to before GA; the D17 separate "legacy chunk" is dropped, because services and utils
+// are ~61 KB raw / 18 KB gzip of startup and `templates/web/plugin.ftl` and `common-api.js` read them synchronously, so
+// they stay on the global, eagerly). `members` is the global's own object; `moduleOf` builds the module a plugin gets:
+// - services and utils: the global's values ARE the real module namespaces, so they are returned as they are, which is
+//   what keeps Studio's one `utils/ajax` (the instance `setJwt` and `setRequestForgeryToken` configure) and so the
+//   auth headers; a bundled copy would answer 401s;
+// - components: the global's values are `React.lazy` wrappers, so the module is `{ default, [Name]: wrapper }`, where
+//   `Name` is the file's name (`components/Foo/Foo` has `Foo`). That is all the preset reads from Studio (it bundles a
+//   component import that asks for anything else; vite-plugin-studio README, "Imports outside the contract").
+// The path of a member is `<namespace>/<key>` unless the generated `legacyFiles` says otherwise, because a few keys are
+// not file names (`services.content` is `services/contentApi`); keeping only those exceptions in the bundle (and not a
+// 330-path table, ~20 KB) is what keeps this out of the startup size. `contract.json`'s `legacy` section is generated
+// from the whole source, and env/modules.test.ts checks that the two agree.
+// studioUI.ts is already in the main bundle (`env/craftercms.ts` publishes it), so this adds nothing to startup; and it
+// imports no `env/` file, so it makes no cycle with this one.
+const legacyNamespaces: Record<
+	string,
+	{ members: Record<string, unknown>; moduleOf: (path: string, member: unknown) => PluginModule }
+> = {
+	services: { members: services, moduleOf: (_, member) => member as PluginModule },
+	utils: { members: utils, moduleOf: (_, member) => member as PluginModule },
+	components: {
+		members: components,
+		moduleOf: (path, member) => ({ default: member, [path.split('/').pop() as string]: member })
+	}
+};
 
 // Packages whose files Studio does not import one by one: a deep import of one of them (`@mui/material/Button`,
 // `@mui/utils/useId`) is answered from the package's barrel, so it shares members with the barrel Studio uses.
@@ -199,7 +201,34 @@ function fromBarrel(specifier: string): PluginModule | undefined {
 	return derived.get(specifier);
 }
 
-const get = (specifier: string): PluginModule | undefined => provided.get(specifier) ?? fromBarrel(specifier);
+// Every legacy path, to where the global has it. Built once from the global's own keys.
+const legacyMembers = new Map<string, [namespace: string, key: string]>(
+	Object.entries(legacyNamespaces).flatMap(([namespace, { members }]) =>
+		Object.keys(members).map((key): [string, [string, string]] => [
+			`${studioUiPackageName}/${legacyFiles[`${namespace}/${key}`] ?? `${namespace}/${key}`}`,
+			[namespace, key]
+		])
+	)
+);
+const legacyModules = new Map<string, PluginModule>();
+
+/**
+ * A module outside the contract that the legacy global provides, or `undefined`. One object per path, so repeated
+ * imports see the same module.
+ */
+function fromLegacy(specifier: string): PluginModule | undefined {
+	const member = legacyMembers.get(specifier);
+	if (!member) return undefined;
+	if (!legacyModules.has(specifier)) {
+		const [namespace, key] = member;
+		const { members, moduleOf } = legacyNamespaces[namespace];
+		legacyModules.set(specifier, moduleOf(specifier, members[key]));
+	}
+	return legacyModules.get(specifier);
+}
+
+const get = (specifier: string): PluginModule | undefined =>
+	provided.get(specifier) ?? fromLegacy(specifier) ?? fromBarrel(specifier);
 
 export const modules: PluginModuleRegistry = Object.freeze({
 	get,

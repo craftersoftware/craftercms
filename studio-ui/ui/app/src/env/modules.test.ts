@@ -21,8 +21,11 @@
  * - a plugin gets Studio's own members (one `useState`, one MUI `Button`), including through deep MUI imports derived
  *   from the barrel, and a deep MUI import whose default or named exports the barrel lacks is not provided rather than
  *   answered wrongly;
- * - every contract module is there, and anything else (the legacy namespaces until W8, private paths, names that
- *   merely look like keys of an object) is not, so the preset reports it by name instead of getting a wrong module;
+ * - every contract module is there, and anything else (private paths, names that merely look like keys of an object) is
+ *   not, so the preset reports it by name instead of getting a wrong module;
+ * - the legacy `craftercms.services`, `utils` and `components` namespaces are served by path (owner's decision of
+ *   14 Dec 2026, D15 pulled forward from W8): services and utils as the very module namespaces of the global, a
+ *   component as `{ default, [Name] }` around the global's lazy wrapper, nested and renamed paths included;
  * - the registry is a member of the `craftercms` global that Studio publishes;
  * - a plugin built by the real preset evaluates against the real registry, with no library code in the bundle.
  * Tests compare members, not namespace objects: bundlers may wrap a namespace.
@@ -30,10 +33,13 @@
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { after, describe, it } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 // The `craftercms` global reaches the Redux store, which reads `window` when it loads.
 import '../../test/stringListDomSetup.mjs';
+import { contractJsonOf } from '../../scripts/packageExports.mjs';
+import { legacyOf } from '../../scripts/contractModules.mjs';
 // @ts-expect-error: plain JavaScript of the preset package, without types.
 import studioPlugin from '../../../vite-plugin-studio/index.mjs';
 // @ts-expect-error: plain JavaScript test harness of the preset package, without types.
@@ -48,8 +54,9 @@ const emotionReact = await import('@emotion/react');
 const createEmotion = await import('@emotion/css/create-instance');
 const rxjsOperators = await import('rxjs/operators');
 const { modules } = await import('./modules.ts');
-const { contract } = await import('./pluginContract.mjs');
+const { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } = await import('./pluginContract.mjs');
 const { craftercms, publishCrafterGlobal } = await import('./craftercms.ts');
+const studioUI = await import('./studioUI.ts');
 const get = (specifier: string) => modules.get(specifier) as Record<string, unknown>;
 
 // The contract's hooks (env/pluginContract.mjs; pluginContract.test.ts checks the registry against the whole file).
@@ -153,8 +160,13 @@ describe('craftercms.modules: what it does not provide', () => {
 			'@mui/icons-material/Add',
 			// Another package's deep path is not derived from a barrel.
 			'react/unknown',
-			// Legacy namespaces move behind the registry in W8.
+			// A key of the legacy `services` global is not a file name: the module is `services/contentApi`.
 			'@craftercms/studio-ui/services/content',
+			'@craftercms/studio-ui/services/notAService',
+			'@craftercms/studio-ui/components/NotAComponent',
+			// Not a namespace of the legacy global.
+			'@craftercms/studio-ui/icons/Sites',
+			'@craftercms/studio-ui/services/constructor',
 			'@craftercms/studio-ui/hooks/useNotAHook',
 			'@mui/material/',
 			'',
@@ -167,6 +179,84 @@ describe('craftercms.modules: what it does not provide', () => {
 			assert.equal(modules.get(specifier), undefined, specifier);
 			assert.equal(modules.has(specifier), false, specifier);
 		}
+	});
+});
+
+describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', () => {
+	const specifierOf = (path: string) => `@craftercms/studio-ui/${path}`;
+
+	it("serves services and utils as the global's own module namespaces, so the auth set on them applies", () => {
+		// Studio sets the JWT and the CSRF token on ITS `utils/ajax` (`setJwt` in utils/auth.ts): a copy would answer 401s.
+		assert.equal(modules.get(specifierOf('services/contentApi')), studioUI.services.content);
+		assert.equal(modules.get(specifierOf('services/sites')), studioUI.services.sites);
+		assert.equal(modules.get(specifierOf('utils/ajax')), studioUI.utils.ajax);
+		assert.equal(modules.get(specifierOf('utils/contentType')), studioUI.utils.contentType);
+	});
+
+	it('serves a component as a module-shaped object with its default and its same-named export', () => {
+		const dialog = get(specifierOf('components/ConfirmDialog'));
+		assert.equal(dialog.default, studioUI.components.ConfirmDialog);
+		assert.equal(dialog.ConfirmDialog, studioUI.components.ConfirmDialog);
+		assert.deepEqual(Object.keys(dialog).sort(), ['ConfirmDialog', 'default']);
+		assert.equal(modules.get(specifierOf('components/ConfirmDialog')), dialog, 'one module per path');
+	});
+
+	it('maps a path by the file it imports, not by the key of the global (renamed and nested files)', () => {
+		// `components.BrowseExternalAssetDialog` is the file `BrowseS3Dialog`; `FormsEngine/FormsEngine` is nested.
+		assert.equal(get(specifierOf('components/BrowseS3Dialog')).default, studioUI.components.BrowseExternalAssetDialog);
+		assert.equal(
+			get(specifierOf('components/BrowseS3Dialog')).BrowseS3Dialog,
+			studioUI.components.BrowseExternalAssetDialog
+		);
+		assert.equal(get(specifierOf('components/FormsEngine/FormsEngine')).FormsEngine, studioUI.components.FormsEngine);
+		assert.equal(modules.has(specifierOf('components/BrowseExternalAssetDialog')), false);
+	});
+
+	it('leaves a contract path to the contract, even when the global has it too', () => {
+		assert.notEqual(modules.get(specifierOf('utils/subjects')), undefined);
+		assert.deepEqual(
+			Object.keys(get(specifierOf('utils/subjects'))).sort(),
+			contract
+				.find(({ path }) => path === 'utils/subjects')!
+				.exports.slice()
+				.sort()
+		);
+	});
+
+	it('serves exactly the legacy paths contract.json lists, with the kind it lists', () => {
+		const { legacy } = contractJsonOf({
+			contract,
+			legacy: legacyOf(readFileSync(new URL('./studioUI.ts', import.meta.url), 'utf8'), contract),
+			unprovidedSubpaths,
+			bundledSubpaths,
+			packageName: studioUiPackageName,
+			version: '6.0.0'
+		});
+		assert.ok(Object.keys(legacy).length > 300);
+		for (const [specifier, kind] of Object.entries<string>(legacy)) {
+			const module = get(specifier);
+			assert.ok(module, specifier);
+			const path = specifier.slice(`${studioUiPackageName}/`.length);
+			// `component` modules carry the wrapper under `default` and the file's name; `module`s are the full namespaces.
+			if (kind === 'component') assert.deepEqual(Object.keys(module).sort(), [path.split('/').pop(), 'default'].sort());
+			else
+				assert.ok(
+					Object.keys(module).length > 0 && !('default' in module && Object.keys(module).length === 1),
+					specifier
+				);
+		}
+		// Every member of the global is reachable by exactly one path, and nothing else is served under those folders.
+		const members = [studioUI.services, studioUI.utils, studioUI.components].flatMap((namespace) =>
+			Object.values(namespace)
+		);
+		const served = Object.keys(legacy).map((specifier) => get(specifier));
+		const contractPaths = new Set(contract.map(({ path }) => specifierOf(path)));
+		const reachable = members.filter(
+			(member) =>
+				served.some((module) => module === member || module.default === member) ||
+				[...contractPaths].some((specifier) => get(specifier) === member)
+		);
+		assert.equal(reachable.length, members.length, 'a member of the legacy global has no path');
 	});
 });
 

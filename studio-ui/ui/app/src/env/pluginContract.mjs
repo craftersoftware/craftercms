@@ -18,12 +18,15 @@
  * The plugin contract of `@craftercms/studio-ui` (craftersoftware/craftercms#9655; spec W4, decision D1; ledger L81,
  * L84, L113): the modules a plugin may import and rely on across 5.x. This file is the one place they are listed;
  * everything else is derived from it:
- * - `craftercms.modules` (env/modules.ts) serves exactly these paths at runtime, from Studio's own instances;
+ * - `craftercms.modules` (env/modules.ts) serves exactly these paths at runtime, from Studio's own instances, through
+ *   the COMMITTED table `env/contractModules.generated.ts`, which `yarn contract:generate` (ui/app) writes from this
+ *   file (scripts/contractModules.mjs). Adding a path is therefore: edit this file, run that command, commit both;
  * - scripts/package.js writes `contract.json` and the explicit entries of the npm `exports` map from it
  *   (scripts/packageExports.mjs);
  * - `@craftercms/vite-plugin-studio` reads that `contract.json` from the installed package to decide which
  *   `@craftercms/studio-ui/...` imports to read from Studio and which names each one exports (its src/contract.mjs).
- * env/pluginContract.test.ts fails when the registry, the real modules or the generated files drift from this list.
+ * env/pluginContract.test.ts fails when the registry, the real modules or the generated files drift from this list,
+ * the generated table included, with the command to run.
  *
  * Each entry:
  * - `path`: the import path inside the package (`hooks/useActiveSiteId` is imported as
@@ -38,8 +41,10 @@
  * Adding or removing a path is a public API decision (spec D1): record it in the build spec's W4 item. Removing one is a
  * breaking change for plugins (npm major). What is not here (the rest of the package) still resolves through the
  * `./*` wildcard of the `exports` map for all of 5.x (ledger L114), but plugins built with the preset bundle it, with a
- * warning, instead of sharing Studio's copy. The `craftercms.services`, `utils` and `components` namespaces of the
- * legacy global move behind the registry in spec W8, which is where their modules join this list as a `legacy` bucket.
+ * warning, instead of sharing Studio's copy. The modules behind the legacy `craftercms.services`, `utils` and
+ * `components` namespaces are NOT listed here: the registry answers them from that global, and `contract.json` lists
+ * them apart, in its `legacy` section, as provided by Studio but not stable (owner's decision of 14 Dec 2026: the D15
+ * "legacy bucket" is pulled forward from W8 to before GA; D17's separate "legacy chunk" is dropped).
  *
  * Plain JavaScript (`.mjs`) and no imports, so the packaging script (CommonJS, run by Node on the build output) and the
  * preset can load it as is, and Studio's bundle can import it.
@@ -53,6 +58,11 @@ export const studioUiPackageName = '@craftercms/studio-ui';
  * @property {string} path Import path inside the package, without the package name and without an extension.
  * @property {string} since The `@craftercms/studio-ui` npm version that added it to the contract.
  * @property {ReadonlyArray<string>} exports Every name the module exports, `default` included.
+ * @property {boolean} [lazy] The module only exports React components, which Studio loads on first render instead of
+ *   at startup (spec W4; owner's decision of 14 Dec 2026). `contractModules.generated.ts` then has no static import for
+ *   it, but `React.lazy` wrappers that `import()` it. Only components can be lazy: a hook or a function is called while
+ *   the plugin renders, so it can't wait for a chunk. env/pluginContract.test.ts checks that every listed export of a
+ *   lazy entry is a component of the module. The preset needs nothing from it (it is also in `contract.json`).
  */
 
 /** @type {ReadonlyArray<ContractModule>} */

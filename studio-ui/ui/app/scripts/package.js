@@ -53,7 +53,8 @@ const peerDeps = [
 ];
 
 // Writes the package's package.json, with the `exports` map, and `contract.json` (craftersoftware/craftercms#9655, spec
-// W4). Both come from the plugin contract (src/env/pluginContract.mjs) through scripts/packageExports.mjs; the map also
+// W4). Both come from the plugin contract (src/env/pluginContract.mjs) through scripts/packageExports.mjs, and
+// `contract.json` also lists the legacy paths the registry serves (scripts/contractModules.mjs); the map also
 // depends on the files in the build, so this runs once everything but the worker is copied there (see `run`). The
 // worker (`shared-worker.js`, written by build:worker:npm afterwards) is matched by the map's `./*.js`.
 async function createPackageFile() {
@@ -61,6 +62,8 @@ async function createPackageFile() {
 		pathToFileURL(path.join(srcPath, 'env', 'pluginContract.mjs')).href
 	);
 	const { contractJsonOf, exportsMapOf } = await import(pathToFileURL(path.join(__dirname, 'packageExports.mjs')).href);
+	const { legacyOf } = await import(pathToFileURL(path.join(__dirname, 'contractModules.mjs')).href);
+	const legacy = legacyOf(await fse.readFile(path.join(srcPath, 'env', 'studioUI.ts'), 'utf8'), contract);
 	const appPackageContent = await fse.readFile(path.resolve(packagePath, './package.json'), 'utf8');
 	const appPackage = JSON.parse(appPackageContent);
 
@@ -106,7 +109,14 @@ async function createPackageFile() {
 	await fse.writeFile(targetPath, JSON.stringify(newPackageData, null, 2), { flag: 'w+', encoding: 'utf8' });
 	console.log(`Created package.json`);
 
-	const contractJson = contractJsonOf({ contract, unprovidedSubpaths, bundledSubpaths, packageName: name, version });
+	const contractJson = contractJsonOf({
+		contract,
+		legacy,
+		unprovidedSubpaths,
+		bundledSubpaths,
+		packageName: name,
+		version
+	});
 	await fse.writeFile(path.resolve(buildPath, './contract.json'), JSON.stringify(contractJson, null, 2), 'utf8');
 	console.log(`Created contract.json`);
 }

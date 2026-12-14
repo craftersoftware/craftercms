@@ -24,20 +24,30 @@
 /**
  * `contract.json`, shipped at the package root and read by `@craftercms/vite-plugin-studio` (its src/contract.mjs):
  * - `modules`: per import specifier, the version that added it and the names it exports. Keyed by the full specifier so
- *   that a reader needs no knowledge of the package layout.
+ *   that a reader needs no knowledge of the package layout. `lazy: true` is added for a lazy entry (see the contract
+ *   file): it only exports React components, which Studio loads on first render.
+ * - `legacy`: per import specifier outside the contract that the registry still answers from the legacy global
+ *   (`legacyOf` in scripts/contractModules.mjs; owner's decision of 14 Dec 2026, D15 pulled forward from W8), the kind
+ *   of module it is: `"module"` (services and utils: the full module, every export) or `"component"` (a module-shaped
+ *   object with only the default export and the export named like the file). The preset reads `module` paths from
+ *   Studio, and `component` paths only when the plugin imports no other name.
  * - `notProvided`: the shared-library subpaths `craftercms.modules` does not serve (`unprovidedSubpaths` in the contract
  *   file, D-56), which the preset turns into a build error instead of a plugin that fails at load.
  * - `bundled`: the shared-library subpaths the preset bundles into the plugin instead of reading them from Studio
  *   (`bundledSubpaths` in the contract file, D-58).
- * @param {{ contract: ReadonlyArray<{ path: string, since: string, exports: ReadonlyArray<string> }>, unprovidedSubpaths: ReadonlyArray<string>, bundledSubpaths: ReadonlyArray<string>, packageName: string, version: string }} options
+ * @param {{ contract: ReadonlyArray<{ path: string, since: string, exports: ReadonlyArray<string>, lazy?: boolean }>, legacy?: ReadonlyArray<{ path: string, kind: string }>, unprovidedSubpaths: ReadonlyArray<string>, bundledSubpaths: ReadonlyArray<string>, packageName: string, version: string }} options
  */
-export function contractJsonOf({ contract, unprovidedSubpaths, bundledSubpaths, packageName, version }) {
+export function contractJsonOf({ contract, legacy = [], unprovidedSubpaths, bundledSubpaths, packageName, version }) {
 	return {
 		name: packageName,
 		version,
 		modules: Object.fromEntries(
-			contract.map(({ path, since, exports }) => [`${packageName}/${path}`, { since, exports: [...exports] }])
+			contract.map(({ path, since, exports, lazy }) => [
+				`${packageName}/${path}`,
+				{ since, exports: [...exports], ...(lazy && { lazy: true }) }
+			])
 		),
+		legacy: Object.fromEntries(legacy.map(({ path, kind }) => [`${packageName}/${path}`, kind])),
 		notProvided: [...unprovidedSubpaths],
 		bundled: [...bundledSubpaths]
 	};

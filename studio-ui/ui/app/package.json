@@ -48,6 +48,7 @@
 		"build:node": "tsc -p tsconfig.node.json",
 		"format:npm": "prettier --config ../../prettier.config.js ./build_tsc/**/*.{js,ts} --write",
 		"package:npm": "node scripts/package.js",
+		"contract:generate": "node scripts/generateContractModules.mjs",
 		"build:npm": "run-s clean:npm build:tsc clean:models package:npm build:worker:npm",
 		"clean:npm": "rimraf ./build_tsc ./tsconfig.build.tsbuildinfo",
 		"clean:models": "rimraf ./build_tsc/models/**/*.{js,map} && touch ./build_tsc/models/index.js",
