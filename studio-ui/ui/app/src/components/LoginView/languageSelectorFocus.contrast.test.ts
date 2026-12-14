@@ -194,10 +194,10 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 			assert.ok(onLight >= 3, `${ring} on ${lightest} is ${onLight.toFixed(2)}:1`);
 			assert.ok(onDark >= 3, `${ring} on ${darkest} is ${onDark.toFixed(2)}:1`);
 
-			// The label is the same white. On the darkest pixel that is 20.97:1. Where the control
-			// sits, the ticket measured 5.04–5.47:1. The lightest pixel of the photo is not under it.
+			// The label is the same white as the ring. The darkest pixel is 20.97:1, so a 4.5:1 check
+			// there cannot fail and is not asserted. Measured at the sizes checked, the lightest pixel
+			// under the label is 4.44:1 at 1366×768 and 4.48:1 at 600×800, with medians of 5 to 7:1.
 			assert.equal(label, ring);
-			assert.ok(ratio(label, darkest) >= 4.5, `label on ${darkest}`);
 			// Resting background is the unset `--variant-textBg`, which the browser paints as transparent,
 			// so the white label stays on the photo. jsdom leaves the var() in place.
 			const textBg = style.getPropertyValue('--variant-textBg').trim();
@@ -217,9 +217,16 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 		});
 	}
 
-	it('the sign-in button uses this ring', () => {
+	it('the language button uses this ring and has no inline style', () => {
 		const source = readFileSync(new URL('./LoginView.tsx', import.meta.url), 'utf8');
-		assert.match(source, /sx=\{languageSelectorSx\}/);
-		assert.doesNotMatch(source, /color:\s*'white'/);
+		const marker = 'sx={languageSelectorSx}';
+		const at = source.indexOf(marker);
+		const open = source.lastIndexOf('<Button', at);
+		const close = source.indexOf('</Button>', at);
+		assert.ok(at >= 0 && open >= 0 && close > open, 'Language Button using languageSelectorSx');
+		const element = source.slice(open, close + '</Button>'.length);
+		assert.match(element, /sx=\{languageSelectorSx\}/);
+		assert.doesNotMatch(element, /\bstyle\s*=/);
+		assert.doesNotMatch(element, /color:\s*'white'/);
 	});
 });

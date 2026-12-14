@@ -22,8 +22,9 @@ import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
  * scrim and outside the paper. The shared brand-blue ring is the wrong stroke there: on the
  * scrimmed photo it is 1.33:1 (`#0068DA`) and 1.56:1 (`#54A6FF`) against the lightest pixel, under
  * the 3:1 of WCAG 2.1 SC 1.4.11. Theme white, at the shared ring's width and offset, is 3.95:1 on
- * that pixel and 20.97:1 on the darkest, in both themes. The label stays white, the colour measured
- * at 5.04–5.47:1 where the control is drawn.
+ * that pixel and 20.97:1 on the darkest, in both themes. The label stays white. Measured at the
+ * sizes checked, the lightest pixel under the label is 4.44:1 at 1366×768 and 4.48:1 at 600×800,
+ * with medians of 5 to 7:1.
  */
 export function languageSelectorSx(theme: Theme): CSSObject {
 	const white = theme.palette.common.white;
