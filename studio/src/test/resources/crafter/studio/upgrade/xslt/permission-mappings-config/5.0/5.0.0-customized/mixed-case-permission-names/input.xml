@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="custom-publisher">
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>Content_Write</permission>
+                <permission>Get_Publishing_Queue</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>Publish</permission>
+                <permission>Cancel_Publish</permission>
+                <permission>Read_Configuration</permission>
+                <permission>Content_Read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>CANCEL_PUBLISH</permission>
+                <permission>Content_Write</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>Cancel_Publish</permission>
+                <permission>Publish_By_Commits</permission>
+                <permission>CONTENT_SEARCH</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="author">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>Get_Publishing_Queue</permission>
+                <permission>Publish_Request</permission>
+                <permission>S3_Write</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>CONTENT_READ</permission>
+                <permission>Content_Search</permission>
+                <permission>Get_Publishing_Queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

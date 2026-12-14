@@ -55,6 +55,7 @@ import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
 import { loginDialogPaperProps } from './loginDialogPaper';
 import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
+import { languageSelectorSx } from './languageSelectorSx';
 
 export interface SystemLang {
 	id: string;
@@ -592,12 +593,7 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 	const { language, languages, onChange } = props;
 	return (
 		<>
-			<Button
-				ref={buttonRef}
-				onClick={() => setOpenMenu(true)}
-				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
-				startIcon={<LanguageRounded />}
-			>
+			<Button ref={buttonRef} onClick={() => setOpenMenu(true)} sx={languageSelectorSx} startIcon={<LanguageRounded />}>
 				{formatMessage(translations.languageDropDownLabel)}
 				{/* The ring is an outline, so it does not grow the scroll height. This box does. */}
 				<Box

@@ -72,7 +72,8 @@ task download() {
 				overwriteArtifact,
 				download['verifyArtifact'] == false ? false : true /* verify artifact */,
 				download['expand'].toBoolean(),
-				download['expandFolder']
+				download['expandFolder'],
+				download['expectedChecksum']
 			)
 		}
 	}
