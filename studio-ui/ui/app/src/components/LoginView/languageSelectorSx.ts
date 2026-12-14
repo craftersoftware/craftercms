@@ -24,7 +24,7 @@ import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
  * the 3:1 of WCAG 2.1 SC 1.4.11. Theme white, at the shared ring's width and offset, is 3.95:1 on
  * that pixel and 20.97:1 on the darkest, in both themes. The label stays white. Measured at the
  * sizes checked, the lightest pixel under the label is 4.44:1 at 1366×768 and 4.48:1 at 600×800,
- * with medians of 5 to 7:1.
+ * with medians of about 5:1 or more.
  */
 export function languageSelectorSx(theme: Theme): CSSObject {
 	const white = theme.palette.common.white;

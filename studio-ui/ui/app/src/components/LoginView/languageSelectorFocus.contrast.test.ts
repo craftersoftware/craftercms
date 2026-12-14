@@ -172,6 +172,27 @@ async function renderSelector(mode: 'light' | 'dark') {
 	return { button, backdrop };
 }
 
+// Quoted white and #fff/#ffffff, rgb(255,255,255), and theme refs such as palette.common.white.
+const hardCodedWhite =
+	/color:\s*(?:['"](?:white|#fff(?:fff)?|rgba?\(\s*255\s*,\s*255\s*,\s*255\b[^'"]*)['"]|rgba?\(\s*255\s*,\s*255\s*,\s*255\b|[\w?.]*common\.white)/i;
+
+function buttonElements(source: string): string[] {
+	const elements: string[] = [];
+	const end = '</Button>';
+	let from = 0;
+	while (from < source.length) {
+		const open = source.indexOf('<Button', from);
+		if (open < 0) {
+			break;
+		}
+		const close = source.indexOf(end, open);
+		assert.ok(close > open);
+		elements.push(source.slice(open, close + end.length));
+		from = close + end.length;
+	}
+	return elements;
+}
+
 describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 	for (const mode of ['light', 'dark'] as const) {
 		it(`${mode}: the focus ring is at least 3:1 on the lightest and darkest scrimmed pixels`, async () => {
@@ -196,7 +217,7 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 
 			// The label is the same white as the ring. The darkest pixel is 20.97:1, so a 4.5:1 check
 			// there cannot fail and is not asserted. Measured at the sizes checked, the lightest pixel
-			// under the label is 4.44:1 at 1366×768 and 4.48:1 at 600×800, with medians of 5 to 7:1.
+			// under the label is 4.44:1 at 1366×768 and 4.48:1 at 600×800, with medians of about 5:1 or more.
 			assert.equal(label, ring);
 			// Resting background is the unset `--variant-textBg`, which the browser paints as transparent,
 			// so the white label stays on the photo. jsdom leaves the var() in place.
@@ -219,14 +240,38 @@ describe('sign-in language selector on cogs.jpg (WCAG 2.1 SC 1.4.11)', () => {
 
 	it('the language button uses this ring and has no inline style', () => {
 		const source = readFileSync(new URL('./LoginView.tsx', import.meta.url), 'utf8');
-		const marker = 'sx={languageSelectorSx}';
-		const at = source.indexOf(marker);
-		const open = source.lastIndexOf('<Button', at);
-		const close = source.indexOf('</Button>', at);
-		assert.ok(at >= 0 && open >= 0 && close > open, 'Language Button using languageSelectorSx');
-		const element = source.slice(open, close + '</Button>'.length);
+		const buttons = buttonElements(source);
+		const language = buttons.filter((element) => element.includes('sx={languageSelectorSx}'));
+		assert.equal(language.length, 1, 'Language Button using languageSelectorSx');
+		const [element] = language;
 		assert.match(element, /sx=\{languageSelectorSx\}/);
 		assert.doesNotMatch(element, /\bstyle\s*=/);
-		assert.doesNotMatch(element, /color:\s*'white'/);
+		assert.doesNotMatch(element, hardCodedWhite);
+
+		const others = buttons.filter((button) => button !== element);
+		assert.ok(others.length >= 3, 'other Buttons');
+		for (const other of others) {
+			assert.doesNotMatch(other, hardCodedWhite);
+		}
+
+		// Each of these, injected into this element, is what the guard above rejects.
+		for (const variant of [
+			"color: 'white'",
+			'color: "white"',
+			"color: '#fff'",
+			"color: '#ffffff'",
+			"color: '#FFF'",
+			"color: '#FFFFFF'",
+			'color: rgb(255,255,255)',
+			'color: rgb(255, 255, 255)',
+			"color: 'rgb(255, 255, 255)'",
+			'color: rgba(255, 255, 255, 1)',
+			'color: theme.palette.common.white',
+			'color: palette.common.white',
+			'color: common.white'
+		]) {
+			const injected = element.replace('sx={languageSelectorSx}', `sx={languageSelectorSx} style={{ ${variant} }}`);
+			assert.match(injected, hardCodedWhite, variant);
+		}
 	});
 });
