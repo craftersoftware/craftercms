@@ -60,7 +60,8 @@ function accountMessageIds(): string[] {
 	return [...ids];
 }
 
-const ids = accountMessageIds();
+// words.clear and words.git are the shared verb and product name. They are explicit ids, so the page extract does not see them.
+const ids = [...new Set([...accountMessageIds(), 'words.clear', 'words.git'])];
 
 describe('Account page message catalogs', () => {
 	it('extracts the page messages', () => {
