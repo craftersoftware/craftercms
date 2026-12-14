@@ -97,7 +97,7 @@ function patternNames(pattern, names = []) {
  * The `var` names of a function body, which belong to the whole function; nested functions keep their own, and so do
  * class static blocks (`class C { static { var x; } }`), which are `var` scopes of their own in ES2022.
  */
-function varNames(node, names = []) {
+export function varNames(node, names = []) {
 	if (!isNode(node) || /Function/.test(node.type) || node.type === 'StaticBlock') return names;
 	if (node.type === 'VariableDeclaration' && node.kind === 'var') {
 		node.declarations.forEach((declaration) => patternNames(declaration.id, names));
@@ -111,7 +111,7 @@ function varNames(node, names = []) {
 }
 
 /** The block-scoped names (`let`, `const`, `class`, `function`) of a list of statements. */
-function lexicalNames(statements, names = []) {
+export function lexicalNames(statements, names = []) {
 	for (const statement of statements) {
 		if (statement.type === 'VariableDeclaration' && statement.kind !== 'var') {
 			statement.declarations.forEach((declaration) => patternNames(declaration.id, names));
@@ -196,9 +196,17 @@ export function collectImportedNames(ast, specifier) {
 	});
 	if (namespaces.size) {
 		const memberObjects = new Set();
+		// The names after the dot (`config.ui`, `{ ui: 1 }`, `class { ui() {} }`): written like the namespace but not references
+		// to it, so they must not count as the namespace escaping (#9655).
+		const propertyNames = new Set();
 		const isNamespace = (node, shadowed) =>
 			node.type === 'Identifier' && namespaces.has(node.name) && !shadowed.has(node.name);
 		walkScoped(ast, (node, shadowed) => {
+			if (!node.computed && node.type === 'MemberExpression') propertyNames.add(node.property);
+			// A shorthand property (`{ ui }`) is a reference, and may share its key node with its value, so it is left out.
+			if (!node.computed && !node.shorthand && /^(Property|MethodDefinition|PropertyDefinition)$/.test(node.type)) {
+				propertyNames.add(node.key);
+			}
 			if (node.type !== 'MemberExpression' || !isNamespace(node.object, shadowed)) return;
 			memberObjects.add(node.object);
 			if (!node.computed) names.add(node.property.name);
@@ -208,7 +216,14 @@ export function collectImportedNames(ast, specifier) {
 		});
 		// Any other reference to the namespace (passed as an argument, spread, destructured...) hides the names it reads.
 		walkScoped(ast, (node, shadowed) => {
-			if (isNamespace(node, shadowed) && !memberObjects.has(node) && !declarations.has(node)) complete = false;
+			if (
+				isNamespace(node, shadowed) &&
+				!memberObjects.has(node) &&
+				!declarations.has(node) &&
+				!propertyNames.has(node)
+			) {
+				complete = false;
+			}
 		});
 	}
 	return { names, complete };

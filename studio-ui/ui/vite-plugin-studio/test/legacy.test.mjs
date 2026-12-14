@@ -65,6 +65,12 @@ const projects = {
 			import Panel from '@craftercms/studio-ui/components/Panel';
 			export default { id: 'test', ui: [Panel] };
 		`,
+		// `panel.default` is the only member read: the `panel` in `config.panel` is a property name, not the namespace.
+		'src/namespace-default.js': `
+			import * as panel from '@craftercms/studio-ui/components/Panel';
+			const config = { panel: 'local' };
+			export default { id: 'test', ui: [panel.default, config.panel] };
+		`,
 		'src/named.js': `
 			import { Panel } from '@craftercms/studio-ui/components/Panel';
 			import Nested, { Nested as Same } from '@craftercms/studio-ui/components/Nested/Nested';
@@ -147,6 +153,15 @@ for (const [name, build] of Object.entries(tools)) {
 					entry === 'src/default.js' ? ['studio default'] : ['studio panel', 'studio nested', 'studio nested named']
 				);
 			}
+		});
+
+		it('reads a component from Studio when a namespace import only reaches its default', async () => {
+			const { output, code } = await run(build, projects.componentOk, 'src/namespace-default.js');
+			assert.ok(!code.includes(markers.studioUi), 'not bundled');
+			const { default: descriptor } = await evaluate(projects.componentOk, output, {
+				[specifier('components/Panel')]: { default: 'studio default', Panel: 'studio panel' }
+			});
+			assert.deepEqual(descriptor.ui, ['studio default', 'local']);
 		});
 
 		it('bundles the whole component module, saying why, when another name is imported', async () => {

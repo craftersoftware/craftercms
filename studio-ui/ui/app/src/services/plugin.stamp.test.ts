@@ -18,7 +18,8 @@
  * The build manifest (`<file>.stamp.json`) has one runtime purpose: before a plugin is imported, telling whether it is
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
  * session or until Plugin Management forgets them after an install, skipped entirely once the legacy global is loaded,
- * any failure or a request that never answers means unknown), and that `registerPlugin` takes the build info only from
+ * any failure or a request that never answers means unknown; a failure that says nothing about the file (network error,
+ * timeout, 429/502/503/504) is not cached, so a later lookup asks again), and that `registerPlugin` takes the build info only from
  * the plugin's own descriptor: one console notice on a version mismatch, none when the plugin has no build info
  * (unknown), and the plugin is registered either way. `importPlugin` is covered end to end with its environment
  * (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is preloaded in parallel
@@ -164,6 +165,73 @@ describe('fetchPluginStamp', () => {
 		await fetchPluginStamp(source);
 		await fetchPluginStamp({ ...source });
 		assert.equal(fetchMock.mock.callCount(), 1);
+	});
+
+	// A failure that says nothing about the file must not leave the plugin unknown until the page reloads, while a
+	// manifest that does not exist stays cached (Studio answers 404 or 500 for it).
+	it('asks again after a failure that is not about the file: a network error, or a 429, 502, 503 or 504', async () => {
+		for (const failure of [
+			() => Promise.reject(new TypeError('Failed to fetch')),
+			...[429, 502, 503, 504].map((status) => () => new Response('', { status }))
+		]) {
+			let answer: () => Response | Promise<Response> = failure;
+			const fetchMock = respondWith(() => answer());
+			const source = entry();
+			assert.equal(await fetchPluginStamp(source), undefined);
+			answer = () => Response.json(stamp);
+			assert.deepEqual(await fetchPluginStamp(source), stamp);
+			assert.equal(fetchMock.mock.callCount(), 2);
+			mock.restoreAll();
+		}
+	});
+
+	it('asks again after a request that timed out', async () => {
+		mock.timers.enable({ apis: ['setTimeout'] });
+		let stalls = true;
+		const fetchMock = mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) =>
+			stalls
+				? new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+				: Promise.resolve(Response.json(stamp))
+		);
+		try {
+			const source = entry();
+			const pending = fetchPluginStamp(source);
+			mock.timers.tick(60_000);
+			assert.equal(await pending, undefined);
+			stalls = false;
+			assert.deepEqual(await fetchPluginStamp(source), stamp);
+			assert.equal(fetchMock.mock.callCount(), 2);
+		} finally {
+			mock.timers.reset();
+		}
+	});
+
+	it('keeps a manifest that is missing (404 or 500) cached, and shares one request between concurrent callers', async () => {
+		for (const status of [404, 500]) {
+			const fetchMock = respondWith(() => new Response('', { status }));
+			const source = entry();
+			await Promise.all([fetchPluginStamp(source), fetchPluginStamp(source)]);
+			await fetchPluginStamp(source);
+			assert.equal(fetchMock.mock.callCount(), 1, String(status));
+			mock.restoreAll();
+		}
+	});
+
+	it('does not let an older request that fails evict the lookup that replaced it', async () => {
+		let failOld: () => void = () => {};
+		let calls = 0;
+		const fetchMock = mock.method(globalThis, 'fetch', async () => {
+			if (calls++ > 0) return Response.json(stamp);
+			return new Promise<Response>((_resolve, reject) => (failOld = () => reject(new TypeError('Failed to fetch'))));
+		});
+		const source = entry();
+		const old = fetchPluginStamp(source);
+		forgetPluginStamps();
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		failOld();
+		assert.equal(await old, undefined);
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		assert.equal(fetchMock.mock.callCount(), 2, 'the newer answer is still cached');
 	});
 
 	// A reinstall serves a new build at the same entry path; Plugin Management forgets the manifests after it, so the

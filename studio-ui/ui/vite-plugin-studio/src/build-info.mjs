@@ -72,6 +72,13 @@ export function findStudioUi(root, studioUiFrom = root) {
 
 const formatVersion = (version) => [version.major, version.minor ?? 0, version.patch ?? 0].join('.');
 
+// The shape Studio accepts when it reads the manifest (`toPluginStamp` in services/plugin.ts): an integer `major`, and
+// `minor` / `patch` either omitted or integers. A bad one stamped as is would make Studio report a mismatch with every
+// release, or drop the manifest, for a typo in the YAML: `version: { minor: 2 }` would be stamped `.2.0`.
+const isOptionalInteger = (value) => value === undefined || Number.isInteger(value);
+const isVersion = (version) =>
+	Number.isInteger(version?.major) && isOptionalInteger(version.minor) && isOptionalInteger(version.patch);
+
 /**
  * Build-owned info about what a plugin was built for: `pluginId`, `pluginVersion` and `crafterCmsVersions` come
  * from the `craftercms-plugin.yaml` found above `root`, `studioUi` from the installed `@craftercms/studio-ui`.
@@ -104,21 +111,18 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 				warn(`${yamlFile}: plugin.id must be a string, not ${JSON.stringify(plugin.id)}; quote it in the YAML.`);
 			}
 			build.pluginId = typeof plugin.id === 'string' ? plugin.id : null;
-			build.pluginVersion = plugin.version ? formatVersion(plugin.version) : null;
+			// Reported and left out of the stamp, like a bad id; the rest is still read.
+			if (plugin.version && !isVersion(plugin.version)) {
+				warn(
+					`${yamlFile}: plugin.version must be { major, minor, patch } with whole numbers (minor and patch may be left out), not ${JSON.stringify(plugin.version)}.`
+				);
+			}
+			build.pluginVersion = isVersion(plugin.version) ? formatVersion(plugin.version) : null;
 			const versions = plugin.crafterCmsVersions ?? [];
 			// The list feeds the coverage check below and Studio's compatibility check; a malformed one is reported
 			// and left empty rather than stamped as is.
-			// The same shape Studio accepts when it reads the manifest (`toPluginStamp` in services/plugin.ts): an integer
-			// `major`, and `minor` / `patch` either omitted or integers. A bad one stamped as is would make Studio report
-			// a mismatch with every release, or drop the manifest, for a typo in the YAML.
-			const isOptionalInteger = (value) => value === undefined || Number.isInteger(value);
-			if (
-				!Array.isArray(versions) ||
-				!versions.every(
-					(version) =>
-						Number.isInteger(version?.major) && isOptionalInteger(version.minor) && isOptionalInteger(version.patch)
-				)
-			) {
+			// The same shape as `plugin.version` (see `isVersion`).
+			if (!Array.isArray(versions) || !versions.every(isVersion)) {
 				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions, each a whole number');
 			}
 			build.crafterCmsVersions = versions;

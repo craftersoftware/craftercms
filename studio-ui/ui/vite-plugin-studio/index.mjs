@@ -263,16 +263,22 @@ export default function studioPlugin(options = {}) {
 	async function checkWidgetIds(context, entryId, exportName) {
 		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id), exportName);
 		const name = relative(root ?? process.cwd(), entryId);
-		if (result.status === 'unknown') {
+		const cannotCheck = (what) =>
 			warnOnce(
 				context,
-				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with the descriptor id or "${build.pluginId}.".`
+				`Cannot check the widget ids of ${name}: ${what} Make sure they start with the descriptor id or "${build.pluginId}.".`
 			);
+		if (result.status === 'unknown') {
+			cannotCheck(`its descriptor or its widgets aren't written as an object literal the build can read.`);
 		} else if (result.status === 'ids') {
 			// The descriptor id when the build can read it, and always the package's YAML id.
 			const prefixes = [result.descriptorId, build.pluginId].filter(Boolean).map((id) => `${id}.`);
 			const foreign = result.ids.filter((id) => !prefixes.some((prefix) => id.startsWith(prefix)));
-			if (foreign.length) foreignWidgetIds.set(name, foreign);
+			if (!foreign.length) return;
+			// An id the build can't read may be the very prefix these widgets carry, so they can't be called foreign (and
+			// `widgetIdPrefix: 'error'` must not fail the build for them): same as any other descriptor it can't read.
+			if (result.idUnreadable) cannotCheck(`its descriptor id isn't a string the build can read.`);
+			else foreignWidgetIds.set(name, foreign);
 		}
 	}
 

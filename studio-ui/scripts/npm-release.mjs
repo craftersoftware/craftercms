@@ -47,7 +47,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -379,6 +379,20 @@ function preflight(pkg, options, releases) {
 }
 
 /**
+ * The `main` entry of a manifest when the file it names is missing from `dir`, else `null` (also when the manifest has no
+ * `main`: npm and Node then use `index.js`, which `requiredFiles` can name when a package needs it checked). Resolved
+ * as Node resolves a `main`: the path itself, with `.js`, or a folder with an `index.js`.
+ */
+export function missingMainFile(manifest, dir) {
+	if (typeof manifest.main !== 'string' || !manifest.main) return null;
+	const entry = path.resolve(dir, manifest.main);
+	const found = [entry, `${entry}.js`, path.join(entry, 'index.js')].some(
+		(file) => existsSync(file) && statSync(file).isFile()
+	);
+	return found ? null : manifest.main;
+}
+
+/**
  * Checks the manifest npm will publish, after the build: the version is the source version (a stale `build_tsc` from
  * another checkout fails here), it is not private, it names this repository (see `REPOSITORY_URL`), and every `@craftercms/*` dependency is either released in this run
  * at that version or already on npm (so the published package installs).
@@ -398,6 +412,11 @@ function checkBuiltManifest(pkg, version, releasedInRun) {
 	for (const file of pkg.requiredFiles ?? []) {
 		if (!existsSync(path.join(path.dirname(manifestPath), file))) errors.push(`The build has no ${file}.`);
 	}
+	// The entry the package is imported by. A reused build (--skip-build) passes the manifest checks above when only its
+	// source `package.json` exists, and an entry that a build step generates (uppy's `lib/index.js` is git-ignored) would
+	// be published missing: npm doesn't run the `build` script of a package on its own (#9655).
+	const missingMain = missingMainFile(manifest, path.dirname(manifestPath));
+	if (missingMain) errors.push(`The build has no ${missingMain}, the "main" entry of the manifest.`);
 	for (const field of DEPENDENCY_FIELDS) {
 		for (const [dep, spec] of Object.entries(manifest[field] ?? {})) {
 			if (LOCAL_SPECIFIER.test(spec))

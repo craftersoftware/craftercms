@@ -211,9 +211,22 @@ const stamps = new Map<string, Promise<PluginStamp | undefined>>();
 const PLUGIN_STAMP_TIMEOUT_MS = 10_000;
 
 /**
+ * Statuses that say the server could not answer right now (it is overloaded, restarting or behind a gateway that could
+ * not reach it), as opposed to 404 or 500, which is how Studio answers for a manifest that does not exist. Only the
+ * first kind is worth asking again, so only it is dropped from the cache (see {@link fetchPluginStamp}).
+ */
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+
+/**
  * Reads the stamp of a plugin file. Any failure (404 or 500, which is what Studio answers for a file that does not
  * exist; a network error; a body that is not JSON; no answer within {@link PLUGIN_STAMP_TIMEOUT_MS}) means unstamped,
  * which the callers treat as unknown, never as an error.
+ *
+ * The answer is cached per URL, concurrent callers share one request, and a plugin that has no manifest keeps
+ * answering unstamped without another request (#9655, W2). A failure that says nothing about the file (a network error,
+ * a timeout, a 429, 502, 503 or 504) is not cached once it settles: a server that was briefly down must not leave the
+ * plugin unknown until the page reloads. The entry is removed only while it is still this request's, so a request that
+ * settles after {@link forgetPluginStamps} and a newer lookup can't evict the newer one.
  * @internal Studio's plugin loader and Plugin Management use it; it is not part of the plugin API.
  */
 export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
@@ -224,18 +237,27 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
 		// The timer covers the body too: a response whose body stalls is aborted the same way.
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), PLUGIN_STAMP_TIMEOUT_MS);
-		stamps.set(
-			url,
-			fetch(url, { signal: controller.signal })
-				.then(
-					async (response) => {
-						if (!response.ok) return undefined;
-						return toPluginStamp(await response.json().catch(() => undefined));
-					},
-					() => undefined
-				)
-				.finally(() => clearTimeout(timer))
-		);
+		let transient = false;
+		const request: Promise<PluginStamp | undefined> = fetch(url, { signal: controller.signal })
+			.then(
+				async (response) => {
+					if (!response.ok) {
+						transient = TRANSIENT_STATUSES.has(response.status);
+						return undefined;
+					}
+					return toPluginStamp(await response.json().catch(() => undefined));
+				},
+				() => {
+					transient = true;
+					return undefined;
+				}
+			)
+			.finally(() => {
+				clearTimeout(timer);
+				// An abort is the timer's (also while the body was being read), so it counts as transient too.
+				if ((transient || controller.signal.aborted) && stamps.get(url) === request) stamps.delete(url);
+			});
+		stamps.set(url, request);
 	}
 	return stamps.get(url);
 }
@@ -395,8 +417,28 @@ function describeSource(source: PluginFileBuilder, install: string): string {
 	return `site "${source.site}", plugins/${install.replace(/\./g, '/')}/${source.type}/${source.name}`;
 }
 
+// The first plugin install that registered each descriptor id, with the source it came from (for the notice). Kept
+// apart from the stored descriptor's `source`, which stays the first one whatever it is: a file registered first
+// without a plugin id (the legacy site folder) would otherwise hide the difference between the two installs that
+// register the same id after it (#9655, D-24).
+const firstInstalls = new Map<string, { install: string; source: PluginFileBuilder }>();
+
 // Descriptor ids already reported as arriving from two plugin installs, so each id is reported once.
 const sharedAcrossInstalls = new Set<string>();
+
+/**
+ * Records the plugin install a registration of `id` comes from, and gives the notice when it is not the install that
+ * registered the id first. A source without a plugin install (see {@link pluginInstallOf}) says nothing either way.
+ */
+function trackInstall(id: string, source: PluginFileBuilder | undefined): void {
+	const install = pluginInstallOf(source);
+	if (!source || !install) return;
+	const first = firstInstalls.get(id);
+	if (!first) firstInstalls.set(id, { install, source });
+	else if (first.install !== install) {
+		notifySharedId(id, describeSource(first.source, first.install), describeSource(source, install));
+	}
+}
 
 /**
  * Two plugin installs that give their descriptors the same id (#9655, D-24). Studio merges them, as it always has:
@@ -458,10 +500,23 @@ type AssetElement = 'link' | 'script';
  * a `script`), an object is the attributes as written, and a stylesheet's `rel` defaults to `stylesheet`. Shared by the
  * element that is appended ({@link appendStylesheet}, {@link appendScript}) and by the key that deduplicates it, so two
  * declarations that produce the same element are one asset.
+ *
+ * Each attribute is read once, as the string `setAttribute` will store: the result is a snapshot, so the key and the
+ * element are made from the same values even when the declaration is an object with getters (one that answers `a.js`
+ * the first time and `b.js` the next would otherwise be keyed as `a.js` and loaded as `b.js`, and a later declaration of
+ * `a.js` would be skipped for a file that was never added). It has no prototype, so an attribute named `__proto__`
+ * stays an own attribute.
  */
-function assetAttributes(type: AssetElement, asset: string | object): object {
-	if (type === 'link') return { rel: 'stylesheet', ...(typeof asset === 'string' ? { href: asset } : asset) };
-	return typeof asset === 'string' ? { src: asset } : asset;
+function assetAttributes(type: AssetElement, asset: string | object): Record<string, string> {
+	const declared =
+		type === 'link'
+			? { rel: 'stylesheet', ...(typeof asset === 'string' ? { href: asset } : asset) }
+			: typeof asset === 'string'
+				? { src: asset }
+				: asset;
+	const attributes: Record<string, string> = Object.create(null);
+	for (const [name, value] of Object.entries(declared)) attributes[name] = String(value);
+	return attributes;
 }
 
 /**
@@ -490,9 +545,10 @@ function assetKey(type: AssetElement, attributes: object): string {
  * - **Again:** merges widgets, locales, utils, dataSources and controls onto the stored descriptor, adds this file's
  *   stylesheets and scripts resolved against its own source (each element once: the same URL as a string or as an
  *   attributes object is one), and runs the version check. Returns
- *   `false`. The stored `source` stays the first one, so a record never moves. When both sources name a plugin install
- *   and the two differ, two plugins share the id: they are merged anyway, with one warning per id naming both folders
- *   (see {@link pluginInstallOf}, {@link notifySharedId}).
+ *   `false`. The stored `source` stays the first one, so a record never moves. When two registrations of the id name
+ *   different plugin installs, two plugins share the id: they are merged anyway, with one warning per id naming both
+ *   folders. The first install is the first one that names an install at all, so a file registered before it from the
+ *   legacy site folder doesn't hide the clash (see {@link pluginInstallOf}, {@link trackInstall}).
  *
  * FE contributions are fully preflighted before any registry write so a mid-flight failure leaves no partial DS/control
  * state. A control or data-source `apiVersion` other than the current contract (a missing value counts as that version)
@@ -509,8 +565,6 @@ export function registerPlugin(
 ): boolean {
 	const existing = plugins.get(plugin.id);
 	const alreadyRegistered = plugins.has(plugin.id);
-	const install = pluginInstallOf(source);
-	const existingInstall = pluginInstallOf(existing?.source);
 
 	const dataSources = plugin.dataSources;
 	const controls = plugin.controls;
@@ -650,14 +704,13 @@ export function registerPlugin(
 		augmentTranslations(plugin.locales);
 		appendPluginAssets(plugin, source);
 		// Told after the merge, so the warning never claims a merge that an invalid contribution stopped.
-		if (install && existingInstall && install !== existingInstall) {
-			notifySharedId(plugin.id, describeSource(existing.source, existingInstall), describeSource(source, install));
-		}
+		trackInstall(plugin.id, source);
 		if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
 		return false;
 	}
 
 	plugins.set(plugin.id, { ...plugin, source } as PluginDescriptorWithSource);
+	trackInstall(plugin.id, source);
 	if (runningStudioVersion) notifyBuildMismatch(plugin, runningStudioVersion);
 	registerComponents(plugin.widgets);
 	augmentTranslations(plugin.locales);
