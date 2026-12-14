@@ -381,6 +381,46 @@ describe('configuration save completion', () => {
 		assert.equal(saveButton(host).disabled, false, 'B differs from what the server holds');
 	});
 
+	it('ignores the keyboard save while a write is pending, so an older response cannot replace the baseline', async () => {
+		sessionStorage.setItem(sessionKey(SITE_A), JSON.stringify({ content: xmlA, selectedConfigFile: siteConfigFile }));
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+
+		await act(async () => editor.setValue(savedXml));
+		await act(async () => saveButton(host).click());
+		assert.equal(writes().length, 1);
+
+		// Ctrl-S bypasses the button, which does not look at a pending write.
+		await act(async () => editor.setValue(newerXml));
+		await act(async () => editor.commands.byName.saveToCrafter.exec(editor));
+		assert.equal(writes().length, 1, 'no second write while the first is pending');
+
+		await answer((request) => request.url.includes('/write_configuration'), {});
+		await flush();
+		assert.equal(saveButton(host).disabled, false, 'the newer text is still unsaved');
+		await act(async () => editors.at(-1).commands.byName.saveToCrafter.exec(editors.at(-1)));
+		assert.equal(writes().length, 2, 'the newer text saves once the first write is done');
+		assert.deepEqual(JSON.parse(String(writes()[1].body)).content, newerXml);
+	});
+
+	it('keeps restored unsaved text pending after editing and returning to it', async () => {
+		const restored = '<site-config><project>A</project><restored/></site-config>';
+		sessionStorage.setItem(
+			sessionKey(SITE_A),
+			JSON.stringify({ content: restored, selectedConfigFile: siteConfigFile })
+		);
+		const host = await mountTool(createStore());
+		const editor = editors.at(-1);
+		assert.equal(editor.getValue(), restored);
+		// The server still holds the old file.
+		await answer(isConfigRead(SITE_A, 'site-config.xml'), { content: xmlA });
+		await flush();
+
+		await act(async () => editor.setValue(newerXml));
+		await act(async () => editors.at(-1).setValue(restored));
+		assert.equal(saveButton(host).disabled, false, 'the restored text still differs from the server file');
+	});
+
 	it('does not apply a completion to an editing session that was reloaded while the write was pending', async () => {
 		sessionStorage.setItem(
 			sessionKey(SITE_A),

@@ -174,6 +174,11 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	// Content the server holds when it differs from `selectedConfigFileXml`, the editor's value. That happens when the
 	// author kept typing while a write was pending: the editor keeps its text, so its bound value stays the pre-save one.
 	const savedXmlRef = useRef<string>(null);
+	// A write is in flight. Saves are serialized, including the Ace keyboard shortcut, which does not look at the button,
+	// so the responses of two writes cannot arrive out of order and replace a newer baseline with an older one.
+	const writeInFlightRef = useRef(false);
+	// Counts completed writes, so a baseline fetched in the background is not applied over one a write just set.
+	const writesCompletedRef = useRef(0);
 	const dispatch = useDispatch();
 	const setTool = useContext(SiteToolsContext)?.setTool;
 	const refs = useUpdateRefs({
@@ -304,6 +309,30 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				setLoadedTargetKey(targetKey);
 				sessionStorage.removeItem(sessionStorageKey);
 				setLoadingXml(false);
+				// The restored text is unsaved, so the baseline for pending changes is what the server holds, not that text.
+				// Otherwise editing and going back to the restored text would report no changes, and closing the tool would
+				// skip the recovery copy. When the server XML cannot be read, the restored text stays the baseline.
+				const session = editorSessionRef.current;
+				const writesCompleted = writesCompletedRef.current;
+				const applyServerBaseline = (xml: string) => {
+					if (editorSessionRef.current === session && writesCompletedRef.current === writesCompleted) {
+						savedXmlRef.current = xml;
+					}
+				};
+				const baselineSubscription = fetchConfigurationXML(
+					site,
+					selectedConfigFile.path,
+					selectedConfigFile.module,
+					ignoreEnv ? null : environment
+				).subscribe({
+					next: (xml) => applyServerBaseline(xml ?? ''),
+					error: ({ response }) => {
+						if (response?.response?.code === 7000) {
+							applyServerBaseline('');
+						}
+					}
+				});
+				return () => baselineSubscription.unsubscribe();
 			} else {
 				setLoadingXml(true);
 				const subscription = fetchConfigurationXML(
@@ -573,7 +602,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 
 	const onSave = () => {
 		// The editor may still hold the XML of a previous site, file or environment while the current one loads.
-		if (!editorMatchesSelection) {
+		if (!editorMatchesSelection || writeInFlightRef.current) {
 			return;
 		}
 		const savedTargetKey = loadedTargetKey;
@@ -604,6 +633,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		} else {
 			if (unencryptedItems.length === 0) {
 				functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: true });
+				writeInFlightRef.current = true;
 				writeConfiguration(
 					site,
 					selectedConfigFile.path,
@@ -612,6 +642,8 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					ignoreEnv ? null : environment
 				).subscribe({
 					next: () => {
+						writeInFlightRef.current = false;
+						writesCompletedRef.current += 1;
 						dispatch(
 							showSystemNotification({
 								message: formatMessage(translations.configSaved)
@@ -641,6 +673,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 						}
 					},
 					error: ({ response: { response } }) => {
+						writeInFlightRef.current = false;
 						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
 						dispatch(pushErrorDialog({ props: { error: response } }));
 					}
