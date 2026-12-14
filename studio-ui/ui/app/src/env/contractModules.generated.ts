@@ -85,3 +85,12 @@ export const legacyFiles: Readonly<Record<string, string>> = {
 	'components/UrlDrivenSiteTools': 'components/SiteTools/UrlDrivenSiteTools',
 	'components/SitesGridSkeleton': 'components/SitesGrid/SitesGridSkeleton'
 };
+
+/**
+ * Files that a legacy member re-exports (`services/content` is part of `services/contentApi`): alias path to the path
+ * of that member. The registry serves the member for each alias; see `legacyReexports` in scripts/contractModules.mjs.
+ */
+export const legacyAliases: Readonly<Record<string, string>> = {
+	'services/content': 'services/contentApi',
+	'services/contentUpload': 'services/contentApi'
+};

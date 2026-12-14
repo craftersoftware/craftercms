@@ -331,11 +331,14 @@ So Studio's registry also answers the paths of its legacy `craftercms.services`,
 ```
 
 - `module` (services and utils): left external and read from Studio, with the full module. The build warns once per path
-  that it is provided by Studio but is not part of the stable plugin contract and may change.
+  that it is provided by Studio but is not part of the stable plugin contract and may change. `services/content` and
+  `services/contentUpload` are answered with the `services/contentApi` module, which re-exports both.
 - `component`: Studio gives a lazy wrapper, as `{ default, [Name] }` where `Name` is the file's name
   (`components/Foo/Bar` has `Bar`). It is left external only when the plugin imports just the default and/or the
   same-named export. With any other name, or a namespace, dynamic import or `export *` (the names can't be told), the
-  whole module is bundled, with a warning that says why: the registry has nothing else to give.
+  whole module is bundled, with a warning that says why: the registry has nothing else to give. The wrapper is
+  `React.lazy`, as on the `craftercms.components` global, so render it inside a `<Suspense>` boundary like any
+  lazy component; the component's code loads on its first render.
 
 A path in neither list keeps the behaviour above. Prefer the contract's modules: legacy paths can change in any release.
 
@@ -344,8 +347,9 @@ A path in neither list keeps the behaviour above. Prefer the contract's modules:
 The contract is one file, `ui/app/src/env/pluginContract.mjs`. To add a module:
 
 1. Add `{ path, since, exports }` to `contract` (`exports` lists every name, `default` included).
-2. Run `yarn contract:generate` in `ui/app` (the `contract` command of `studio-ui/scripts/generateCode.js`, with the other code generators). It rewrites `src/env/contractModules.generated.ts` (the static imports and
-   the table `craftercms.modules` serves; also the legacy paths' file-name exceptions, from `studioUI.ts`).
+2. Run `yarn contract:generate` in `ui/app` (the `contract` command of `studio-ui/scripts/generateCode.js`, with the
+   other code generators). It rewrites `src/env/contractModules.generated.ts`: the static imports and the table
+   `craftercms.modules` serves, and the legacy paths' file-name exceptions and re-exported files, from `studioUI.ts`.
 3. Commit both. `env/pluginContract.test.ts` regenerates the file in memory and fails, with that command, when the
    committed one is stale; the npm `exports` map and `contract.json` come from the contract at packaging time.
 

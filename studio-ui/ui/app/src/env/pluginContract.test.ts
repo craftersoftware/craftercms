@@ -26,7 +26,7 @@
  *   for it but `React.lazy` wrappers that load the real module on first render (checked on a fixture, because the real
  *   contract has no lazy entry yet).
  * - Each contract module exports exactly the names the contract lists (spec W4's export-name test for the contract;
- *   the legacy namespaces join it in W8). The preset declares these names on Studio's module, so a name missing from
+ *   the names behind the legacy namespaces are not promised, so they are not listed or tested here). The preset declares these names on Studio's module, so a name missing from
  *   the list is missing in plugins built with Rolldown, and an extra one is a name plugins cannot get.
  * - Each path is a module of the package, under the package name the contract uses, and `contract.json` lists the
  *   same specifiers with the same names, the shared-library subpaths the registry does not serve (D-56) and the ones the
@@ -114,7 +114,7 @@ describe('craftercms.modules and the contract file', () => {
  * the rules of hooks lint relies on) or a React exotic component (`memo`, `forwardRef` and `lazy` return objects with a
  * `$$typeof`); everything else (`useX`, `getX`, `DEFAULT_X`, a plain object) is a violation. A function named
  * `createStore` or an object constant fails; a capitalised helper such as `Foo()` that is not a component would pass,
- * which the name rule below (every export capitalised) cannot tell apart either: reviewers decide a `lazy: true`.
+ * because nothing at runtime tells it apart from a component: whoever adds a `lazy: true` entry decides, and review checks it.
  */
 function lazyViolationsOf(module: Record<string, unknown>, names: ReadonlyArray<string>) {
 	const isComponent = (value: unknown, name: string) =>
@@ -198,6 +198,9 @@ describe('lazy contract entries', () => {
 			);
 		});
 
+		// The fixture module sets this flag when it evaluates, which is how the test sees WHEN the wrapper loads it.
+		const fixtureFlag = globalThis as unknown as { fixtureLazyEvaluated?: boolean };
+
 		it('loads the real module only when a wrapper first renders, then renders that export', async () => {
 			// The generated file written next to a fixture module in a scratch folder under test/, so that `react` resolves
 			// and the module loader of the test run handles the TypeScript; removed afterwards.
@@ -210,11 +213,11 @@ describe('lazy contract entries', () => {
 				writeFileSync(`${scratch}/utils/fixtureEager.ts`, `export const fixtureEager = 1;\n`);
 				writeFileSync(
 					`${scratch}/components/FixtureLazy.ts`,
-					`(globalThis as any).fixtureLazyEvaluated = true;\nexport function FixtureLazy() { return 'named export rendered'; }\nexport default function Other() { return 'default export rendered'; }\n`
+					`(globalThis as Record<string, unknown>).fixtureLazyEvaluated = true;\nexport function FixtureLazy() { return 'named export rendered'; }\nexport default function Other() { return 'default export rendered'; }\n`
 				);
 				const { contractModules: table } = await import(`${scratch}/env/contractModules.generated.ts`);
 				assert.equal(table['utils/fixtureEager'].fixtureEager, 1);
-				assert.equal((globalThis as any).fixtureLazyEvaluated, undefined, 'not loaded by importing the table');
+				assert.equal(fixtureFlag.fixtureLazyEvaluated, undefined, 'not loaded by importing the table');
 				assert.deepEqual(Object.keys(table['components/FixtureLazy']), ['default', 'FixtureLazy']);
 				// Server rendering waits for a lazy component in `renderToReadableStream`; `Suspense` is required by lazy.
 				const render = async (Component: React.ComponentType) => {
@@ -227,11 +230,11 @@ describe('lazy contract entries', () => {
 					return new Response(stream).text();
 				};
 				assert.match(await render(table['components/FixtureLazy'].FixtureLazy), /named export rendered/);
-				assert.equal((globalThis as any).fixtureLazyEvaluated, true, 'loaded on first render');
+				assert.equal(fixtureFlag.fixtureLazyEvaluated, true, 'loaded on first render');
 				assert.match(await render(table['components/FixtureLazy'].default), /default export rendered/);
 			} finally {
 				rmSync(scratch, { recursive: true, force: true });
-				delete (globalThis as any).fixtureLazyEvaluated;
+				delete fixtureFlag.fixtureLazyEvaluated;
 			}
 		});
 	});
@@ -308,10 +311,13 @@ describe('contract.json: lazy and legacy sections', () => {
 		const legacy = legacyOf(studioUISource, contract);
 		const { legacy: listed } = contractJsonOf({ ...options, contract, legacy });
 		assert.equal(listed[specifierOf('services/contentApi')], 'module');
+		// The files `services/contentApi` re-exports are listed too (legacyReexports): `services/content` is the usual import.
+		assert.equal(listed[specifierOf('services/content')], 'module');
+		assert.equal(listed[specifierOf('services/contentUpload')], 'module');
 		assert.equal(listed[specifierOf('utils/contentType')], 'module');
 		assert.equal(listed[specifierOf('components/BrowseS3Dialog')], 'component');
 		assert.equal(listed[specifierOf('components/FormsEngine/FormsEngine')], 'component');
-		assert.equal(specifierOf('services/content') in listed, false, 'a key of the global is not a path');
+		assert.equal(specifierOf('services/notAService') in listed, false, 'a key or file the global lacks is not a path');
 		assert.equal(specifierOf('utils/subjects') in listed, false, 'a contract path is answered by the contract');
 		assert.equal(Object.keys(listed).length, legacy.length);
 	});

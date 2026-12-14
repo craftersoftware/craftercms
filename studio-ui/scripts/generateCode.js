@@ -14,6 +14,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+process.chdir(__dirname);
+
 const fs = require('fs');
 const prettier = require('prettier');
 const prettierConfig = require('../prettier.config');
@@ -27,7 +29,7 @@ const args = process.argv.slice(2);
 
 function muiIcons(iconSetName) {
 	const builder = [
-		fs.readFileSync(`${__dirname}/copyright.js`),
+		fs.readFileSync('./copyright.js'),
 		'\n',
 		`import { lazy } from 'react';`,
 		`import { components } from '../utils/constants';`,
@@ -66,7 +68,7 @@ function studioUI() {
 	const createComponentEntry = ({ name, path, type = 'component' }) =>
 		`${name}: lazy(() => import('../${type === 'component' ? 'components' : 'icons'}/${path}')),`;
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push(`import { lazy } from 'react';`);
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
 		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
@@ -139,7 +141,7 @@ function studioUI() {
  * (craftersoftware/craftercms#9655), from the plugin contract and the legacy global. Run it with
  * `yarn contract:generate` in ui/app (the same as `node scripts/generateCode.js contract`) after editing
  * `src/env/pluginContract.mjs` or `studioUI.ts`. The legacy paths are read from what the committed `studioUI.ts`
- * exports, not from a folder scan: the file has drifted from what `studioUI()` would write. See
+ * exports, not from a folder scan: the file has drifted from what `studioUI()` would write (tracked in #9731). See
  * `ui/app/scripts/contractModules.mjs`. Not part of `all`: it reads the file `studioUI()` writes asynchronously.
  */
 async function contractModules() {
@@ -160,7 +162,7 @@ function componentsIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push('\n');
 
 	fs.readdirSync(componentsPath, { withFileTypes })
@@ -192,7 +194,7 @@ function iconsIndex() {
 	const builder = [];
 	const createExport = (name) => `export { default as ${name} } from './${name}';`;
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push('\n');
 
 	fs.readdirSync(iconsPath).forEach((file) => {
@@ -218,7 +220,7 @@ function modelsIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push('\n');
 
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
@@ -250,7 +252,7 @@ function xbReactIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
@@ -286,7 +288,7 @@ function muiExport() {
 		}
 	});
 
-	builder.push(fs.readFileSync(`${__dirname}/copyright.js`));
+	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push(`import { lazy } from 'react';`);
 	builder.push(`import { ${utilities.join(', ')} } from '@mui/material';\n\n`);
 	builder.push(`// region Components\n`);
@@ -365,7 +367,4 @@ function main(...args) {
 	}
 }
 
-if (require.main === module) {
-	process.chdir(__dirname);
-	main(...args);
-}
+main(...args);

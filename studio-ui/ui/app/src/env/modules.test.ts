@@ -39,7 +39,7 @@ import '../../test/registerTsLoader.mjs';
 // The `craftercms` global reaches the Redux store, which reads `window` when it loads.
 import '../../test/stringListDomSetup.mjs';
 import { contractJsonOf } from '../../scripts/packageExports.mjs';
-import { legacyOf } from '../../scripts/contractModules.mjs';
+import { legacyOf, legacyReexports } from '../../scripts/contractModules.mjs';
 // @ts-expect-error: plain JavaScript of the preset package, without types.
 import studioPlugin from '../../../vite-plugin-studio/index.mjs';
 // @ts-expect-error: plain JavaScript test harness of the preset package, without types.
@@ -160,8 +160,7 @@ describe('craftercms.modules: what it does not provide', () => {
 			'@mui/icons-material/Add',
 			// Another package's deep path is not derived from a barrel.
 			'react/unknown',
-			// A key of the legacy `services` global is not a file name: the module is `services/contentApi`.
-			'@craftercms/studio-ui/services/content',
+			// A key of the legacy `services` global is not a file name (`services.content` is `services/contentApi`).
 			'@craftercms/studio-ui/services/notAService',
 			'@craftercms/studio-ui/components/NotAComponent',
 			// Not a namespace of the legacy global.
@@ -201,6 +200,24 @@ describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', 
 		assert.equal(modules.get(specifierOf('components/ConfirmDialog')), dialog, 'one module per path');
 	});
 
+	it("serves the files a member re-exports with that member, so the usual services/content path gets Studio's auth", () => {
+		// `services/content` is the path plugins have always imported; `services.content` of the global is `contentApi`,
+		// which re-exports it and `contentUpload` (split off in this release).
+		assert.equal(modules.get(specifierOf('services/content')), studioUI.services.content);
+		assert.equal(modules.get(specifierOf('services/contentUpload')), studioUI.services.content);
+		assert.equal(modules.get(specifierOf('services/contentApi')), studioUI.services.content);
+	});
+
+	it("lists as re-exported by a member exactly what the member's file re-exports", () => {
+		// Keeps `legacyReexports` (scripts/contractModules.mjs) honest: a new `export *` in the file would be a path the
+		// registry does not answer, and a plugin importing it would bundle a copy without Studio's auth.
+		for (const [member, aliases] of Object.entries(legacyReexports)) {
+			const source = readFileSync(new URL(`../${member}.ts`, import.meta.url), 'utf8');
+			const reexported = [...source.matchAll(/^export \* from '\.\/(\w+)';$/gm)].map(([, file]) => `services/${file}`);
+			assert.deepEqual([...aliases].sort(), reexported.sort(), member);
+		}
+	});
+
 	it('maps a path by the file it imports, not by the key of the global (renamed and nested files)', () => {
 		// `components.BrowseExternalAssetDialog` is the file `BrowseS3Dialog`; `FormsEngine/FormsEngine` is nested.
 		assert.equal(get(specifierOf('components/BrowseS3Dialog')).default, studioUI.components.BrowseExternalAssetDialog);
@@ -224,7 +241,10 @@ describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', 
 	});
 
 	it('lists exactly the keys the runtime global has (studioUI.ts as it really is, not as the generator would write it)', () => {
-		const legacy = legacyOf(readFileSync(new URL('./studioUI.ts', import.meta.url), 'utf8'), contract);
+		// An alias row is a file a member re-exports, not another key of the global.
+		const legacy = legacyOf(readFileSync(new URL('./studioUI.ts', import.meta.url), 'utf8'), contract).filter(
+			({ of }) => !of
+		);
 		const listed = legacy.map(({ namespace, key }) => `${namespace}.${key}`).sort();
 		const contractPaths = new Set(contract.map(({ path }) => path));
 		// A member whose module is in the contract is answered by the contract (`utils.subjects`), so it is not legacy.

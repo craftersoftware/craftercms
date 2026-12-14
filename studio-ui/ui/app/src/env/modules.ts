@@ -73,7 +73,7 @@ import * as emotionCss from '@emotion/css';
 import * as emotionCssCreateInstance from '@emotion/css/create-instance';
 import * as emotionCache from '@emotion/cache';
 import { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
-import { contractModules, legacyFiles } from './contractModules.generated';
+import { contractModules, legacyAliases, legacyFiles } from './contractModules.generated';
 import { components, services, utils } from './studioUI';
 
 /** A module namespace object: what `import * as x from '...'` gives, or an object shaped like one. */
@@ -138,7 +138,9 @@ const provided = new Map<string, PluginModule>([
 //   component import that asks for anything else; vite-plugin-studio README, "Imports outside the contract").
 // The path of a member is `<namespace>/<key>` unless the generated `legacyFiles` says otherwise, because a few keys are
 // not file names (`services.content` is `services/contentApi`); keeping only those exceptions in the bundle (and not a
-// 330-path table, ~20 KB) is what keeps this out of the startup size. `contract.json`'s `legacy` section is generated
+// 330-path table, ~20 KB) is what keeps this out of the startup size. `legacyAliases` adds the files a member re-exports:
+// `services/content`, the path plugins have always imported, is answered with the `services.content` member (the
+// `contentApi` module, which re-exports it), so that its requests carry Studio's auth too. `contract.json`'s `legacy` section is generated
 // from the whole source, and env/modules.test.ts checks that the two agree.
 // studioUI.ts is already in the main bundle (`env/craftercms.ts` publishes it), so this adds nothing to startup; and it
 // imports no `env/` file, so it makes no cycle with this one.
@@ -201,15 +203,19 @@ function fromBarrel(specifier: string): PluginModule | undefined {
 	return derived.get(specifier);
 }
 
-// Every legacy path, to where the global has it. Built once from the global's own keys.
+// Every legacy path, to where the global has it. Built once from the global's own keys, then the re-exported files.
+const specifierOf = (path: string) => `${studioUiPackageName}/${path}`;
 const legacyMembers = new Map<string, [namespace: string, key: string]>(
 	Object.entries(legacyNamespaces).flatMap(([namespace, { members }]) =>
 		Object.keys(members).map((key): [string, [string, string]] => [
-			`${studioUiPackageName}/${legacyFiles[`${namespace}/${key}`] ?? `${namespace}/${key}`}`,
+			specifierOf(legacyFiles[`${namespace}/${key}`] ?? `${namespace}/${key}`),
 			[namespace, key]
 		])
 	)
 );
+for (const [alias, path] of Object.entries(legacyAliases)) {
+	legacyMembers.set(specifierOf(alias), legacyMembers.get(specifierOf(path)) as [string, string]);
+}
 const legacyModules = new Map<string, PluginModule>();
 
 /**

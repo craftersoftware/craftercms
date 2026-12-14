@@ -59,13 +59,27 @@ export const legacyNamespaces = Object.freeze({
 	components: { kind: 'component', folder: 'components' }
 });
 
+/**
+ * Files the legacy global reaches through another module's `export *`, so a plugin imports them by their own path:
+ * `services.content` is the file `services/contentApi`, which is `export * from './content'` and `'./contentUpload'`
+ * (the Uppy-backed uploads, split off `services/content` in this release; see the CHANGELOG). `services/content` is
+ * the path plugins have always imported, so without these rows it would be bundled and its requests would answer 401s. The registry answers each alias with the module of the member that re-exports it, which has every
+ * name the alias has (and more, which the preset never reads: it takes the names the plugin imports).
+ * `env/modules.test.ts` checks the table against the `export * from` lines of the re-exporting file.
+ * @type {Readonly<Record<string, ReadonlyArray<string>>>}
+ */
+export const legacyReexports = Object.freeze({
+	'services/contentApi': ['services/content', 'services/contentUpload']
+});
+
 const importLine = /^import \* as (\w+) from '\.\.\/([^']+)';$/gm;
 const blockOf = (source, namespace) =>
 	new RegExp(`^export const ${namespace} = \\{\\n([\\s\\S]*?)^\\};$`, 'm').exec(source)?.[1];
 
 /**
  * The legacy paths studioUI.ts publishes, one per module: `path` is the import path inside the package
- * (`services/contentApi`), `namespace` and `key` where the global has it (`services.content`).
+ * (`services/contentApi`), `namespace` and `key` where the global has it (`services.content`). A row with `of` is an
+ * alias (see {@link legacyReexports}): `path` is a file that the member of path `of` re-exports.
  *
  * The global's keys are NOT file names (`services.content` is `services/contentApi`, `components.BrowseExternalAssetDialog`
  * is `components/BrowseS3Dialog`), so the path comes from the import in studioUI.ts, never from the key. Nested files
@@ -73,7 +87,7 @@ const blockOf = (source, namespace) =>
  * contract answers it, and with a stable, named export list (`utils/subjects`).
  * @param {string} studioUISource the text of src/env/studioUI.ts
  * @param {ReadonlyArray<{ path: string }>} contract
- * @returns {Array<{ path: string, namespace: string, key: string, kind: 'module' | 'component' }>}
+ * @returns {Array<{ path: string, namespace: string, key: string, kind: 'module' | 'component', of?: string }>}
  */
 export function legacyOf(studioUISource, contract) {
 	const inContract = new Set(contract.map(({ path }) => path));
@@ -95,6 +109,11 @@ export function legacyOf(studioUISource, contract) {
 				throw new Error(`studioUI.ts: "${namespace}.${key}" does not come from a module under ${folder}/.`);
 			}
 			if (!inContract.has(path)) legacy.push({ path, namespace, key, kind });
+		}
+	}
+	for (const row of [...legacy]) {
+		for (const alias of legacyReexports[row.path] ?? []) {
+			if (!inContract.has(alias)) legacy.push({ ...row, path: alias, of: row.path });
 		}
 	}
 	const seen = new Set();
@@ -127,16 +146,19 @@ const license = `/*
 
 /**
  * The text of `src/env/contractModules.generated.ts`: the table of contract modules (`contractModules`, which
- * env/modules.ts serves) and the exceptions to the legacy global's naming (`legacyFiles`, which it uses to serve the global's members by path).
+ * env/modules.ts serves), the exceptions to the legacy global's naming (`legacyFiles`, which it uses to serve
+ * the global's members by path) and the files those members re-export (`legacyAliases`).
  *
  * A normal entry is a static `import * as` plus a row, so the module is in Studio's main bundle and a plugin reads it
  * synchronously. A `lazy: true` entry (spec W4's lazy flag, owner's decision of 14 Dec 2026) emits NO import: its row is
  * a module-shaped object whose exports are `React.lazy` wrappers that `import()` the module on first render, so the
  * component code stays out of the startup bundle. That is only sound for components (a hook or a function cannot be
  * lazy: it is called while the plugin renders), which `env/pluginContract.test.ts` enforces.
- * @param {{ contract: ReadonlyArray<{ path: string, exports: ReadonlyArray<string>, lazy?: boolean }>, legacy: ReadonlyArray<{ path: string, namespace: string, key: string }> }} options
+ * @param {{ contract: ReadonlyArray<{ path: string, exports: ReadonlyArray<string>, lazy?: boolean }>, legacy: ReadonlyArray<{ path: string, namespace: string, key: string, of?: string }> }} options
  */
 export function contractModulesSourceOf({ contract, legacy }) {
+	const members = legacy.filter(({ of }) => !of);
+	const aliases = legacy.filter(({ of }) => of);
 	const eager = contract.filter(({ lazy }) => !lazy);
 	const hasLazy = eager.length !== contract.length;
 	const rowOf = ({ path, exports, lazy }) => {
@@ -174,10 +196,18 @@ export function contractModulesSourceOf({ contract, legacy }) {
 		' * itself, so the main bundle carries only these exceptions. Decision of 14 Dec 2026 (D15 pulled forward from W8).',
 		' */',
 		'export const legacyFiles: Readonly<Record<string, string>> = {',
-		legacy
+		members
 			.filter(({ path, namespace, key }) => path !== `${namespace}/${key}`)
 			.map(({ path, namespace, key }) => `\t${quote(`${namespace}/${key}`)}: ${quote(path)}`)
 			.join(',\n'),
+		'};',
+		'',
+		'/**',
+		' * Files that a legacy member re-exports (`services/content` is part of `services/contentApi`): alias path to the path',
+		' * of that member. The registry serves the member for each alias; see `legacyReexports` in scripts/contractModules.mjs.',
+		' */',
+		'export const legacyAliases: Readonly<Record<string, string>> = {',
+		aliases.map(({ path, of }) => `\t${quote(path)}: ${quote(of)}`).join(',\n'),
 		'};',
 		''
 	].join('\n');
