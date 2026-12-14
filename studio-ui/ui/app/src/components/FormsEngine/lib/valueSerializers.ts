@@ -98,7 +98,8 @@ export const valueSerializersLookup: Record<BuiltInControlType | DescriptorContr
 	'input-phone': undefined,
 	'delete-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
 	'copy-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
-	'sort-dropdown': undefined
+	'sort-dropdown': undefined,
+	'json-custom-value': undefined
 };
 
 /**

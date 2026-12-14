@@ -1052,6 +1052,7 @@
 	"publishingStatusMessages.publishingMessage": "Element veröffentlichen. Veröffentlicht {numberOfItems} {numberOfItems, plural, one {Element} other {Elemente}} von {totalItems} bis {publishingTarget}. Paket-ID ist {submissionId}.",
 	"publishingStatusMessages.publishingStatus": "Veröffentlichungsstatus",
 	"publishingStatusMessages.queuedMessage": "Die Veröffentlichung der Elemente ist geplant.",
+	"KtXVpD": "Der Veröffentlichungsstatus konnte nicht aktualisiert werden.",
 	"publishingStatusMessages.stoppedMessage": "Der Herausgeber wurde von einem Administrator gestoppt.",
 	"publishOnDemand.formPathExample": "z.B.: /site/website/about/index.xml",
 	"publishOnDemand.formPathExamplePreview": "Sie können mehrere durch Komma getrennt eingeben",
@@ -1250,11 +1251,8 @@
 	"siteConfig.controlNotAvailable": "Steuerung nicht verfügbar",
 	"siteConfig.insertExpressionMessage": "Ausdruck einfügen",
 	"siteConfig.invalidNumber": "\"{value}\" ist keine gültige Nummer.",
-	"siteConfig.landingMessage": "Bitte wählen Sie links ein Werkzeug aus.",
-	"siteConfig.loadModuleError": "\"{tool}\" kann nicht geladen werden. Überprüfen Sie die Konfiguration der Projektwerkzeuge.",
 	"siteConfig.postfixes": "Suffixe",
 	"siteConfig.switchToMessage": "Wechseln Sie zu {type}",
-	"siteConfig.toolNotFound": "\"{tool}\" Werkzeug nicht gefunden.",
 	"siteConfigurationManagement.activeEnvironment": "{environment}-Umgebung",
 	"siteConfigurationManagement.configurationFiles": "Konfigurationsdateien",
 	"siteConfigurationManagement.confTabAssetProcessing": "Dateiverarbeitung",
@@ -1790,5 +1788,6 @@
 	"B2Na3Q": "Pfad auswählen",
 	"zFHoFZ": "Abschnitt umschalten",
 	"JNpzUr": "Weitere Aktionen links in der Werkzeugleiste",
-	"ssyQFl": "Weitere Aktionen rechts in der Werkzeugleiste"
+	"ssyQFl": "Weitere Aktionen rechts in der Werkzeugleiste",
+	"fR05cC": "Sie haben keine Berechtigung, dieses Element nach \"{path}\" umzubenennen oder zu verschieben."
 }

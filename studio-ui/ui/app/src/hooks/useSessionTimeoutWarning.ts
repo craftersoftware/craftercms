@@ -32,8 +32,8 @@ export interface SessionTimeoutWarningState {
  * the warning is due and that refresh may report the same expiry.
  *
  * `sessionExpiresAt` is a client-local expiry: the server's seconds remaining added to the clock when the token
- * arrived. Counting down from that, instead of from the server's absolute timestamp, keeps the warning at least 20
- * seconds long when the client clock is slow.
+ * arrived. Counting down from that, instead of from the server's absolute timestamp, keeps the intended warning lead
+ * time when the client clock is slow (a tab suspended until close to the expiry can still only warn once it wakes).
  *
  * @param active whether the user has a session
  * @param sessionExpiresAt client-local moment at which the session may expire, null if there is nothing to warn about
