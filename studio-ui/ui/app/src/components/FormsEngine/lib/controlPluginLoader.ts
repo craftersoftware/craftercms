@@ -340,6 +340,13 @@ function errorPlugin(
  * - Anything else means the file was found but isn't a Forms Engine v2 plugin: the module threw while evaluating (a
  *   v1 control calls globals or APIs that don't exist anymore), failed to parse, or has no `PluginDescriptor` export.
  *   Controls in that state were most likely built for the previous forms engine and need to be migrated.
+ *
+ * Why a message match: `import()` rejects with a plain `TypeError` for every fetch/network/MIME failure and the
+ * specification gives it no code or subclass to tell it apart from a `TypeError` the module itself throws, so the
+ * engine's own wording is the only signal. A static import of a
+ * missing dependency inside the plugin file fails the same way, so it counts as a load failure too. The match is
+ * deliberately narrow and everything unrecognized falls to `migration`: the cost of a wrong guess is only which of two
+ * messages the user reads, since the control is unavailable and the in-place error is shown either way (#9656, W10).
  */
 export function classifyControlPluginImportFailure(reason: unknown): 'migration' | 'load' {
 	if (reason instanceof InvalidPluginDescriptorError) return 'migration';
@@ -425,10 +432,11 @@ export function loadControlPluginModule(
 			loadedControlPluginCache.delete(cacheKey);
 			const kind = classifyControlPluginImportFailure(reason);
 			const pluginRef = `plugin "${plugin.name}"${plugin.pluginId ? ` (id "${plugin.pluginId}")` : ''}`;
+			// No link to a migration guide on purpose: there is no public page to point to yet (the docs are tracked
+			// on #9656), and a link that leads nowhere is worse than none.
 			console.error(
 				kind === 'migration'
-					? // TODO: Docs or internal URL
-						`The control ${pluginRef} could not be loaded from \`${url}\`. It was probably built for the previous forms engine (Forms Engine v1 controls are not compatible with this version) and must be migrated. If you haven't migrated this control, please check the migration guide at https://docs.craftercms.org/.\n\n`
+					? `The control ${pluginRef} could not be loaded from \`${url}\`. It was probably built for the previous forms engine (Forms Engine v1 controls are not compatible with this version) and must be migrated.\n\n`
 					: `The control ${pluginRef} could not be fetched from \`${url}\`. Check that the file exists and is readable.\n\n`,
 				reason
 			);

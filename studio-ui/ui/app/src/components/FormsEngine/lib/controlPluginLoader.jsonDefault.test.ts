@@ -81,7 +81,9 @@ describe('collectControlPluginLocators with JSON defaults', () => {
 			items_o: { item: [{ component: { 'content-type': '/component/banner' } }] }
 		};
 
-		assert.deepEqual(collectControlPluginLocators('editorial', [selector], storedValues, contentTypesLookup), [pluginB]);
+		assert.deepEqual(collectControlPluginLocators('editorial', [selector], storedValues, contentTypesLookup), [
+			pluginB
+		]);
 	});
 
 	it('does not recurse forever when a default embeds its own content type', () => {

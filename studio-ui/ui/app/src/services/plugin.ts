@@ -57,8 +57,22 @@ type ControlContributionCommit = {
 	validator?: Validator<AnyValue>;
 };
 
-function isPluginFileBuilder(target: any): target is PluginFileBuilder {
+function isPluginFileBuilder(target: unknown): target is PluginFileBuilder {
 	return typeof target === 'object';
+}
+
+/**
+ * Arguments of the plugin file functions (`buildFileUrl`, `importFile`, `importPlugin`), which accept either a
+ * {@link PluginFileBuilder} or its parts. The public overloads list the valid combinations; the implementations take
+ * this union as rest parameters (instead of reading `arguments`) so that they type check and the lint rules apply.
+ */
+type PluginFileArgs =
+	[builder: PluginFileBuilder] | [site: string, type: string, name: string, file?: string, id?: string];
+
+/** Normalizes {@link PluginFileArgs} to a builder, which is what `registerPlugin` keeps as the plugin's source. */
+function toFileBuilder(args: PluginFileArgs): PluginFileBuilder {
+	const [siteOrBuilder, type, name, file, id] = args;
+	return isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(siteOrBuilder, type, name, file, id);
 }
 
 /**
@@ -78,22 +92,8 @@ export function buildFileUrl(fileBuilder: PluginFileBuilder): string;
 export function buildFileUrl(site: string, type: string, name: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string, id: string): string;
-export function buildFileUrl(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): string {
-	let site = siteOrBuilder;
-	if (isPluginFileBuilder(siteOrBuilder)) {
-		const builder = siteOrBuilder;
-		site = builder.site;
-		type = builder.type;
-		name = builder.name;
-		file = builder.file;
-		id = builder.id;
-	}
+export function buildFileUrl(...args: PluginFileArgs): string {
+	const { site, type, name, file, id } = toFileBuilder(args);
 	const filePath = (file ?? DEFAULT_FILE_NAME)
 		.split('/')
 		.filter((segment) => segment !== '')
@@ -101,24 +101,15 @@ export function buildFileUrl(
 		.join('/');
 	return [
 		'/studio/1/plugin',
-		encodeURIComponent(site as string),
+		encodeURIComponent(site),
 		'file',
 		id ? encodeURIComponent(id) : NO_PLUGIN_ID,
-		encodeURIComponent(type as string),
-		encodeURIComponent(name as string),
+		encodeURIComponent(type),
+		encodeURIComponent(name),
 		filePath
 	].join('/');
 }
 
-export function createFileBuilder(site: string, type: string, name: string): PluginFileBuilder;
-export function createFileBuilder(site: string, type: string, name: string, file: string): PluginFileBuilder;
-export function createFileBuilder(
-	site: string,
-	type: string,
-	name: string,
-	file: string,
-	id: string
-): PluginFileBuilder;
 export function createFileBuilder(
 	site: string,
 	type: string,
@@ -135,19 +126,20 @@ export function createFileBuilder(
 	};
 }
 
-export function importFile(fileBuilder: PluginFileBuilder): Promise<any>;
-export function importFile(site: string, type: string, name: string): Promise<any>;
-export function importFile(site: string, type: string, name: string, file: string): Promise<any>;
-export function importFile(site: string, type: string, name: string, file: string, id: string): Promise<any>;
-export function importFile(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): Promise<any> {
-	// @ts-expect-error — methods share same signature, this is fine.
-	let url = buildFileUrl(...arguments);
+/**
+ * The namespace of a dynamically imported plugin file. Its members are whatever the plugin author exports, so they are
+ * untyped. This stays loose (the return type used to be `any`) so that consumers of the public `importFile` and
+ * `useImportFile` keep compiling.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PluginModule = Record<string, any>;
+
+export function importFile(fileBuilder: PluginFileBuilder): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string, file: string): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string, file: string, id: string): Promise<PluginModule>;
+export function importFile(...args: PluginFileArgs): Promise<PluginModule> {
+	let url = buildFileUrl(toFileBuilder(args));
 	if (import.meta.env.DEV && !hasProtocol(url)) {
 		url = `${origin}${url}`;
 	}
@@ -169,25 +161,17 @@ export function importPlugin(
 	file: string,
 	id: string
 ): Promise<PluginDescriptor>;
-export function importPlugin(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): Promise<PluginDescriptor> {
-	// @ts-ignore — methods share the same signature(s)
-	const args: [string, string, string, string, string] = arguments;
-	// @ts-expect-error — methods share same signature, this is fine.
-	const url = buildFileUrl(...arguments);
-	return importFile(...args).then((module) => {
-		const plugin: PluginDescriptor = module.plugin ?? module.default;
+export function importPlugin(...args: PluginFileArgs): Promise<PluginDescriptor> {
+	const builder = toFileBuilder(args);
+	const url = buildFileUrl(builder);
+	return importFile(builder).then((module) => {
+		const plugin = (module.plugin ?? module.default) as PluginDescriptor | undefined;
 		if (!plugin?.id || typeof plugin.id !== 'string') {
 			throw new InvalidPluginDescriptorError(url);
 		}
 		// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 		// registerPlugin still installs any new FE controls/dataSources contributions.
-		registerPlugin(plugin, isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args));
+		registerPlugin(plugin, builder);
 		return plugin;
 	});
 }
@@ -398,7 +382,7 @@ export function appendScript(src: string | object): Promise<Event> {
 function appendLoadable(type: 'link' | 'script', attributes: object): Promise<Event> {
 	return new Promise((resolve, reject) => {
 		const element = document.createElement(type);
-		for (let attr in attributes) {
+		for (const attr in attributes) {
 			if (Object.prototype.hasOwnProperty.call(attributes, attr)) {
 				element.setAttribute(attr, attributes[attr]);
 			}

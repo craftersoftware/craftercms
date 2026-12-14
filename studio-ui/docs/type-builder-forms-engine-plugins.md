@@ -146,6 +146,8 @@ That locator identifies one implementation file through `/studio/1/plugin/{siteI
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
 
+`pluginId` is optional in the locator (`type`, `name` and `filename` are enough, as in FE1 and the backend). FE2 does not render FE1 controls: a control module that rejects on import, or has no `PluginDescriptor` export, shows an in-place error in its field saying it was built for the previous forms engine and must be migrated. The rest of the form renders and saving stays blocked while the control is unavailable.
+
 ## 3. Plugin identities are not one thing
 
 Keep these identities explicit; examples do not always use the same value:

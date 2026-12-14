@@ -153,6 +153,19 @@ describe('control plugin load failures', () => {
 		);
 	});
 
+	it('importPlugin takes the positional arguments as well as a builder, with and without an id', async () => {
+		// The overloads share one rest-parameter implementation (services/plugin.ts toFileBuilder).
+		const plugin = noIdAs('positional.js');
+		moduleSources.set(buildControlPluginUrl(site, plugin), 'export const something = 1;');
+		await assert.rejects(importPlugin(site, plugin.type, plugin.name, plugin.filename), InvalidPluginDescriptorError);
+		const withIdUrl = buildControlPluginUrl(site, { ...plugin, pluginId: 'org.example.positional' });
+		moduleSources.set(withIdUrl, 'export const something = 1;');
+		await assert.rejects(
+			importPlugin(site, plugin.type, plugin.name, plugin.filename, 'org.example.positional'),
+			InvalidPluginDescriptorError
+		);
+	});
+
 	it('classifies a fetch failure as a generic load failure and the rest as migration', () => {
 		for (const message of [
 			'Failed to fetch dynamically imported module: /x.js',
