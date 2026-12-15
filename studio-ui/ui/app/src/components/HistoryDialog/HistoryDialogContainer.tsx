@@ -115,17 +115,16 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		setAllVersions(null);
 		setPage(0);
 		setSelectedCompareVersions([]);
+		setIsFetching(Boolean(initialItem?.path));
+		setFetchError(null);
 	}
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
 
 	const loadVersions = useCallback(() => {
-		if (!targetPath) {
-			setIsFetching(false);
-			return;
-		}
-		if (!site) return;
+		// The mount effect calls this, so it must not set state synchronously. Callers that start a
+		// new load set isFetching and clear the previous error; mount is covered by the initial state.
+		if (!targetPath || !site) return;
 		fetchSubscriptionRef.current?.unsubscribe();
-		setIsFetching(true);
 		const service$ = isConfig
 			? getConfigurationHistory(site, targetPath, environment, module)
 			: getContentHistory(site, targetPath);
@@ -291,6 +290,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 
 	const executeRevert = (versionNumber: string) => {
 		setIsFetching(true);
+		setFetchError(null);
 		revertSubscriptionRef.current?.unsubscribe();
 		revertSubscriptionRef.current = revertToService(site, path, versionNumber).subscribe({
 			next: () => {
@@ -445,6 +445,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				)
 			)
 			.subscribe(() => {
+				setIsFetching(true);
+				setFetchError(null);
 				loadVersions();
 			});
 		return () => {
@@ -468,7 +470,11 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 						onItemClicked={(nextItem) => {
 							setOpenSelector(false);
 							// If the selected item has changed, we need to reset the versions list.
-							if (nextItem?.path !== selectedItem?.path) setAllVersions(null);
+							if (nextItem?.path !== selectedItem?.path) {
+								setAllVersions(null);
+								setIsFetching(Boolean(nextItem?.path));
+								setFetchError(null);
+							}
 							setSelectedItem(nextItem);
 							setPage(0);
 							setSelectedCompareVersions([]);
