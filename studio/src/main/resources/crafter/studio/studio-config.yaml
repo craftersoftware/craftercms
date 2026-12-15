@@ -660,7 +660,7 @@ studio.db.initializer.createSchemaScriptLocation: crafter/studio/database/create
 # Create database SQL script location
 studio.db.initializer.createDbscriptLocation: crafter/studio/database/createDDL.sql
 # Enable random admin password generation
-studio.db.initializer.randomAdminPassword.enabled: false
+studio.db.initializer.randomAdminPassword.enabled: true
 # Random admin password length
 studio.db.initializer.randomAdminPassword.length: 16
 # Random admin password allowed chars
