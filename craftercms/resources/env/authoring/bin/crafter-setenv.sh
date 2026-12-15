@@ -122,6 +122,18 @@ export CATALINA_TMPDIR=${CATALINA_TMPDIR:="$CRAFTER_TEMP_DIR/tomcat"}
 # -------------------- Git variables --------------------
 export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 
+# Generates a random value on first use and keeps it under $CRAFTER_DATA_DIR/secrets so it is stable across restarts
+# and unique to this installation.
+crafterInstanceSecret() {
+  local secretsDir="$CRAFTER_DATA_DIR/secrets"
+  local secretFile="$secretsDir/$1"
+  if [ ! -s "$secretFile" ]; then
+    mkdir -p "$secretsDir" && chmod 700 "$secretsDir"
+    (umask 077; od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$secretFile")
+  fi
+  cat "$secretFile"
+}
+
 # -------------------- Management tokens ----------------
 # Send these values in the X-Crafter-Management-Token header.
 # Studio, Engine and Deployer management APIs still accept ?token=.
@@ -129,7 +141,7 @@ export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 # Please update these per installation and provide them to the status monitors.
 export STUDIO_MANAGEMENT_TOKEN=${STUDIO_MANAGEMENT_TOKEN:="defaultManagementToken"}
 # Token delivery sends when listing sites from Studio.
-export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
+export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:=$(crafterInstanceSecret studio-site-management-token)}
 export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToken"}
 export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
 
@@ -143,8 +155,8 @@ export CRAFTER_SYSTEM_ENCRYPTION_KEY=${CRAFTER_SYSTEM_ENCRYPTION_KEY:="zEtRii1jW
 export CRAFTER_SYSTEM_ENCRYPTION_SALT=${CRAFTER_SYSTEM_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
 
 # These variables are used to encrypt and decrypt preview tokens shared by Studio and Engine.
-export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:="default_preview_token_key"}
-export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:="default_preview_token_salt"}
+export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:=$(crafterInstanceSecret preview-token-key)}
+export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:=$(crafterInstanceSecret preview-token-salt)}
 
 # -------------------- Configuration variables --------------------
 export CRAFTER_ENVIRONMENT=${CRAFTER_ENVIRONMENT:=default}
