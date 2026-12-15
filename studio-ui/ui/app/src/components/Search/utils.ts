@@ -173,6 +173,8 @@ export interface UseSearchStateHookProps extends Pick<BaseSearchProps, 'onSelect
  */
 export interface OffsetSearchResult extends SearchResult {
 	offset?: number;
+	/** The keywords the response was requested with. */
+	keywords?: string;
 }
 
 export interface UseSearchStateReturn {
@@ -320,7 +322,11 @@ export const useSearchState = ({
 		const requestParameters = prepareSearchParams(searchParameters);
 		search(site, requestParameters).subscribe({
 			next(result) {
-				setSearchResults({ ...result, offset: requestParameters.offset ?? 0 });
+				setSearchResults({
+					...result,
+					offset: requestParameters.offset ?? 0,
+					keywords: requestParameters.keywords ?? ''
+				});
 				setIsFetchingResults(false);
 			},
 			error(error) {

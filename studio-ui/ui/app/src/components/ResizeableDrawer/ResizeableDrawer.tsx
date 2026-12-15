@@ -86,10 +86,11 @@ export function ResizeableDrawer(props: ResizeableDrawerProps) {
 		sxs = {},
 		landmark,
 		landmarkLabel,
+		// Docked sidebars stay persistent. GlobalApp passes temporary below sm so MUI supplies the
+		// backdrop, Escape, focus trap and focus return. Callers that omit it are unchanged.
+		variant = 'persistent',
 		...rest
 	} = props;
-
-	const { ...drawerClasses } = classes;
 
 	const handleMouseMove = useCallback(
 		(e) => {
@@ -181,7 +182,7 @@ export function ResizeableDrawer(props: ResizeableDrawerProps) {
 			open={open}
 			ref={drawerRef}
 			anchor={anchor}
-			variant="persistent"
+			variant={variant}
 			className={[className, classes?.root].filter(Boolean).join(' ')}
 			sx={{
 				flexShrink: 0,

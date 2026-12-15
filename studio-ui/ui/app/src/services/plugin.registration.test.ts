@@ -30,7 +30,8 @@
  * - an asset whose request fails is dropped from the page's dedupe record, so a later registration asks for it again.
  * It also covers how the loaders' ids compare: the ui.xml `id` and the form definition's `pluginId` name the same
  * install when they differ only in surrounding spaces or in `/` versus `.`. Expected asset URLs come from
- * `buildFileUrl`, so the tests hold for either plugin file URL form (query string today, path style with #9656).
+ * `buildFileUrl`, so the tests don't depend on the plugin file URL form. An asset `buildFileUrl` refuses (a `.` or `..`
+ * segment, craftersoftware/craftercms#9656 review L1) is logged and skipped, from a first registration or a repeat.
  */
 
 import assert from 'node:assert/strict';
@@ -44,6 +45,7 @@ import type { ControlProps } from '../components/FormsEngine/types';
 const { buildFileUrl, importPlugin, registerPlugin } = await import('./plugin.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { components, plugins } = await import('../utils/constants.ts');
+const { InvalidPluginFileError } = await import('../utils/pluginErrors.ts');
 const { getRegisteredControlContribution } = await import('../components/FormsEngine/controls/registry.ts');
 const { dataSourceModuleRegistry } = await import('../components/FormsEngine/dataSources/registry.ts');
 
@@ -158,6 +160,20 @@ describe('the same id from the same plugin install (another file or entry of the
 		registerPlugin(plugin, folder(id));
 		assert.equal(appended.length, 2);
 		assert.equal(hrefs()[1], 'https://cdn.example.com/x.js', 'absolute URLs are used as written');
+	});
+
+	// The plugin is registered by then, so one bad asset must not fail the registration (#9656 review L1).
+	it('skips, with a console error, an asset buildFileUrl refuses, also from a repeat, and adds the others', () => {
+		const id = unique('org.example.dot-asset');
+		const error = mock.method(console, 'error', () => {});
+		registerPlugin({ id, stylesheets: ['../a.css', 'a.css'] } as PluginDescriptor, folder(id));
+		registerPlugin({ id, scripts: ['./b.js', 'b.js'] } as PluginDescriptor, folder(id, 'other'));
+		assert.deepEqual(hrefs(), [
+			buildFileUrl({ ...folder(id), file: 'a.css' }),
+			buildFileUrl({ ...folder(id, 'other'), file: 'b.js' })
+		]);
+		assert.equal(error.mock.callCount(), 2);
+		assert.ok(error.mock.calls.every((call) => call.arguments[0] instanceof InvalidPluginFileError));
 	});
 
 	it('adds one element for declarations that produce the same element, and one for each that differs', () => {

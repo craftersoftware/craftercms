@@ -27,7 +27,8 @@ const { createTestIntl } = await import('../../../../test/createTestIntl.mjs');
 const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { atom, createStore, Provider: JotaiProvider } = await import('jotai');
-const { default: SaveCard } = await import('./SaveCard.tsx');
+const { default: SaveCard, ReleaseLockOnCloseControl } = await import('./SaveCard.tsx');
+const { FormValidationAnnouncerContext } = await import('../lib/fieldA11y.ts');
 
 // jsdom has no font loading API. SaveCard listens to it to re-measure the pills.
 Object.defineProperty(document, 'fonts', {
@@ -277,5 +278,97 @@ describe('SaveCard draft option', () => {
 		await click(items[0]);
 		assert.equal(store.get(atoms.saveAsDraft as never), false);
 		assert.deepEqual(onSave, [[false]]);
+	});
+});
+
+describe('ReleaseLockOnCloseControl keep-lock warning', () => {
+	const warning = "Others can't edit it until you release the lock.";
+
+	async function renderLock(initial: boolean) {
+		const releaseLockOnClose = atom(initial);
+		const store = createStore();
+		const announcements: string[] = [];
+		const announce = (message: string) => announcements.push(message);
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		let tick = 0;
+		const tree = () =>
+			React.createElement(
+				RawIntlProvider,
+				{ value: intl as never },
+				React.createElement(
+					JotaiProvider,
+					{ store },
+					React.createElement(
+						FormValidationAnnouncerContext.Provider,
+						{ value: announce },
+						React.createElement('span', { 'data-tick': tick }),
+						React.createElement(ReleaseLockOnCloseControl, { atoms: { releaseLockOnClose } } as never)
+					)
+				)
+			);
+		await act(async () => {
+			root.render(tree());
+		});
+		mounted.push({ unmount: () => root.unmount(), host });
+		return {
+			host,
+			announcements,
+			store,
+			releaseLockOnClose,
+			async update() {
+				tick += 1;
+				await act(async () => {
+					root.render(tree());
+				});
+			}
+		};
+	}
+
+	const note = (host: HTMLElement) => host.querySelector('[role="note"]');
+	const toggle = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+
+	it('is a note and stays quiet when keep-lock is already on', async () => {
+		const { host, announcements, update } = await renderLock(false);
+		assert.equal(note(host)?.getAttribute('role'), 'note');
+		assert.equal(note(host)?.textContent, warning);
+		assert.equal(host.querySelector('[role="status"]'), null);
+		assert.equal(host.querySelector('[role="alert"]'), null);
+		assert.deepEqual(announcements, []);
+		await update();
+		assert.deepEqual(announcements, []);
+	});
+
+	it('speaks the warning only when the author turns keep-lock on', async () => {
+		const { host, announcements, store, releaseLockOnClose } = await renderLock(true);
+		assert.equal(note(host), null);
+		assert.deepEqual(announcements, []);
+		const input = toggle(host);
+		assert.equal(input?.checked, true);
+		await act(async () => {
+			input?.click();
+		});
+		assert.equal(input?.checked, false);
+		assert.equal(note(host)?.getAttribute('role'), 'note');
+		assert.equal(note(host)?.textContent, warning);
+		assert.deepEqual(announcements, [warning]);
+		await act(async () => {
+			input?.click();
+		});
+		assert.equal(note(host), null);
+		assert.deepEqual(announcements, [warning]);
+		await act(async () => {
+			input?.click();
+		});
+		assert.deepEqual(announcements, [warning, warning]);
+		await act(async () => {
+			store.set(releaseLockOnClose, true);
+		});
+		await act(async () => {
+			store.set(releaseLockOnClose, false);
+		});
+		assert.equal(note(host)?.textContent, warning);
+		assert.deepEqual(announcements, [warning, warning]);
 	});
 });
