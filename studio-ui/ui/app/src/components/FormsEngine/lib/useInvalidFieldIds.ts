@@ -32,6 +32,9 @@ const noInvalidFieldIds: string[] = [];
  */
 export function useInvalidFieldIds(entry: StableFormContextProps | null | undefined, parentPath?: string): string[] {
 	const jotai = useJotaiStore();
+	// The server can save a different version of the item (for example, with a new file name). The form then reloads
+	// and gets new atoms on the same entry object. Depending on `entry.atoms` makes this memo pick up the new atoms.
+	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const idsAtom = useMemo(() => invalidFieldIdsAtom(entry, parentPath), [entry, entry?.atoms, parentPath]);
 	const liveIds = useAtomValue(idsAtom);
 	const [ids, setIds] = useState<string[]>([]);
