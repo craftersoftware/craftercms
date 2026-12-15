@@ -261,6 +261,12 @@
     position: absolute;
   }
 
+  .ace_searchbtn_close:hover {
+    background-color: #656565;
+    background-position: 50% 100%;
+    color: white;
+  }
+
   .ace_button {
     margin-left: 2px;
     cursor: pointer;
