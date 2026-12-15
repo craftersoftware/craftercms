@@ -40,12 +40,18 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			}
 
 			const id = payload.id ?? nanoid();
-			if (!state.ids.includes(id)) {
-				state.ids.push(id);
+			// If the requested id is taken, append a random suffix to make it unique.
+			const idTaken = Boolean(state.byId[id]);
+			const instanceId = idTaken ? `${id}:${nanoid()}` : id;
+			// The requested id is the shim key. A second push keeps that key and gets its own id.
+			const legacyKey = payload.legacyKey ?? (payload.id ? id : undefined);
+			if (!state.ids.includes(instanceId)) {
+				state.ids.push(instanceId);
 			}
-			state.byId[id] = {
-				id,
+			state.byId[instanceId] = {
 				...payload,
+				id: instanceId,
+				...(legacyKey ? { legacyKey } : {}),
 				props: {
 					open: true,
 					isMinimized: false,

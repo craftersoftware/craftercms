@@ -35,7 +35,7 @@ import infoGraphic from '../../assets/information.svg';
 import { nnou, nou } from '../../utils/object';
 import { getHostToGuestBus } from '../../utils/subjects';
 import { unlockItem } from '../actions/content';
-import { generateDialogId } from '../../utils/dialogs';
+import { generateDialogId, selectLatestLegacyDialog } from '../../utils/dialogs';
 import type { CodeEditorDialogProps, CodeEditorDialogStateProps } from '../../components/CodeEditorDialog';
 import type { PreviewDialogProps, PreviewDialogStateProps } from '../../components/PreviewDialog';
 import { popDialog, pushDialog, updateDialogState } from '../actions/dialogStack';
@@ -71,8 +71,9 @@ const dialogEpics: CrafterCMSEpic[] = [
 				// form before opening another.
 				let showValidation = false;
 
-				const dialogId = generateDialogId(type);
-				const dialogState = state.dialogStack.byId[dialogId];
+				const fixedId = generateDialogId(type);
+				const dialogState = selectLatestLegacyDialog(state, fixedId);
+				const dialogId = dialogState?.id ?? fixedId;
 
 				if (dialogState) {
 					showValidation = payload.path !== (dialogState.props as CodeEditorDialogStateProps).path;
@@ -117,11 +118,21 @@ const dialogEpics: CrafterCMSEpic[] = [
 				([{ payload }, state]) =>
 					payload.type === 'editor' &&
 					nnou(payload.url) &&
-					nou((state.dialogStack.byId[generateDialogId(showPreviewDialog.type)]?.props as PreviewDialogProps)?.content)
+					nou(
+						(selectLatestLegacyDialog(state, generateDialogId(showPreviewDialog.type))?.props as PreviewDialogProps)
+							?.content
+					)
 			),
 			switchMap(([{ payload }, state]) =>
 				fetchContentXML(state.sites.active, payload.url).pipe(
-					map((content) => updateDialogState({ id: generateDialogId(showPreviewDialog.type), props: { content } }))
+					map((content) =>
+						updateDialogState({
+							id:
+								selectLatestLegacyDialog(state, generateDialogId(showPreviewDialog.type))?.id ??
+								generateDialogId(showPreviewDialog.type),
+							props: { content }
+						})
+					)
 				)
 			)
 		),
@@ -146,15 +157,17 @@ const dialogEpics: CrafterCMSEpic[] = [
 			withLatestFrom(state$),
 			filter(([, state]) => {
 				const username = state.user.username;
-				const codeEditorState = state.dialogStack.byId[generateDialogId(closeCodeEditorDialog.type)]
+				const codeEditorState = selectLatestLegacyDialog(state, generateDialogId(closeCodeEditorDialog.type))
 					?.props as CodeEditorDialogProps;
 				const item = state.content.itemsByPath[codeEditorState?.path];
 				return item?.stateMap.locked && item.lockOwner?.username === username;
 			}),
 			map(([, state]) =>
 				unlockItem({
-					path: (state.dialogStack.byId[generateDialogId(closeCodeEditorDialog.type)]?.props as CodeEditorDialogProps)
-						.path
+					path: (
+						selectLatestLegacyDialog(state, generateDialogId(closeCodeEditorDialog.type))
+							?.props as CodeEditorDialogProps
+					).path
 				})
 			)
 		),

@@ -35,15 +35,23 @@ describe('dialogStack reducer', () => {
 		assert.deepEqual(next, initial);
 	});
 
-	it('does not duplicate an id in state.ids when pushing an already-open id', () => {
+	it('opens another instance when the same shim id is pushed again, keeping each item’s props', () => {
 		let state = reducer(undefined, { type: '@@INIT' });
-		state = reducer(state, pushDialog({ id: 'fixed-id', component: 'craftercms.components.ConfirmDialog', props: {} }));
 		state = reducer(
 			state,
-			pushDialog({ id: 'fixed-id', component: 'craftercms.components.ConfirmDialog', props: { body: 'second' } })
+			pushDialog({ id: 'CONFIRM_DIALOG', component: 'craftercms.components.ConfirmDialog', props: { body: 'first' } })
 		);
-		assert.deepEqual(state.ids, ['fixed-id']);
-		assert.equal((state.byId['fixed-id'].props as { body?: string }).body, 'second');
+		state = reducer(
+			state,
+			pushDialog({ id: 'CONFIRM_DIALOG', component: 'craftercms.components.ConfirmDialog', props: { body: 'second' } })
+		);
+		assert.equal(state.ids.length, 2);
+		assert.equal(state.ids[0], 'CONFIRM_DIALOG');
+		assert.equal(state.ids[1].startsWith('CONFIRM_DIALOG:'), true);
+		assert.equal(state.byId['CONFIRM_DIALOG'].legacyKey, 'CONFIRM_DIALOG');
+		assert.equal(state.byId[state.ids[1]].legacyKey, 'CONFIRM_DIALOG');
+		assert.equal((state.byId['CONFIRM_DIALOG'].props as { body?: string }).body, 'first');
+		assert.equal((state.byId[state.ids[1]].props as { body?: string }).body, 'second');
 	});
 
 	it('does not duplicate an id in state.ids when pushNonDialog reuses an id', () => {

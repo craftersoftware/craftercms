@@ -125,6 +125,8 @@ export interface DialogStackItem<P = unknown> {
 	singletonKey?: string;
 	allowMinimize?: boolean;
 	allowFullScreen?: boolean;
+	/** Fixed shim id (`CONFIRM_DIALOG`, …). Later instances share it while their own `id` is unique. */
+	legacyKey?: string;
 	props: P;
 }
 

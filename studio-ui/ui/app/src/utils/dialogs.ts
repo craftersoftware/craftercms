@@ -14,6 +14,27 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { DialogStackItem } from '../models/GlobalState';
+
 export function generateDialogId(dialogType: string) {
 	return dialogType.replace(/SHOW_|CLOSE_|UPDATE_/g, '');
+}
+
+/**
+ * The newest stack item opened by a shim id. An open instance wins over one that is only fading out.
+ * `id === key` covers an item pushed before `legacyKey` was recorded.
+ */
+export function selectLatestLegacyDialog(
+	state: { dialogStack: { ids: string[]; byId: Record<string, DialogStackItem | undefined> } },
+	key: string
+): DialogStackItem | undefined {
+	let latest: DialogStackItem | undefined;
+	let latestOpen: DialogStackItem | undefined;
+	for (const id of state.dialogStack.ids) {
+		const item = state.dialogStack.byId[id];
+		if (!item || (item.legacyKey !== key && item.id !== key)) continue;
+		latest = item;
+		if ((item.props as { open?: boolean } | undefined)?.open !== false) latestOpen = item;
+	}
+	return latestOpen ?? latest;
 }

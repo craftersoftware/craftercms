@@ -96,13 +96,14 @@ import {
 } from '../actions/dialogs';
 import { map, withLatestFrom } from 'rxjs/operators';
 import { popDialog, pushDialog, updateDialogState, closeDialog } from '../actions/dialogStack';
-import { generateDialogId } from '../../utils/dialogs';
+import { generateDialogId, selectLatestLegacyDialog } from '../../utils/dialogs';
 import { updatePublishingStatus } from '../actions/publishingStatus';
 import { DialogStackItem, GlobalState, StandardAction } from '../../models';
 import { createCallback } from '../../components/GlobalDialogManager/createCallback';
 import type { EnhancedDialogProps } from '../../components/EnhancedDialog';
 import { blockUI, unblockUI } from '../actions/system';
 import { EMPTY } from 'rxjs';
+import { nanoid } from 'nanoid';
 
 const dialogsMap = {
 	[showConfirmDialog.type]: 'craftercms.components.ConfirmDialog',
@@ -186,7 +187,10 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 			),
 			withLatestFrom(state$),
 			map(([{ payload, type }, state]) => {
-				const dialogId = generateDialogId(type);
+				const fixedId = generateDialogId(type);
+				// Code editor stays one instance. Every other show* opens another, including while one is fading out.
+				if (type === showCodeEditorDialog.type && selectLatestLegacyDialog(state, fixedId)) return EMPTY;
+				const dialogId = state.dialogStack.byId[fixedId] ? `${fixedId}:${nanoid()}` : fixedId;
 				const dialogProps: DialogStackItem<EnhancedDialogProps>['props'] = { ...payload };
 				Object.entries((payload as EnhancedDialogProps) ?? {}).forEach(([key, value]) => {
 					if (value?.type) {
@@ -203,12 +207,9 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 					) as typeof actions;
 				});
 
-				const isDialogOpen = Boolean(state.dialogStack.byId[dialogId]);
-				// If showCodeEditorDialog is already open, do not open another one
-				if (type === showCodeEditorDialog.type && isDialogOpen) return EMPTY;
-
 				return pushDialog({
 					id: dialogId,
+					legacyKey: fixedId,
 					component: dialogsMap[type],
 					allowMinimize: allowMinimizeDialogs.includes(type),
 					allowFullScreen: allowFullScreenDialogs.includes(type),
@@ -247,9 +248,10 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				updateDeleteDialog.type
 			),
 			withLatestFrom(state$),
-			map(([{ payload, type }]) => {
+			map(([{ payload, type }, state]) => {
+				const id = selectLatestLegacyDialog(state, generateDialogId(type))?.id ?? generateDialogId(type);
 				return updateDialogState({
-					id: generateDialogId(type),
+					id,
 					props: {
 						...payload
 					}
@@ -294,7 +296,9 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeItemMenu.type
 			),
 			withLatestFrom(state$),
-			map(([{ type }, state]) => closeMappedDialog(state, generateDialogId(type)))
+			map(([{ type }, state]) =>
+				closeMappedDialog(state, selectLatestLegacyDialog(state, generateDialogId(type))?.id ?? generateDialogId(type))
+			)
 		)
 	// endregion
 ] as CrafterCMSEpic[];
