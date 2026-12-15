@@ -261,8 +261,8 @@ studio.configuration.site.defaultGraphqlServerUrl: ^https?://localhost:8080/?
 studio.configuration.site.translation: ${studio.configuration.site.configBasePath}/translation-config.xml
 # Studio management authorization token.
 # Send it in the X-Crafter-Management-Token header. The token query parameter is still accepted.
-# Please update this per installation and provide this token to the status monitors.
-studio.configuration.management.authorizationToken: defaultManagementToken
+# There is no shipped default: management requests are rejected until this is set per installation.
+studio.configuration.management.authorizationToken: ""
 # Studio management token for the site management API.
 # Delivery sends this value in the X-Crafter-Management-Token header when listing sites.
 # Please update this per installation and provide this token to delivery.
