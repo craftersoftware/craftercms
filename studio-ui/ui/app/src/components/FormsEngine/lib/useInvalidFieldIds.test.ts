@@ -15,9 +15,9 @@
  */
 
 /**
- * Render tests for useInvalidFieldIds: the first read applies at once, a validator that never settles
- * can't freeze the alert, later changes wait out the debounce, a rejected plugin validator keeps the last
- * ids, and a new entry or atoms object resets the hook (#9340).
+ * Unit tests for invalidFieldIdsAtom and watchInvalidFieldIds: only invalid, relevant fields are listed, one field edit
+ * re-runs only that field's validation however many fields the form has, a superseded validation can't put a field
+ * back, and callers on the same atoms share one watcher (#9340).
  */
 
 import assert from 'node:assert/strict';

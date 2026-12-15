@@ -14,6 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * Render tests for useInvalidFieldIds: the first read applies at once, a validator that never settles
+ * can't freeze the alert, later changes wait out the debounce, a rejected plugin validator keeps the last
+ * ids, and a new entry or atoms object resets the hook (#9340).
+ */
+
 import '../../../../test/stringListDomSetup.mjs';
 import '../../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
