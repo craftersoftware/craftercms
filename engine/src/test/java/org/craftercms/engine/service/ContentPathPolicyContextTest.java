@@ -117,7 +117,11 @@ public class ContentPathPolicyContextTest {
 			"classpath:crafter/engine/mode/preview/rendering-context.xml"
 		})
 	})
-	@TestPropertySource(properties = {"crafter.engine.extension.base = classpath*:crafter/engine/extension"})
+	@TestPropertySource(properties = {
+		"crafter.engine.extension.base = classpath*:crafter/engine/extension",
+		"crafter.security.preview.token.key = placeholder-preview-key-0123456789abcdef",
+		"crafter.security.preview.token.salt = placeholder-preview-salt"
+	})
 	public static class Preview {
 
 		@Autowired
