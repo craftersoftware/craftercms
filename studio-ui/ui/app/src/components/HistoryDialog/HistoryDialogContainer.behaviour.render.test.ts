@@ -1,0 +1,303 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Each History dialog loads its own item. A response for the previous item must not land after the path changes.
+ * itemReverted refetches that instance. A failed revert opens the error dialog.
+ * History opened without an item is covered by HistoryDialogContainer.noItem.render.test.ts.
+ */
+
+import '../../../test/stringListDomSetup.mjs';
+import '../../../test/registerTsLoader.mjs';
+import assert from 'node:assert/strict';
+import { after, afterEach, before, describe, it } from 'node:test';
+
+const React = await import('react');
+const { act } = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { Provider } = await import('react-redux');
+const { configureStore } = await import('@reduxjs/toolkit');
+const { IntlProvider } = await import('react-intl');
+const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+const { EnhancedDialogContext } = await import('../EnhancedDialog/useEnhancedDialogContext.ts');
+const { HistoryDialogContainer } = await import('./HistoryDialogContainer.tsx');
+const { getHostToHostBus } = await import('../../utils/subjects.ts');
+const { itemReverted } = await import('../../state/actions/system.ts');
+const { showErrorDialog } = await import('../../state/actions/dialogs.ts');
+
+type HistoryItem = {
+	path: string;
+	label: string;
+	systemType: string;
+	mimeType: string;
+	stateMap: { locked: boolean };
+	availableActionsMap: { revert: boolean };
+};
+
+type Release = (status: number, body: unknown) => void;
+
+const held: Array<{ url: string; release: Release }> = [];
+const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
+const theme = createTheme();
+
+class FakeXhr extends EventTarget {
+	status = 200;
+	statusText = 'OK';
+	readyState = 4;
+	responseType = '';
+	response: unknown = null;
+	responseText = '';
+	upload = new EventTarget();
+	url = '';
+	open(_method: string, url: string) {
+		this.url = url;
+	}
+	setRequestHeader() {}
+	getAllResponseHeaders() {
+		return '';
+	}
+	getResponseHeader() {
+		return null;
+	}
+	abort() {}
+	send() {
+		const release: Release = (status, body) => {
+			this.status = status;
+			this.response = body;
+			this.responseText = JSON.stringify(body ?? null);
+			this.dispatchEvent(new Event('load'));
+		};
+		if (this.url.includes('affected_packages')) {
+			release(200, { packages: [] });
+			return;
+		}
+		if (this.url.includes('/revert')) {
+			release(500, { message: 'Revert failed.' });
+			return;
+		}
+		held.push({ url: this.url, release });
+	}
+}
+
+const previousXhr = globalThis.XMLHttpRequest;
+
+before(() => {
+	globalThis.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest;
+});
+
+after(() => {
+	globalThis.XMLHttpRequest = previousXhr;
+});
+
+function requestPath(url: string): string {
+	return new URL(url, 'http://studio.local').searchParams.get('path') ?? '';
+}
+
+function historyBody(path: string, comment: string) {
+	return {
+		items: [
+			{
+				author: null,
+				committer: 'admin',
+				comment,
+				modifiedDate: '2026-01-02T00:00:00.000Z',
+				oldPath: null,
+				path,
+				revertible: true,
+				versionNumber: '2'
+			},
+			{
+				author: null,
+				committer: 'admin',
+				comment: `${comment} older`,
+				modifiedDate: '2026-01-01T00:00:00.000Z',
+				oldPath: null,
+				path,
+				revertible: true,
+				versionNumber: '1'
+			}
+		]
+	};
+}
+
+async function releaseHistory(path: string, comment: string) {
+	const index = held.findIndex((entry) => requestPath(entry.url) === path);
+	assert.notEqual(index, -1, `no history request for ${path}`);
+	const [entry] = held.splice(index, 1);
+	await act(async () => {
+		entry.release(200, historyBody(path, comment));
+	});
+}
+
+function page(path: string, label: string): HistoryItem {
+	return {
+		path,
+		label,
+		systemType: 'page',
+		mimeType: 'application/xml',
+		stateMap: { locked: false },
+		availableActionsMap: { revert: true }
+	};
+}
+
+function createStore(
+	items: HistoryItem[],
+	record?: Array<{
+		type: string;
+		payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
+	}>
+) {
+	const store = configureStore({
+		reducer: (state = {}) => state,
+		preloadedState: {
+			sites: { active: 'editorial' },
+			uiConfig: { locale: { localeCode: 'en-US', dateTimeFormatOptions: { hour12: true } } },
+			content: {
+				itemsByPath: Object.fromEntries(items.map((item) => [item.path, item])),
+				itemsBeingFetchedByPath: {}
+			}
+		},
+		middleware: (getDefaultMiddleware) => getDefaultMiddleware({ serializableCheck: false, immutableCheck: false })
+	});
+	if (record) {
+		const next = store.dispatch;
+		store.dispatch = (action) => {
+			record.push(action);
+			return next(action);
+		};
+	}
+	return store;
+}
+
+function tree(store: ReturnType<typeof createStore>, props: { item?: HistoryItem }) {
+	return React.createElement(
+		Provider,
+		{ store },
+		React.createElement(
+			IntlProvider,
+			{ locale: 'en', messages: {} },
+			React.createElement(
+				ThemeProvider,
+				{ theme },
+				React.createElement(
+					EnhancedDialogContext.Provider,
+					{ value: { open: true, updateSubmittingOrHasPendingChanges() {} } },
+					React.createElement(HistoryDialogContainer, props)
+				)
+			)
+		)
+	);
+}
+
+async function mount(store: ReturnType<typeof createStore>, props: { item?: HistoryItem }) {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const root = createRoot(host);
+	mounted.push({ unmount: () => root.unmount(), host });
+	const render = (next: { item?: HistoryItem }) =>
+		act(async () => {
+			root.render(tree(store, next));
+		});
+	await render(props);
+	return { host, render };
+}
+
+afterEach(async () => {
+	held.splice(0);
+	for (const { unmount, host } of mounted.splice(0)) {
+		await act(async () => unmount());
+		host.remove();
+	}
+});
+
+describe('HistoryDialogContainer per instance', () => {
+	it('loads two instances independently', async () => {
+		const home = page('/site/website/index.xml', 'Home');
+		const about = page('/site/website/about/index.xml', 'About');
+		const store = createStore([home, about]);
+		const first = await mount(store, { item: home });
+		const second = await mount(store, { item: about });
+		await releaseHistory(home.path, 'home-current');
+		await releaseHistory(about.path, 'about-current');
+		assert.equal(first.host.textContent?.includes('home-current'), true);
+		assert.equal(first.host.textContent?.includes('about-current'), false);
+		assert.equal(second.host.textContent?.includes('about-current'), true);
+		assert.equal(second.host.textContent?.includes('home-current'), false);
+	});
+
+	it('ignores a late response from the item that was replaced', async () => {
+		const home = page('/site/website/index.xml', 'Home');
+		const about = page('/site/website/about/index.xml', 'About');
+		const store = createStore([home, about]);
+		const view = await mount(store, { item: home });
+		await view.render({ item: about });
+		await releaseHistory(home.path, 'home-current');
+		assert.equal(view.host.textContent?.includes('home-current'), false);
+		await releaseHistory(about.path, 'about-current');
+		assert.equal(view.host.textContent?.includes('about-current'), true);
+		assert.equal(view.host.textContent?.includes('home-current'), false);
+	});
+
+	it('refetches when itemReverted arrives for its path', async () => {
+		const home = page('/site/website/index.xml', 'Home');
+		const store = createStore([home]);
+		const view = await mount(store, { item: home });
+		await releaseHistory(home.path, 'before-revert');
+		assert.equal(view.host.textContent?.includes('before-revert'), true);
+		await act(async () => {
+			getHostToHostBus().next(itemReverted({ target: home.path }));
+		});
+		await releaseHistory(home.path, 'after-revert');
+		assert.equal(view.host.textContent?.includes('after-revert'), true);
+		assert.equal(view.host.textContent?.includes('before-revert'), false);
+	});
+
+	it('shows the error when revert fails', async () => {
+		const home = page('/site/website/index.xml', 'Home');
+		const actions: Array<{
+			type: string;
+			payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
+		}> = [];
+		const store = createStore([home], actions);
+		const view = await mount(store, { item: home });
+		await releaseHistory(home.path, 'home-current');
+		const options = [...view.host.querySelectorAll('button')].filter(
+			(button) => button.getAttribute('aria-label') === 'Options'
+		);
+		assert.equal(options.length, 2);
+		await act(async () => {
+			options[1].click();
+		});
+		const revertItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+			item.textContent?.includes('this version')
+		);
+		assert.ok(revertItem, 'revert menu item was not shown');
+		await act(async () => {
+			revertItem.click();
+		});
+		const confirm = actions.find(
+			(action) => action.type === 'PUSH_DIALOG' && String(action.payload?.component).includes('ConfirmDialog')
+		);
+		assert.ok(confirm?.payload?.props?.onOk, 'revert confirmation was not opened');
+		await act(async () => {
+			confirm.payload?.props?.onOk?.();
+		});
+		const shown = actions.filter((action) => action.type === showErrorDialog.type);
+		assert.equal(shown.length, 1);
+		assert.equal(shown[0].payload?.error?.message, 'Revert failed.');
+		assert.equal(view.host.querySelector('[role="progressbar"]'), null);
+	});
+});

@@ -14,6 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * A dialog chunk that fails to load shows the failure dialog instead of spinning forever.
+ * Retry mounts the dialog again. Close pops the stack item and runs onClose and onClosed once,
+ * because the dialog never mounted and has no exit transition.
+ */
+
 import '../../../test/stringListDomSetup.mjs';
 import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';

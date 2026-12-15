@@ -16,7 +16,7 @@
 
 /**
  * SHOW_PUBLISHING_STATUS_DIALOG, UPDATE_PUBLISHING_STATUS_DIALOG and CLOSE_PUBLISHING_STATUS_DIALOG share one id.
- * Update and close must change the open Publishing Status item.
+ * Show opens that item. Update and close change it, and close leaves it mounted for the exit transition.
  */
 
 import '../../../test/registerTsLoader.mjs';
@@ -33,7 +33,18 @@ const { generateDialogId } = await import('../../utils/dialogs.ts');
 
 const publishingStatusId = generateDialogId(showPublishingStatusDialog.type);
 
-function createStore() {
+const openPublishingStatus = {
+	id: publishingStatusId,
+	component: 'craftercms.components.PublishingStatusDialog',
+	props: { open: true, isFetching: true }
+};
+
+function createStore(
+	dialogStackState: { ids: string[]; byId: Record<string, unknown> } = {
+		ids: [publishingStatusId],
+		byId: { [publishingStatusId]: openPublishingStatus }
+	}
+) {
 	const epicMiddleware = createEpicMiddleware({
 		dependencies: {
 			getIntl: () => ({ formatMessage: () => '' }),
@@ -45,16 +56,7 @@ function createStore() {
 	const store = configureStore({
 		reducer: { dialogStack },
 		preloadedState: {
-			dialogStack: {
-				ids: [publishingStatusId],
-				byId: {
-					[publishingStatusId]: {
-						id: publishingStatusId,
-						component: 'craftercms.components.PublishingStatusDialog',
-						props: { open: true, isFetching: true }
-					}
-				}
-			}
+			dialogStack: dialogStackState
 		},
 		middleware: (getDefaultMiddleware) =>
 			getDefaultMiddleware({ thunk: false, serializableCheck: false, immutableCheck: false }).concat(epicMiddleware)
@@ -71,6 +73,22 @@ describe('Publishing Status dialog ids', () => {
 		assert.deepEqual(ids, [publishingStatusId]);
 		assert.equal(byId[publishingStatusId].props.isFetching, false);
 		assert.equal(byId[publishingStatusId].props.open, true);
+	});
+
+	it('maps SHOW_PUBLISHING_STATUS_DIALOG onto the shared id, then update and close', () => {
+		const store = createStore({ ids: [], byId: {} });
+		store.dispatch(showPublishingStatusDialog());
+		const opened = store.getState().dialogStack;
+		assert.deepEqual(opened.ids, [publishingStatusId]);
+		assert.equal(opened.byId[publishingStatusId].component, 'craftercms.components.PublishingStatusDialog');
+
+		store.dispatch(updatePublishingStatus({ isFetching: false }));
+		assert.equal(store.getState().dialogStack.byId[publishingStatusId].props.isFetching, false);
+
+		store.dispatch(closePublishingStatusDialog());
+		const closed = store.getState().dialogStack;
+		assert.deepEqual(closed.ids, [publishingStatusId], 'close keeps the item for its exit transition');
+		assert.equal(closed.byId[publishingStatusId].props.open, false);
 	});
 
 	it('closes the open Publishing Status item', () => {
