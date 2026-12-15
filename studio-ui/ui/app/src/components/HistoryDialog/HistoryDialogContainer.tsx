@@ -106,6 +106,16 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const isDiffSupported = ['page', 'component', 'taxonomy'].includes(item?.systemType) || isComparableAsset(item);
 	const [compareMode, setCompareMode] = useState<boolean>(false);
 	const [selectedCompareVersions, setSelectedCompareVersions] = useState<string[]>([]);
+	// UPDATE_HISTORY_DIALOG replaces `item` on the same instance. Follow a new path here so the
+	// previous item's versions, page, and compare selection are not shown under the new props.
+	const [trackedItemPath, setTrackedItemPath] = useState(initialItem?.path);
+	if (initialItem?.path !== trackedItemPath) {
+		setTrackedItemPath(initialItem?.path);
+		setSelectedItem(initialItem);
+		setAllVersions(null);
+		setPage(0);
+		setSelectedCompareVersions([]);
+	}
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
 
 	const loadVersions = useCallback(() => {
