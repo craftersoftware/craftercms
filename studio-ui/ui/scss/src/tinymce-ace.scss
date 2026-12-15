@@ -167,6 +167,17 @@
     white-space: normal;
   }
 
+  .ace_search.left {
+    border-left: 0 none;
+    border-radius: 0px 0px 5px 0px;
+    left: 0;
+  }
+  .ace_search.right {
+    border-radius: 0px 0px 0px 5px;
+    border-right: 0 none;
+    right: 0;
+  }
+
   .ace_search_form,
   .ace_replace_form {
     margin: 0 20px 4px 0;
