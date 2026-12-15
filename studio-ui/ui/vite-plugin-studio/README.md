@@ -214,7 +214,7 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   id. Widget ids should start with their descriptor's id or the plugin id, followed by a dot
   (`org.example.plugin.Panel`), so a widget's plugin shows in `ui.xml` and two plugins can't collide. The build reads
   the keys of `widgets` and reports the ones that start with neither, in one list (the descriptor's `id` is read when
-  it is a string literal, or a top-level `const` holding one; written any other way, such as a call, it may be the very
+  it is a string literal, or a top-level `const` holding one; written any other way, such as a call, or when a spread or a computed key may supply it, it may be the very
   prefix the widgets carry, so the widgets that don't start with the plugin id give a "cannot check" warning instead
   of the list, also with `'error'`); it never renames them, because `ui.xml` (part of the site, not the
   plugin) references widgets by id and the build can't change it, so a renamed widget would no longer match its
