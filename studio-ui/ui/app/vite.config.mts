@@ -31,11 +31,14 @@ function devMain(mode: string): string | undefined {
 }
 
 // VITE_MAIN as a root-relative browser path that is no file, e.g. `/studio/1/plugin/…/main.js`, which the dev server
-// proxies to Studio. The `import(/* @vite-ignore */ VITE_MAIN)` that the static import replaced let the browser fetch it
-// as is, but Vite can't resolve it as the alias target (the dev server only keeps protocol URLs external). This plugin
-// takes the aliased path before Vite's resolver and serves a module that imports it at runtime the same way
-// (craftersoftware/craftercms#9658). It is told apart from `/src/…` and absolute file paths by whether the file
-// exists, so every other form stays on the alias; a mistyped file path then fails in the browser rather than in Vite.
+// proxies to Studio. The `import(/* @vite-ignore */ VITE_MAIN)` that the static import replaced let the browser fetch
+// it as is, but Vite can't resolve it as the alias target (the dev server only keeps protocol URLs external). This
+// plugin takes `studio-main` before Vite's resolver and serves a module that imports the path at runtime the same way
+// (craftersoftware/craftercms#9658). It matches both the `studio-main` specifier main.tsx imports and the aliased
+// path: in Vite 8.3 the alias rewrites the specifier before this plugin sees it (vite:pre-alias runs first), but that
+// is hook order, not API, so accepting both keeps it working if the order changes. A browser path is told apart from
+// `/src/…` and absolute file paths by whether the file exists, so every other form stays on the alias; a mistyped
+// file path then fails in the browser rather than in Vite.
 function studioMainBrowserPath(mode: string): Plugin | false {
   const path = devMain(mode);
   const isBrowserPath =
@@ -49,7 +52,7 @@ function studioMainBrowserPath(mode: string): Plugin | false {
   return {
     name: 'studio:main-browser-path',
     enforce: 'pre',
-    resolveId: (source) => (source === path ? id : null),
+    resolveId: (source) => (source === 'studio-main' || source === path ? id : null),
     // A non-literal specifier, so Vite leaves the import to the browser. Top-level await keeps main.tsx from going on
     // before VITE_MAIN has run, as the static import of main.prod does.
     load: (source) =>
