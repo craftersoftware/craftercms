@@ -33,6 +33,7 @@ import {
 	closeErrorDialog,
 	closeFolderMoveAlertDialog,
 	closeHistoryDialog,
+	closeItemMegaMenu,
 	closeItemMenu,
 	closeNewContentDialog,
 	closePackageDetailsDialog,
@@ -64,6 +65,7 @@ import {
 	showErrorDialog,
 	showFolderMoveAlertDialog,
 	showHistoryDialog,
+	showItemMegaMenu,
 	showItemMenu,
 	showNewContentDialog,
 	showPackageDetailsDialog,
@@ -134,8 +136,7 @@ const dialogsMap = {
 	[showBrokenReferencesDialog.type]: 'craftercms.components.BrokenReferencesDialog',
 	[showRenameAssetDialog.type]: 'craftercms.components.RenameAssetDialog',
 	[showDeleteDialog.type]: 'craftercms.components.DeleteDialog',
-	[showFolderMoveAlertDialog.type]: 'craftercms.components.FolderMoveAlertDialog',
-	[showItemMenu.type]: 'craftercms.components.ItemActionsMenu'
+	[showFolderMoveAlertDialog.type]: 'craftercms.components.FolderMoveAlertDialog'
 };
 
 const allowMinimizeDialogs = [showPreviewDialog.type, showCodeEditorDialog.type, showWidgetDialog.type];
@@ -182,8 +183,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				showBrokenReferencesDialog.type,
 				showRenameAssetDialog.type,
 				showDeleteDialog.type,
-				showFolderMoveAlertDialog.type,
-				showItemMenu.type
+				showFolderMoveAlertDialog.type
 			),
 			withLatestFrom(state$),
 			map(([{ payload, type }, state]) => {
@@ -214,9 +214,6 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 					allowMinimize: allowMinimizeDialogs.includes(type),
 					allowFullScreen: allowFullScreenDialogs.includes(type),
 					props: {
-						...(type === showItemMenu.type
-							? { anchorReference: 'anchorPosition', anchorPosition: { top: 0, left: 0 } }
-							: undefined),
 						onClose: () => store.dispatch(closeMappedDialog(store.getState(), dialogId)),
 						...dialogProps
 					}
@@ -292,15 +289,22 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeBrokenReferencesDialog.type,
 				closeRenameAssetDialog.type,
 				closeDeleteDialog.type,
-				closeFolderMoveAlertDialog.type,
-				closeItemMenu.type
+				closeFolderMoveAlertDialog.type
 			),
 			withLatestFrom(state$),
 			map(([{ type }, state]) =>
 				closeMappedDialog(state, selectLatestLegacyDialog(state, generateDialogId(type))?.id ?? generateDialogId(type))
 			)
-		)
+		),
 	// endregion
+
+	// SHOW_ITEM_MENU and CLOSE_ITEM_MENU are the legacy names of the mega menu actions.
+	// https://github.com/craftersoftware/craftercms/issues/9586
+	(action$) =>
+		action$.pipe(
+			ofType(showItemMenu.type, closeItemMenu.type),
+			map(({ type, payload }) => (type === closeItemMenu.type ? closeItemMegaMenu() : showItemMegaMenu(payload)))
+		)
 ] as CrafterCMSEpic[];
 
 export default showDialogsEpics;

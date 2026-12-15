@@ -4,7 +4,7 @@
 * [GlobalDialogManager]
   * Removed the `minimizedTabs` dialog state slice (`state.dialogs.minimizedTabs`) and the static minimized tabs mount. Minimized dialogs are shown by their own `MinimizedBar`.
   * Removed the `useMinimizeTab` hook and the `pushTab`, `popTab` and `updateTab` actions.
-  * Removed the `history`, `viewVersion`, `compareVersions` and `itemMenu` slices from `state.dialogs`. `SHOW_ITEM_MENU`, `SHOW_HISTORY_DIALOG`, `SHOW_VIEW_VERSION_DIALOG` and `SHOW_COMPARE_VERSIONS_DIALOG` still open their dialogs on the dialog stack.
+  * Removed the `history`, `viewVersion`, `compareVersions` and `itemMenu` slices from `state.dialogs`. `SHOW_HISTORY_DIALOG`, `SHOW_VIEW_VERSION_DIALOG` and `SHOW_COMPARE_VERSIONS_DIALOG` still open their dialogs on the dialog stack. `SHOW_ITEM_MENU` and `CLOSE_ITEM_MENU` are aliases of `SHOW_ITEM_MEGA_MENU` and `CLOSE_ITEM_MEGA_MENU`.
   * Removed `FETCH_CONTENT_VERSION`, `FETCH_CONTENT_VERSION_COMPLETE` and `FETCH_CONTENT_VERSION_FAILED`, and the `FetchContentVersion` type. Dispatching them has no effect. `ViewVersionDialog` loads its own version.
   * `UPDATE_PUBLISHING_STATUS` is now `UPDATE_PUBLISHING_STATUS_DIALOG`, and `HIDE_PUBLISHING_STATUS_DIALOG` is now `CLOSE_PUBLISHING_STATUS_DIALOG`. Dispatching the old types has no effect.
 * [versions] Removed the `versions` state slice (`state.versions`) and its actions and epics in `state/actions/versions.ts` and `state/epics/itemVersions.ts`, including `fetchItemVersions`, `compareBothVersions`, `compareToPreviousVersion`, `revertContent`, `revertToPreviousVersion`, `versionsChangePage`, `versionsChangeLimit`, `versionsChangeItem` and `resetVersionsState`. Only `revertContentComplete` remains.
