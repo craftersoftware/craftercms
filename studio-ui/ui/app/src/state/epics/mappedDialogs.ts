@@ -95,10 +95,10 @@ import {
 	updateWidgetDialog
 } from '../actions/dialogs';
 import { map, withLatestFrom } from 'rxjs/operators';
-import { popDialog, pushDialog, updateDialogState } from '../actions/dialogStack';
+import { popDialog, pushDialog, updateDialogState, closeDialog } from '../actions/dialogStack';
 import { generateDialogId } from '../../utils/dialogs';
 import { updatePublishingStatus } from '../actions/publishingStatus';
-import { DialogStackItem, StandardAction } from '../../models';
+import { DialogStackItem, GlobalState, StandardAction } from '../../models';
 import { createCallback } from '../../components/GlobalDialogManager/createCallback';
 import type { EnhancedDialogProps } from '../../components/EnhancedDialog';
 import { blockUI, unblockUI } from '../actions/system';
@@ -139,6 +139,14 @@ const dialogsMap = {
 
 const allowMinimizeDialogs = [showPreviewDialog.type, showCodeEditorDialog.type, showWidgetDialog.type];
 const allowFullScreenDialogs = [showPreviewDialog.type, showCodeEditorDialog.type];
+
+/** A minimized dialog has no exit transition, so it is removed immediately. Otherwise the exit transition pops it. */
+function closeMappedDialog(state: GlobalState, id: string) {
+	const isMinimized = Boolean(
+		(state.dialogStack.byId[id]?.props as { isMinimized?: boolean } | undefined)?.isMinimized
+	);
+	return isMinimized ? popDialog({ id }) : closeDialog({ id });
+}
 
 const showDialogsEpics: CrafterCMSEpic[] = [
 	// region showDialogs
@@ -208,7 +216,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 						...(type === showItemMenu.type
 							? { anchorReference: 'anchorPosition', anchorPosition: { top: 0, left: 0 } }
 							: undefined),
-						onClose: () => store.dispatch(popDialog({ id: dialogId })),
+						onClose: () => store.dispatch(closeMappedDialog(store.getState(), dialogId)),
 						...dialogProps
 					}
 				});
@@ -286,9 +294,7 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeItemMenu.type
 			),
 			withLatestFrom(state$),
-			map(([{ type }]) => {
-				return popDialog({ id: generateDialogId(type) });
-			})
+			map(([{ type }, state]) => closeMappedDialog(state, generateDialogId(type)))
 		)
 	// endregion
 ] as CrafterCMSEpic[];
