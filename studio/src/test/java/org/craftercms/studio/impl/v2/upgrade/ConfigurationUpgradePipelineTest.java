@@ -236,7 +236,7 @@ public class ConfigurationUpgradePipelineTest {
 		for (String blueprint : BLUEPRINTS) {
 			String upgraded = upgrade(PERMISSION_MAPPINGS, blueprint);
 			String shipped = read(shippedPath(PERMISSION_MAPPINGS, blueprint));
-			assertEquals(PERMISSION_MAPPINGS + " " + blueprint, permissions(shipped), permissions(upgraded));
+			assertEquals(PERMISSION_MAPPINGS + " " + blueprint, keptPublish(permissions(shipped)), permissions(upgraded));
 			assertEquals(PERMISSION_MAPPINGS + " " + blueprint, version(shipped), version(upgraded));
 		}
 	}
@@ -506,6 +506,16 @@ public class ConfigurationUpgradePipelineTest {
 		UpgradePipeline<String> pipeline = factory.getPipeline(context);
 		pipeline.execute(context);
 		return versions;
+	}
+
+	/**
+	 * The 4.x defaults give publish to the developer and reviewer roles, which the upgrade keeps as publish_request
+	 * and publish_review. The 5.0 defaults only give developers publish_request and reviewers publish_review.
+	 */
+	private static Map<String, Map<String, TreeSet<String>>> keptPublish(Map<String, Map<String, TreeSet<String>>> shipped) {
+		shipped.get("developer").get(".*").add("publish_review");
+		shipped.get("reviewer").get(".*").add("publish_request");
+		return shipped;
 	}
 
 	/**

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="site-publisher">
+        <!-- 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. -->
+        <rule regex="/site/.*|/static-assets.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>content_create</permission>
+                <permission>folder_create</permission>
+                <permission>content_copy</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="^/site/(?!website/index\.xml)(.*)|/static-assets.*">
+            <allowed-permissions>
+                <permission>content_delete</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>s3_write</permission>
+                <permission>webdav_write</permission>
+                <permission>read_configuration</permission>
+                <permission>publish_get_queue</permission>
+                <permission>publish_cancel</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>s3_read</permission>
+                <permission>webdav_read</permission>
+                <permission>list_plugins</permission>
+                <permission>get_children</permission>
+                <permission>publish_status</permission>
+                <permission>content_read</permission>
+                <permission>content_search</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="site-only-publisher">
+        <!-- 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. -->
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>
