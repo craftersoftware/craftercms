@@ -528,7 +528,7 @@ export function isEmptyValue(field: ContentTypeField, currentValue: unknown): bo
 
 /**
  * Whether `value` is empty for this control, for the required marker and the host required check.
- * A checkbox is empty until it is checked (`false` is unchecked, not a filled value).
+ * A checkbox (and `forcehttps`) is empty until it is checked (`false` is unchecked, not a filled value).
  * An RTE is empty when {@link measureRteValue} finds no text, so markup such as `<p></p>` counts as empty.
  * Every other control uses {@link isEmptyValue}.
  */

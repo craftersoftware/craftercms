@@ -31,7 +31,9 @@ import type { ContentTypeField } from '../../../models/ContentType';
 import type ContentType from '../../../models/ContentType';
 import type { FieldValidityMessage } from './validators.ts';
 
-const { validateFieldValue } = await import('./validators.ts');
+const { isFieldValueEmpty, validateFieldValue } = await import('./validators.ts');
+const { default: forceHttpsDescriptor } =
+	await import('../../ContentTypeManagement/descriptors/controls/forceHttps.ts');
 
 const meta = { siteId: 'editorial', itemMeta: { path: '/site/website/index.xml' } };
 
@@ -124,6 +126,22 @@ describe('built-in validators on the new signature', () => {
 		assert.equal(result.messages.length, 1);
 		assert.deepEqual(texts(result.messages), ['This checkbox must be checked.']);
 		assert.equal((await validateFieldValue(required, true, meta)).isValid, true);
+	});
+
+	it('forcehttps: empty until checked, required fails when unchecked and passes when checked', async () => {
+		const required = field('forcehttps', 'force-https', { required: true });
+		const optional = field('forcehttps', 'force-https');
+
+		assert.equal(isFieldValueEmpty(optional, false), true);
+		assert.equal(isFieldValueEmpty(optional, undefined), true);
+		assert.equal(isFieldValueEmpty(optional, true), false);
+
+		assert.equal((await validateFieldValue(required, false, meta)).isValid, false);
+		assert.equal((await validateFieldValue(required, undefined, meta)).isValid, false);
+		assert.equal((await validateFieldValue(required, true, meta)).isValid, true);
+		assert.equal((await validateFieldValue(optional, false, meta)).isValid, true);
+
+		assert.equal(forceHttpsDescriptor.fields.id.defaultValue, 'force-https');
 	});
 
 	it('required RTE with empty markup fails once, as required', async () => {
