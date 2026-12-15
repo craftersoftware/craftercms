@@ -59,6 +59,7 @@ import { useEnhancedDialogContext } from '../EnhancedDialog';
 import { createLookupTable } from '../../utils/object';
 import { ApiResponse, ContentItem } from '../../models';
 import { Subscription } from 'rxjs';
+import EmptyState from '../EmptyState';
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const {
@@ -85,7 +86,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const revertSubscriptionRef = useRef<Subscription>(null);
 
 	const [allVersions, setAllVersions] = useState<ItemHistoryEntry[]>(null);
-	const [isFetching, setIsFetching] = useState<boolean>(true);
+	const [isFetching, setIsFetching] = useState<boolean>(Boolean(initialItem?.path));
 	const [fetchError, setFetchError] = useState<ApiResponse>(null);
 	const [page, setPage] = useState<number>(0);
 	const [limit, setLimit] = useState<number>(10);
@@ -107,7 +108,11 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
 
 	const loadVersions = useCallback(() => {
-		if (!site || !targetPath) return;
+		if (!targetPath) {
+			setIsFetching(false);
+			return;
+		}
+		if (!site) return;
 		fetchSubscriptionRef.current?.unsubscribe();
 		setIsFetching(true);
 		const service$ = isConfig
@@ -474,6 +479,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				<ErrorBoundary>
 					{isFetching ? (
 						<LoadingState />
+					) : !targetPath ? (
+						<EmptyState title={<FormattedMessage defaultMessage="Select an item to view its history." />} />
 					) : (
 						versions && (
 							<VersionList
