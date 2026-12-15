@@ -102,8 +102,26 @@ export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
 export CRAFTER_ENCRYPTION_SALT=${CRAFTER_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
 
 # These variables are used to encrypt and decrypt preview tokens shared by Studio and Engine.
-export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:="default_preview_token_key"}
-export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:="default_preview_token_salt"}
+# Set both to unique random values for this installation (key: at least 32 characters, salt: at least 16).
+# When they are not set, a random key and salt are generated once and kept in CRAFTER_PREVIEW_TOKEN_FILE.
+export CRAFTER_PREVIEW_TOKEN_FILE=${CRAFTER_PREVIEW_TOKEN_FILE:="$CRAFTER_DATA_DIR/security/preview-token"}
+if [ -z "$CRAFTER_PREVIEW_TOKEN_KEY" ] || [ -z "$CRAFTER_PREVIEW_TOKEN_SALT" ]; then
+  if [ ! -s "$CRAFTER_PREVIEW_TOKEN_FILE" ]; then
+    crafter_preview_token_tmp="$CRAFTER_PREVIEW_TOKEN_FILE.$$"
+    if mkdir -p "$(dirname "$CRAFTER_PREVIEW_TOKEN_FILE")" 2>/dev/null && \
+       (umask 077 && { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; echo; \
+       od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; echo; } > "$crafter_preview_token_tmp") 2>/dev/null; then
+      # ln fails if another process created the file first, so concurrent starts agree on one key
+      ln "$crafter_preview_token_tmp" "$CRAFTER_PREVIEW_TOKEN_FILE" 2>/dev/null
+    fi
+    rm -f "$crafter_preview_token_tmp"
+    unset crafter_preview_token_tmp
+  fi
+  if [ -s "$CRAFTER_PREVIEW_TOKEN_FILE" ]; then
+    export CRAFTER_PREVIEW_TOKEN_KEY="${CRAFTER_PREVIEW_TOKEN_KEY:-$(sed -n 1p "$CRAFTER_PREVIEW_TOKEN_FILE")}"
+    export CRAFTER_PREVIEW_TOKEN_SALT="${CRAFTER_PREVIEW_TOKEN_SALT:-$(sed -n 2p "$CRAFTER_PREVIEW_TOKEN_FILE")}"
+  fi
+fi
 
 # -------------------- Configuration variables --------------------
 export CRAFTER_ENVIRONMENT=${CRAFTER_ENVIRONMENT:=default}

@@ -1081,7 +1081,8 @@
 		<constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.encryption.salt')}"/>
 	</bean>
 
-	<bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.PbkAesTextEncryptor">
+	<bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.RequiredSecretTextEncryptor">
+		<constructor-arg name="name" value="preview token"/>
 		<constructor-arg name="password" value="#{studioConfiguration.getProperty('studio.security.preview.token.key')}"/>
 		<constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.preview.token.salt')}"/>
 		<constructor-arg name="noEncodePrefix" value="#{studioConfiguration.getProperty('studio.security.preview.token.prefix')}"/>
