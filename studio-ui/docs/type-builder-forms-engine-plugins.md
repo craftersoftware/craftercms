@@ -142,9 +142,11 @@ Legacy FE plugins (FE1, removed in [#9197](https://github.com/craftersoftware/cr
 </plugin>
 ```
 
-That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file`.
+That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id). A locator whose `siteId`, `pluginId`, `type` or `name` is `.` or `..`, or whose file path has such a segment, is refused (`InvalidPluginFileError`): the browser would resolve those as path navigation before sending the request. Loaders treat it as a failed load (generic load error, save blocked).
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
+
+`pluginId` is optional in the locator (`type`, `name` and `filename` are enough, as in FE1 and the backend). FE2 does not render FE1 controls: a control module that rejects on import, or has no `PluginDescriptor` export, shows an in-place error in its field saying it was built for the previous forms engine and must be migrated. The rest of the form renders and saving stays blocked while the control is unavailable.
 
 ## 3. Plugin identities are not one thing
 
