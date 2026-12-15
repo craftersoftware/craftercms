@@ -54,6 +54,10 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 	private readonly warned = new Set<string>();
 	private iconLoaders: IconLoaders | undefined;
 	private iconLoadersPromise: Promise<IconLoaders> | undefined;
+	// The current table load as seen by `resolves()`: settles (never rejects) with it, and `iconLoadFailed` is set when
+	// it rejected. Both are replaced when a new load starts.
+	private iconLoadersSettled: Promise<void> | undefined;
+	private iconLoadFailed = false;
 
 	constructor({ loadIconLoaders = () => import('../env/iconLoaders'), createMissingIcon }: ComponentRegistryOptions) {
 		super();
@@ -91,11 +95,20 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 	 * a `plugin` descriptor loads its plugin for any id the registry doesn't resolve, including an icon-shaped id that
 	 * is not in the table, while table icons keep taking precedence over the plugin, as they did when they were
 	 * registered eagerly (craftersoftware/craftercms#9658, W11).
+	 *
+	 * A failed table load counts as "not resolved": the promise settles rather than rejects (a rejection passed to
+	 * `use()` would go to the error boundary and skip the plugin), and the answer is `false` until a new load starts,
+	 * so Widget falls back to the plugin or its "Plugin load failed" state. `resolves()` doesn't start that new load
+	 * itself, or every render after a failure would refetch the chunk; the next `get()` of an icon id does, as before.
 	 */
 	resolves(id: string): boolean | Promise<unknown> {
 		if (super.has(id)) return true;
 		if (!isIconId(id)) return false;
-		return this.iconLoaders ? Object.hasOwn(this.iconLoaders, id) : this.getIconLoaders();
+		if (this.iconLoaders) return Object.hasOwn(this.iconLoaders, id);
+		if (this.iconLoadFailed) return false;
+		this.getIconLoaders();
+		// Set by getIconLoaders() together with the load it starts or already has.
+		return this.iconLoadersSettled as Promise<void>;
 	}
 
 	/**
@@ -109,13 +122,23 @@ export class ComponentRegistry extends Map<string, WidgetRecord> {
 
 	private getIconLoaders(): Promise<IconLoaders> {
 		// One promise shared by all the first `get()` callers. Cleared on failure so a later render can retry.
-		return (this.iconLoadersPromise ??= this.loadIconLoaders().then(
-			(module) => (this.iconLoaders = module.default),
-			(error) => {
-				this.iconLoadersPromise = undefined;
-				throw error;
-			}
-		));
+		if (!this.iconLoadersPromise) {
+			this.iconLoadFailed = false;
+			this.iconLoadersPromise = this.loadIconLoaders().then(
+				(module) => (this.iconLoaders = module.default),
+				(error) => {
+					this.iconLoadersPromise = undefined;
+					this.iconLoadFailed = true;
+					throw error;
+				}
+			);
+			// One object per load, so React's `use()` sees the same promise on every render while it is pending.
+			this.iconLoadersSettled = this.iconLoadersPromise.then(
+				() => undefined,
+				() => undefined
+			);
+		}
+		return this.iconLoadersPromise;
 	}
 
 	private async loadIcon(id: string): Promise<IconModule> {

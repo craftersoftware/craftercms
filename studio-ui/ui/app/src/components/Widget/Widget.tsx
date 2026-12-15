@@ -70,7 +70,8 @@ const Widget = memo<WidgetProps>(function (props) {
 	// A widget with a plugin descriptor loads the plugin for any id the registry doesn't resolve, including an
 	// icon-shaped id that is not in the icon table; a table icon still wins over the plugin. Without a plugin, `get()`
 	// is used as is, so an unknown icon id renders the missing-icon fallback. Before the icon table has loaded, the
-	// answer for an icon-shaped id is the pending load: wait for it and render again (see ComponentRegistry.resolves).
+	// answer for an icon-shaped id is the pending load: wait for it and render again. If the table fails to load, the
+	// id counts as not resolved, so the plugin is tried (see ComponentRegistry.resolves).
 	const resolves = plugin ? components.resolves(id) : true;
 	if (resolves instanceof Promise) {
 		return (

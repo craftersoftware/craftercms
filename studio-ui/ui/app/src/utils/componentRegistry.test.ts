@@ -224,6 +224,28 @@ describe('ComponentRegistry', () => {
 			assert.equal(registry.resolves('@mui/icons-material/NopeRounded'), false);
 			assert.equal(loads(), 1);
 		});
+
+		// Widget passes the promise to use(): a rejection would skip the widget's plugin for the error boundary (#9658 W11).
+		it('settles instead of rejecting when the table fails to load, then answers false until get() retries', async () => {
+			let loads = 0;
+			const registry = new ComponentRegistry({
+				createMissingIcon,
+				loadIconLoaders: async () => {
+					if (++loads === 1) throw new Error('chunk failed');
+					return { default: loaders };
+				}
+			});
+			const id = '@mui/icons-material/AbcRounded';
+			const pending = registry.resolves(id);
+			assert.ok(pending instanceof Promise);
+			assert.equal(registry.resolves(id), pending);
+			await pending;
+			assert.equal(registry.resolves(id), false);
+			assert.equal(loads, 1);
+			assert.equal(await settle(registry.get(id)), AbcIcon);
+			assert.equal(registry.resolves(id), true);
+			assert.equal(loads, 2);
+		});
 	});
 
 	describe('explicit registration of an icon id', () => {
