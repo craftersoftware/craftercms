@@ -35,6 +35,7 @@ import type PluginDescriptor from '../models/PluginDescriptor';
 const { buildFileUrl, ensureLegacyGlobalFor, fetchPluginStamp, forgetPluginStamps, importPlugin, registerPlugin } =
 	await import('./plugin.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
+const { InvalidPluginDescriptorError, InvalidPluginFileError } = await import('../utils/pluginErrors.ts');
 const { plugins } = await import('../utils/constants.ts');
 
 // Studio's dev mode (which the test loader switches on) prefixes plugin URLs with the page's origin.
@@ -157,6 +158,14 @@ describe('fetchPluginStamp', () => {
 	it('is unstamped when the request fails', async () => {
 		respondWith(() => Promise.reject(new TypeError('Failed to fetch')));
 		assert.equal(await fetchPluginStamp(entry()), undefined);
+	});
+
+	// A locator with a . or .. segment is refused by buildFileUrl (craftersoftware/craftercms#9656 review L1). Plugin
+	// Management handles no rejection from fetchPluginStamp, so it is unstamped, and nothing is requested.
+	it('is unstamped, without a request, when buildFileUrl refuses the locator', async () => {
+		const fetchMock = respondWith(() => Response.json(stamp));
+		assert.equal(await fetchPluginStamp({ ...entry(), name: '..' }), undefined);
+		assert.equal(fetchMock.mock.callCount(), 0);
 	});
 
 	it('asks once per entry file, also when the manifest is missing', async () => {
@@ -463,6 +472,25 @@ describe('importPlugin', () => {
 		await Promise.allSettled([importPlugin(source), importPlugin(source)]);
 		assert.equal(links.length, 1);
 		assert.equal(links[0].removed, true);
+	});
+
+	// #9656 (review L1): the bundle URL is built first, so a refused locator rejects with InvalidPluginFileError before
+	// the manifest is requested or the bundle preloaded.
+	it('rejects a refused locator before fetching the manifest or preloading', async () => {
+		const { importModule } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: Promise.resolve(Response.json(stamp)),
+			module: undefined
+		});
+		await assert.rejects(importPlugin({ ...entry(), file: '../x.js' }), InvalidPluginFileError);
+		assert.deepEqual(events, []);
+		assert.equal(importModule.mock.callCount(), 0);
+	});
+
+	// The error class #9656 gives a file that loads but isn't a Studio plugin (the FE2 control loader tells it apart).
+	it('rejects a file that exports no descriptor with a string id with InvalidPluginDescriptorError', async () => {
+		setUp({ legacyGlobalLoaded: true, manifest: Promise.resolve(Response.json(stamp)), module: { default: {} } });
+		await assert.rejects(importPlugin(entry()), InvalidPluginDescriptorError);
 	});
 
 	it('gives the mismatch notice once the version is known', async () => {

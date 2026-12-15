@@ -317,6 +317,7 @@ export function useSaveForm(props: UseSaveFormProps) {
 						return true;
 					}
 					const affected = collectAffectedPluginControlFields(
+						siteId,
 						fieldsForPluginPreload,
 						pluginPreloadFailures,
 						currentValues,
