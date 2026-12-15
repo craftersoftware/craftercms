@@ -24,6 +24,7 @@ import ErrorState from '../ErrorState';
 import { isValidElementType } from 'react-is';
 import WidgetDescriptor from '../../models/WidgetDescriptor';
 import NonReactWidgetRecord from '../../models/NonReactWidgetRecord';
+import { InvalidPluginFileError } from '../../utils/pluginErrors';
 
 export interface WidgetProps extends WidgetDescriptor {
 	/** Props applied to all widgets; supersedes widget props. */
@@ -89,7 +90,16 @@ const Widget = memo<WidgetProps>(function (props) {
 		);
 	} else {
 		let Component;
-		const fileUrl = buildFileUrl(plugin);
+		let fileUrl: string;
+		try {
+			fileUrl = buildFileUrl(plugin);
+		} catch (error) {
+			// A plugin buildFileUrl refuses (a `.` / `..` value, #9656 review L1 on #9672) still needs a cache key, and
+			// throwing during render would take down the widget's whole subtree. Its importPlugin rejects with the same
+			// InvalidPluginFileError, so the lazy component below renders the usual "Plugin load failed" state.
+			if (!(error instanceof InvalidPluginFileError)) throw error;
+			fileUrl = `invalid-plugin-file:${JSON.stringify(plugin)}`;
+		}
 		if (fileUrl in cache) {
 			Component = cache[fileUrl];
 		} else {

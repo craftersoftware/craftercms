@@ -25,3 +25,25 @@ export class InvalidPluginDescriptorError extends Error {
 		this.name = 'InvalidPluginDescriptorError';
 	}
 }
+
+/**
+ * A plugin file locator has a value that would be a dot-segment (`.` or `..`) in the plugin file URL, so
+ * `buildFileUrl` refuses to build it. `encodeURIComponent` leaves `.` and `..` unchanged, and URL parsing treats
+ * them (and `%2e` / `%2e%2e`) as path navigation, so the browser would collapse them before sending the request and
+ * the URL could point outside `/studio/1/plugin/{site}/file/{id}/`, where the server-side containment of the plugin
+ * file route never sees it. Callers that load plugins treat it as a failed load (see `importPlugin`).
+ * See craftersoftware/craftercms#9656 (W10), review finding L1 on #9672.
+ */
+export class InvalidPluginFileError extends Error {
+	/**
+	 * @param part the locator value that was refused (`site`, `id`, `type`, `name` or `file`)
+	 * @param value the refused value (the whole path, for `file`)
+	 */
+	constructor(part: string, value: string) {
+		super(
+			`Plugin file ${part} "${value}" is not allowed: "." and ".." can't be a plugin file URL segment, the browser ` +
+				`would resolve them as path navigation and the URL could point outside the plugin's files.`
+		);
+		this.name = 'InvalidPluginFileError';
+	}
+}

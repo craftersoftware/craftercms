@@ -18,7 +18,9 @@
  * Control plugin entries without a `pluginId` (#9656, W10) and the reason a control fails to load:
  * - preload discovers them and maps their failures back to the field, keyed on the plugin file URL (`_` form);
  * - an import that rejects, or a module with no PluginDescriptor export, resolves to the load-error placeholder with
- *   the "migrate" reason and a console line that names the URL, while a fetch failure stays a generic load failure.
+ *   the "migrate" reason and a console line that names the URL, while a fetch failure stays a generic load failure;
+ * - a locator buildFileUrl refuses (a `..` value, review finding L1 on #9672) doesn't throw out of collect, preload or
+ *   render: it is a preload failure and resolves to the placeholder with the generic load reason.
  * Plugin modules are virtual modules that module hooks serve for the plugin file URLs, so the real `importPlugin`
  * and `loadControlPluginModule` run.
  */
@@ -54,10 +56,11 @@ const {
 	buildControlPluginUrl,
 	collectAffectedPluginControlFields,
 	collectControlPluginLocators,
-	loadControlPluginModule
+	loadControlPluginModule,
+	preloadControlPluginsForFields
 } = await import('./controlPluginLoader.ts');
 const { importPlugin } = await import('../../../services/plugin.ts');
-const { InvalidPluginDescriptorError } = await import('../../../utils/pluginErrors.ts');
+const { InvalidPluginDescriptorError, InvalidPluginFileError } = await import('../../../utils/pluginErrors.ts');
 
 const site = 'editorial';
 const noId: FormDefinitionPlugin = { type: 'control', name: 'legacy', filename: 'index.js' };
@@ -154,16 +157,37 @@ describe('control plugin load failures', () => {
 	});
 
 	it('importPlugin takes the positional arguments as well as a builder, with and without an id', async () => {
-		// The overloads share one rest-parameter implementation (services/plugin.ts toFileBuilder).
+		// The overloads share one rest-parameter implementation (services/plugin.ts toFileBuilder). Both fixtures lack a
+		// descriptor, so the URL in the error is what tells which file each call imported: a five-argument call that
+		// dropped the id would import the no-id file again (#9672 review N1 / CodeRabbit nitpick).
 		const plugin = noIdAs('positional.js');
-		moduleSources.set(buildControlPluginUrl(site, plugin), 'export const something = 1;');
-		await assert.rejects(importPlugin(site, plugin.type, plugin.name, plugin.filename), InvalidPluginDescriptorError);
+		const noIdUrl = buildControlPluginUrl(site, plugin);
 		const withIdUrl = buildControlPluginUrl(site, { ...plugin, pluginId: 'org.example.positional' });
+		moduleSources.set(noIdUrl, 'export const something = 1;');
 		moduleSources.set(withIdUrl, 'export const something = 1;');
+		const importedFrom = (url: string) => (error: unknown) =>
+			error instanceof InvalidPluginDescriptorError && error.message.includes(`"${url}"`);
+		await assert.rejects(importPlugin(site, plugin.type, plugin.name, plugin.filename), importedFrom(noIdUrl));
 		await assert.rejects(
 			importPlugin(site, plugin.type, plugin.name, plugin.filename, 'org.example.positional'),
-			InvalidPluginDescriptorError
+			importedFrom(withIdUrl)
 		);
+	});
+
+	// buildFileUrl refuses the locator, and collect, preload and render key on it synchronously (#9672 review L1).
+	it('turns a locator with a .. value into a preload failure and the generic load error, without throwing', async () => {
+		const plugin = { ...noId, name: '..' };
+		const fields = [field('a_s', plugin)];
+		assert.deepEqual(collectControlPluginLocators(site, fields), [plugin]);
+		const failures = await preloadControlPluginsForFields(site, fields);
+		assert.equal(failures.length, 1);
+		assert.ok(failures[0].reason instanceof InvalidPluginFileError);
+		assert.deepEqual(collectAffectedPluginControlFields(site, fields, failures), [
+			{ fieldId: 'a_s', fieldName: 'a_s' }
+		]);
+		const loaded = await loadControlPluginModule(site, plugin, 'dots', ErrorPlaceholder as never);
+		assert.equal(errorKindOf(loaded), 'load');
+		assert.equal(loaded.url, failures[0].url);
 	});
 
 	it('classifies a fetch failure as a generic load failure and the rest as migration', () => {
@@ -177,5 +201,6 @@ describe('control plugin load failures', () => {
 		assert.equal(classifyControlPluginImportFailure(new TypeError('x is not a function')), 'migration');
 		assert.equal(classifyControlPluginImportFailure(new SyntaxError('Unexpected token')), 'migration');
 		assert.equal(classifyControlPluginImportFailure(new InvalidPluginDescriptorError('/x.js')), 'migration');
+		assert.equal(classifyControlPluginImportFailure(new InvalidPluginFileError('name', '..')), 'load');
 	});
 });

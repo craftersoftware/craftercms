@@ -142,7 +142,7 @@ Legacy FE plugins (FE1, removed in [#9197](https://github.com/craftersoftware/cr
 </plugin>
 ```
 
-That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id).
+That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id). A locator whose `siteId`, `pluginId`, `type` or `name` is `.` or `..`, or whose file path has such a segment, is refused (`InvalidPluginFileError`): the browser would resolve those as path navigation before sending the request. Loaders treat it as a failed load (generic load error, save blocked).
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
 

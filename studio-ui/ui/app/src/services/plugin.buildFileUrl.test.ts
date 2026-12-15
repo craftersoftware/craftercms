@@ -19,13 +19,17 @@
  * (`/studio/1/plugin/{site}/file/{id|_}/{type}/{name}/{file path}`) so the relative references of a file (module
  * imports, CSS assets) resolve against the file's own folder. Checks the format for every overload, `_` for plugins
  * without an id, the default file, the encoding of each segment and that nothing is left in a query string.
+ * Also checks that values the browser would resolve as path navigation (a bare `.` / `..`, or such a segment in the
+ * file path) are refused with InvalidPluginFileError, and that importFile / importPlugin reject for them instead of
+ * throwing (review finding L1 on #9672).
  */
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 
-const { buildFileUrl, createFileBuilder } = await import('./plugin.ts');
+const { buildFileUrl, createFileBuilder, importFile, importPlugin } = await import('./plugin.ts');
+const { InvalidPluginFileError } = await import('../utils/pluginErrors.ts');
 
 describe('buildFileUrl', () => {
 	it('builds the path form from a plugin id and a file', () => {
@@ -104,6 +108,36 @@ describe('buildFileUrl', () => {
 		assert.equal(
 			buildFileUrl('a/b', '../x', 'c?d', 'index.js', 'e/f'),
 			'/studio/1/plugin/a%2Fb/file/e%2Ff/..%2Fx/c%3Fd/index.js'
+		);
+	});
+
+	// `encodeURIComponent('..')` is `..`, and the browser resolves `.` / `..` segments (and their `%2e` forms) before
+	// sending the request, so these would leave `/file/{id}/` without the server ever seeing it (#9672 review L1).
+	it('refuses values and file segments that are . or ..', () => {
+		const valid = ['editorial', 'control', 'my-control', 'index.js', 'org.acme.plugin'] as const;
+		for (const position of [0, 1, 2, 4]) {
+			for (const dots of ['.', '..']) {
+				const args = [...valid] as [string, string, string, string, string];
+				args[position] = dots;
+				assert.throws(() => buildFileUrl(...args), InvalidPluginFileError, `position ${position} = "${dots}"`);
+			}
+		}
+		for (const file of ['..', '.', '../index.js', '../../shared.mjs', 'dist/../index.js', './index.js', 'dist/.']) {
+			assert.throws(() => buildFileUrl('editorial', 'control', 'my-control', file), InvalidPluginFileError, file);
+		}
+		// Only whole segments are dot-segments: dots inside a name are fine.
+		assert.equal(
+			buildFileUrl('editorial', 'control', 'my..control', '.well/...js', 'org.acme.plugin'),
+			'/studio/1/plugin/editorial/file/org.acme.plugin/control/my..control/.well/...js'
+		);
+	});
+
+	// Their callers handle a failed load as a rejection (dataSources/loader, controlPluginLoader, Widget, useImportFile).
+	it('makes importFile and importPlugin reject, not throw, for a refused value', async () => {
+		await assert.rejects(importFile('editorial', 'control', '..'), InvalidPluginFileError);
+		await assert.rejects(
+			importPlugin({ site: 'editorial', type: 'control', name: 'x', file: '../x.js' }),
+			InvalidPluginFileError
 		);
 	});
 

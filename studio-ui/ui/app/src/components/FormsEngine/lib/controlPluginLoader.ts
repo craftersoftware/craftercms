@@ -21,7 +21,7 @@ import type { ContentTypeField, FormDefinitionPlugin } from '../../../models/Con
 import type PluginDescriptor from '../../../models/PluginDescriptor';
 import type LookupTable from '../../../models/LookupTable';
 import { buildFileUrl, importPlugin } from '../../../services/plugin';
-import { InvalidPluginDescriptorError } from '../../../utils/pluginErrors';
+import { InvalidPluginDescriptorError, InvalidPluginFileError } from '../../../utils/pluginErrors';
 import { getRegisteredControlContribution, type RegisteredControlContribution } from '../controls/registry';
 import type { DataSourceBinding } from '../dataSources/types';
 import type { AnyValue, ControlProps } from '../types';
@@ -47,7 +47,8 @@ export interface LoadedControlPlugin {
  * - `migration`: the import rejected or the module has no `PluginDescriptor` export. A Forms Engine v1 control (a
  *   classic script, or a module that calls APIs that no longer exist) fails this way, so it may have been built for
  *   the previous forms engine and need to be migrated.
- * - `load`: the file could not be fetched (404, network, permissions). Nothing points at the control's code.
+ * - `load`: the file could not be fetched (404, network, permissions), or its locator can't be a plugin file URL (a
+ *   `.` / `..` value, InvalidPluginFileError). Nothing points at the control's code.
  * - `contribution`: the descriptor loaded but doesn't contribute the control type.
  */
 export type ControlPluginLoadErrorKind = 'migration' | 'load' | 'contribution';
@@ -181,9 +182,19 @@ export function isControlPluginLocator(
  * Locator identity, shared by preload (dedupe, failure-to-field mapping) and render: the plugin file URL. It is the
  * key of the importPlugin cache and what a failure reports, so an entry without `pluginId` and one with it can't be
  * confused, and two locators are the same only when they load the same file.
+ *
+ * Never throws: collect, preload and render all key on it synchronously, and a throw there would break the form. A
+ * locator `buildFileUrl` refuses (a `.` / `..` value, InvalidPluginFileError, #9656 review L1 on #9672) gets a key
+ * built from its raw values instead, which can't collide with a URL; its `importPlugin` rejects with that error, so it
+ * goes through the same path as any other failed load: a preload failure (save blocked) and the in-place error.
  */
 function pluginLocatorKey(siteId: string, plugin: FormDefinitionPlugin): string {
-	return buildControlPluginUrl(siteId, plugin);
+	try {
+		return buildControlPluginUrl(siteId, plugin);
+	} catch (error) {
+		if (!(error instanceof InvalidPluginFileError)) throw error;
+		return `invalid-plugin-file:${JSON.stringify([siteId, plugin.type, plugin.name, plugin.filename, plugin.pluginId ?? null])}`;
+	}
 }
 
 /** A control plugin that failed to import during form bootstrap preload. */
@@ -240,7 +251,7 @@ export function preloadControlPluginsForFields(
 				file: plugin.filename,
 				id: plugin.pluginId
 			};
-			const url = buildFileUrl(builder);
+			const url = pluginLocatorKey(siteId, plugin);
 			let loading = controlPluginCache.get(url);
 			if (!loading) {
 				loading = importPlugin(builder).catch((reason) => {
@@ -350,6 +361,8 @@ function errorPlugin(
  */
 export function classifyControlPluginImportFailure(reason: unknown): 'migration' | 'load' {
 	if (reason instanceof InvalidPluginDescriptorError) return 'migration';
+	// The locator can't be a plugin file URL (#9656 review L1), so nothing was imported: not a v1 control.
+	if (reason instanceof InvalidPluginFileError) return 'load';
 	const isFetchFailure =
 		reason instanceof TypeError && /dynamically imported module|importing a module script failed/i.test(reason.message);
 	return isFetchFailure ? 'load' : 'migration';
@@ -416,7 +429,7 @@ export function loadControlPluginModule(
 		file: plugin.filename,
 		id: plugin.pluginId
 	};
-	const url = buildFileUrl(builder);
+	const url = pluginLocatorKey(siteId, plugin);
 	const cacheKey = loadedCacheKey(url, controlType);
 
 	const cached = loadedControlPluginCache.get(cacheKey);
