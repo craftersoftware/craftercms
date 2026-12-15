@@ -64,6 +64,18 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 	protected int defaultLimit;
 
 	/**
+	 * The maximum value for the 'limit' argument, larger values are reduced to it
+	 */
+	protected int maxLimit;
+
+	/**
+	 * The maximum value for 'offset' + 'limit', matches the default OpenSearch {@code index.max_result_window}
+	 */
+	protected int maxResultWindow = DEFAULT_MAX_RESULT_WINDOW;
+
+	public static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+
+	/**
 	 * The default value for the 'sortBy' argument
 	 */
 	protected String defaultSortField;
@@ -91,6 +103,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 	public ContentTypeBasedDataFetcher(final int defaultLimit, final String defaultSortField, final String defaultSortOrder,
 									   final OpenSearchClientWrapper searchClient, final String[] ignoredFields) {
 		this.defaultLimit = defaultLimit;
+		this.maxLimit = defaultLimit;
 		this.defaultSortField = defaultSortField;
 		this.defaultSortOrder = defaultSortOrder;
 		this.searchClient = searchClient;
@@ -99,6 +112,14 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 						.map(StringUtils::trim)
 						.filter(StringUtils::isNotEmpty)
 						.collect(Collectors.toSet());
+	}
+
+	public void setMaxLimit(int maxLimit) {
+		this.maxLimit = maxLimit;
+	}
+
+	public void setMaxResultWindow(int maxResultWindow) {
+		this.maxResultWindow = maxResultWindow;
 	}
 
 	/**
@@ -111,7 +132,15 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 
 		// Get arguments for pagination & sorting
 		int offset = Optional.ofNullable(env.<Integer>getArgument(ARG_NAME_OFFSET)).orElse(0);
-		int limit = Optional.ofNullable(env.<Integer>getArgument(ARG_NAME_LIMIT)).orElse(defaultLimit);
+		int limit = Math.min(Optional.ofNullable(env.<Integer>getArgument(ARG_NAME_LIMIT)).orElse(defaultLimit),
+			maxLimit);
+		if (offset < 0 || limit < 0) {
+			throw new IllegalArgumentException("The 'offset' and 'limit' arguments can't be negative");
+		}
+		if ((long) offset + limit > maxResultWindow) {
+			throw new IllegalArgumentException(String.format(
+				"The 'offset' and 'limit' arguments can't page past the first %d results", maxResultWindow));
+		}
 		String sortBy = Optional.ofNullable(env.<String>getArgument(ARG_NAME_SORT_BY)).orElse(defaultSortField);
 		String sortOrder = Optional.ofNullable(env.<String>getArgument(ARG_NAME_SORT_ORDER)).orElse(defaultSortOrder);
 
