@@ -239,9 +239,10 @@
 
 	<!-- Social properties -->
 	<socialConnections>
+		<!-- Encrypt the app secret with the Studio encryption tool and wrap the result in an enc placeholder -->
 		<facebookConnectionFactory>
-			<appId>${enc:Nk4ZJWGGNIf9tt0X8BudixQhHekkBbG1AJE6myeqxp8=}</appId>
-			<appSecret>${enc:JOqVSAHHPYmIO8dC5VCz4KDBbKK466zKeAEowuDRqDammJ+07XmRbB+2ob5T8mg6gAEjDs5WxMuMiMPaDr4wOg==}</appSecret>
+			<appId>YOUR_FACEBOOK_APP_ID</appId>
+			<appSecret>YOUR_FACEBOOK_APP_SECRET</appSecret>
 		</facebookConnectionFactory>
 	</socialConnections>
 

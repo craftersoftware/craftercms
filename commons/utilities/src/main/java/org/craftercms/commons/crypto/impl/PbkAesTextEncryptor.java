@@ -30,6 +30,7 @@ import org.craftercms.commons.crypto.TextEncryptor;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.commons.lang3.Strings.CI;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
 /**
@@ -61,8 +62,18 @@ public class PbkAesTextEncryptor implements TextEncryptor {
 		}
 	}
 
+	private static void requireConfigured(String name, String value) throws CryptoException {
+		// An unresolved placeholder is the same public text on every install, so it can't serve as key material
+		if (isBlank(value) || value.contains("${")) {
+			throw new CryptoException("The encryption " + name + " is not configured. Set a unique value per install " +
+					"(e.g. through the CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT environment variables)");
+		}
+	}
+
 	@ConstructorProperties({"password", "salt"})
 	public PbkAesTextEncryptor(String password, String salt) throws CryptoException {
+		requireConfigured("password", password);
+		requireConfigured("salt", salt);
 		actualTextEncryptor = new AesTextEncryptor(generateKey(password, salt.getBytes(UTF_8)));
 		if (Base64.isBase64(salt)) {
 			legacyTextEncryptor = new AesTextEncryptor(generateKey(password, Base64.decodeBase64(salt)));

@@ -134,17 +134,31 @@ export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToke
 export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
 
 # -------------------- Encryption variables --------------------
+# Reads a per-install secret from $CRAFTER_DATA_DIR/secrets, generating a random value on first use.
+# Set the environment variable explicitly to use a value shared with other nodes or installs.
+crafterExportSecret() {
+  local name="$1"
+  local file="$CRAFTER_DATA_DIR/secrets/$2"
+  if [ -z "${!name}" ]; then
+    if [ ! -s "$file" ]; then
+      ( umask 077 && mkdir -p "$(dirname "$file")" && \
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$file" ) || return 1
+    fi
+    printf -v "$name" '%s' "$(cat "$file")"
+  fi
+  export "$name"
+}
 # These variables are used to encrypt and decrypt values inside the configuration files.
-export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_ENCRYPTION_SALT=${CRAFTER_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+crafterExportSecret CRAFTER_ENCRYPTION_KEY encryption-key
+crafterExportSecret CRAFTER_ENCRYPTION_SALT encryption-salt
 
 # These variables are used by Studio to encrypt and decrypt values in the database.
-export CRAFTER_SYSTEM_ENCRYPTION_KEY=${CRAFTER_SYSTEM_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_SYSTEM_ENCRYPTION_SALT=${CRAFTER_SYSTEM_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+crafterExportSecret CRAFTER_SYSTEM_ENCRYPTION_KEY system-encryption-key
+crafterExportSecret CRAFTER_SYSTEM_ENCRYPTION_SALT system-encryption-salt
 
 # These variables are used to encrypt and decrypt preview tokens shared by Studio and Engine.
-export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:="default_preview_token_key"}
-export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:="default_preview_token_salt"}
+crafterExportSecret CRAFTER_PREVIEW_TOKEN_KEY preview-token-key
+crafterExportSecret CRAFTER_PREVIEW_TOKEN_SALT preview-token-salt
 
 # -------------------- Configuration variables --------------------
 export CRAFTER_ENVIRONMENT=${CRAFTER_ENVIRONMENT:=default}
