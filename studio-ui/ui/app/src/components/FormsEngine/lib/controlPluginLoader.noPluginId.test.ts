@@ -159,7 +159,7 @@ describe('control plugin load failures', () => {
 	it('importPlugin takes the positional arguments as well as a builder, with and without an id', async () => {
 		// The overloads share one rest-parameter implementation (services/plugin.ts toFileBuilder). Both fixtures lack a
 		// descriptor, so the URL in the error is what tells which file each call imported: a five-argument call that
-		// dropped the id would import the no-id file again (#9672 review N1 / CodeRabbit nitpick).
+		// dropped the id would import the no-id file again (#9672 review N1).
 		const plugin = noIdAs('positional.js');
 		const noIdUrl = buildControlPluginUrl(site, plugin);
 		const withIdUrl = buildControlPluginUrl(site, { ...plugin, pluginId: 'org.example.positional' });
