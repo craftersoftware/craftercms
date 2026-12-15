@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
@@ -72,6 +73,22 @@ public class AccessTokenServiceInternalImplTest {
 			null, null);
 		service.afterPropertiesSet();
 		return service;
+	}
+
+	@Test
+	public void missingOrShortTokenPasswordsPreventStartup() {
+		var longSignPassword = "sign-password-long-enough-for-hmac-sha-512-key-size-at-least-64-bytes-long!!";
+		assertThrows(IllegalStateException.class, () -> createService("", "encrypt"));
+		assertThrows(IllegalStateException.class, () -> createService("too-short-sign-password", "encrypt"));
+		assertThrows(IllegalStateException.class, () -> createService(longSignPassword, ""));
+		assertThrows(IllegalStateException.class, () -> createService(longSignPassword, "  "));
+	}
+
+	private void createService(String signPassword, String encryptPassword) {
+		var studioConfiguration = mock(StudioConfiguration.class);
+		when(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).thenReturn("maximumSize=10");
+		new AccessTokenServiceInternalImpl(null, null, 5, signPassword, encryptPassword, 30, 30, MAX_EXTENSIONS,
+			securityDao, null, null, studioConfiguration, null, retryingFacade, null, null, null).afterPropertiesSet();
 	}
 
 	@Test
