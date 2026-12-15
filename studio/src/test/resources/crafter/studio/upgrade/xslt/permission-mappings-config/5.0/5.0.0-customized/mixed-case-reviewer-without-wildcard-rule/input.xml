@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name=" REVIEWER ">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>cancel_publish</permission>
+                <permission>content_write</permission>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

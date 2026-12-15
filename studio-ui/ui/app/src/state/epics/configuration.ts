@@ -37,12 +37,14 @@ import {
 	emitSystemEvents,
 	showSystemNotification
 } from '../actions/system';
-import { defineMessages } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 import { Observable } from 'rxjs';
 import StandardAction from '../../models/StandardAction';
 import { fetchQuickCreateList } from '../actions/content';
 
-const configurationMessages = defineMessages({
+const configurationMessages = defineMessages<{
+	localeError: { message: MessageValue };
+}>({
 	localeError: {
 		id: 'configurationMessages.localeError',
 		defaultMessage: 'Incorrect locale configuration: {message}. Using browser locale settings. Check site config xml.'

@@ -266,6 +266,90 @@ describe('dashlet header toggle name', () => {
 		assert.equal(button.hasAttribute('aria-label'), false);
 	});
 
+	it('keeps a hidden label whose text alternative is an image alt as the name', async () => {
+		const title = React.createElement(
+			React.Fragment,
+			null,
+			React.createElement('span', { role: 'img', 'aria-labelledby': 'activity-label' }),
+			React.createElement(
+				'span',
+				{ id: 'activity-label', hidden: true },
+				React.createElement('img', { alt: 'Activity', src: 'data:,' })
+			)
+		);
+		const host = await render({ title });
+		const button = toggle(host);
+		assert.ok(button);
+		assert.equal(button.hasAttribute('aria-label'), false);
+	});
+
+	it('names the toggle when the referenced label has no text alternative', async () => {
+		const title = React.createElement(
+			React.Fragment,
+			null,
+			React.createElement('span', { role: 'img', 'aria-labelledby': 'empty-label' }),
+			React.createElement(
+				'span',
+				{ id: 'empty-label', hidden: true },
+				React.createElement('img', { alt: '', src: 'data:,' })
+			)
+		);
+		const host = await render({ title });
+		assert.equal(toggle(host)?.getAttribute('aria-label'), 'Toggle section');
+	});
+
+	it("names the toggle when the referenced label's image alt is only whitespace", async () => {
+		const title = React.createElement(
+			React.Fragment,
+			null,
+			React.createElement('span', { role: 'img', 'aria-labelledby': 'ws-label' }),
+			React.createElement(
+				'span',
+				{ id: 'ws-label', hidden: true },
+				React.createElement('img', { alt: '   ', src: 'data:,' })
+			)
+		);
+		const host = await render({ title });
+		assert.equal(toggle(host)?.getAttribute('aria-label'), 'Toggle section');
+	});
+
+	it('names the toggle when a visible referenced label only has a hidden image', async () => {
+		const title = React.createElement(
+			React.Fragment,
+			null,
+			React.createElement('span', { role: 'img', 'aria-labelledby': 'visible-label' }),
+			React.createElement(
+				'span',
+				{ id: 'visible-label' },
+				React.createElement('img', { alt: 'Activity', src: 'data:,', hidden: true })
+			)
+		);
+		const host = await render({ title });
+		assert.equal(toggle(host)?.getAttribute('aria-label'), 'Toggle section');
+	});
+
+	it('follows an external referenced label whose alt is cleared', async () => {
+		const label = document.createElement('span');
+		label.id = 'external-activity-label';
+		const image = document.createElement('img');
+		image.alt = 'Activity';
+		image.src = 'data:,';
+		label.appendChild(image);
+		document.body.appendChild(label);
+		try {
+			const host = await render({
+				title: React.createElement('span', { role: 'img', 'aria-labelledby': 'external-activity-label' })
+			});
+			const button = toggle(host);
+			assert.ok(button);
+			assert.equal(button.hasAttribute('aria-label'), false);
+			await act(async () => image.setAttribute('alt', ''));
+			assert.equal(button.getAttribute('aria-label'), 'Toggle section');
+		} finally {
+			label.remove();
+		}
+	});
+
 	it('names the toggle when aria-labelledby points at nothing', async () => {
 		const host = await render({
 			title: React.createElement('span', { role: 'img', 'aria-labelledby': 'missing-label' })

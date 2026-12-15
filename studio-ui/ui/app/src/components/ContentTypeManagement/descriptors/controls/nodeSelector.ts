@@ -96,6 +96,20 @@ export const nodeSelectorDescriptor: DescriptorContentType = {
 			name: defineMessage({ defaultMessage: 'Allow Duplicates' }),
 			defaultValue: undefined,
 			validations: immutableEmptyObject
+		},
+		defaultValue: {
+			id: 'defaultValue',
+			type: 'json-custom-value',
+			name: defineMessage({ defaultMessage: 'Default Value' }),
+			description: defineMessage({
+				defaultMessage:
+					'A JSON array of items used when the field has no value. Each item needs a "key" (the item path) and a "value" (its label).'
+			}),
+			defaultValue: undefined,
+			validations: immutableEmptyObject,
+			properties: {
+				rows: { name: 'rows', type: 'int', value: 15 }
+			}
 		}
 	},
 	metadata: {

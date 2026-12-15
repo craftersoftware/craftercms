@@ -165,7 +165,7 @@ function updateModelFieldFromRoot(
 /** Current items of `fieldId` on `modelId` within `values`, or null when that model/field is not present. */
 function readFieldItems(
 	values: LookupTable<unknown>,
-	args: ApplyNodeSelectorMoveToValuesArgs,
+	args: Pick<ApplyNodeSelectorMoveToValuesArgs, 'rootModelId' | 'rootContentType' | 'contentTypesById'>,
 	modelId: string,
 	fieldId: string
 ): NodeSelectorItem[] | null {
@@ -334,6 +334,22 @@ export function applyNodeSelectorMove(args: ApplyNodeSelectorMoveArgs): ApplyNod
 			const atom = stackedFormFieldAtom(stack, side.modelId, side.fieldId);
 			if (atom) store.set(atom, items);
 		}
+
+		// An open form between the root and the source holds a copy of the source's embed in one of its own lists. That
+		// copy still has the moved row. Once the deeper form closes, `readValuesWithOpenForms` reads it and the next move
+		// writes the row back under the source. Every open form's lists are brought in line with the post-move values.
+		for (const form of stack.slice(1)) {
+			const formModelId = String(form.itemMeta?.id ?? form.props?.update?.modelId);
+			const fields = form.itemMeta?.contentType?.fields ?? {};
+			for (const [fieldId, atom] of Object.entries(form.atoms?.valueByFieldId ?? {})) {
+				if (fields[fieldId]?.type !== 'node-selector') continue;
+				const items = readFieldItems(applied.rootValues, valueArgs, formModelId, fieldId);
+				if (!items) continue;
+				const current = nodeSelectorItems(store.get(atom));
+				if (current.length === items.length && current.every((entry, index) => entry === items[index])) continue;
+				store.set(atom, items);
+			}
+		}
 	}
 
 	return applied;
@@ -374,7 +390,12 @@ export function undoNodeSelectorMove(args: UndoNodeSelectorMoveArgs): ApplyNodeS
 		applied.fieldId,
 		(current) => (items = current)
 	);
-	const placedIndex = items.findIndex((item) => item?.key === applied.item.key);
+	// A destination that allows duplicates can hold another row with the same key. The recorded index picks the moved
+	// one while it is still where the move put it. The key search covers a row that has since been reordered.
+	const placedIndex =
+		items[applied.index]?.key === applied.item.key
+			? applied.index
+			: items.findIndex((item) => item?.key === applied.item.key);
 	if (placedIndex === -1) return null;
 	const currentItem = items[placedIndex];
 

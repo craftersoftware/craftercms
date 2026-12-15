@@ -19,7 +19,7 @@ import type { BuiltInControlType } from './controlMap';
 import LookupTable from '../../../models/LookupTable';
 import { XmlKeys } from './formConsts';
 import { isInternalNameField, missingMinimumSaveRequirements } from './minimumSaveRequirements';
-import { defineMessage, defineMessages, type MessageDescriptor } from 'react-intl';
+import { defineMessage, defineMessages, type MessageDescriptor, type MessageValue } from 'react-intl';
 import type { FormatXMLElementFn, PrimitiveType } from 'intl-messageformat';
 import { nnou, nou } from '../../../utils/object';
 import { checkPathExistence } from '../../../services/content';
@@ -38,6 +38,7 @@ import { isPagePath, withIndex } from '../../../utils/path';
 import { applyContentNameRules } from '../../../utils/content';
 import { FormsEngineItemMetaContextProps } from './formsEngineContext';
 import { validateDatePopulateExpression } from './dateExpressions';
+import { isJsonItemEntry } from './valueRetrievers';
 import type { DescriptorControlType } from '../../ContentTypeManagement/controlMap';
 import type { AnyValue } from '../types';
 import type { RepeatItem } from '../controls/Repeat';
@@ -202,7 +203,8 @@ const validatorsMap: Partial<Record<BuiltInControlType | DescriptorControlType, 
 	'input-link': inputLinkValidator,
 	'input-phone': inputPhoneValidator,
 	'path-with-macro-creator': pathWithMacroValidator,
-	variable: variableValidator
+	variable: variableValidator,
+	'json-custom-value': jsonCustomValueValidator
 };
 
 /**
@@ -456,10 +458,10 @@ export async function validateFieldValue(
 	return Promise.resolve({ isValid, messages });
 }
 
-const minItemsMessage = defineMessage({
+const minItemsMessage = defineMessage<{ readonly minCount: number | bigint }>({
 	defaultMessage: 'At least {minCount, plural, one {# item is} other {# items are}} required.'
 });
-const maxItemsMessage = defineMessage({
+const maxItemsMessage = defineMessage<{ readonly maxCount: number | bigint }>({
 	defaultMessage: 'No more than {maxCount, plural, one {# item is} other {# items are}} allowed.'
 });
 
@@ -748,7 +750,9 @@ export function inputValidator(
 
 	if (nnou(maxLength) && currentValue.length > maxLength) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxLength}).` }),
+			defineMessage<{ readonly maxLength: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
+			}),
 			{ maxLength }
 		]);
 	}
@@ -800,14 +804,18 @@ export function numericInputValidator(currentValue: number, ctx: ValidatorContex
 	// If there's a max and the value is greater than the max
 	if (maxValue != null && Number(currentValue) > Number(maxValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxValue}).` }),
+			defineMessage<{ readonly maxValue: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxValue}).`
+			}),
 			{ maxValue }
 		]);
 	}
 	// If there's a min and the value is less than the min
 	if (minValue != null && Number(currentValue) < Number(minValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: 'The value is less than the minimum ({minValue}).' }),
+			defineMessage<{ readonly minValue: MessageValue }>({
+				defaultMessage: 'The value is less than the minimum ({minValue}).'
+			}),
 			{ minValue }
 		]);
 	}
@@ -933,7 +941,7 @@ function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorRes
 	}
 	if (maxLengthExceeded) {
 		messages.push([
-			defineMessage({
+			defineMessage<{ readonly maxLength: MessageValue }>({
 				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
 			}),
 			{ maxLength }
@@ -960,7 +968,9 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 			valid: false,
 			messages: [
 				[
-					defineMessage({ defaultMessage: 'The following are invalid macros: {invalidMacros}.' }),
+					defineMessage<{ readonly invalidMacros: MessageValue }>({
+						defaultMessage: 'The following are invalid macros: {invalidMacros}.'
+					}),
 					{ invalidMacros: invalidMacros.join(', ') }
 				]
 			]
@@ -1000,6 +1010,40 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		}
 	}
 	return { valid: messages.length === 0, messages };
+}
+
+/**
+ * The `json-custom-value` control holds the JSON default of a node selector or a repeat group.
+ * An empty value means there is no default, so it is valid. Anything else must parse as a JSON
+ * array of objects (or an `{ item: [...] }` envelope of objects).
+ */
+export function jsonCustomValueValidator(currentValue: string): ValidatorResult {
+	if (currentValue == null || (typeof currentValue === 'string' && currentValue.trim() === '')) {
+		return { valid: true };
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(currentValue);
+	} catch (e) {
+		return {
+			valid: false,
+			messages: [
+				[defineMessage({ defaultMessage: 'The value is not valid JSON: {error}' }), { error: (e as Error).message }]
+			]
+		};
+	}
+	const list = Array.isArray(parsed)
+		? parsed
+		: isJsonItemEntry(parsed) && Array.isArray(parsed.item)
+			? parsed.item
+			: null;
+	if (!list || !list.every(isJsonItemEntry)) {
+		return {
+			valid: false,
+			messages: [defineMessage({ defaultMessage: 'The value must be a JSON array of objects, one per item.' })]
+		};
+	}
+	return { valid: true };
 }
 
 export default validateFieldValue;

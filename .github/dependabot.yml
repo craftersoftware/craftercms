@@ -18,6 +18,10 @@ updates:
             # JGit 8 requires Java 25 (we build on 21). Remove once #9644 lands.
             -   dependency-name: "org.eclipse.jgit:*"
                 versions: [ ">=8" ]
+            # Groovy 6.0.1+ breaks super calls in the groovy-sandbox (https://github.com/craftersoftware/craftercms/issues/9687).
+            # Remove this ignore once that issue is fixed.
+            -   dependency-name: "org.apache.groovy:*"
+                versions: [ ">6.0.0" ]
 
     -   package-ecosystem: "gradle"
         directories:

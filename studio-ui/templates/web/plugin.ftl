@@ -19,11 +19,30 @@
 <#assign pName = RequestParameters.name!''>
 <#assign pFile = RequestParameters.file!'index.js'>
 <#assign pPluginId = RequestParameters.pluginId!''>
+<#--
+  A value that is exactly '.' or '..' (or a '.' / '..' segment of the file) would be a dot-segment in the plugin file
+  URL below: ?url and ?url_path leave dots unchanged and the browser resolves them as path navigation before sending
+  the request, so the script could be loaded from outside the plugin's files, where the server-side containment of the
+  plugin file route never applies. These come from the query string, so they are refused here, same rule as
+  buildFileUrl in services/plugin.ts. See craftersoftware/craftercms#9656 (W10), review finding L1 on #9672.
+-->
+<#assign dotSegments = ['.', '..']>
+<#assign hasDotSegment = dotSegments?seq_contains(pSite) || dotSegments?seq_contains(pType)
+	|| dotSegments?seq_contains(pName) || dotSegments?seq_contains(pPluginId)
+	|| pFile?split('/')?seq_contains('.') || pFile?split('/')?seq_contains('..')>
 <#if pSite == '' || pType == '' || pName == ''>
 	<@layout title="Error - ${contentModel['common-title']!''}">
 		<script>
 			document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
 				printError({ title: 'Query arguments site, type and name are mandatory to render a plugin' })
+			});
+		</script>
+	</@layout>
+<#elseif hasDotSegment>
+	<@layout title="Error - ${contentModel['common-title']!''}">
+		<script>
+			document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
+				printError({ title: 'Query arguments site, type, name, pluginId and file can\'t be or contain "." or ".." path segments' })
 			});
 		</script>
 	</@layout>
@@ -75,7 +94,7 @@
 
 					const script = document.createElement('script');
 
-					script.src = '/studio/1/plugin/${pSite}/file?type=${pType}&name=${pName}&filename=${pFile}<#if pPluginId?has_content>&pluginId=${pPluginId}</#if>';
+					script.src = '/studio/1/plugin/${pSite?url}/file/<#if pPluginId?has_content>${pPluginId?url}<#else>_</#if>/${pType?url}/${pName?url}/${pFile?url_path}';
 
 					script.onload = function () {
 						if (['yes', 'true', 'enable', '1'].includes(qs.monitor)) {
