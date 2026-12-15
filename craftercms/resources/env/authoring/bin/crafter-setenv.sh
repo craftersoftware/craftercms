@@ -135,12 +135,36 @@ export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagement
 
 # -------------------- Encryption variables --------------------
 # These variables are used to encrypt and decrypt values inside the configuration files.
-export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_ENCRYPTION_SALT=${CRAFTER_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+# Values that are not set in the environment are generated once per installation and kept in
+# CRAFTER_ENCRYPTION_KEYS_FILE. Configuration encrypted in authoring is published to delivery, so delivery must use the
+# same CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT as authoring.
+export CRAFTER_ENCRYPTION_KEYS_FILE=${CRAFTER_ENCRYPTION_KEYS_FILE:="$CRAFTER_DATA_DIR/security/encryption-keys.sh"}
+crafterGenerateEncryptionValue() {
+  od -An -tx1 -N24 /dev/urandom | tr -d ' \n'
+}
+if [ ! -f "$CRAFTER_ENCRYPTION_KEYS_FILE" ]; then
+  mkdir -p "$(dirname "$CRAFTER_ENCRYPTION_KEYS_FILE")"
+  (
+    umask 077
+    {
+      echo "CRAFTER_GENERATED_ENCRYPTION_KEY=$(crafterGenerateEncryptionValue)"
+      echo "CRAFTER_GENERATED_ENCRYPTION_SALT=$(crafterGenerateEncryptionValue)"
+      echo "CRAFTER_GENERATED_SYSTEM_ENCRYPTION_KEY=$(crafterGenerateEncryptionValue)"
+      echo "CRAFTER_GENERATED_SYSTEM_ENCRYPTION_SALT=$(crafterGenerateEncryptionValue)"
+    } > "$CRAFTER_ENCRYPTION_KEYS_FILE"
+  )
+fi
+. "$CRAFTER_ENCRYPTION_KEYS_FILE"
+[ -n "$CRAFTER_ENCRYPTION_KEY" ] || CRAFTER_ENCRYPTION_KEY=$CRAFTER_GENERATED_ENCRYPTION_KEY
+export CRAFTER_ENCRYPTION_KEY
+[ -n "$CRAFTER_ENCRYPTION_SALT" ] || CRAFTER_ENCRYPTION_SALT=$CRAFTER_GENERATED_ENCRYPTION_SALT
+export CRAFTER_ENCRYPTION_SALT
 
 # These variables are used by Studio to encrypt and decrypt values in the database.
-export CRAFTER_SYSTEM_ENCRYPTION_KEY=${CRAFTER_SYSTEM_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_SYSTEM_ENCRYPTION_SALT=${CRAFTER_SYSTEM_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+[ -n "$CRAFTER_SYSTEM_ENCRYPTION_KEY" ] || CRAFTER_SYSTEM_ENCRYPTION_KEY=$CRAFTER_GENERATED_SYSTEM_ENCRYPTION_KEY
+export CRAFTER_SYSTEM_ENCRYPTION_KEY
+[ -n "$CRAFTER_SYSTEM_ENCRYPTION_SALT" ] || CRAFTER_SYSTEM_ENCRYPTION_SALT=$CRAFTER_GENERATED_SYSTEM_ENCRYPTION_SALT
+export CRAFTER_SYSTEM_ENCRYPTION_SALT
 
 # These variables are used to encrypt and decrypt preview tokens shared by Studio and Engine.
 export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:="default_preview_token_key"}
