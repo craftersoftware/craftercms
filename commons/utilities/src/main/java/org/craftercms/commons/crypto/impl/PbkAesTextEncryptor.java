@@ -65,8 +65,7 @@ public class PbkAesTextEncryptor implements TextEncryptor {
 	private static void requireConfigured(String name, String value) throws CryptoException {
 		// An unresolved placeholder is the same public text on every install, so it can't serve as key material
 		if (isBlank(value) || value.contains("${")) {
-			throw new CryptoException("The encryption " + name + " is not configured. Set a unique value per install " +
-					"(e.g. through the CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT environment variables)");
+			throw new CryptoException("crypto.pbk.materialNotSet", name);
 		}
 	}
 
