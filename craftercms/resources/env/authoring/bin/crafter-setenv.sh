@@ -127,6 +127,8 @@ export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 # Studio, Engine and Deployer management APIs still accept ?token=.
 # Deployer /api/1/target/* accepts the header only.
 # Please update these per installation and provide them to the status monitors.
+# The shipped defaults below are public and are refused by every management API: set a distinct
+# random value for each token on every installation.
 export STUDIO_MANAGEMENT_TOKEN=${STUDIO_MANAGEMENT_TOKEN:="defaultManagementToken"}
 # Token delivery sends when listing sites from Studio.
 export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
