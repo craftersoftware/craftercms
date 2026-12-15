@@ -97,6 +97,7 @@ import { NewContentDialogProps } from '../components/NewContentDialog/utils';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog, updateDialogState } from '../state/actions/dialogStack';
 import { createComponentId, showContentFormAction, pushConfirmDialog, pushErrorDialog } from './system';
+import { getCodeEditorSingletonKey } from './dialogs';
 import { checkAndCancelAffectedPackages } from '../components/ViewPackagesDialog/utils';
 import { fetchAllowedTypes } from '../services/contentTypes';
 import { getNormalizedFolderPathForApi1GetTypes } from './contentType';
@@ -898,7 +899,7 @@ export const itemActionDispatcher = ({
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
-						singletonKey: item.path ? `CodeEditorDialog:${item.path}` : undefined,
+						singletonKey: getCodeEditorSingletonKey(item.path),
 						allowMinimize: true,
 						allowFullScreen: true,
 						props: {

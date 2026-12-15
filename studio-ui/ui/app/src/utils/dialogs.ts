@@ -20,6 +20,16 @@ export function generateDialogId(dialogType: string) {
 	return dialogType.replace(/SHOW_|CLOSE_|UPDATE_/g, '');
 }
 
+/** One code editor per path. An empty path is not a singleton. */
+export function getCodeEditorSingletonKey(path?: string | null): string | undefined {
+	return path ? `CodeEditorDialog:${path}` : undefined;
+}
+
+/** One form per path. An empty path is not a singleton. */
+export function getFormsEngineSingletonKey(path?: string | null): string | undefined {
+	return path ? `FormsEngineDialog:${path}` : undefined;
+}
+
 /**
  * The newest stack item opened by a shim id. An open instance wins over one that is only fading out.
  * `id === key` covers an item pushed before `legacyKey` was recorded.

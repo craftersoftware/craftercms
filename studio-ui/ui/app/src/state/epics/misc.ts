@@ -37,6 +37,7 @@ import { popPiece } from '../../utils/string';
 import { associateTemplate } from '../actions/preview';
 import { pushDialog } from '../actions/dialogStack';
 import { createComponentId, showContentFormAction, pushErrorDialog } from '../../utils/system';
+import { getCodeEditorSingletonKey } from '../../utils/dialogs';
 import { nanoid } from 'nanoid';
 import { popCodeEditorDialog } from '../actions/dialogs';
 
@@ -101,7 +102,7 @@ const epics = [
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
-						singletonKey: path ? `CodeEditorDialog:${path}` : undefined,
+						singletonKey: getCodeEditorSingletonKey(path),
 						allowFullScreen: true,
 						allowMinimize: true,
 						props: {

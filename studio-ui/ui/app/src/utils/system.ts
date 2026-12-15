@@ -32,6 +32,7 @@ import type { ConfirmDialogProps } from '../components/ConfirmDialog';
 import type { ErrorDialogProps } from '../components/ErrorDialog';
 import { getPathFromPreviewURL, getPreviewURLFromPath, isPagePath } from './path';
 import { formsEnginePropsFromLaunch, type ContentFormSaveAction } from './contentFormLaunch';
+import { getFormsEngineSingletonKey } from './dialogs';
 
 export type SystemLinkId =
 	| 'preview'
@@ -135,7 +136,7 @@ export function showContentFormAction(props: ShowContentFormProps) {
 	const formProps = formsEnginePropsFromLaunch(props);
 	return pushDialog({
 		component: createComponentId('FormsEngineDialog'),
-		singletonKey: formProps.update?.path ? `FormsEngineDialog:${formProps.update.path}` : undefined,
+		singletonKey: getFormsEngineSingletonKey(formProps.update?.path),
 		allowFullScreen: true,
 		allowMinimize: true,
 		props: {

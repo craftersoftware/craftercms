@@ -90,6 +90,7 @@ import SocketEvent, { MoveContentEventPayload } from '../../models/SocketEvent';
 import { popDialog, pushDialog } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { createComponentId, showContentFormAction, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
+import { getCodeEditorSingletonKey } from '../../utils/dialogs';
 import type { ContentItem } from '../../models';
 import { popCodeEditorDialog, showItemMegaMenu } from '../actions/dialogs';
 
@@ -330,7 +331,7 @@ const content: CrafterCMSEpic[] = [
 											pushDialog({
 												id: dialogId,
 												component: createComponentId('CodeEditorDialog'),
-												singletonKey: path ? `CodeEditorDialog:${path}` : undefined,
+												singletonKey: getCodeEditorSingletonKey(path),
 												props: {
 													authoringBase: state.env.authoringBase,
 													site: state.sites.active,
