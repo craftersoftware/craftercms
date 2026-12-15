@@ -148,6 +148,11 @@
     height: 100%;
   }
 
+  // Ace injects its search box CSS (ace-builds ext-searchbox) at the top of <head>, and TinyMCE's
+  // `.tox :not(svg):not(rect)` reset (position: static; margin, padding, border and background cleared)
+  // beats its single-class selectors. The box then rendered in the flow and pushed the code out of line
+  // with the gutter (ticket 7099). These rules restore Ace 1.43's search box CSS under .tox-dialog;
+  // re-sync them when ace-builds in ui/npm-content/package.json is upgraded.
   .ace_search {
     background-color: #ddd;
     color: #666;
