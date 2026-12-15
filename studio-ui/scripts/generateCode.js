@@ -78,7 +78,9 @@ function studioUI() {
 		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			services.push(name);
-			builder.push(`import * as ${name}Service from '../services/${name}';`);
+			if (!serviceAliases[name]) {
+				builder.push(`import * as ${name}Service from '../services/${name}';`);
+			}
 		}
 	});
 	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
