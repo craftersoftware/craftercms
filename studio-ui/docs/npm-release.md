@@ -69,6 +69,7 @@ From a clean checkout of the release commit, with the versions bumped and `versi
 
 ```sh
 cd studio-ui
+node .yarn/releases/yarn-4.2.2.cjs install --immutable         # a fresh checkout has no workspace dependencies to build with
 npm login                                              # once; the account must be able to publish @craftercms
 node scripts/npm-release.mjs studio-ui experience-builder           # dry run: builds, checks, packs
 node scripts/npm-release.mjs studio-ui experience-builder --publish # same, then publishes (npm asks for the 2FA code)

@@ -81,9 +81,11 @@ const studio = require('@craftercms/vite-plugin-studio').default;
 With several entries in one build, Rollup writes the code they share (a helper, the preset's runtime) once to a shared
 chunk, and each entry imports it by relative path (`../../_studio-runtime-<hash>.mjs`). A lazy `import()` becomes a
 chunk of its own, imported the same way. Those relative imports resolve only when Studio serves the files from the
-plugin's folder, so the preset fails a build whose entries import other files of the build ("Build each entry
-separately"), naming the entries and files. Each entry is built alone until path-style plugin file URLs
-([craftersoftware/craftercms#9656](https://github.com/craftersoftware/craftercms/issues/9656)).
+plugin's folder, and the chunks are written at the build root, outside the entry's `{type}/{name}` folder. Studio serves
+a file there ([craftersoftware/craftercms#9656](https://github.com/craftersoftware/craftercms/issues/9656)) only for a
+plugin with an id and the default plugin folder pattern, and it isn't confirmed that the installer copies files outside
+the entry's folder. So the preset fails a build whose entries import other files of the build ("Build each entry
+separately"), naming the entries and files. The check can be lifted once the installer's behaviour is confirmed.
 
 A plugin with several entry files (a widget library, a form control, a data source) is built once per entry, and each
 output file is self-contained:
