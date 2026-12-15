@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.craftercms.core.service.Content;
 import org.craftercms.core.service.ContentStoreService;
 import org.craftercms.core.service.Context;
+import org.craftercms.engine.servlet.filter.ConfigAwareEtagFilter;
 import org.craftercms.engine.service.context.SiteContext;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
 import org.craftercms.studio.impl.v2.utils.StudioConfigurationImpl;
@@ -78,14 +79,16 @@ import static org.mockito.Mockito.when;
  * <p>
  * Each request goes through what Studio runs for it, built from the production bean definitions: the secure header
  * filter of security/common.xml (whose no-cache writer runs before the request is handled and must skip hashed
- * files, or its Pragma: no-cache and Expires: 0 make browsers revalidate them anyway), then the handler mapping, the
- * cache interceptor and the static asset handlers of extension/rendering-overlay-context.xml. Only the beans these need
+ * files, or its Pragma: no-cache and Expires: 0 make browsers revalidate them anyway), then Engine's ETag filter
+ * (crafter.etagFilter, which adds the ETag and answers a matching If-None-Match with a 304), then the handler mapping,
+ * the cache interceptor and the static asset handlers of extension/rendering-overlay-context.xml. Only the beans these need
  * are created (every other definition of the two files is made lazy, and their post-processors and listeners, which
  * need the rest of Studio, are dropped). The content store is a mock that serves any path except ones containing
  * "missing" (not found) or "unreadable" (a read that fails), and studioConfiguration reads the real studio-config.yaml, with single properties overridden per test.
  * <p>
- * Engine's controller-context.xml builds the handler mapping from crafter.urlMappings; {@link #start} builds the same
- * mapping, since that file needs the rest of Engine.
+ * Engine's controller-context.xml builds the handler mapping from crafter.urlMappings, and its
+ * main-services-context.xml defines crafter.etagFilter; {@link #start} defines the same two beans, since those files
+ * need the rest of Engine.
  */
 public class StaticAssetsCacheControlTest {
 
@@ -98,6 +101,7 @@ public class StaticAssetsCacheControlTest {
 	private GenericWebApplicationContext appContext;
 	private SimpleUrlHandlerMapping handlerMapping;
 	private Filter secureHeaderWriterFilter;
+	private Filter etagFilter;
 	private ContentStoreService contentStoreService;
 	private Context storeContext;
 
@@ -160,9 +164,17 @@ public class StaticAssetsCacheControlTest {
 		mapping.getPropertyValues().add("patternParser", null);
 		appContext.registerBeanDefinition("test.mainHandlerMapping", mapping);
 
+		// crafter.etagFilter of Engine's main-services-context.xml, with the same properties (Studio's
+		// overlay-config.properties limits it to /static-assets/** and a few APIs)
+		RootBeanDefinition etag = new RootBeanDefinition(ConfigAwareEtagFilter.class);
+		etag.getConstructorArgumentValues().addGenericArgumentValue("${crafter.engine.header.etag.enable}");
+		etag.getConstructorArgumentValues().addGenericArgumentValue("${crafter.engine.header.etag.include.urls}");
+		appContext.registerBeanDefinition("test.etagFilter", etag);
+
 		appContext.refresh();
 		handlerMapping = appContext.getBean("test.mainHandlerMapping", SimpleUrlHandlerMapping.class);
 		secureHeaderWriterFilter = appContext.getBean("crafter.secureHeaderWriterFilter", Filter.class);
+		etagFilter = appContext.getBean("test.etagFilter", Filter.class);
 
 		// Studio serves its UI as Engine's default site, whose static assets folder is /static-assets
 		storeContext = mock(Context.class);
@@ -185,22 +197,23 @@ public class StaticAssetsCacheControlTest {
 	}
 
 	/**
-	 * Runs a GET for the path (within the Studio webapp) through the secure header filter and the dispatcher, the way
-	 * Tomcat calls them with the dispatcher servlet mapped to /* (empty servletPath, path as pathInfo). A missing file
+	 * Runs a GET for the path (within the Studio webapp) through the secure header filter, the ETag filter and the
+	 * dispatcher, in web.xml's order, the way Tomcat calls them with the dispatcher servlet mapped to /* (empty
+	 * servletPath, path as pathInfo). A missing file
 	 * becomes a 404 as DispatcherServlet's default exception resolver makes it, which keeps the headers already set.
 	 */
 	private MockHttpServletResponse get(String path) throws Exception {
-		return get(path, null);
+		return get(path, null, null);
 	}
 
-	/** Same as {@link #get(String)}, with a {@code Range} header when {@code range} isn't null */
-	private MockHttpServletResponse get(String path, String range) throws Exception {
+	/** Same as {@link #get(String)}, with the given request header (e.g. Range) when {@code headerName} isn't null */
+	private MockHttpServletResponse get(String path, String headerName, String headerValue) throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", CONTEXT_PATH + path);
 		request.setContextPath(CONTEXT_PATH);
 		request.setServletPath("");
 		request.setPathInfo(path);
-		if (range != null) {
-			request.addHeader("Range", range);
+		if (headerName != null) {
+			request.addHeader(headerName, headerValue);
 		}
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		HttpServlet dispatcher = new HttpServlet() {
@@ -217,7 +230,7 @@ public class StaticAssetsCacheControlTest {
 				}
 			}
 		};
-		new MockFilterChain(dispatcher, secureHeaderWriterFilter).doFilter(request, response);
+		new MockFilterChain(dispatcher, secureHeaderWriterFilter, etagFilter).doFilter(request, response);
 		return response;
 	}
 
@@ -310,7 +323,7 @@ public class StaticAssetsCacheControlTest {
 		// sendError(416) and returns normally, so no exception reaches the handler's catch: the error status itself must
 		// switch the cache policy, or the 416 would be cached for a year with the immutable policy set before it.
 		String path = "/static-assets/app/assets/main-D9871T5A.js";
-		MockHttpServletResponse response = get(path, "bytes=100-200");
+		MockHttpServletResponse response = get(path, "Range", "bytes=100-200");
 		assertEquals(416, response.getStatus());
 		assertEquals(NO_STORE, response.getHeader("Cache-Control"));
 		assertNull("Pragma/Expires aren't part of the policy for hashed files", response.getHeader("Pragma"));
@@ -321,9 +334,27 @@ public class StaticAssetsCacheControlTest {
 		start();
 		// A partial answer about a file that never changes keeps the policy of the file
 		String path = "/static-assets/app/assets/main-D9871T5A.js";
-		MockHttpServletResponse response = get(path, "bytes=0-1");
+		MockHttpServletResponse response = get(path, "Range", "bytes=0-1");
 		assertEquals(206, response.getStatus());
 		assertEquals(IMMUTABLE, response.getHeader("Cache-Control"));
+	}
+
+	@Test
+	public void notModifiedHashedFileStaysImmutable() throws Exception {
+		start();
+		// HashedBuildFilesRequestHandler's javadoc says a 304 keeps the immutable policy. The handler sets no ETag itself;
+		// crafter.etagFilter adds one from the body of the 200 and turns the response into a 304 when If-None-Match
+		// matches it, after the handler has set the immutable policy. A 304 renews the browser's cached copy with the
+		// headers it carries, so a revalidating policy there (e.g. after a forced reload) would make the file revalidate
+		// on later loads again, which is what the immutable policy is for avoiding.
+		String path = "/static-assets/app/assets/main-D9871T5A.js";
+		String etag = get(path).getHeader("ETag");
+		assertNotNull("The ETag filter covers hashed files", etag);
+		MockHttpServletResponse response = get(path, "If-None-Match", etag);
+		assertEquals(304, response.getStatus());
+		assertEquals(IMMUTABLE, response.getHeader("Cache-Control"));
+		assertNull(response.getHeader("Pragma"));
+		assertNull(response.getHeader("Expires"));
 	}
 
 	@Test

@@ -40,15 +40,22 @@ import org.springframework.web.servlet.HandlerMapping;
  *     and any error status the handler answers itself, such as the 416 of a {@code Range} that can't be satisfied
  *     ({@link org.springframework.web.servlet.resource.ResourceHttpRequestHandler} sends that one with
  *     {@code sendError} and returns normally, so no exception reaches {@link #handleRequest}). The cache interceptor of
- *     rendering-overlay-context.xml has already set the policy for a successful response when the handler runs
- *     ({@code max-age=31536000, immutable} here), and an error response keeps it. A browser that asks a node still on
- *     the previous build for a new file (e.g. during a cluster upgrade), or that hits a read failure, would then reuse
- *     that error for up to a year, and Studio would fail to load for that long.</li>
+ *     rendering-overlay-context.xml has already set its policy ({@code studio.cache.assets.maxAge}, by default
+ *     {@code max-age=3600, must-revalidate}) when the handler runs, and without this an error response would carry
+ *     whatever policy was set when it failed. A 404 is thrown before the handler applies its own {@code cacheControl},
+ *     so it would keep the interceptor's revalidating policy: a browser that asks a node still on the previous build
+ *     for a new file (e.g. during a cluster upgrade) would reuse that 404 for up to an hour. A read failure and the 416
+ *     come after the handler has applied {@code max-age=31536000, immutable} (ResourceHttpRequestHandler applies it
+ *     before it writes the body or resolves the range), so those would be reused for up to a year, and Studio would
+ *     fail to load for that long. {@code no-store} covers every case, whatever order the inherited handler uses.</li>
  *     <li>A request for the folder itself ({@code /static-assets/app/assets} or {@code .../assets/}) is a 404. Its path
  *     within the handler mapping is empty, which {@link StaticAssetsRequestHandler#getPath} rejects with an
  *     {@link IllegalStateException}, so it would otherwise be a 500.</li>
  * </ul>
- * Everything else (content store lookup, MIME types, ETags, the configured {@code cacheControl}) is inherited.
+ * Everything else (content store lookup, MIME types, the configured {@code cacheControl}) is inherited. ETags, and the
+ * 304 for a matching {@code If-None-Match}, come from Engine's {@code crafter.etagFilter} (a
+ * {@link org.springframework.web.filter.ShallowEtagHeaderFilter}) around the handler, since the handler sets no ETag of
+ * its own (no ETag generator, and Engine's resources have no last-modified time).
  */
 public class HashedBuildFilesRequestHandler extends StaticAssetsRequestHandler {
 
@@ -80,7 +87,8 @@ public class HashedBuildFilesRequestHandler extends StaticAssetsRequestHandler {
 	 * Sets {@code no-store} when the handler answers with an error status itself (a 4xx or 5xx through
 	 * {@code setStatus} or {@code sendError}), before the status is written. The check is on the status rather than on
 	 * the cases known today, so a new error answer of the inherited handler is covered too; a 304 and the 206 of a
-	 * satisfiable range keep the immutable policy, as they are answers about a file that doesn't change.
+	 * satisfiable range keep the immutable policy, as they are answers about a file that doesn't change (the 304 is set
+	 * by {@code crafter.etagFilter} after the handler returns, so it never passes through this wrapper).
 	 */
 	private static final class NoStoreOnErrorResponse extends HttpServletResponseWrapper {
 
