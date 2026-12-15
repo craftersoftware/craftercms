@@ -175,7 +175,7 @@
 	.ace_replace_form {
 		margin: 0 20px 4px 0;
 		overflow: hidden;
-		line-height: 1.9;
+		line-height: 1.9 !important;
 	}
 
 	.ace_replace_form {
@@ -191,7 +191,7 @@
 		outline: 0;
 		font-size: inherit;
 		margin: 0;
-		line-height: inherit;
+		line-height: inherit !important;
 		padding: 0 6px;
 		min-width: 17em;
 		vertical-align: top;
@@ -204,7 +204,7 @@
 	}
 	.ace_searchbtn {
 		border: 1px solid #cbcbcb;
-		line-height: inherit;
+		line-height: inherit !important;
 		display: inline-block;
 		padding: 0 6px;
 		background: #fff;
