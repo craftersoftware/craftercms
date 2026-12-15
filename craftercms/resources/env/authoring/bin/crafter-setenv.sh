@@ -135,8 +135,32 @@ export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagement
 
 # -------------------- Encryption variables --------------------
 # These variables are used to encrypt and decrypt values inside the configuration files.
-export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_ENCRYPTION_SALT=${CRAFTER_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+# When they are not set, a random key and salt are generated once for this installation and kept in
+# CRAFTER_ENCRYPTION_FILE. Installations that read each other's encrypted values (for example authoring
+# and delivery) must be given the same key and salt.
+export CRAFTER_ENCRYPTION_FILE=${CRAFTER_ENCRYPTION_FILE:="$CRAFTER_DATA_DIR/security/configuration-encryption.env"}
+if [ -z "$CRAFTER_ENCRYPTION_KEY" ] || [ -z "$CRAFTER_ENCRYPTION_SALT" ]; then
+  if [ ! -s "$CRAFTER_ENCRYPTION_FILE" ]; then
+    (
+      umask 077
+      mkdir -p "$(dirname "$CRAFTER_ENCRYPTION_FILE")" || exit 1
+      tmpFile="$CRAFTER_ENCRYPTION_FILE.$$"
+      printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s\n' \
+        "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" \
+        "$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')" > "$tmpFile" || exit 1
+      # ln does not replace an existing file, so concurrent first starts keep a single key
+      ln "$tmpFile" "$CRAFTER_ENCRYPTION_FILE" 2>/dev/null
+      rm -f "$tmpFile"
+    ) || echo "Unable to write the configuration encryption key and salt to $CRAFTER_ENCRYPTION_FILE" >&2
+  fi
+  if [ -z "$CRAFTER_ENCRYPTION_KEY" ]; then
+    CRAFTER_ENCRYPTION_KEY=$(sed -n 's/^CRAFTER_ENCRYPTION_KEY=//p' "$CRAFTER_ENCRYPTION_FILE" 2>/dev/null)
+  fi
+  if [ -z "$CRAFTER_ENCRYPTION_SALT" ]; then
+    CRAFTER_ENCRYPTION_SALT=$(sed -n 's/^CRAFTER_ENCRYPTION_SALT=//p' "$CRAFTER_ENCRYPTION_FILE" 2>/dev/null)
+  fi
+fi
+export CRAFTER_ENCRYPTION_KEY CRAFTER_ENCRYPTION_SALT
 
 # These variables are used by Studio to encrypt and decrypt values in the database.
 export CRAFTER_SYSTEM_ENCRYPTION_KEY=${CRAFTER_SYSTEM_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
