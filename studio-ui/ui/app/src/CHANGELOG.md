@@ -8,7 +8,8 @@
   * Removed `FETCH_CONTENT_VERSION`, `FETCH_CONTENT_VERSION_COMPLETE` and `FETCH_CONTENT_VERSION_FAILED`, and the `FetchContentVersion` type. Dispatching them has no effect. `ViewVersionDialog` loads its own version.
   * `UPDATE_PUBLISHING_STATUS` is now `UPDATE_PUBLISHING_STATUS_DIALOG`, and `HIDE_PUBLISHING_STATUS_DIALOG` is now `CLOSE_PUBLISHING_STATUS_DIALOG`. Dispatching the old types has no effect.
 * [versions] Removed the `versions` state slice (`state.versions`) and its actions and epics in `state/actions/versions.ts` and `state/epics/itemVersions.ts`, including `fetchItemVersions`, `compareBothVersions`, `compareToPreviousVersion`, `revertContent`, `revertToPreviousVersion`, `versionsChangePage`, `versionsChangeLimit`, `versionsChangeItem` and `resetVersionsState`. Only `revertContentComplete` remains.
-  * `FETCH_ITEM_VERSIONS` is no longer handled. `common-api.js` still dispatches it, and that dispatch has no effect.
+  * `FETCH_ITEM_VERSIONS` is no longer handled; dispatching it has no effect.
+  * [dialogStack] `pushDialog` takes an optional `singletonKey`. If an item with the same key is open it is restored (un-minimized) instead of pushing a new one. The built-in path dedupe for `CodeEditorDialog` and `FormsEngineDialog` moved to this key, so callers that push those dialogs directly must pass `singletonKey` to keep one instance per path.
   * `HistoryDialog` and `CompareVersionsDialog` no longer take a `versionsBranch` prop. They load their own data from the props they are given: `item`, `rootPath`, `isConfig`, `environment` and `module` for `HistoryDialog`, and `item` and `versions` for `CompareVersionsDialog`.
   * The `VersionsStateProps` and `CompareVersionsBranch` types have been removed from `models/Version.ts`.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
