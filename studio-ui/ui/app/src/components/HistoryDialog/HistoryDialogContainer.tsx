@@ -60,6 +60,7 @@ import { createLookupTable } from '../../utils/object';
 import { ApiResponse, ContentItem } from '../../models';
 import { Subscription } from 'rxjs';
 import EmptyState from '../EmptyState';
+import { extractErrorPayload } from '../../utils/ajax';
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const {
@@ -124,8 +125,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				setIsFetching(false);
 				setFetchError(null);
 			},
-			error: ({ response }) => {
-				setFetchError(response);
+			error: (error) => {
+				setFetchError(extractErrorPayload(error));
 				setIsFetching(false);
 			}
 		});
