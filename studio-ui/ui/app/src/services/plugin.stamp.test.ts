@@ -19,7 +19,7 @@
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
  * session or until Plugin Management forgets them after an install, skipped entirely once the legacy global is loaded,
  * any failure or a request that never answers means unknown; a failure that says nothing about the file (network error,
- * timeout, 429/502/503/504) is not cached, so a later lookup asks again), and that `registerPlugin` takes the build info only from
+ * body that fails to arrive, timeout, 429/502/503/504) is not cached, so a later lookup asks again), and that `registerPlugin` takes the build info only from
  * the plugin's own descriptor: one console notice on a version mismatch, none when the plugin has no build info
  * (unknown), and the plugin is registered either way. `importPlugin` is covered end to end with its environment
  * (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is preloaded in parallel
@@ -181,6 +181,8 @@ describe('fetchPluginStamp', () => {
 	it('asks again after a failure that is not about the file: a network error, or a 429, 502, 503 or 504', async () => {
 		for (const failure of [
 			() => Promise.reject(new TypeError('Failed to fetch')),
+			// The answer arrives and its body fails on the way (#9680 review): the body read rejects with a TypeError.
+			() => new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) })),
 			...[429, 502, 503, 504].map((status) => () => new Response('', { status }))
 		]) {
 			let answer: () => Response | Promise<Response> = failure;
@@ -192,6 +194,14 @@ describe('fetchPluginStamp', () => {
 			assert.equal(fetchMock.mock.callCount(), 2);
 			mock.restoreAll();
 		}
+	});
+
+	it('keeps a body that arrived but is not JSON cached: the file answered', async () => {
+		const fetchMock = respondWith(() => new Response('<html>', { status: 200 }));
+		const source = entry();
+		assert.equal(await fetchPluginStamp(source), undefined);
+		assert.equal(await fetchPluginStamp(source), undefined);
+		assert.equal(fetchMock.mock.callCount(), 1);
 	});
 
 	it('asks again after a request that timed out', async () => {

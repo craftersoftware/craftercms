@@ -261,7 +261,7 @@ const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
  *
  * The answer is cached per URL, concurrent callers share one request, and a plugin that has no manifest keeps
  * answering unstamped without another request (#9655, W2). A failure that says nothing about the file (a network error,
- * a timeout, a 429, 502, 503 or 504) is not cached once it settles: a server that was briefly down must not leave the
+ * a timeout, a body that fails to arrive, a 429, 502, 503 or 504) is not cached once it settles: a server that was briefly down must not leave the
  * plugin unknown until the page reloads. The entry is removed only while it is still this request's, so a request that
  * settles after {@link forgetPluginStamps} and a newer lookup can't evict the newer one.
  * @internal Studio's plugin loader and Plugin Management use it; it is not part of the plugin API.
@@ -291,7 +291,15 @@ export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<Plugin
 						transient = TRANSIENT_STATUSES.has(response.status);
 						return undefined;
 					}
-					return toPluginStamp(await response.json().catch(() => undefined));
+					// The body is read after the answer arrived, so the connection can still fail there (a TypeError, or the
+					// timer's abort). That says nothing about the file, so it is retried like a failed request; a body that
+					// arrived but isn't JSON (a SyntaxError) is the file's own answer and stays cached (#9680, review).
+					return toPluginStamp(
+						await response.json().catch((error) => {
+							transient = !(error instanceof SyntaxError);
+							return undefined;
+						})
+					);
 				},
 				() => {
 					transient = true;

@@ -20,7 +20,8 @@
 // start with neither `<descriptor id>.` nor `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
 // or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead, and so does
-// a descriptor id the build can't read (a call: it may be the prefix of the widgets, so none is called foreign). A
+// a descriptor id the build can't read (a call, or a spread or computed key that may supply it: it may be the prefix of
+// the widgets, so none is called foreign). A
 // `const` holding the id string is read. `export *` follows ES: a star back to the entry is skipped, and two stars
 // that reach one binding through an import of it are not ambiguous. Studio-side
 // notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from
@@ -345,7 +346,17 @@ const project = createProject({
 	`,
 	'src/last-wins.js': `
 		const base = { id: 'org.example.plugin' };
-		export default { ...base, widgets: { Early: 'early' }, widgets: { Late: 'late', Late: 'again' } };
+		export default { ...base, id: 'org.example.plugin', widgets: { Early: 'early' }, widgets: { Late: 'late', Late: 'again' } };
+	`,
+	// A spread or a computed key may supply the id the descriptor doesn't write as a key (#9680, review): it can't be told.
+	'src/spread-id.js': `
+		export default { ...{ id: 'org.example.other' }, widgets: { 'org.example.other.Panel': 'panel' } };
+	`,
+	'src/computed-id.js': `
+		export default { ['id']: 'org.example.other', widgets: { 'org.example.other.Panel': 'panel' } };
+	`,
+	'src/spread-id-prefixed.js': `
+		export default { ...{ id: 'org.example.other' }, widgets: { 'org.example.plugin.Panel': 'panel' } };
 	`
 });
 after(() => project.dispose());
@@ -583,6 +594,19 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/unchanged-let.js');
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /src[\\/]unchanged-let\.js: Panel\n/);
+		});
+
+		for (const file of ['spread-id', 'computed-id']) {
+			it(`cannot tell a descriptor id that a spread or a computed key may supply, so it fails no build (${file})`, async () => {
+				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], new RegExp(`Cannot check the widget ids of src[\\\\/]${file}\\.js`));
+			});
+		}
+
+		it('still accepts widgets with the plugin id prefix when a spread may supply the descriptor id', async () => {
+			const { warnings } = await build('src/spread-id-prefixed.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 0);
 		});
 
 		it('reads the last widgets written, each id once', async () => {

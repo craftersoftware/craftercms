@@ -445,13 +445,16 @@ function stringOf(module, node, depth = 0) {
 
 // The descriptor's `id` as written, see `WidgetIdsResult`: `id` is a string the build can read (not an empty one, which
 // the runtime fills in like a missing one), `readable` is false when the author wrote something else (a call, an import,
-// a value a later spread or computed key may replace). An id the author left out, or set to `null`, is readable and
-// `null`: the runtime fills in the YAML id, which is what the widgets are then checked against. (A spread before the
-// widgets that brings an `id` along is not looked into: it never was, and the widgets are still read.)
+// a value a spread or computed key may supply or replace). An id the author left out, or set to `null`, with no spread or
+// computed key that could supply one, is readable and `null`: the runtime fills in the YAML id, which is what the
+// widgets are then checked against.
 function descriptorIdOf(module, properties) {
 	const index = properties.findLastIndex(isIdKey);
+	// A spread or a computed key (`...{ id: 'x' }`, `['id']: 'x'`) may supply the `id` the descriptor doesn't write as a
+	// key, or replace the one it does, so with one in the way the id can't be told. Widgets with the YAML prefix are still
+	// accepted then (checkWidgetIds), and ones without it are reported as unchecked, not as foreign (#9680, review).
+	if (properties.slice(Math.max(index, 0)).some(mayOverride)) return { id: null, readable: false };
 	if (index === -1) return { id: null, readable: true };
-	if (properties.slice(index + 1).some(mayOverride)) return { id: null, readable: false };
 	const value = properties[index].value;
 	const id = stringOf(module, value);
 	if (id !== undefined) return { id: id || null, readable: true };
