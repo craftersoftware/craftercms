@@ -203,6 +203,13 @@
     vertical-align: top;
     min-height: 1.8em;
     box-sizing: content-box;
+
+    // The .tox reset sets outline: 0, so the ring has to be explicit. Inset because .ace_search and its
+    // forms clip overflow. Colour and width match the 5.x focus ring.
+    &:focus-visible {
+      outline: 2px solid #0068da;
+      outline-offset: -2px;
+    }
   }
 
   .ace_searchbtn {
