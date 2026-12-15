@@ -23,8 +23,7 @@ import {
 	newContentCreationComplete,
 	popCodeEditorDialog,
 	showCodeEditorDialog,
-	showPreviewDialog,
-	updatePreviewDialog
+	showPreviewDialog
 } from '../actions/dialogs';
 import { fetchContentXML } from '../../services/content';
 import { batchActions } from '../actions/misc';
