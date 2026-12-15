@@ -259,7 +259,7 @@ export const closeLauncher = /*#__PURE__*/ createAction('CLOSE_LAUNCHER');
 export const showPublishingStatusDialog = /*#__PURE__*/ createAction<Partial<PublishingStatusDialogStateProps>>(
 	'SHOW_PUBLISHING_STATUS_DIALOG'
 );
-export const closePublishingStatusDialog = /*#__PURE__*/ createAction('HIDE_PUBLISHING_STATUS_DIALOG');
+export const closePublishingStatusDialog = /*#__PURE__*/ createAction('CLOSE_PUBLISHING_STATUS_DIALOG');
 // endregion
 
 // region Widget Dialog
