@@ -62,7 +62,7 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 								<FormattedMessage id="words.retry" defaultMessage="Retry" />
 							</PrimaryButton>
 							<SecondaryButton fullWidth onClick={handlePop}>
-								<FormattedMessage defaultMessage="Close" />
+								<FormattedMessage id="words.close" defaultMessage="Close" />
 							</SecondaryButton>
 						</>
 					}
