@@ -265,7 +265,8 @@ studio.configuration.site.translation: ${studio.configuration.site.configBasePat
 studio.configuration.management.authorizationToken: defaultManagementToken
 # Studio management token for the site management API.
 # Delivery sends this value in the X-Crafter-Management-Token header when listing sites.
-# Please update this per installation and provide this token to delivery.
+# Set this per installation to a secret of at least 32 characters and provide it to delivery.
+# The site management API refuses every request while it is unset or shorter.
 studio.configuration.management.siteManagementToken: ${env:STUDIO_SITE_MANAGEMENT_TOKEN}
 # Preview engine management authorization token.
 # Please update this per installation and provide this token to the status monitors.

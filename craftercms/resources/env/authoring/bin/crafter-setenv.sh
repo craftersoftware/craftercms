@@ -128,8 +128,10 @@ export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 # Deployer /api/1/target/* accepts the header only.
 # Please update these per installation and provide them to the status monitors.
 export STUDIO_MANAGEMENT_TOKEN=${STUDIO_MANAGEMENT_TOKEN:="defaultManagementToken"}
-# Token delivery sends when listing sites from Studio.
-export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
+# Token delivery sends when listing sites from Studio. There is no default: the site management API
+# refuses every request until this is set to a per-install secret of at least 32 characters
+# (for example, the output of: openssl rand -hex 32).
+export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:-}
 export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToken"}
 export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
 
