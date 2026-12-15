@@ -41,8 +41,9 @@ import {
 import Button from '@mui/material/Button';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { FieldAccordionPanel } from '../CompareVersionsDialog/FieldAccordionPanel';
-import { ContentTypeField } from '../../models';
+import { ApiResponse, ContentTypeField } from '../../models';
 import ContentInstance from '../../models/ContentInstance';
+import { extractErrorPayload } from '../../utils/ajax';
 import useActiveUser from '../../hooks/useActiveUser';
 import { getViewVersionDialogViewModes, setViewVersionDialogViewModes } from '../../utils/state';
 import TextView from './FieldTypesViews/TextView';
@@ -53,6 +54,16 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 	const { version, showXml, data: preFetchedData, error } = props;
 	const [content, setContent] = useState<ContentInstance>(preFetchedData?.content);
 	const [xml, setXml] = useState<string>(preFetchedData?.xml);
+	const [fetchError, setFetchError] = useState<ApiResponse>(null);
+	// A new version must not keep the previous body on screen while its request is in flight.
+	const versionKey = version ? `${version.path}\0${version.versionNumber}` : '';
+	const [trackedVersionKey, setTrackedVersionKey] = useState(versionKey);
+	if (versionKey !== trackedVersionKey) {
+		setTrackedVersionKey(versionKey);
+		setContent(null);
+		setXml(null);
+		setFetchError(null);
+	}
 	const siteId = useActiveSiteId();
 	const contentTypesById = useContentTypes();
 	const { formatMessage } = useIntl();
@@ -84,9 +95,15 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 
 	useEffect(() => {
 		if (version) {
-			const subscription = fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe((content) => {
-				setContent(parseContentXML(fromString(content as string), version.path, contentTypesById, {}));
-				setXml(content as string);
+			const subscription = fetchContentByCommitId(siteId, version.path, version.versionNumber).subscribe({
+				next: (content) => {
+					setContent(parseContentXML(fromString(content as string), version.path, contentTypesById, {}));
+					setXml(content as string);
+					setFetchError(null);
+				},
+				error: (err) => {
+					setFetchError(extractErrorPayload(err));
+				}
 			});
 			// Unsubscribing cancels the request and drops results for a previous version or site.
 			return () => subscription.unsubscribe();
@@ -127,10 +144,10 @@ export function ViewVersionDialogContainer(props: ViewVersionDialogContainerProp
 	return (
 		<DialogBody sx={{ overflow: 'auto', minHeight: '50vh', p: 0 }}>
 			<VersionDialogContext.Provider value={context}>
-				{!isViewDataReady ? (
+				{fetchError || error ? (
+					<ApiResponseErrorState error={fetchError ?? error} />
+				) : !isViewDataReady ? (
 					<LoadingState />
-				) : error ? (
-					<ApiResponseErrorState error={error} />
 				) : showXml ? (
 					<TextView xml={xml} editorProps={{ height: '100%' }} />
 				) : (
