@@ -60,7 +60,11 @@ function createFakeStore() {
 	return { store, dispatched };
 }
 
-async function renderContainer(component: React.ElementType, id = 'test-dialog-id') {
+async function renderContainer(
+	component: React.ElementType,
+	id = 'test-dialog-id',
+	props: Record<string, unknown> = {}
+) {
 	const { store, dispatched } = createFakeStore();
 	const host = document.createElement('div');
 	document.body.appendChild(host);
@@ -79,7 +83,7 @@ async function renderContainer(component: React.ElementType, id = 'test-dialog-i
 						React.createElement(DialogStackItemContainer, {
 							id,
 							component,
-							props: { open: true }
+							props: { open: true, ...props }
 						})
 					)
 				)
@@ -141,5 +145,34 @@ describe('DialogStackItemContainer load failure handling', () => {
 			dispatched.some((a) => a.type === popDialog.type && (a.payload as { id: string }).id === 'broken-1'),
 			'popDialog should be dispatched for the failed dialog id'
 		);
+	});
+
+	it('runs onClose and onClosed once when Close is clicked after a failed load', async () => {
+		mock.method(console, 'error', () => {});
+		let closes = 0;
+		let closeds = 0;
+		const BrokenDialog = lazyWithRetry(async () => {
+			throw new Error('chunk failed');
+		});
+
+		const { settle } = await renderContainer(BrokenDialog, 'broken-callbacks', {
+			onClose: () => {
+				closes += 1;
+			},
+			onClosed: () => {
+				closeds += 1;
+			}
+		});
+		await settle();
+
+		const closeButton = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Close');
+		assert.ok(closeButton, 'Close button should be rendered');
+
+		await act(async () => {
+			closeButton.click();
+		});
+
+		assert.equal(closes, 1);
+		assert.equal(closeds, 1);
 	});
 });
