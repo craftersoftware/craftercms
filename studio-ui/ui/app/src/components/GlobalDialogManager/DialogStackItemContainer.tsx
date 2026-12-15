@@ -38,7 +38,12 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 	const callbackProps = useCreateCallbackProps(props, isUnknownComponent);
 	const [attempt, setAttempt] = useState(0);
 	const open = props.props?.open ?? true;
-	const handlePop = () => dispatch(popDialog({ id }));
+	const handlePop = () => {
+		// The dialog never mounted, so run the caller's close path (e.g. resolve the RTE picker, reset pending flags).
+		callbackProps.onClose?.({}, 'escapeKeyDown');
+		props.props?.onClosed?.();
+		dispatch(popDialog({ id }));
+	};
 
 	return (
 		<LoadFailureBoundary
