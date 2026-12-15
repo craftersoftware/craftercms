@@ -16,40 +16,41 @@
 
 package org.craftercms.studio.impl.v2.service.security.internal;
 
+import org.craftercms.commons.crypto.CryptoException;
+import org.craftercms.commons.crypto.TextEncryptor;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.security.UserExternallyManagedException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v2.dal.User;
 import org.craftercms.studio.api.v2.dal.UserDAO;
 import org.craftercms.studio.api.v2.service.system.InstanceService;
+import org.craftercms.studio.api.v2.utils.StudioConfiguration;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
-import static java.lang.String.format;
 import static org.craftercms.studio.api.v2.dal.QueryParameterNames.USERNAME;
+import static org.craftercms.studio.api.v2.utils.StudioConfiguration.SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @RunWith(MockitoJUnitRunner.class)
 public class UserServiceInternalImplTest {
 
 	private static final String INSTANCE_ID = "TEST INSTANCE ID";
-	private static final String INVALID_INSTANCE_ID = "INVALID INSTANCE ID";
 	private static final String EXTERNALLY_MANAGED_USERNAME = "jwickex";
 	private static final String STUDIO_MANAGED_USERNAME = "jwick";
 	private static final String NON_EXISTENT_USERNAME = "nonjwick";
-	private static final String SALT = "CIPHER_SALT";
-	private static final String ENCRTYPED_EMPTY_TOKEN = "THIS IS ACTUALLY EMPTY";
+	private static final String NEW_PASSWORD = "placeholder-new-password";
 
 	@Mock
 	private InstanceService instanceService;
@@ -57,19 +58,26 @@ public class UserServiceInternalImplTest {
 	@Mock
 	private UserDAO userDAO;
 
-	@Spy
+	@Mock
+	private StudioConfiguration studioConfiguration;
+
+	@Mock
+	private TextEncryptor encryptor;
+
 	@InjectMocks
 	private UserServiceInternalImpl userService;
 
 	@Before
-	public void setup() throws UserNotFoundException, ServiceLayerException {
-		when(instanceService.getInstanceId()).thenReturn(INSTANCE_ID);
+	public void setup() throws CryptoException {
+		lenient().when(instanceService.getInstanceId()).thenReturn(INSTANCE_ID);
+		lenient().when(studioConfiguration.getProperty(SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT)).thenReturn("60");
+		lenient().when(encryptor.encrypt(anyString())).thenAnswer(invocation -> "encrypted:" + invocation.getArgument(0));
 
 		User managedUser = new User();
 		managedUser.setExternallyManaged(false);
 		User externallyManagedUser = new User();
 		externallyManagedUser.setExternallyManaged(true);
-		when(userDAO.getUserByIdOrUsername(any()))
+		lenient().when(userDAO.getUserByIdOrUsername(any()))
 			.thenAnswer(invocation -> {
 				Map<String, Object> map = invocation.getArgument(0);
 				if (STUDIO_MANAGED_USERNAME.equals(map.get(USERNAME))) {
@@ -80,57 +88,63 @@ public class UserServiceInternalImplTest {
 				}
 				return null;
 			});
-
 	}
 
 	@Test
 	public void emptyTokenIsInvalidTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		doReturn("").when(userService).decryptToken(ENCRTYPED_EMPTY_TOKEN);
-		assertFalse(userService.validateToken(ENCRTYPED_EMPTY_TOKEN));
+		assertFalse(userService.validateToken(""));
+		assertFalse(userService.validateToken(null));
 	}
 
 	@Test
-	public void onlyTokensWith4ElementsAreValidTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		Long timestamp = System.currentTimeMillis();
-		String token = format("%s|%s|%s|%s|something_else", STUDIO_MANAGED_USERNAME, INSTANCE_ID, timestamp, SALT);
-		assertFalse(userService.validateDecryptedToken(token));
-
-		token = format("%s|%s|%s", STUDIO_MANAGED_USERNAME, INSTANCE_ID, timestamp);
-		assertFalse(userService.validateDecryptedToken(token));
+	public void tokenNotIssuedByServerIsInvalidTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
+		userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		assertFalse(userService.validateToken("bm90LWlzc3VlZA=="));
 	}
 
 	@Test
-	public void tokenIsInvalidIfUserDoesNotExistTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		Long timestamp = System.currentTimeMillis();
-		String token = format("%s|%s|%s|%s", NON_EXISTENT_USERNAME, INSTANCE_ID, timestamp, SALT);
-		assertThrows(UserNotFoundException.class, () -> userService.validateDecryptedToken(token));
+	public void tokenIsInvalidIfUserDoesNotExistTest() throws ServiceLayerException {
+		String token = userService.getForgotPasswordToken(NON_EXISTENT_USERNAME);
+		assertThrows(UserNotFoundException.class, () -> userService.validateToken(token));
 	}
 
 	@Test
-	public void tokenIsInvalidIfUserIsExternallyManagedTest() {
-		Long timestamp = System.currentTimeMillis();
-		String token = format("%s|%s|%s|%s", EXTERNALLY_MANAGED_USERNAME, INSTANCE_ID, timestamp, SALT);
-		assertThrows(UserExternallyManagedException.class, () -> userService.validateDecryptedToken(token));
+	public void tokenIsInvalidIfUserIsExternallyManagedTest() throws ServiceLayerException {
+		String token = userService.getForgotPasswordToken(EXTERNALLY_MANAGED_USERNAME);
+		assertThrows(UserExternallyManagedException.class, () -> userService.validateToken(token));
 	}
 
 	@Test
-	public void tokenIsInvalidIfInstanceIdDoesNotMatchTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		Long timestamp = System.currentTimeMillis();
-		String token = format("%s|%s|%s|%s", STUDIO_MANAGED_USERNAME, INVALID_INSTANCE_ID, timestamp, SALT);
-		assertFalse(userService.validateDecryptedToken(token));
-	}
-
-	@Test
-	public void tokenIsInvalidIfTimestampIsInThePastTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		Long timestamp = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(1);
-		String token = format("%s|%s|%s|%s", STUDIO_MANAGED_USERNAME, INSTANCE_ID, timestamp, SALT);
-		assertFalse(userService.validateDecryptedToken(token));
+	public void tokenIsInvalidIfExpiredTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
+		lenient().when(studioConfiguration.getProperty(SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT)).thenReturn("-1");
+		String token = userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		assertFalse(userService.validateToken(token));
 	}
 
 	@Test
 	public void validTokenTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
-		Long timestamp = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1);
-		String token = format("%s|%s|%s|%s", STUDIO_MANAGED_USERNAME, INSTANCE_ID, timestamp, SALT);
-		assertTrue(userService.validateDecryptedToken(token));
+		String token = userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		assertTrue(userService.validateToken(token));
+	}
+
+	@Test
+	public void tokensAreUniqueTest() throws ServiceLayerException {
+		assertNotEquals(userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME),
+				userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME));
+	}
+
+	@Test
+	public void newTokenReplacesPreviousTokenForSameUserTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
+		String first = userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		String second = userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		assertFalse(userService.validateToken(first));
+		assertTrue(userService.validateToken(second));
+	}
+
+	@Test
+	public void setPasswordRejectsTokenNotIssuedByServerTest() throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
+		userService.getForgotPasswordToken(STUDIO_MANAGED_USERNAME);
+		assertNull(userService.setPassword("bm90LWlzc3VlZA==", NEW_PASSWORD));
+		verify(userDAO, never()).setUserPassword(any());
 	}
 }
