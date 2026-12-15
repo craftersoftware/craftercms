@@ -38,6 +38,8 @@ ext['netty.version'] = libs.versions.netty.get()
 ext['log4j2.version'] = libs.versions.log4j.get()
 ext['jackson-bom.version'] = libs.versions.jackson3.get()
 ext['jackson-2-bom.version'] = libs.versions.jackson.asProvider().get()
+ext['protobuf-java.version'] = libs.versions.protobuf.java.get()
+ext['jakarta-xml-bind.version'] = libs.versions.jakarta.xml.bind.api.get()
 
 // Fail the build when Spring Boot's dependency management replaces a version pinned in a version catalog
 ext.pinnedVersionGroups = ['org.apache.tomcat': libs.versions.tomcat.get()]
