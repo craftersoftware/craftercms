@@ -53,6 +53,8 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: { 'studio-main': studioMain(mode) }
   },
+  // studio-ui/scripts/checkStartupGraph.mjs maps the built pages' chunk URLs back to files under the production base
+  // (its `base`), and stops with an error when they don't match.
   base: mode === 'development' ? '/studio' : '/studio/static-assets/app',
   plugins: [
     // TODO: SWC is faster, but can't use the formatjs transformer with it.

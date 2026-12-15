@@ -39,6 +39,8 @@ tasks.register('yarnBuild', YarnTask) {
 	dependsOn tasks.named('yarn')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
+	// Runs once the build output exists, so a startup module that brings moment back fails the build (see checkStartupGraph).
+	finalizedBy 'checkStartupGraph'
 	if (getPropertySafelyWithDefaults('travis', 'false').toBoolean()) {
 		args.set(['build:all:ci'])
 	} else {
@@ -51,6 +53,19 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 	description = 'Fails when the generated editor keyboard assets are stale against their sources'
 	dependsOn tasks.named('yarn')
 	args.set(['check:editor-keyboard'])
+}
+
+// Fails when moment, moment-timezone or chevrotain is part of the startup of a Studio UI page
+// (craftersoftware/craftercms#9658, W12; review L1 on craftersoftware/craftercms#9667). Moment and moment-timezone add
+// about 800 KB, and only the bundle shows when an import brings them back, so the check reads the build yarnBuild just
+// wrote (static-assets/app) rather than the sources. It only reads files, so it is deterministic and takes under a second.
+// It finalizes yarnBuild so every build runs it, including CI's `build -x test`, and depends on it so it only runs
+// after a build that succeeded (a finalizer whose dependency failed is skipped).
+tasks.register('checkStartupGraph', YarnTask) {
+	group = 'verification'
+	description = 'Fails when moment, moment-timezone or chevrotain is part of the startup of a Studio UI page'
+	dependsOn tasks.named('yarnBuild')
+	args.set(['check:startup-graph'])
 }
 
 tasks.register('bomGenerate', YarnTask) {

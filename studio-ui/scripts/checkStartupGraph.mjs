@@ -25,56 +25,87 @@
  * `utils/xml.ts` imports dynamically to format XML, is already out of startup; it is listed so it stays out, as the
  * acceptance criteria of craftersoftware/craftercms#9658 require.
  *
- * The startup set of an entry (an HTML page in the build) is the entry's chunk plus every chunk reachable through
- * static imports, which the browser preloads before the page runs. Dynamic imports are not followed. The sources
- * inside each chunk come from its source map, so the check names the offending package and the chunk that carries it.
+ * The startup set of a page is its module script plus every chunk reachable from it through static imports, which the
+ * browser preloads before the page runs. Vite writes exactly that set into each built HTML page, as the page's
+ * <script type="module"> and its <link rel="modulepreload"> tags (build.modulePreload is on by default, and
+ * vite.config.mts only trims the preload lists of dynamic imports in the icon table, not those of the pages), so the
+ * check reads the pages instead of a Vite manifest. Dynamic imports are not followed. The sources inside each chunk
+ * come from its source map (build.sourcemap), so the check names the offending package and the chunk that carries it.
  * It does not name the module that imported the package, so search the sources for the import.
  *
- * Usage (from studio-ui, `yarn check:startup-graph`):
- *   node scripts/checkStartupGraph.mjs           builds ui/app with a manifest into a cache folder, then checks it
- *   node scripts/checkStartupGraph.mjs --dist D  checks an existing build in D, which must have `.vite/manifest.json`
- *                                                (`vite build --manifest`) and source maps
+ * It runs on the build that ships rather than on a build of its own: Gradle's studio-ui yarnBuild task is finalized by
+ * checkStartupGraph (studio-ui/build.gradle), so CI fails when a startup module brings moment back
+ * (craftersoftware/craftercms#9658, review L1 on craftersoftware/craftercms#9667). Reading files only, it is
+ * deterministic and takes well under a second.
+ *
+ * Usage (from studio-ui, `yarn check:startup-graph`, after ui/app is built):
+ *   node scripts/checkStartupGraph.mjs           checks the build in static-assets/app (ui/app's build.outDir)
+ *   node scripts/checkStartupGraph.mjs --dist D  checks a build in D, which must have the HTML pages and source maps
  *
  * Add a package name to `forbidden` to keep another package out of startup.
  */
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const forbidden = ['moment', 'moment-timezone', 'chevrotain'];
+// ui/app's build.base in vite.config.mts: the pages refer to chunks by URL under it
+const base = '/studio/static-assets/app/';
 
-const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ui/app');
+const studioUiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distIndex = process.argv.indexOf('--dist');
-const dist = path.resolve(
-	distIndex > -1 ? process.argv[distIndex + 1] : path.join(appDir, 'node_modules/.cache/startup-graph')
-);
+const dist = path.resolve(distIndex > -1 ? process.argv[distIndex + 1] : path.join(studioUiDir, 'static-assets/app'));
+const forbiddenSource = new RegExp(`node_modules/(${forbidden.join('|')})/`);
 
-if (distIndex === -1) {
-	execFileSync('yarn', ['vite', 'build', '--manifest', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
-		cwd: appDir,
-		stdio: 'inherit'
+// Stops the check when it can't run (no build, an unexpected page), as opposed to a startup that breaks the rule
+function abort(message) {
+	console.error(`checkStartupGraph: ${message}`);
+	process.exit(1);
+}
+
+function fail(messages) {
+	console.error(`\nStartup must not include ${forbidden.join(', ')}:\n${messages.map((m) => `  ${m}`).join('\n')}`);
+	process.exit(1);
+}
+
+// Every HTML page of the build except those under assets/, where Vite only writes chunks
+function htmlPages(dir) {
+	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const file = path.join(dir, entry.name);
+		if (entry.isDirectory()) return file === path.join(dist, 'assets') ? [] : htmlPages(file);
+		return entry.name.endsWith('.html') ? [file] : [];
 	});
 }
 
-const manifest = JSON.parse(fs.readFileSync(path.join(dist, '.vite/manifest.json'), 'utf8'));
-const forbiddenSource = new RegExp(`node_modules/(${forbidden.join('|')})/`);
-
-function startupChunks(entry, seen = new Set()) {
-	if (!seen.has(entry)) {
-		seen.add(entry);
-		(manifest[entry].imports ?? []).forEach((chunk) => startupChunks(chunk, seen));
+// The chunk files (relative to dist) a page loads at startup: its module scripts and modulepreload links
+function startupChunks(html) {
+	const urls = [];
+	for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/g)) {
+		const attr = (name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+		if (tag.startsWith('<script') && attr('type') === 'module' && attr('src')) urls.push(attr('src'));
+		if (tag.startsWith('<link') && attr('rel') === 'modulepreload' && attr('href')) urls.push(attr('href'));
 	}
-	return seen;
+	return urls.map((url) => {
+		if (!url.startsWith(base)) abort(`a startup chunk URL, ${url}, is not under ${base}; update base in this script`);
+		return url.slice(base.length);
+	});
 }
 
-const entries = Object.keys(manifest).filter((key) => manifest[key].isEntry);
+if (!fs.existsSync(path.join(dist, 'index.html'))) {
+	abort(`no build found in ${dist}. Build ui/app first (yarn build in ui/app, or Gradle's studio-ui yarnBuild).`);
+}
+
 const failures = [];
+let entries = 0;
 let mapsRead = 0;
-for (const entry of entries) {
-	for (const key of startupChunks(entry)) {
-		const file = manifest[key].file;
+for (const page of htmlPages(dist)) {
+	const chunks = startupChunks(fs.readFileSync(page, 'utf8'));
+	// Pages copied verbatim from ui/app/public have no module scripts
+	if (!chunks.length) continue;
+	entries++;
+	const entry = path.relative(dist, page);
+	for (const file of chunks) {
 		const mapPath = path.join(dist, `${file}.map`);
 		// The build writes no map for a chunk without modules of its own (the runtime, a re-export).
 		if (!fs.existsSync(mapPath)) continue;
@@ -86,13 +117,10 @@ for (const entry of entries) {
 		);
 		found.forEach((name) => failures.push(`${entry}: ${name} is in startup chunk ${file}`));
 	}
-	console.log(`${entry}: ${startupChunks(entry).size} startup chunks checked`);
+	console.log(`${entry}: ${chunks.length} startup chunks checked`);
 }
 
-if (!entries.length) failures.push(`No entries found in ${path.join(dist, '.vite/manifest.json')}`);
+if (!entries) failures.push(`No page with a module script found in ${dist}`);
 if (!mapsRead) failures.push(`No source maps found in ${dist}, so nothing could be checked`);
-if (failures.length) {
-	console.error(`\nStartup must not include ${forbidden.join(', ')}:\n${failures.map((f) => `  ${f}`).join('\n')}`);
-	process.exit(1);
-}
+if (failures.length) fail(failures);
 console.log(`None of ${forbidden.join(', ')} is part of the startup of any entry.`);
