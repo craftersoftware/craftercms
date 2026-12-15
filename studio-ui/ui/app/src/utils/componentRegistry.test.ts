@@ -196,6 +196,7 @@ describe('ComponentRegistry', () => {
 			loadIconLoaders: async () => ({ default: loaders })
 		});
 		const Missing = await settle(registry.get('@mui/icons-material/NopeRounded'));
+		assert.equal(Missing.displayName, 'MissingIcon(@mui/icons-material/NopeRounded)');
 		assert.match(
 			renderToStaticMarkup(createElement(Missing)),
 			/aria-label="Icon @mui\/icons-material\/NopeRounded not found. Check config."/

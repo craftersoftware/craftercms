@@ -15,16 +15,26 @@
  */
 
 // Builds the component the component registry renders for an icon id that is not in its icon table, so the id shows in
-// the MissingIcon tooltip (utils/componentRegistry.ts). Separate from MissingIcon.tsx, which only exports a component.
+// the MissingIcon tooltip (craftersoftware/craftercms#9658).
+//
+// Not created per usage: utils/componentRegistry.ts calls this once per distinct unknown id, when that id's lazy() entry
+// (cached in the registry's `icons` map) first resolves; every later usage of the same id reuses that component.
+// Why a per-id closure rather than one shared component: callers such as Widget and DialogStackItemContainer render the
+// component type the registry returns without passing the id, so binding the id here is the only way the MissingIcon
+// tooltip can name the missing icon. The displayName labels each one as `MissingIcon(<id>)` in React DevTools.
+// Injected into the registry (rather than imported by it) so componentRegistry.ts doesn't import MUI and tests can swap
+// it. Separate from MissingIcon.tsx, which only exports a component.
 
 import { createElement, type ComponentType } from 'react';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import MissingIcon from './MissingIcon';
 
 export function createMissingIcon(id: string): ComponentType<SvgIconProps> {
-	return function MissingIconFor(props: SvgIconProps) {
+	function MissingIconFor(props: SvgIconProps) {
 		return createElement(MissingIcon, { id, ...props });
-	};
+	}
+	MissingIconFor.displayName = `MissingIcon(${id})`;
+	return MissingIconFor;
 }
 
 export default createMissingIcon;
