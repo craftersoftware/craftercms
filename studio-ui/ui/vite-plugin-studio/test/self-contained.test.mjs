@@ -19,7 +19,8 @@
 // needs the files served from the plugin's folder. The build fails, naming the entries and the files they import, and
 // pointing at the one-build-per-entry pattern of the README. An entry that doesn't import anything of the build,
 // `inlineDynamicImports` and an `index.html` app build are fine. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8. Each entry is
-// built alone until path-style plugin file URLs (#9656).
+// built alone: the chunks land at the build root, which Studio serves (#9656) only for a plugin with an id and the default
+// plugin folder pattern, and the installer's copying of files outside the entry's folder is unverified.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

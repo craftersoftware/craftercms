@@ -35,7 +35,10 @@
  *   one table `sharedLibraries` in src/shared.mjs.
  * - Every wrapped entry has to be self-contained: shared and lazy chunks are imported by relative path, which needs the
  *   files served from the plugin's folder. `generateBundle` fails the build when an entry imports one
- *   (`checkEntriesAreSelfContained`), so each entry is built alone (README) until path-style plugin file URLs (#9656).
+ *   (`checkEntriesAreSelfContained`), so each entry is built alone (README, "One build per entry"). Why: chunks land at the build
+ *   root, and Studio (craftersoftware/craftercms#9656) serves a file outside the entry's `{type}/{name}` folder only for a
+ *   plugin with an id and the default plugin folder pattern; whether the installer copies such files is unverified. The
+ *   check can be lifted once that is confirmed (see the comment at `checkEntriesAreSelfContained`).
  * - Vite only: the `config` hook defines `process.env.NODE_ENV` for the bundled dependencies, because Vite's library mode
  *   leaves it in the code and `process` doesn't exist where Studio runs the plugin (#9655).
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
@@ -237,7 +240,11 @@ export default function studioPlugin(options = {}) {
 	// With several entries, Rollup writes the code they share (a helper, this preset's runtime) once to a shared chunk that
 	// each entry imports by relative path (`../../_studio-runtime-<hash>.mjs`); a lazy `import()` becomes a chunk of its
 	// own, imported the same way. Those imports resolve only when Studio serves the files from the plugin's folder, so
-	// each entry is built alone until path-style plugin file URLs (#9656). Only entries the preset wrapped are checked:
+	// each entry is built alone. The constraint is not the URL form, which #9656 made path-style so that relative imports
+	// resolve: the shared chunk lands at the build root (outside `{type}/{name}`), and Studio serves a file there only for a
+	// plugin with an id and the default plugin folder pattern (`.../${id}/${type}/${name}`; a plugin without an id, or with a
+	// custom pattern, can't reach it). Nothing verifies that Plugin Management's installer copies files outside the entry's
+	// folder either, so the check stays until that is confirmed (craftersoftware/craftercms#9655, #9656). Only entries the preset wrapped are checked:
 	// an `index.html` app build isn't loaded by Studio's plugin loader.
 	function checkEntriesAreSelfContained(context, bundle) {
 		const lines = [];
@@ -255,7 +262,7 @@ export default function studioPlugin(options = {}) {
 		}
 		if (!lines.length) return;
 		context.error(
-			`These entries import other files of this build by relative path (a chunk shared between entries, or a lazy import() chunk). Studio loads each plugin file on its own, so each entry is built alone until path-style plugin file URLs (craftersoftware/craftercms#9656):\n${lines.join('\n')}\n` +
+			`These entries import other files of this build by relative path (a chunk shared between entries, or a lazy import() chunk). Studio serves such a file (craftersoftware/craftercms#9656) only for a plugin with an id and the default plugin folder pattern, and nothing confirms that the installer copies files outside the entry's folder, so each entry is built alone:\n${lines.join('\n')}\n` +
 				`Build each entry separately, one build per entry file, so that every output file is self-contained (see "One build per entry" in the README of @craftercms/vite-plugin-studio).` +
 				(lazy
 					? ` For imports on demand inside one entry, bundle them into it instead of splitting them out (\`output.inlineDynamicImports: true\`, in Vite under \`build.rollupOptions.output\`).`
