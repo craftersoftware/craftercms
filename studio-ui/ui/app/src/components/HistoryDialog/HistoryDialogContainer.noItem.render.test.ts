@@ -17,6 +17,7 @@
 /**
  * SHOW_HISTORY_DIALOG can arrive without an item. The dialog must not stay on LoadingState.
  * UPDATE_HISTORY_DIALOG with a new item must replace the instance's path, versions, page, and compare selection.
+ * The same update for the item the selector already shows must keep that history.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -214,6 +215,179 @@ describe('HistoryDialogContainer without an item', () => {
 			assert.equal(comments.includes('/site/website/about/index.xml entry-01'), false);
 			assert.equal(host.querySelector('.MuiTablePagination-displayedRows')?.textContent?.includes('1–10'), true);
 			assert.equal(host.querySelector('.selected'), null);
+		} finally {
+			globalThis.XMLHttpRequest = previousXhr;
+		}
+	});
+
+	it('keeps the selector history when the dialog item updates to that same path', async () => {
+		Object.defineProperty(globalThis, 'ShadowRoot', { value: window.ShadowRoot, configurable: true, writable: true });
+		const historyRequests: string[] = [];
+		const pageB = {
+			path: '/site/website/about/index.xml',
+			label: 'Page B',
+			systemType: 'page',
+			mimeType: 'application/xml',
+			state: 0,
+			availableActions: 0,
+			stateMap: {},
+			availableActionsMap: {}
+		};
+		class FakeXhr extends EventTarget {
+			status = 200;
+			statusText = 'OK';
+			readyState = 4;
+			responseType = '';
+			response: unknown = null;
+			responseText = '';
+			upload = new EventTarget();
+			url = '';
+			open(_method: string, url: string) {
+				this.url = url;
+			}
+			setRequestHeader() {}
+			getAllResponseHeaders() {
+				return '';
+			}
+			getResponseHeader() {
+				return null;
+			}
+			abort() {}
+			send() {
+				if (this.url.includes('item_history')) {
+					const path = new URL(this.url, 'http://studio.local').searchParams.get('path') ?? '';
+					historyRequests.push(path);
+					this.response = {
+						items: [
+							{
+								author: null,
+								committer: 'admin',
+								comment: `${path} current`,
+								modifiedDate: '2026-01-02T00:00:00.000Z',
+								oldPath: null,
+								path,
+								revertible: false,
+								versionNumber: '2'
+							},
+							{
+								author: null,
+								committer: 'admin',
+								comment: `${path} older`,
+								modifiedDate: '2026-01-01T00:00:00.000Z',
+								oldPath: null,
+								path,
+								revertible: false,
+								versionNumber: '1'
+							}
+						]
+					};
+				} else if (this.url.includes('/children')) {
+					this.response = {
+						items: [
+							{
+								path: '/site/website/index.xml',
+								children: [pageB],
+								levelDescriptor: null,
+								total: 1,
+								offset: 0,
+								limit: 10
+							}
+						]
+					};
+				} else if (this.url.includes('sandbox_items_by_path')) {
+					this.response = {
+						items: [
+							{
+								path: '/site/website/index.xml',
+								label: 'Page A',
+								systemType: 'page',
+								mimeType: 'application/xml',
+								state: 0,
+								availableActions: 0
+							}
+						],
+						missingItems: []
+					};
+				} else {
+					this.response = {};
+				}
+				this.responseText = JSON.stringify(this.response);
+				this.dispatchEvent(new Event('load'));
+			}
+		}
+		const previousXhr = globalThis.XMLHttpRequest;
+		globalThis.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest;
+		try {
+			const pageA = {
+				path: '/site/website/index.xml',
+				label: 'Page A',
+				systemType: 'page',
+				mimeType: 'application/xml',
+				stateMap: {},
+				availableActionsMap: {}
+			};
+			const store = configureStore({
+				reducer: (state = {}) => state,
+				preloadedState: {
+					sites: { active: 'editorial' },
+					uiConfig: { locale: { localeCode: 'en-US', dateTimeFormatOptions: { hour12: true } } },
+					content: {
+						itemsByPath: { [pageA.path]: pageA, [pageB.path]: pageB },
+						itemsBeingFetchedByPath: {}
+					}
+				},
+				middleware: (getDefaultMiddleware) => getDefaultMiddleware({ serializableCheck: false, immutableCheck: false })
+			});
+			const host = document.createElement('div');
+			document.body.append(host);
+			const root = createRoot(host);
+			mounted.push({ unmount: () => root.unmount(), host });
+			const tree = (historyItem: { path: string; label: string }) =>
+				React.createElement(
+					Provider,
+					{ store },
+					React.createElement(
+						IntlProvider,
+						{ locale: 'en', messages: {} },
+						React.createElement(
+							ThemeProvider,
+							{ theme: createTheme() },
+							React.createElement(
+								EnhancedDialogContext.Provider,
+								{
+									value: {
+										open: true,
+										updateSubmittingOrHasPendingChanges() {}
+									}
+								},
+								React.createElement(HistoryDialogContainer, { item: historyItem })
+							)
+						)
+					)
+				);
+			await act(async () => {
+				root.render(tree(pageA));
+			});
+			assert.equal(visibleComments(host).includes('/site/website/index.xml current'), true);
+			await act(async () => {
+				[...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === '')?.click();
+			});
+			const picked = [...document.body.querySelectorAll<HTMLElement>('[role="button"]')].find((node) =>
+				node.textContent?.includes('Page B')
+			);
+			assert.ok(picked, 'the selector did not list Page B');
+			await act(async () => {
+				picked.click();
+			});
+			assert.equal(visibleComments(host).includes('/site/website/about/index.xml current'), true);
+			const requestsBeforeUpdate = historyRequests.length;
+			await act(async () => {
+				root.render(tree(pageB));
+			});
+			assert.equal(historyRequests.length, requestsBeforeUpdate);
+			assert.equal(host.querySelector('[role="progressbar"]'), null);
+			assert.equal(visibleComments(host).includes('/site/website/about/index.xml current'), true);
+			assert.equal(visibleComments(host).includes('/site/website/index.xml current'), false);
 		} finally {
 			globalThis.XMLHttpRequest = previousXhr;
 		}

@@ -111,12 +111,16 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const [trackedItemPath, setTrackedItemPath] = useState(initialItem?.path);
 	if (initialItem?.path !== trackedItemPath) {
 		setTrackedItemPath(initialItem?.path);
-		setSelectedItem(initialItem);
-		setAllVersions(null);
-		setPage(0);
-		setSelectedCompareVersions([]);
-		setIsFetching(Boolean(initialItem?.path));
-		setFetchError(null);
+		// If the selector already shows this path nothing refetches, so keep its versions.
+		if (initialItem?.path !== selectedItem?.path) {
+			setSelectedItem(initialItem);
+			setAllVersions(null);
+			setPage(0);
+			setSelectedCompareVersions([]);
+			setCompareMode(false);
+			setIsFetching(Boolean(initialItem?.path));
+			setFetchError(null);
+		}
 	}
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
 
