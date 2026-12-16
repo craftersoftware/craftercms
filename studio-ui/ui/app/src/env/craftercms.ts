@@ -43,10 +43,16 @@ import { formsEngineFormControllersHost } from '../components/FormsEngine/formCo
 //    // Do something with `targetingModel`
 //  });
 
+// The published typings carry this block (src/index.tsx exports the type from the package root), so a plugin reads
+// `craftercms` and `window.craftercms` typed, with no `@ts-ignore` (decided 15 Dec 2026 (#9655)). The `var` is what
+// makes the bare `craftercms` identifier resolve (an `interface Window` member alone types only `window.craftercms`);
+// both name the type the global is built from (`export const craftercms: CrafterCMSGlobal` below), not a copy of it.
 declare global {
 	interface Window {
 		craftercms: CrafterCMSGlobal;
 	}
+	// eslint-disable-next-line no-var
+	var craftercms: CrafterCMSGlobal;
 }
 
 export interface CrafterCMSGlobal {
