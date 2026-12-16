@@ -304,6 +304,16 @@
 		font-family: arial;
 		padding: 0 8px;
 	}
+
+	// Studio contrast overrides for the Ace search box above (kept separate so the copied block is easy to re-sync).
+	// On #ddd: #555 is 5.49:1 (WCAG 1.4.3 >= 4.5:1) and #0068da is 3.87:1 (WCAG 1.4.11 >= 3:1).
+	.ace_search {
+		color: #555;
+	}
+
+	.ace_button.checked {
+		border-color: $focus-ring-color-light;
+	}
 }
 
 .acecode-inline {
