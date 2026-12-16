@@ -272,8 +272,8 @@
                   </constraint>
                   <constraint>
                      <name>pattern</name>
-							<value>^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$</value>
-							<type>string</type>
+                     <value>^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$</value>
+                     <type>string</type>
                   </constraint>
                </constraints>
             </field>
@@ -315,8 +315,8 @@
                   </constraint>
                   <constraint>
                      <name>pattern</name>
-							<value>^\+?[0-9\s\-()]{7,20}$</value>
-							<type>string</type>
+                     <value>^\+?[0-9\s\-()]{7,20}$</value>
+                     <type>string</type>
                   </constraint>
                </constraints>
             </field>
