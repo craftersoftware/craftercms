@@ -417,6 +417,9 @@ export function parseElementByContentType(
 			return nou(extract) ? [] : Array.isArray(extract) ? extract : [extract];
 		}
 		case 'input':
+		case 'input-link':
+		case 'input-email':
+		case 'input-phone':
 		case 'textarea':
 			return getInnerHtml(element, { applyLegacyUnescaping: true });
 		case 'image-picker':
