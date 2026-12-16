@@ -27,14 +27,12 @@ import org.opensearch.action.search.SearchType;
 import org.opensearch.action.support.IndicesOptions;
 import org.opensearch.client.RestHighLevelClient;
 import org.opensearch.index.query.BoolQueryBuilder;
-import org.opensearch.search.builder.SearchSourceBuilder;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.beans.ConstructorProperties;
-import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
@@ -139,8 +137,11 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 
 		// Generate the default alias for the current site
 		String aliasName = String.format(indexIdFormat, siteContext.getSiteName());
-		// Get the requested indices
-		String[] currentIndices = request.indices();
+		String[] requestedIndices = request.indices();
+		if (ArrayUtils.isNotEmpty(requestedIndices)) {
+			// Requested names can't be scoped to the site: "{site}_{name}" can be another site's index
+			logger.debug("Ignoring requested indices {} for site '{}'", requestedIndices, siteContext.getSiteName());
+		}
 
 		// list of aliases to query
 		var aliases = new LinkedList<String>();
@@ -155,23 +156,16 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 		// the original alias will always be included for backward compatibility
 		aliases.add(aliasName);
 
-		if (ArrayUtils.isNotEmpty(currentIndices)) {
-			// Add the site name prefix for all indices
-			Stream.of(currentIndices).map(index -> addPrefix(siteContext, index)).forEach(aliases::add);
-
-			// Add the site name prefix for the boosting if needed
-			List<SearchSourceBuilder.IndexBoost> indexBoosts = new ArrayList<>(request.source().indexBoosts());
-			if (isNotEmpty(indexBoosts)) {
-				indexBoosts.forEach(indexBoost ->
-					request.source().indexBoost(addPrefix(siteContext, indexBoost.getIndex()),
-						indexBoost.getBoost()));
-			}
-		}
-
 		logger.debug("Executing query for aliases: {}", aliases);
 
 		// Override the indices field in the request
 		request.indices(aliases.toArray(new String[0]));
+
+		// Never expand wildcards, regardless of the options sent by the caller
+		IndicesOptions defaultOptions = SearchRequest.DEFAULT_INDICES_OPTIONS;
+		request.indicesOptions(IndicesOptions.fromOptions(aliases.size() > 1,
+			defaultOptions.allowNoIndices(), false, false, defaultOptions.allowAliasesToMultipleIndices(),
+			defaultOptions.forbidClosedIndices(), false, defaultOptions.ignoreThrottled()));
 
 		if (aliases.size() > 1) {
 			// Boost the results based on the index
@@ -182,13 +176,6 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 				// TODO: Make this value configurable per site
 				boost += 0.05;
 			}
-
-			// Don't fail if one of the indices doesn't exist
-			IndicesOptions originalOptions = request.indicesOptions();
-			request.indicesOptions(IndicesOptions.fromOptions(true, originalOptions.allowNoIndices(),
-				originalOptions.expandWildcardsOpen(), originalOptions.expandWildcardsClosed(),
-				originalOptions.allowAliasesToMultipleIndices(), originalOptions.forbidClosedIndices(),
-				originalOptions.ignoreAliases(), originalOptions.ignoreThrottled()));
 
 			// Fix scores across multiple indices
 			request.searchType(SearchType.DFS_QUERY_THEN_FETCH);
