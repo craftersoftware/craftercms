@@ -91,7 +91,7 @@ A plugin with several entry files (a widget library, a form control, a data sour
 output file is self-contained:
 
 ```js
-// vite.config.mjs: `STUDIO_ENTRY=control vite build`, one run per entry (see "build" below)
+// vite.config.mjs: `STUDIO_ENTRY=control/apod vite build`, one run per entry (see "build" below)
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import studio from '@craftercms/vite-plugin-studio';
@@ -175,7 +175,8 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide
-  the names: you get a warning and only the default export.
+  the names: you get a warning and only the default export (except for a module listed in the contract, whose named
+  exports are known from `contract.json` and added in any case).
 - **A build stamp is written** (craftersoftware/craftercms#9655). The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
   `studio({ root })` for Rollup builds outside the plugin folder) and the installed `@craftercms/studio-ui` give
   `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.
@@ -317,18 +318,22 @@ next to Studio's copy.
 
 ### Stability and beta exports
 
-Stable contract exports are frozen until 6.0 (D1). An entry of the contract may list `beta` exports (decided 15 Dec 2026,
-#9655): they are provided by Studio but may change within 5.x, with a note in the changelog, and graduate to stable by
-6.0. `contract.json` carries the list (`beta`, per module). When a plugin imports one, the build prints a warning, once
-per export per build:
+Stable contract exports are frozen until CrafterCMS 6.0 (D1). `@craftercms/studio-ui` npm 6.x ships in CrafterCMS 5.x, and
+the `since` of the contract is the npm version. An entry of the contract may list `beta` exports (decided 15 Dec 2026,
+#9655): they are provided by Studio but may change within CrafterCMS 5.x, with a note in the changelog, and graduate to
+stable by CrafterCMS 6.0. `contract.json` carries the list (`beta`, per module). When a plugin imports one, the build
+prints a warning, once per export per build:
 
 ```
-"openContentForm" from "@craftercms/studio-ui/utils/dialogs" is beta: it is provided by Studio but may change within 5.x. Check the changelog when you update Studio.
+"openContentForm" from "@craftercms/studio-ui/utils/dialogs" is beta: it is provided by Studio but may change within CrafterCMS 5.x. Check the changelog when you update Studio.
 ```
 
-The build never fails because of it. The package's `CONTRACT.md` lists every entry with its `since` version and marks the
-beta exports. The full policy is in `studio-ui/docs/npm-release.md` ("Stability"). `contractBeta` replaces the lists (the
-tests use it).
+The warning covers the names the build can see: named imports (`import { openContentForm } from ...`, `export { x } from`)
+and members read from a namespace import (`dialogs.openContentForm`). A namespace passed around as a value, a dynamic
+`import()` and `export *` hide the names, and a default import is not a named one, so none of them is checked. The build
+never fails because of it. The package's
+`CONTRACT.md` lists every entry with its `since` version (npm) and marks the beta exports. The full policy is in
+`studio-ui/docs/npm-release.md` ("Stability"). `contractBeta` replaces the lists (the tests use it).
 
 The `contractExports` option replaces the map's exported names (not `notProvided` or `bundled`), and `contractLegacy`
 the answers of the `legacy` section; the tests use them.

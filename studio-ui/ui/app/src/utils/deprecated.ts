@@ -18,10 +18,15 @@
  * The one way Studio tells a plugin that an API it uses is going away (craftersoftware/craftercms#9655; decided 15 Dec
  * 2026 (#9655), after WordPress's `_deprecated_function()` and VS Code's deprecation notices in the API docs: one
  * uniform message naming what, since when, until when, and the replacement). Plugin authors then see the same sentence
- * for every deprecation, and Studio keeps no second mechanism.
+ * for every API scheduled for removal, and new deprecations use this and not another mechanism. It does not replace every
+ * existing warning: the version-mismatch and shared-id notices of services/plugin.ts are not deprecations, and the
+ * `CrafterCMSNext` proxy of env/codebase-bridge.tsx has no removal date (see there).
  *
- * Where it is used, and where it is NOT (owner's decision of 8 Dec 2026, D17, reaffirmed 16 Dec 2026): only for plugin-facing
- * APIs that are scheduled for removal at 6.0, called from the shim itself. The `window.craftercms` global and the legacy
+ * Versions are PRODUCT versions (`since: '5.0'`, `removedIn: '6.0'`, CrafterCMS releases as users know them), not the
+ * npm version of `@craftercms/studio-ui` (whose 6.x ships in CrafterCMS 5.x).
+ *
+ * Where it is used, and where it is NOT (owner's decision of 8 Dec 2026, D17, reaffirmed 15 Dec 2026): only for plugin-facing
+ * APIs that are scheduled for removal in CrafterCMS 6.0, called from the shim itself. The `window.craftercms` global and the legacy
  * `services`, `utils` and `components` paths that `craftercms.modules` serves from it ("provided but not promised", D15)
  * stay through 5.x WITHOUT per-access runtime warnings: the build-time warning of `@craftercms/vite-plugin-studio` is
  * the signal for those. Never call it on a path that Studio's own code runs, or every user's console fills up.
@@ -36,7 +41,7 @@
 const warned = new Set<string>();
 
 export interface DeprecationInfo {
-	/** The CrafterCMS release that deprecated it, as users know it (`5.0`). */
+	/** The CrafterCMS (product) release that deprecated it, as users know it (`5.0`); not an npm version. */
 	since: string;
 	/** The release that removes it (`6.0`). */
 	removedIn: string;

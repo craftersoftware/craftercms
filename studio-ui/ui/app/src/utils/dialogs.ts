@@ -93,7 +93,7 @@ export { generateDialogId } from './dialogSessions';
  * listed above), `not-found`, `no-permission` (can't read the item, or edit it without `readonly`), `locked` (another
  * user holds the lock; `readonly` takes no lock), `request-failed`.
  *
- * @beta May change within 5.x (stability policy, decided 15 Dec 2026 (#9655), after Backstage's `@beta` release tag);
+ * @beta May change within CrafterCMS 5.x (stability policy, decided 15 Dec 2026 (#9655), after Backstage's `@beta` release tag);
  * listed in the `beta` of this entry in env/pluginContract.mjs, which graduates it to stable by 6.0.
  */
 export function openContentForm(options: OpenContentFormOptions): Promise<{ saved: true; path: string } | undefined> {

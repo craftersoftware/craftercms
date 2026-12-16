@@ -42,11 +42,12 @@
  *   stable. Most entries have no such field, so adding an entry stays a one-file, one-object change.
  *
  * Stability (owner's decision, decided 15 Dec 2026 (#9655), from a comparison with Backstage, VS Code, WordPress,
- * Directus and Contentful; D1 freezes the v1 contract until 6.0):
- * - a stable export is frozen until 6.0: no breaking change in 5.x (precedent: VS Code's stable `vscode` API, and
+ * Directus and Contentful; D1 freezes the v1 contract until CrafterCMS 6.0). "CrafterCMS" below is the product; "npm" is this
+ * package, whose 6.x ships in CrafterCMS 5.x:
+ * - a stable export is frozen until CrafterCMS 6.0: no breaking change in CrafterCMS 5.x (precedent: VS Code's stable `vscode` API, and
  *   WordPress's backward-compatibility promise for its public functions);
- * - a `beta` export is provided by Studio, may change within 5.x with a note in the changelog, and graduates to stable
- *   (the name leaves `beta`) by 6.0 (precedent: Backstage's `@alpha` and `@beta` release tags in API reports, and VS
+ * - a `beta` export is provided by Studio, may change within CrafterCMS 5.x with a note in the changelog, and graduates to stable
+ *   (the name leaves `beta`) by CrafterCMS 6.0 (precedent: Backstage's `@alpha` and `@beta` release tags in API reports, and VS
  *   Code's proposed APIs). The preset prints a build warning, once per export per build, when a plugin imports one, and
  *   never fails the build (a plugin must be able to use a beta export knowingly);
  * - a breaking change to anything in the contract is marked **BREAKING** in the changelog.
@@ -75,7 +76,7 @@ export const studioUiPackageName = '@craftercms/studio-ui';
  * @property {string} path Import path inside the package, without the package name and without an extension.
  * @property {string} since The `@craftercms/studio-ui` npm version that added it to the contract.
  * @property {ReadonlyArray<string>} exports Every name the module exports, `default` included.
- * @property {ReadonlyArray<string>} [beta] The names in `exports` that are beta: provided, but they may change within 5.x
+ * @property {ReadonlyArray<string>} [beta] The names in `exports` that are beta: provided, but they may change within CrafterCMS 5.x
  *   (decided 15 Dec 2026, #9655; see "Stability" above). Anything not listed is stable.
  * @property {boolean} [lazy] The module only exports React components, which Studio loads on first render instead of
  *   at startup (spec W4; owner's decision of 14 Dec 2026). `contractModules.generated.ts` then has no static import for

@@ -56,7 +56,7 @@ const legacyKinds = new Set(['module', 'component']);
  * the library's internals. Empty without a map, or for a `contract.json` written before the list existed.
  *
  * `betaOf`, given a contract import specifier, answers the names it exports that are beta: provided by Studio, but they
- * may change within 5.x (stability policy, decided 15 Dec 2026, #9655, after Backstage's `@beta` release tag; the
+ * may change within CrafterCMS 5.x (stability policy, decided 15 Dec 2026, #9655, after Backstage's `@beta` release tag; the
  * file's per-module `beta`, from `beta` in Studio's contract file). Empty for a stable or unknown specifier, and for a
  * `contract.json` written before the field existed. The preset warns when a plugin imports one; it never fails the build.
  *

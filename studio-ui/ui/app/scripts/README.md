@@ -17,8 +17,9 @@ Other resources:
 ## The `craftercms` global and the plugin contract
 
 - **Typings for `window.craftercms`.** Importing anything from `@craftercms/studio-ui` makes `craftercms` (and
-  `window.craftercms`) typed, with no `@ts-ignore`. A plugin that only imports deep paths (`@craftercms/studio-ui/utils/dialogs`)
-  adds `/// <reference types="@craftercms/studio-ui" />` to one of its files, or `"types": ["@craftercms/studio-ui"]` to
-  its `tsconfig.json`. The type is `CrafterCMSGlobal`, also exported.
+  `window.craftercms`) typed, with no `@ts-ignore`. Deep imports such as `@craftercms/studio-ui/utils/dialogs` already
+  pull the global type in. A plugin that imports nothing from the package may need `/// <reference types="@craftercms/studio-ui" />`
+  in one of its files, or `"types": ["@craftercms/studio-ui"]` in its `tsconfig.json`. The type is `CrafterCMSGlobal`, also exported.
 - **What is stable.** `CONTRACT.md` and `contract.json`, at the root of this package, list what a plugin may import from
-  Studio, since which version, and which exports are beta (they may change within 5.x). Stable exports are frozen until 6.0.
+  Studio, since which version, and which exports are beta (they may change within CrafterCMS 5.x). Stable exports are frozen until CrafterCMS 6.0. The `since` there is the npm
+  version of this package (npm 6.x ships in CrafterCMS 5.x).

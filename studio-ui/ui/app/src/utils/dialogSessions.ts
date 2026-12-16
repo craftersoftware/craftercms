@@ -191,7 +191,7 @@ export type ContentFormErrorCode = 'invalid-options' | 'not-found' | 'locked' | 
  * The error `openContentForm` rejects with when the form can't open (D-61). `cause` holds the failed request's error for
  * `not-found`, `no-permission` (when the server refused) and `request-failed`; `lockOwner` is set for `locked`.
  *
- * @beta May change within 5.x (stability policy, decided 15 Dec 2026 (#9655), after Backstage's `@beta` release tag);
+ * @beta May change within CrafterCMS 5.x (stability policy, decided 15 Dec 2026 (#9655), after Backstage's `@beta` release tag);
  * listed in the `beta` of the `utils/dialogs` entry of env/pluginContract.mjs, which graduates it to stable by 6.0.
  */
 export class ContentFormError extends Error {

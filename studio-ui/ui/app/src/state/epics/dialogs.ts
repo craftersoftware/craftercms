@@ -87,8 +87,8 @@ const dialogEpics: CrafterCMSEpic[] = [
 				deprecated('showEditDialog (SHOW_EDIT_DIALOG)', {
 					since: '5.0',
 					removedIn: '6.0',
-					alternative:
-						'`openContentForm` from `@craftercms/studio-ui/utils/dialogs` (or `showContentForm` from `utils/system`)'
+					alternative: '`openContentForm` from `@craftercms/studio-ui/utils/dialogs`',
+					hint: '`openContentForm` is beta in CrafterCMS 5.x: it may change, with a note in the changelog.'
 				})
 			),
 			withLatestFrom(state$),

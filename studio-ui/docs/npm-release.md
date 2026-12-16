@@ -48,12 +48,13 @@ What a plugin may import from `@craftercms/studio-ui` is the plugin contract (`u
 listed in the package's `contract.json` and `CONTRACT.md`). Its stability policy (decided 15 Dec 2026, #9655, from a
 comparison with Backstage, VS Code, WordPress, Directus and Contentful):
 
-- **Stable** contract exports are frozen until 6.0 (decision D1): no breaking change in any 5.x release.
+- **Stable** contract exports are frozen until CrafterCMS 6.0 (decision D1): no breaking change in any CrafterCMS 5.x
+  release. (`@craftercms/studio-ui` npm 6.x ships in CrafterCMS 5.x; `since` in the contract is the npm version.)
 - **Beta** exports (the `beta` list of an entry, marked `@beta` in the source and `(beta)` in `CONTRACT.md`) may change
-  within 5.x, with a note in the changelog. `@craftercms/vite-plugin-studio` prints a build warning, once per export,
-  when a plugin imports one; it never fails the build. Beta exports graduate to stable by 6.0.
+  within CrafterCMS 5.x, with a note in the changelog. `@craftercms/vite-plugin-studio` prints a build warning, once per export,
+  when a plugin imports one; it never fails the build. Beta exports graduate to stable by CrafterCMS 6.0.
 - A breaking change to anything in the contract is marked **BREAKING** in the changelog.
-- An API scheduled for removal at 6.0 logs one uniform console warning per page session
+- An API scheduled for removal in CrafterCMS 6.0 logs one uniform console warning per page session
   (`deprecated()` in `ui/app/src/utils/deprecated.ts`). The `craftercms` global and the legacy `services`, `utils` and
   `components` paths do not warn at runtime (D17); the preset warns about legacy imports at build time.
 
@@ -110,6 +111,10 @@ later; it adds provenance on its own, and `--provenance` makes that explicit.
 Provenance needs each package's `repository.url` to be the repository the workflow runs in, which is
 `craftersoftware/craftercms` (the packages no longer name the archived `craftercms/studio-ui`); the script refuses a
 built manifest that names another.
+
+Trusted publishers created after 3 September 2026 allow only `npm stage publish` by default. The script runs
+`npm publish`, so the publisher configured on npmjs.com must have the "npm publish" action enabled under Allowed
+actions; otherwise the workflow has to use `npm stage publish`, and a maintainer approves each staged version.
 
 ```yaml
 # .github/workflows/npm-release.yml (sketch; not added to the repository)
