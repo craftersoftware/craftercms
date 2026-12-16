@@ -416,9 +416,10 @@ Two contract modules let a plugin work with Studio without Redux (#9655, spec W5
 files with it rather than importing `components/BrowseFilesDialog`: that path isn't in the contract, so the preset
 bundles a copy of the dialog, and the copy's requests go out without Studio's session and get 401.
 
-Each Promise resolves exactly once, when the dialog leaves: on its result, cancel, close, or anything else that removes
-it, such as a navigation. It never rejects for a cancel. Studio keeps one content form or code editor per path: when one
-is already open for the path, it comes back up and the call resolves `undefined` at once.
+Each Promise settles exactly once. It resolves when the dialog leaves: with its result, or `undefined` (`false` for a
+confirm) on cancel, close, or anything else that removes it, such as a navigation. It never rejects for a cancel; it
+rejects only when the request genuinely fails, as `openContentForm` does (below). Studio keeps one content form or code
+editor per path: when one is already open for the path, it comes back up and the call resolves `undefined` at once.
 
 Outcomes the user chooses resolve; real failures reject. `openContentForm` is the first helper that follows this
 convention (#9655, decision D-61). Before any form opens, it rejects with a `ContentFormError` (exported by the same module) whose
@@ -429,6 +430,10 @@ convention (#9655, decision D-61). Before any form opens, it rejects with a `Con
 - `no-permission`: the user can't read the item, or can't edit it when `readonly` isn't set.
 - `locked`: another user holds the lock (`lockOwner`). `readonly` takes no lock.
 - `request-failed`: loading the item failed (`cause`).
+
+The form opens only once Studio has loaded and checked the item, and nothing is shown while that runs. If the request
+stalls, the promise doesn't settle and no form opens, so on a slow connection a button that calls `openContentForm`
+looks dead: show your own progress while you wait for the promise.
 
 The form always opens on the active site, which is the only site Studio's forms engine loads. That is why there is no `site` option.
 If the active site is not the one that was checked when the check started, because the user switched sites meanwhile,
@@ -449,7 +454,7 @@ if (await openConfirmDialog({ title: 'Delete the report?' })) {
 `@craftercms/studio-ui/utils/subjects` has the message bus getters (`getHostToHostBus`, `getHostToGuestBus`,
 `getGuestToHostBus`, `getGuestToGuestBus`). The getters are contract; the types of the actions Studio itself sends on
 the buses are not, and may change. Prefix your own message types with your plugin's name, e.g.
-`yoast/REQUEST_SEO_DATA`, so they can't collide with Studio's or another plugin's (nothing checks this). Replacing a
+`my-plugin/REQUEST_DATA`, so they can't collide with Studio's or another plugin's (nothing checks this). Replacing a
 bus's `next` is not supported, though it works in 5.x.
 
 Messages posted to Studio's window (`window.parent.postMessage` from the previewed page) reach `getGuestToHostBus()`

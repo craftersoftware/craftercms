@@ -47,9 +47,10 @@ import { firstValueFrom } from 'rxjs';
  *
  * Each helper pushes one dialog on Studio's dialog stack under its own id (the stack, `GlobalDialogManager` and the
  * components are Studio's; `state/epics/mappedDialogs.ts` keeps serving the Redux `show*Dialog` actions). Rule for every
- * helper: the promise resolves exactly once, when the dialog leaves (closed by the user, by the dialog after its result,
- * or by anything else that removes it, such as a navigation that clears the stack), with the dialog's result, or with
- * its `dismissed` value (`undefined`, or `false` for a confirm) when there was none. It never rejects for a cancel.
+ * helper: the promise settles exactly once. It resolves when the dialog leaves (closed by the user, by the dialog after
+ * its result, or by anything else that removes it, such as a navigation that clears the stack), with the dialog's
+ * result, or with its `dismissed` value (`undefined`, or `false` for a confirm) when there was none. It never rejects
+ * for a cancel.
  *
  * Outcomes the user chooses resolve; real failures reject (decision D-61, the W8 contract pattern): a helper with a
  * `check` rejects, before anything is pushed, with a typed error when the dialog can't do its job (bad options, an item
@@ -303,6 +304,10 @@ export function createContentFormHelper(
 				readonly: options.readonly,
 				selectedFields: options.selectedFields?.slice()
 			};
+			// Known gap, left as is at code freeze (no behaviour change): nothing is shown while this check runs, unlike
+			// Studio's own `showContentForm`, which opens the dialog in its loading state, and a request that stalls never
+			// settles, so the plugin's promise stays pending. The preset README (`openContentForm`) tells plugin authors to show
+			// their own progress meanwhile.
 			return {
 				site,
 				options: checkedOptions,

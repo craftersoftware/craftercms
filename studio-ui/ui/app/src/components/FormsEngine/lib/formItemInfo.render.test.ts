@@ -15,7 +15,7 @@
  */
 
 /**
- * `craftercms.formsEngine.controls.useFormItem()` (B16) as a plugin control calls it: the host's stand-in, backed by
+ * `craftercms.formsEngine.controls.useFormItemInfo()` (B16) as a plugin control calls it: the host's stand-in, backed by
  * the real hook once `hostMembersImpl` is installed (as it is whenever a form renders). It reads the form's item meta
  * from `ItemMetaContext`, returns the same frozen `{ path, pathInSite, mode }` across renders, follows a new meta
  * (a saved rename replaces it), and throws outside a form like the other form hooks.
@@ -54,7 +54,7 @@ class Boundary extends Component<{ children?: React.ReactNode }, { error: Error 
 
 const seen: FormItemInfo[] = [];
 function PluginControl() {
-	const item = formsEngineControlsHost.useFormItem();
+	const item = formsEngineControlsHost.useFormItemInfo();
 	seen.push(item);
 	return h('span', { id: 'item' }, `${item.mode} ${item.path ?? '-'} ${item.pathInSite}`);
 }
@@ -72,7 +72,7 @@ async function mount(tree: React.ReactElement) {
 	return { container, root };
 }
 
-describe('controls host useFormItem', () => {
+describe('controls host useFormItemInfo', () => {
 	it('gives a plugin control the form item, the same object on every render', async () => {
 		seen.length = 0;
 		const meta = itemMeta('/site/website/articles/a/index.xml', '/articles/a', 'edit');

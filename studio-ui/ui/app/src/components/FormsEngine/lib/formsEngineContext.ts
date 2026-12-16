@@ -354,7 +354,7 @@ export function useFieldValue<T = unknown>(fieldId: string): [T | undefined, (va
 export const useItemMetaContext = /*#__PURE__*/ createUseContextHook('useItemMetaContext', ItemMetaContext);
 
 /**
- * The form item's `{ path, pathInSite, mode }` for plugin controls (`craftercms.formsEngine.controls.useFormItem()`,
+ * The form item's `{ path, pathInSite, mode }` for plugin controls (`craftercms.formsEngine.controls.useFormItemInfo()`,
  * B16): what built-ins read from `useItemMetaContext`, without handing plugins the whole meta (source map, raw XML,
  * content type). Same object across renders while the item stays the same (see lib/formItemInfo.ts). Throws outside a
  * form, like the other form hooks.

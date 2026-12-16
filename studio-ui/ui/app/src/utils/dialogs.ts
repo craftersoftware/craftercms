@@ -73,10 +73,10 @@ export { generateDialogId } from './dialogSessions';
 // region Dialog helpers
 // Promise-returning dialog helpers for plugins (#9655, spec W5; ledger L75, L84, L87, L135, L136, L137). A plugin opens
 // Studio's dialogs with them without Redux: no `batchActions`, `dispatchDOMEvent`, DOM listener or action imports. Each
-// promise resolves exactly once, when the dialog leaves, with its result or `undefined` (`false` for a confirm); it never
-// rejects for a cancel. Outcomes the user chooses resolve and real failures reject (D-61): `openContentForm` is the first
-// helper that rejects, the reference example of the W8 contract pattern; the other W8 helpers come in the first 5.x
-// minor. How they work is in `utils/dialogSessions.ts`.
+// promise settles exactly once: it resolves when the dialog leaves, with its result or `undefined` (`false` for a
+// confirm), and never rejects for a cancel. Outcomes the user chooses resolve and real failures reject (D-61):
+// `openContentForm` is the first helper that rejects, the reference example of the W8 contract pattern; the other W8
+// helpers come in the first 5.x minor. How they work is in `utils/dialogSessions.ts`.
 
 /**
  * Opens the content form for `path`; the reference example of the W8 contract pattern (D-61, see

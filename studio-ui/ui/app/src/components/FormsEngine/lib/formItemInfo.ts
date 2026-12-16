@@ -19,7 +19,7 @@ import type { FormsEngineItemMetaContextProps } from './formsEngineContext';
 
 /**
  * Where the item a form edits lives, and whether it is being created or edited: what a plugin control
- * (`craftercms.formsEngine.controls.useFormItem()`) and a plugin validator (`ValidatorContext.item`) may know about
+ * (`craftercms.formsEngine.controls.useFormItemInfo()`) and a plugin validator (`ValidatorContext.item`) may know about
  * the item. Public contract, read only and frozen.
  *
  * Why (proof-run inventory B16, craftersoftware/craftercms#9655): built-in controls read the item's path from the
@@ -35,7 +35,9 @@ import type { FormsEngineItemMetaContextProps } from './formsEngineContext';
  * - `pathInSite`: the folder in the site the item is (or will be) in, without `/site/website` style roots
  *   (`createPathInProject`). For a new item it is where the create was asked for.
  * - `mode`: `'create'` or `'edit'`, how the form was opened. An existing embedded component is `'edit'`, a repeat
- *   item opened as its own form has the mode of the form it belongs to.
+ *   item opened as its own form has the mode of the form it belongs to. That is the mode in the component's or item's
+ *   own form: when the parent validates them in place (validators.ts, the nested runs), the snapshot is the parent's,
+ *   mode included, so a validator that branches on `mode` can see either (documented in the plugin guide).
  */
 export interface FormItemInfo {
 	readonly path: string | undefined;
@@ -48,7 +50,7 @@ export interface FormItemInfo {
 const noItem: FormItemInfo = Object.freeze({ path: undefined, pathInSite: '', mode: 'create' });
 
 // One snapshot per item meta object. The host replaces the meta as a whole (never edits it in place), so the cache
-// can't go stale, and a control re-rendering or a validator re-running gets the very same object: `useFormItem()`
+// can't go stale, and a control re-rendering or a validator re-running gets the very same object: `useFormItemInfo()`
 // is stable across renders, which keeps it safe in a plugin's effect and memo dependencies.
 const snapshots = new WeakMap<FormsEngineItemMetaContextProps, FormItemInfo>();
 

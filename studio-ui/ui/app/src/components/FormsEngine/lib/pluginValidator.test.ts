@@ -66,7 +66,7 @@ function assertFallback(result: { isValid: boolean; messages: unknown[] }, label
 describe('plugin validator', () => {
 	it('gets the form item as a frozen { path, pathInSite, mode }, not the host meta', async () => {
 		// B16: a validator checking that a URL isn't already used by another item skips the item's own path, and has
-		// none to skip in create mode. It can't call the useFormItem() hook, so the host passes the same snapshot.
+		// none to skip in create mode. It can't call the useFormItemInfo() hook, so the host passes the same snapshot.
 		let item: Record<string, unknown> | undefined;
 		const field = plugin((_value, ctx) => {
 			item = { ...ctx.item };
