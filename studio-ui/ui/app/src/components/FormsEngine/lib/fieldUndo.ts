@@ -15,27 +15,9 @@
  */
 
 /**
- * A text control or the rich text editor undoes with Ctrl+Z. Every other field keeps its last
- * change in the field itself. A move between node selectors is remembered here, on each field it
- * changed, so the field menu can run the reversal.
+ * A move between node selectors is remembered here, on each field it changed, so the field menu
+ * can run the reversal. Whether a control undoes with the browser comes from its descriptor.
  */
-
-const NATIVE_UNDO_TYPES = new Set([
-	'auto-filename',
-	'file-name',
-	'input',
-	'input-email',
-	'input-link',
-	'input-phone',
-	'internal-name',
-	'numeric-input',
-	'rte',
-	'textarea'
-]);
-
-export function fieldHasNativeUndo(type: string | undefined): boolean {
-	return type != null && NATIVE_UNDO_TYPES.has(type);
-}
 
 export type FieldMoveUndo = {
 	type: 'move';

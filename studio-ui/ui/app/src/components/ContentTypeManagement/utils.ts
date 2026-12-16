@@ -427,6 +427,8 @@ export function reverseTypeFieldValuesObject(
 export type DescriptorContentTypeMetadata = {
 	suffixes?: string[];
 	additionalFields?: string[];
+	/** The control undoes with the browser (Ctrl+Z). The field menu does not offer Undo. */
+	nativeUndo?: boolean;
 	/** When true, control may only be inserted at the content-type root (not inside repeats/nested fields). E.g. placeInNav / orderDefault_f should not be nested/ */
 	rootOnly?: boolean;
 };

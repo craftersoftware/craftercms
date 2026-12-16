@@ -62,7 +62,8 @@ export const inputDescriptor: DescriptorContentType = {
 		}
 	},
 	metadata: {
-		suffixes: ['_s', '_t']
+		suffixes: ['_s', '_t'],
+		nativeUndo: true
 	}
 };
 

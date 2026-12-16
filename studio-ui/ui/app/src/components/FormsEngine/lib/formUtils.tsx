@@ -1792,6 +1792,15 @@ export function getAdditionalFieldIds(
 	return descriptor ? getAdditionalFieldsIdsFromDescriptor(field.id, descriptor) : [];
 }
 
+/** The control undoes with the browser, so the field menu does not offer Undo. Built-in and plugin descriptors set the flag. */
+export function controlHasNativeUndo(
+	type: string | undefined,
+	customControls?: LookupTable<DescriptorContentType>
+): boolean {
+	if (!type) return false;
+	return Boolean(resolveControlDescriptors(customControls)[type]?.metadata?.nativeUndo);
+}
+
 /**
  * Maps each additional field id to its parent content-type field.
  * Used so dirty chrome and the default version comment attribute additional field writes (e.g. `orderDefault_f`) to the

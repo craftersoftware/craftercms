@@ -36,7 +36,7 @@ afterEach(() => {
 	unmountAll();
 });
 
-async function renderField(type: string, initial: unknown) {
+async function renderField(type: string, initial: unknown, controls?: Record<string, unknown>) {
 	const id = 'choice_s';
 	const field = fieldFor(id, type);
 	const entry = createEntry([id]);
@@ -47,7 +47,7 @@ async function renderField(type: string, initial: unknown) {
 	entry.atoms.valueByFieldId[id] = valueAtom;
 	const store = createStore();
 	const host = await mountTree(
-		createItemsStore(baseItems()),
+		createItemsStore(baseItems(), controls),
 		React.createElement(
 			JotaiProvider,
 			{ store },
@@ -113,6 +113,37 @@ describe('FormsEngineField Undo', () => {
 		});
 		await openMenu(host, id);
 		assert.equal(menuItems().includes('Undo last change'), false);
+	});
+
+	it('follows nativeUndo on a plugin control descriptor', async () => {
+		const pluginText = {
+			id: 'plugin-text',
+			name: 'Plugin text',
+			description: '',
+			sections: [],
+			fields: {},
+			metadata: { nativeUndo: true }
+		};
+		const pluginPicker = {
+			id: 'plugin-picker',
+			name: 'Plugin picker',
+			description: '',
+			sections: [],
+			fields: {}
+		};
+		const controls = { 'plugin-text': pluginText, 'plugin-picker': pluginPicker };
+		const native = await renderField('plugin-text', 'a', controls);
+		await act(async () => {
+			native.store.set(native.valueAtom, 'b');
+		});
+		await openMenu(native.host, native.id);
+		assert.equal(menuItems().includes('Undo last change'), false);
+		const plain = await renderField('plugin-picker', 'a', controls);
+		await act(async () => {
+			plain.store.set(plain.valueAtom, 'b');
+		});
+		await openMenu(plain.host, plain.id);
+		assert.ok(menuItems().includes('Undo last change'));
 	});
 
 	it('does not offer Undo on a text input', async () => {

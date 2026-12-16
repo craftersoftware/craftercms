@@ -62,7 +62,8 @@ export const numericInputDescriptor: DescriptorContentType = {
 		}
 	},
 	metadata: {
-		suffixes: ['_i', '_l', '_f', '_d']
+		suffixes: ['_i', '_l', '_f', '_d'],
+		nativeUndo: true
 	}
 };
 

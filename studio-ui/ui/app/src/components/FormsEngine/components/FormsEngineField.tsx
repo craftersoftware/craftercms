@@ -57,7 +57,13 @@ import {
 } from '../lib/formsEngineContext';
 import { atom, useAtomValue, useStore as useJotaiStore } from 'jotai';
 import { isScopeActive, revealField } from '../lib/formVisibility';
-import { changedFieldAtom, commitFormVisibility, getAdditionalFieldIds, useStackSubmitting } from '../lib/formUtils';
+import {
+	changedFieldAtom,
+	commitFormVisibility,
+	controlHasNativeUndo,
+	getAdditionalFieldIds,
+	useStackSubmitting
+} from '../lib/formUtils';
 import { FieldValidityMessages, translateValidityMessage } from './FieldValidityMessages';
 import { FieldDescribedByProvider } from './useControlAria';
 import { XmlKeys } from '../lib/formConsts';
@@ -68,13 +74,7 @@ import { useDispatch } from 'react-redux';
 import useSelection from '../../../hooks/useSelection';
 import { pushDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
-import {
-	clearFieldUndo,
-	duringRollback,
-	fieldHasNativeUndo,
-	fieldMoveUndo,
-	type FieldMoveUndo
-} from '../lib/fieldUndo';
+import { clearFieldUndo, duringRollback, fieldMoveUndo, type FieldMoveUndo } from '../lib/fieldUndo';
 
 const EMPTY_ADDITIONAL_VALUES: Record<string, unknown> = {};
 
@@ -239,6 +239,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	}, [menu, showHelp, menuId]);
 	const customControls = useSelection((state) => state.uiConfig?.controls);
 	const additionalFieldIds = useMemo(() => getAdditionalFieldIds(field, customControls), [field, customControls]);
+	const hasNativeUndo = useMemo(() => controlHasNativeUndo(field.type, customControls), [field.type, customControls]);
 	const hasChanges = useAtomValue(changedFieldAtom(changedFieldIds, field.id, additionalFieldIds));
 	const additionalValuesAtom = useMemo(
 		() =>
@@ -324,7 +325,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			setUndoEntry(move);
 			return;
 		}
-		if (fieldHasNativeUndo(field.type)) {
+		if (hasNativeUndo) {
 			endBurst();
 			clearFieldUndo(stableForm, fieldId);
 			setUndoEntry(null);
@@ -334,7 +335,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 		if (!burstTimerRef.current) setUndoEntry({ type: 'value', previous, additional: previousAdditional });
 		if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
 		burstTimerRef.current = setTimeout(endBurst, 1000);
-	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, field.type, endBurst]);
+	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, hasNativeUndo, endBurst]);
 	// The label id is the group name. A control with no label id passes the id `useFieldControlA11y` uses.
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
