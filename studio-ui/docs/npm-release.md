@@ -144,5 +144,7 @@ actions; otherwise the workflow has to use `npm stage publish`, and a maintainer
 #       - env: { PACKAGES: '${{ inputs.packages }}', PUBLISH: "${{ inputs.publish && '--publish' || '' }}" }
 #         run: |
 #           [[ "$PACKAGES" =~ ^(--all|[a-z0-9][a-z0-9-]*( [a-z0-9][a-z0-9-]*)*)$ ]] || { echo "::error::packages must be --all or package ids"; exit 1; }
-#           node scripts/npm-release.mjs $PUBLISH --provenance $PACKAGES
+#           # The ids go after `--`, so the script never reads one as an option; `--all` is its own case.
+#           if [ "$PACKAGES" = --all ]; then set -- --all; else set -- -- $PACKAGES; fi
+#           node scripts/npm-release.mjs $PUBLISH --provenance "$@"
 ```
