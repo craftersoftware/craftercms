@@ -16,7 +16,8 @@
 
 /**
  * Each History dialog loads its own item. A response for the previous item must not land after the path changes.
- * itemReverted refetches that instance. A failed revert opens the error dialog.
+ * itemReverted refetches that instance. A failed revert opens the error dialog, including a revert
+ * request that fails with no response.
  * History opened without an item is covered by HistoryDialogContainer.noItem.render.test.ts.
  */
 
@@ -52,6 +53,7 @@ type Release = (status: number, body: unknown) => void;
 const held: Array<{ url: string; release: Release }> = [];
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 const theme = createTheme();
+let revertWithoutResponse = false;
 
 class FakeXhr extends EventTarget {
 	status = 200;
@@ -85,6 +87,11 @@ class FakeXhr extends EventTarget {
 			return;
 		}
 		if (this.url.includes('/revert')) {
+			if (revertWithoutResponse) {
+				this.status = 0;
+				this.dispatchEvent(new Event('error'));
+				return;
+			}
 			release(500, { message: 'Revert failed.' });
 			return;
 		}
@@ -216,6 +223,7 @@ async function mount(store: ReturnType<typeof createStore>, props: { item?: Hist
 }
 
 afterEach(async () => {
+	revertWithoutResponse = false;
 	held.splice(0);
 	for (const { unmount, host } of mounted.splice(0)) {
 		await act(async () => unmount());
@@ -298,6 +306,43 @@ describe('HistoryDialogContainer per instance', () => {
 		const shown = actions.filter((action) => action.type === showErrorDialog.type);
 		assert.equal(shown.length, 1);
 		assert.equal(shown[0].payload?.error?.message, 'Revert failed.');
+		assert.equal(view.host.querySelector('[role="progressbar"]'), null);
+	});
+
+	it('shows an unknown error when revert fails with no response', async () => {
+		revertWithoutResponse = true;
+		const home = page('/site/website/index.xml', 'Home');
+		const actions: Array<{
+			type: string;
+			payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
+		}> = [];
+		const store = createStore([home], actions);
+		const view = await mount(store, { item: home });
+		await releaseHistory(home.path, 'home-current');
+		const options = [...view.host.querySelectorAll('button')].filter(
+			(button) => button.getAttribute('aria-label') === 'Options'
+		);
+		assert.equal(options.length, 2);
+		await act(async () => {
+			options[1].click();
+		});
+		const revertItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+			item.textContent?.includes('this version')
+		);
+		assert.ok(revertItem, 'revert menu item was not shown');
+		await act(async () => {
+			revertItem.click();
+		});
+		const confirm = actions.find(
+			(action) => action.type === 'PUSH_DIALOG' && String(action.payload?.component).includes('ConfirmDialog')
+		);
+		assert.ok(confirm?.payload?.props?.onOk, 'revert confirmation was not opened');
+		await act(async () => {
+			confirm.payload?.props?.onOk?.();
+		});
+		const shown = actions.filter((action) => action.type === showErrorDialog.type);
+		assert.equal(shown.length, 1);
+		assert.equal(shown[0].payload?.error?.message, 'An unknown error has occurred.');
 		assert.equal(view.host.querySelector('[role="progressbar"]'), null);
 	});
 });
