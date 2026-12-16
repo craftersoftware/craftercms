@@ -19,8 +19,8 @@ export * from './components';
 export * from './models';
 
 // The type of the `window.craftercms` global, and with it the `declare global { interface Window { craftercms } }` of
-// env/craftercms.ts, which reaches a plugin's TypeScript program through this entry of the published typings (decided
+// env/craftercmsGlobal.ts, which reaches a plugin's TypeScript program through this entry of the published typings (decided
 // 15 Dec 2026 (#9655)). Plugins no longer need `@ts-ignore` to read `craftercms`. Derived, not copied: it is the type
 // the global is built from (`export const craftercms: CrafterCMSGlobal`), so it cannot drift. A plugin that imports
 // only deep paths adds `/// <reference types="@craftercms/studio-ui" />` (see scripts/README.md).
-export type { CrafterCMSGlobal } from './env/craftercms';
+export type { CrafterCMSGlobal } from './env/craftercmsGlobal';
