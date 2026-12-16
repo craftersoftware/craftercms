@@ -17,6 +17,8 @@ FROM eclipse-temurin:25.0.5.1_2-jdk-alpine AS main
 RUN set -eux; \
     apk update; \
     apk upgrade; \
+    # binutils ships in the Temurin Alpine base and is not needed at runtime.
+    apk del --no-cache binutils; \
     apk add --no-cache bash; \
     apk --no-cache add curl; \
     apk add --no-cache openssh-client; \
