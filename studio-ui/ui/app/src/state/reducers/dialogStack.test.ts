@@ -35,23 +35,59 @@ describe('dialogStack reducer', () => {
 		assert.deepEqual(next, initial);
 	});
 
-	it('opens another instance when the same shim id is pushed again, keeping each item’s props', () => {
+	it('keeps a repeated pushDialog id and leaves the first item', () => {
+		const warnings: string[] = [];
+		const originalWarn = console.warn;
+		console.warn = (...args: unknown[]) => {
+			warnings.push(args.map(String).join(' '));
+		};
+		const previousEnv = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'development';
+		try {
+			let state = reducer(undefined, { type: '@@INIT' });
+			state = reducer(
+				state,
+				pushDialog({
+					id: 'CONFIRM_DIALOG',
+					component: 'craftercms.components.ConfirmDialog',
+					props: { body: 'first' }
+				})
+			);
+			state = reducer(
+				state,
+				pushDialog({
+					id: 'CONFIRM_DIALOG',
+					component: 'craftercms.components.ConfirmDialog',
+					props: { body: 'second' }
+				})
+			);
+			assert.deepEqual(state.ids, ['CONFIRM_DIALOG']);
+			assert.equal(state.byId['CONFIRM_DIALOG'].legacyKey, undefined);
+			assert.equal((state.byId['CONFIRM_DIALOG'].props as { body?: string }).body, 'first');
+			assert.equal(
+				warnings.some((warning) => warning.includes('CONFIRM_DIALOG')),
+				true
+			);
+		} finally {
+			console.warn = originalWarn;
+			process.env.NODE_ENV = previousEnv;
+		}
+	});
+
+	it('stores legacyKey only when the push provides it', () => {
 		let state = reducer(undefined, { type: '@@INIT' });
 		state = reducer(
 			state,
-			pushDialog({ id: 'CONFIRM_DIALOG', component: 'craftercms.components.ConfirmDialog', props: { body: 'first' } })
+			pushDialog({
+				id: 'CONFIRM_DIALOG:abc',
+				legacyKey: 'CONFIRM_DIALOG',
+				component: 'craftercms.components.ConfirmDialog',
+				props: { body: 'second' }
+			})
 		);
-		state = reducer(
-			state,
-			pushDialog({ id: 'CONFIRM_DIALOG', component: 'craftercms.components.ConfirmDialog', props: { body: 'second' } })
-		);
-		assert.equal(state.ids.length, 2);
-		assert.equal(state.ids[0], 'CONFIRM_DIALOG');
-		assert.equal(state.ids[1].startsWith('CONFIRM_DIALOG:'), true);
-		assert.equal(state.byId['CONFIRM_DIALOG'].legacyKey, 'CONFIRM_DIALOG');
-		assert.equal(state.byId[state.ids[1]].legacyKey, 'CONFIRM_DIALOG');
-		assert.equal((state.byId['CONFIRM_DIALOG'].props as { body?: string }).body, 'first');
-		assert.equal((state.byId[state.ids[1]].props as { body?: string }).body, 'second');
+		state = reducer(state, pushDialog({ id: 'plain', component: 'craftercms.components.ConfirmDialog', props: {} }));
+		assert.equal(state.byId['CONFIRM_DIALOG:abc'].legacyKey, 'CONFIRM_DIALOG');
+		assert.equal(state.byId.plain.legacyKey, undefined);
 	});
 
 	it('does not duplicate an id in state.ids when pushNonDialog reuses an id', () => {

@@ -40,18 +40,17 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			}
 
 			const id = payload.id ?? nanoid();
-			// If the requested id is taken, append a random suffix to make it unique.
-			const idTaken = Boolean(state.byId[id]);
-			const instanceId = idTaken ? `${id}:${nanoid()}` : id;
-			// The requested id is the shim key. A second push keeps that key and gets its own id.
-			const legacyKey = payload.legacyKey ?? (payload.id ? id : undefined);
-			if (!state.ids.includes(instanceId)) {
-				state.ids.push(instanceId);
+			// Unique ids for a second show* are chosen by the mapped dialogs epic. A direct push keeps the id it is given.
+			if (state.byId[id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] pushDialog called for an id that is already on the stack ("${id}").`);
+				}
+				return;
 			}
-			state.byId[instanceId] = {
+			state.ids.push(id);
+			state.byId[id] = {
 				...payload,
-				id: instanceId,
-				...(legacyKey ? { legacyKey } : {}),
+				id,
 				props: {
 					open: true,
 					isMinimized: false,
