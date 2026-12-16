@@ -47,6 +47,17 @@ describe('definePlugin', () => {
 	});
 });
 
+describe('describePluginBuild with a list that is not one', () => {
+	it('leaves the CrafterCMS part out instead of throwing', () => {
+		for (const crafterCmsVersions of ['5.0.0', { major: 5 }, 5, null]) {
+			assert.equal(
+				describePluginBuild({ crafterCmsVersions, studioUi: '6.0.0' } as never),
+				'@craftercms/studio-ui 6.0.0'
+			);
+		}
+	});
+});
+
 describe('getPluginBuildStatus', () => {
 	it('is compatible on any patch release of a listed line', () => {
 		assert.equal(getPluginBuildStatus(build(), '5.0.0'), 'compatible');

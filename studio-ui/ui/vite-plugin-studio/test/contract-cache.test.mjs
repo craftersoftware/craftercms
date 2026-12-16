@@ -18,7 +18,8 @@
 // (#9680, review). Rollup keeps each module's resolved imports in its cache and does not resolve an unchanged importer
 // again, so a path the contract stopped listing would keep its old virtual module id and the emitted code would still
 // read it from Studio's registry. The preset watches the file and, only when its text changed, has Rollup transform and
-// resolve the cached modules again (`shouldTransformCachedModule`). Rollup only: Vite builds are not incremental and
+// resolve the cached modules again (`shouldTransformCachedModule`): each module's `meta` carries a hash of the contract it
+// was resolved against, which lives in Rollup's cache, so a NEW plugin instance given the same cache notices too. Rollup only: Vite builds are not incremental and
 // Rolldown has no such cache.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,34 +54,41 @@ const project = createProject({
 });
 after(() => project.dispose());
 
-// One plugin instance for all builds, as a watch session has: it remembers the contract of the last build.
-const plugin = studioPlugin({ root: project.root });
+// Counts the modules Rollup transforms, to tell a rebuild that reuses the cache from one that starts over.
+let transforms = 0;
+const probe = { name: 'probe', transform: () => void transforms++ };
+// A new plugin instance for every build, as with Rollup's JS API: nothing may be remembered by the instance itself.
 const generate = async (cache) => {
+	transforms = 0;
 	const bundle = await rollup({
 		input: join(project.root, 'src/index.js'),
-		plugins: [plugin, nodeResolve()],
+		plugins: [studioPlugin({ root: project.root }), probe, nodeResolve()],
 		cache,
 		onwarn() {}
 	});
 	try {
 		const { output } = await bundle.generate({ format: 'es' });
-		return { code: output[0].code, cache: bundle.cache };
+		return { code: output[0].code, cache: bundle.cache, transforms };
 	} finally {
 		await bundle.close();
 	}
 };
 
 describe('a rebuild from the Rollup cache after contract.json changed', () => {
-	it('reads the path from Studio while it is listed, bundles it once it is not, and keeps the cache when unchanged', async () => {
+	it('reads the path from Studio while it is listed, keeps the cache while unchanged, and bundles it once it is not', async () => {
 		const first = await generate();
 		assert.ok(first.code.includes(`("${studioUiPackageName}/services/contentApi")`), 'read from the registry');
 		assert.ok(!first.code.includes(markers.studioUi));
 
+		assert.ok(first.transforms > 0);
+
 		const unchanged = await generate(first.cache);
 		assert.equal(unchanged.code, first.code);
+		assert.equal(unchanged.transforms, 0, 'no module was transformed again');
 
 		writeFileSync(join(project.root, contractFile), contractJson([]));
 		const changed = await generate(unchanged.cache);
+		assert.ok(changed.transforms > 0, 'the modules were transformed again');
 		assert.ok(changed.code.includes(markers.studioUi), 'bundled now');
 		assert.ok(!changed.code.includes(`("${studioUiPackageName}/services/contentApi")`));
 	});

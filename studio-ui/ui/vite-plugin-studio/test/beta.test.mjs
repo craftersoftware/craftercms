@@ -46,7 +46,9 @@ const json = contractJsonOf({
 });
 const withoutBeta = {
 	...json,
-	modules: Object.fromEntries(Object.entries(json.modules).map(([key, { beta, ...rest }]) => [key, rest]))
+	modules: Object.fromEntries(
+		Object.entries(json.modules).map(([key, module]) => [key, { ...module, beta: undefined }])
+	)
 };
 const installed = (contractJson, files) =>
 	createProject({ 'node_modules/@craftercms/studio-ui/contract.json': JSON.stringify(contractJson), ...files });

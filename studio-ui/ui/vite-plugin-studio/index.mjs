@@ -44,8 +44,9 @@
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { contractOf } from './src/contract.mjs';
 import { createBuildInfo, findPluginYaml, findStudioUi } from './src/build-info.mjs';
@@ -122,13 +123,13 @@ export default function studioPlugin(options = {}) {
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
 		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null && !contractLegacy(specifier));
 	const warned = new Set();
-	// The text of the installed `contract.json` as of the last build, and whether this build's differs. Rollup keeps each
-	// module's resolved imports in its cache, and a cached importer is not resolved again: after a change to the contract
-	// (a legacy path no longer listed, a beta export added) it would keep the old virtual module ids. `watchChange`
-	// can't see the file unless it is watched, and `shouldTransformCachedModule` makes Rollup transform and resolve
-	// the modules again when it changed, and only then (#9680, review).
-	let contractText;
-	let contractChanged = false;
+	// A hash of the installed `contract.json` this build read. Rollup keeps each module's resolved imports in its cache and
+	// does not resolve an unchanged importer again, so after a change to the contract (a legacy path no longer listed, a
+	// beta export added) a cached importer would keep its old virtual module ids. Every module the preset transforms is
+	// stamped with the hash in its `meta`, which the cache keeps, and `shouldTransformCachedModule` makes Rollup transform
+	// and resolve again the modules stamped with another one. The state lives in the cache, not in this plugin
+	// instance, so a rebuild that reuses `cache` with a NEW instance (Rollup's JS API) notices too (#9680, review).
+	let contractHash = '';
 	let root = options.root;
 	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
 	// searched from; the installed @craftercms/studio-ui is looked up from here (see createBuildInfo).
@@ -413,13 +414,12 @@ export default function studioPlugin(options = {}) {
 			const yamlFile = findPluginYaml(root ?? process.cwd());
 			if (yamlFile) this.addWatchFile(yamlFile);
 			// The same studio-ui the build info describes (#9655, spec W4).
-			const studioUiFile = findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd());
-			const contractFile = studioUiFile && join(dirname(studioUiFile), 'contract.json');
-			const text = contractFile && existsSync(contractFile) ? readFileSync(contractFile, 'utf8') : null;
-			contractChanged = contractText !== undefined && text !== contractText;
-			contractText = text;
-			if (contractFile && text !== null) this.addWatchFile(contractFile);
-			const contract = contractOf(studioUiFile, warn);
+			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
+			// One read: the map, the hash and the watched file all come from the same text.
+			contractHash = createHash('sha1')
+				.update(contract.text ?? '')
+				.digest('hex');
+			if (contract.file && contract.text !== null) this.addWatchFile(contract.file);
 			if (!options.contractExports) contractExports = contract.exportsOf;
 			if (!options.contractLegacy) contractLegacy = contract.legacyOf;
 			if (!options.contractBeta) contractBeta = contract.betaOf;
@@ -428,8 +428,8 @@ export default function studioPlugin(options = {}) {
 			warned.clear();
 			foreignWidgetIds.clear();
 		},
-		shouldTransformCachedModule() {
-			return contractChanged;
+		shouldTransformCachedModule({ meta }) {
+			return meta?.studioContract !== contractHash;
 		},
 		watchChange(id, change) {
 			if (change.event === 'delete') transformed.delete(id);
@@ -441,7 +441,8 @@ export default function studioPlugin(options = {}) {
 			order: 'post',
 			handler(code, id) {
 				transformed.set(id, code);
-				return null;
+				// Same code (`map: null` keeps the source maps), stamped with the contract it was resolved against.
+				return { code, map: null, meta: { studioContract: contractHash } };
 			}
 		},
 		async resolveId(source, importer, resolveOptions) {

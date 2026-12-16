@@ -63,10 +63,14 @@ const legacyKinds = new Set(['module', 'component']);
  * A `contract.json` that cannot be read is reported through `warn` and treated as no map, so the build goes on.
  * @param {string | null} studioUiFile the installed package.json (`findStudioUi` in src/build-info.mjs), or null.
  * @param {(message: string) => void} warn
- * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, legacyOf: (specifier: string) => 'module' | 'component' | undefined, betaOf: (specifier: string) => ReadonlyArray<string>, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
+ * @returns {{ file: string | undefined, text: string | null, exportsOf: (specifier: string) => string[] | null | undefined, legacyOf: (specifier: string) => 'module' | 'component' | undefined, betaOf: (specifier: string) => ReadonlyArray<string>, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
  */
 export function contractOf(studioUiFile, warn) {
+	// `file` and `text` are what was read, so a caller that needs to know whether the contract changed (the preset's cache
+	// check) uses this very read and cannot disagree with the parsed map (#9680, review). `text` is null without a file.
 	const noMap = {
+		file: undefined,
+		text: null,
 		exportsOf: () => undefined,
 		legacyOf: () => undefined,
 		betaOf: () => [],
@@ -75,18 +79,16 @@ export function contractOf(studioUiFile, warn) {
 	};
 	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
 	if (!file || !existsSync(file)) return noMap;
+	const text = readFileSync(file, 'utf8');
+	noMap.file = file;
+	noMap.text = text;
 	let exportsBySpecifier;
 	let betaBySpecifier;
 	let legacyBySpecifier;
 	let notProvided;
 	let bundled;
 	try {
-		const {
-			modules,
-			legacy = {},
-			notProvided: unprovided = [],
-			bundled: bundledSubpaths = []
-		} = JSON.parse(readFileSync(file, 'utf8'));
+		const { modules, legacy = {}, notProvided: unprovided = [], bundled: bundledSubpaths = [] } = JSON.parse(text);
 		if (!modules || typeof modules !== 'object') throw new Error('it has no "modules" object');
 		if (!legacy || typeof legacy !== 'object' || Object.values(legacy).some((kind) => !legacyKinds.has(kind))) {
 			throw new Error('its "legacy" is not an object of "module" or "component" kinds');
@@ -128,6 +130,8 @@ export function contractOf(studioUiFile, warn) {
 		return noMap;
 	}
 	return {
+		file,
+		text,
 		exportsOf: (specifier) => {
 			if (!studioUiSpecifier.test(specifier)) return undefined;
 			const names = exportsBySpecifier.get(specifier);
