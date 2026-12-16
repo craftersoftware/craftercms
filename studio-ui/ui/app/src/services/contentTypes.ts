@@ -56,7 +56,8 @@ import {
 	createFormDefinitionPathFromTypeId,
 	normalizeThumbnailFileName,
 	systemValidationsKeysMap,
-	systemValidationsNames
+	systemValidationsNames,
+	typeAgnosticValidationsNames
 } from '../utils/contentType';
 import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
 import { ajax, AjaxError, AjaxResponse } from 'rxjs/ajax';
@@ -448,6 +449,19 @@ function parseLegacyFormDefinitionFields(
 		});
 
 		const propertyProp = legacyField.properties?.property;
+
+		// craftersoftware/craftercms#9776: normalize by property name, not control type. The type switch below only covers
+		// some controls, so input-email/link/phone (which render with controls/Text and read validations.maxLength) and
+		// every plugin control never received maxLength. Going through getFieldValidations (with only these properties,
+		// since it JSON.parses width/height and could throw on arbitrary plugin props) keeps the key from #9390 and the
+		// value parsing from #9403. Covered controls get the identical entry again from the switch (a harmless overwrite).
+		const typeAgnosticProps = asArray<LegacyFormDefinitionProperty>(propertyProp).filter((prop) =>
+			typeAgnosticValidationsNames.includes(prop.name)
+		);
+		if (typeAgnosticProps.length) {
+			field.validations = { ...field.validations, ...getFieldValidations(typeAgnosticProps) };
+		}
+
 		switch (type) {
 			case 'repeat': {
 				// Nested fields only. Count limits come from countLimitStorage below.
