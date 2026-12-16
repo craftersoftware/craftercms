@@ -16,11 +16,15 @@
 
 // Covers: shared imports (React, MUI, emotion, studio-ui) are rewritten to Studio's runtime copy through
 // `craftercms.modules`, nothing of them is bundled, and `@mui/icons-material` stays bundled. Runs the same plugin on
-// Rollup 4, Vite 6, Vite 7 and Vite 8 because the preset must behave identically on all of them.
+// Rollup 4, Vite 6, Vite 7 and Vite 8 because the preset must behave identically on all of them. Also covers
+// `installedExportNames`, the names a stub exports when its importers hide them: read from the installed copy, never
+// from studio-ui, and a failure isn't cached (installing the package fixes the next build of a watch session).
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
-import { defaultShared, sharedLibraries, specifierOfInstalledModule } from '../src/shared.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { defaultShared, installedExportNames, sharedLibraries, specifierOfInstalledModule } from '../src/shared.mjs';
 import { codeOf, createProject, markers, tools } from './helpers.mjs';
 
 const project = createProject({
@@ -42,6 +46,27 @@ const project = createProject({
 	`
 });
 after(() => project.dispose());
+
+describe('installedExportNames', () => {
+	it('reads the named exports of the copy installed beside the directory, without the default', () => {
+		assert.deepEqual(installedExportNames('react', project.root), ['useState']);
+	});
+
+	it('never loads studio-ui, even when its files could be loaded', () => {
+		assert.equal(installedExportNames('@craftercms/studio-ui/services/content', project.root), null);
+	});
+
+	it('does not cache a failure, so a package installed later is read', () => {
+		assert.equal(installedExportNames('late-package', project.root), null);
+		mkdirSync(join(project.root, 'node_modules/late-package'), { recursive: true });
+		writeFileSync(
+			join(project.root, 'node_modules/late-package/package.json'),
+			'{"name":"late-package","main":"index.js"}'
+		);
+		writeFileSync(join(project.root, 'node_modules/late-package/index.js'), 'exports.late = 1;');
+		assert.deepEqual(installedExportNames('late-package', project.root), ['late']);
+	});
+});
 
 describe('specifierOfInstalledModule', () => {
 	it('reads the package after the last node_modules of the path', () => {

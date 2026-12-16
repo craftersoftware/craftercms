@@ -19,6 +19,9 @@
  * recognise a module of one of them inside `node_modules` (used to catch a shared library that got bundled anyway).
  */
 
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
 /**
  * `@craftercms/studio-ui` paths. With a contract map (the installed studio-ui's `contract.json`, see src/contract.mjs)
  * the contract ones are read from Studio and the others are bundled; without one, all of them are read from Studio.
@@ -90,4 +93,46 @@ export function specifierOfInstalledModule(id) {
 	const match = nodeModulesPackage.exec(id);
 	if (!match) return null;
 	return match[1].replace('\\', '/') + (match[2] ?? '').replace(/\\/g, '/');
+}
+
+const exportNames = new Map();
+
+/**
+ * Every named export of the installed copy of a shared library, resolved from `dir` (the plugin's build directory, so
+ * it is the copy the plugin's own package.json asks for, which is the copy it was written against).
+ *
+ * Why this and not a list in the contract metadata (`getContractExports`, src/contract.mjs): the contract only
+ * covers `@craftercms/studio-ui`, which is the one family that can't be introspected in Node. React, MUI, emotion,
+ * react-redux, react-intl and rxjs are real npm packages the plugin already depends on, so reading them can't drift
+ * from a second list that someone has to keep in step with the versions Studio ships. `require()` is used because it
+ * reads the real `module.exports` of a CommonJS package (`react/jsx-runtime`), where `import()` would only report the
+ * names a static scan finds, and Node >= 22.12 (this package's `engines`) loads ES modules through `require()` too.
+ *
+ * Used when the importers' names can't be known (index.mjs, `importedNames`; proof-run bug: a CommonJS dependency of
+ * the plugin, `@mui/icons-material/SendRounded.js`, calls `require('react/jsx-runtime')` and got no `jsx`).
+ *
+ * `@craftercms/studio-ui` is never loaded: its modules only run inside Studio (the published files use extensionless
+ * ES module imports that Node doesn't resolve, and loading them would run Studio code in the build). Its names are the
+ * contract map's job (src/contract.mjs); the caller keeps the default export and warns until a path has one.
+ *
+ * Only a success is cached. A failure is tried again on the next call, so installing the missing package (what the
+ * build error asks for) fixes the next build of a watch session without restarting it.
+ *
+ * @param {string} specifier
+ * @param {string} dir
+ * @returns {string[] | null} `null` for studio-ui, and when the library isn't installed or can't be loaded (the caller
+ *   reports it, as it knows the importer).
+ */
+export function installedExportNames(specifier, dir) {
+	if (studioUiSpecifier.test(specifier)) return null;
+	const key = `${dir}\0${specifier}`;
+	if (exportNames.has(key)) return exportNames.get(key);
+	try {
+		const loaded = createRequire(join(dir, 'noop.js'))(specifier);
+		const names = Object.keys(loaded).filter((name) => name !== 'default' && name !== '__esModule');
+		exportNames.set(key, names);
+		return names;
+	} catch {
+		return null;
+	}
 }

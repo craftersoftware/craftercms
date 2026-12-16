@@ -192,6 +192,17 @@ export function collectImportedNames(ast, specifier) {
 			case 'ImportExpression':
 				if (node.source.value === specifier) complete = false;
 				break;
+			// A CommonJS module (`require('react/jsx-runtime')`) that the bundler hasn't converted to an import yet, as
+			// Rolldown (Vite 8) does: its result is a namespace whose members are read through whatever the module binds it
+			// to, so the names can't be told (proof-run bug, see `importedNames` in index.mjs).
+			case 'CallExpression':
+				if (
+					node.callee.type === 'Identifier' &&
+					node.callee.name === 'require' &&
+					node.arguments[0]?.value === specifier
+				)
+					complete = false;
+				break;
 		}
 	});
 	if (namespaces.size) {
