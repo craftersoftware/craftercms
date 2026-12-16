@@ -17,6 +17,7 @@
 package org.craftercms.studio.api.v2.service.audit;
 
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.dal.AuditLog;
 import org.craftercms.studio.api.v2.dal.CommitAuthor;
 
@@ -50,7 +51,7 @@ public interface AuditService {
 	List<AuditLog> getAuditLog(String siteId, int offset, int limit, String user,
 				   List<String> operations, boolean includeParameters, ZonedDateTime dateFrom,
 				   ZonedDateTime dateTo, String target, String origin, String clusterNodeId, String sort,
-				   String order) throws SiteNotFoundException;
+				   String order) throws SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get total number of audit log entries for given filters
@@ -69,7 +70,7 @@ public interface AuditService {
 	 */
 	int getAuditLogTotal(String siteId, String user, List<String> operations,
 			     boolean includeParameters, ZonedDateTime dateFrom, ZonedDateTime dateTo,
-			     String target, String origin, String clusterNodeId) throws SiteNotFoundException;
+			     String target, String origin, String clusterNodeId) throws SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get audit log entry by id

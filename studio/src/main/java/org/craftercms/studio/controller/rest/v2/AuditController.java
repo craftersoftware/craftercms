@@ -22,6 +22,7 @@ import org.craftercms.commons.validation.annotations.param.ValidSiteId;
 import org.craftercms.commons.validation.annotations.param.ValidateNoTagsParam;
 import org.craftercms.commons.validation.annotations.param.ValidateStringParam;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.dal.AuditLog;
 import org.craftercms.studio.api.v2.service.audit.AuditService;
 import org.craftercms.studio.model.rest.ApiResponse;
@@ -73,7 +74,8 @@ public class AuditController {
 		@ValidateStringParam(whitelistedPatterns = "(?i)date")
 		@RequestParam(value = REQUEST_PARAM_SORT, required = false) String sort,
 		@ValidateStringParam(whitelistedPatterns = "(?i)(ASC|DESC)")
-		@RequestParam(value = REQUEST_PARAM_ORDER, required = false) String order) throws SiteNotFoundException {
+		@RequestParam(value = REQUEST_PARAM_ORDER, required = false) String order)
+		throws SiteNotFoundException, InvalidParametersException {
 		int total = auditService.getAuditLogTotal(siteId, user, operations, includeParameters, dateFrom,
 			dateTo, target, origin, clusterNodeId);
 

@@ -24,6 +24,7 @@ import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem.PublishState;
 import org.craftercms.studio.api.v2.dal.publish.PublishItemWithMetadata;
@@ -110,7 +111,7 @@ public interface PublishService {
 	 */
 	Collection<PublishItemWithMetadata> getPublishPackageItems(String siteId, long packageId,
 															   String path, Collection<String> systemTypes, String internalName,
-															   int offset, int limit);
+															   int offset, int limit) throws InvalidParametersException;
 
 	/**
 	 * Get publish package number of items matching the given filters
@@ -123,7 +124,7 @@ public interface PublishService {
 	 * @return publish package item list
 	 */
 	int getPublishPackageItemCount(String siteId, long packageId, String path, List<String> systemType, String internalName)
-		throws SiteNotFoundException, PublishPackageNotFoundException;
+		throws SiteNotFoundException, PublishPackageNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get available publishing targets for given site
