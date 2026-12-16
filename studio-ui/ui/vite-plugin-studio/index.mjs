@@ -50,7 +50,7 @@ import { collectImportedNames } from './src/importers.mjs';
 import { getContractExports } from './src/contract.mjs';
 import { createBuildInfo, findPluginYaml } from './src/build-info.mjs';
 import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
-import { defaultShared, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
+import { defaultShared, installedExportNames, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
 // Ids of the modules the plugin generates. The \0 prefix keeps every other plugin (Vite's, node-resolve) away from them.
 const PREFIX = '\0studio-module:';
@@ -134,10 +134,21 @@ export default function studioPlugin(options = {}) {
 		const contractNames = contractExports(specifier);
 		contractNames?.forEach((name) => names.add(name));
 		if (!complete && !contractNames) {
-			warnOnce(
-				context,
-				`Cannot tell which named exports of "${specifier}" are used in ${importer} (dynamic import, "export *" or a namespace used as a value). Only the default export is available.`
-			);
+			// The importers' names can't be told: a CommonJS module (`require('react/jsx-runtime')` becomes a namespace
+			// import used as a value), `export *`, a dynamic import or an indexed namespace. Exporting only the names found
+			// left the stub without them, and the plugin failed at runtime ("(0, _jsxRuntime.jsx) is not a function", found
+			// in the end-to-end proof run with chatgpt-plugin and @mui/icons-material 5.18, where Rollup only warned).
+			// So the stub exports everything the library provides, read from the installed copy (installedExportNames).
+			// Importers whose names are known (complete) keep the exact list: it keeps the stub small, and `@mui/material`
+			// alone has hundreds of names. An unreadable library (every `@craftercms/studio-ui` path without a contract map,
+			// or a package that isn't installed) fails the build here: a bundle without the names breaks only at runtime.
+			const all = installedExportNames(specifier, buildDir ?? root ?? process.cwd());
+			if (!all) {
+				context.error(
+					`Cannot tell which named exports of "${specifier}" are used in ${importer} (dynamic import, "export *", a namespace used as a value or a CommonJS require), and its names can't be read from an installed copy beside the plugin, nor from the contract. List the names the plugin needs by importing them directly (\`import { name } from '${specifier}'\`), or install the package.`
+				);
+			}
+			all.forEach((name) => names.add(name));
 		}
 		return names;
 	}

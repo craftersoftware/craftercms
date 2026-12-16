@@ -173,8 +173,11 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   add a replace plugin there ("Use it from Rollup").
 - **Named exports work on every tool.** Rolldown (Vite 8) has no `syntheticNamedExports`, and `@craftercms/studio-ui`
   cannot be loaded in Node, so the names are read from the modules that import each shared module (`import { a }`,
-  `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *` and dynamic `import()` hide
-  the names: you get a warning and only the default export.
+  `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *`, dynamic `import()` and
+  CommonJS `require()` (a dependency such as `@mui/icons-material` requiring `react/jsx-runtime`) hide the names: the
+  module then exports every name of the installed copy of the library (resolved from the build directory). If that copy
+  can't be read (any `@craftercms/studio-ui` path without a contract map, or a package that isn't installed) the build
+  fails, naming the module and the importer.
 - **A build stamp is written** (craftersoftware/craftercms#9655). The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
   `studio({ root })` for Rollup builds outside the plugin folder) and the installed `@craftercms/studio-ui` give
   `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.

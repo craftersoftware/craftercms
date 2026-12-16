@@ -19,6 +19,9 @@
  * recognise a module of one of them inside `node_modules` (used to catch a shared library that got bundled anyway).
  */
 
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
 /**
  * `@craftercms/studio-ui` paths. The contract and legacy ones are read from Studio; once the contract map exists (see
  * src/contract.mjs) the others are bundled.
@@ -91,4 +94,39 @@ export function specifierOfInstalledModule(id) {
 	const match = nodeModulesPackage.exec(id);
 	if (!match) return null;
 	return match[1].replace('\\', '/') + (match[2] ?? '').replace(/\\/g, '/');
+}
+
+const exportNames = new Map();
+
+/**
+ * Every named export of the installed copy of a shared library, resolved from `dir` (the plugin's build directory, so
+ * it is the copy the plugin's own package.json asks for, which is the copy it was written against).
+ *
+ * Why this and not a list in the contract metadata (`getContractExports`, src/contract.mjs): the contract only
+ * covers `@craftercms/studio-ui`, which is the one family that can't be introspected in Node. React, MUI, emotion,
+ * react-redux, react-intl and rxjs are real npm packages the plugin already depends on, so reading them can't drift
+ * from a second list that someone has to keep in step with the versions Studio ships. `require()` is used because it
+ * reads the real `module.exports` of a CommonJS package (`react/jsx-runtime`), where `import()` would only report the
+ * names a static scan finds, and Node >= 22.12 (this package's `engines`) loads ES modules through `require()` too.
+ *
+ * Used when the importers' names can't be known (index.mjs, `importedNames`; proof-run bug: a CommonJS dependency of
+ * the plugin, `@mui/icons-material/SendRounded.js`, calls `require('react/jsx-runtime')` and got no `jsx`).
+ *
+ * @param {string} specifier
+ * @param {string} dir
+ * @returns {string[] | null} `null` when the library isn't installed or can't be loaded.
+ */
+export function installedExportNames(specifier, dir) {
+	const key = `${dir}\0${specifier}`;
+	if (!exportNames.has(key)) {
+		let names = null;
+		try {
+			const loaded = createRequire(join(dir, 'noop.js'))(specifier);
+			names = Object.keys(loaded).filter((name) => name !== 'default' && name !== '__esModule');
+		} catch {
+			// Reported by the caller, which knows the importer.
+		}
+		exportNames.set(key, names);
+	}
+	return exportNames.get(key);
 }

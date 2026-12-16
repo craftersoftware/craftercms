@@ -45,6 +45,10 @@ const project = createProject({
 		import { readShared, __module, delete as remove } from '@craftercms/studio-ui/services/content';
 		export const values = [readShared, __module, remove];
 	`,
+	'src/unreadable.js': `
+		import * as system from '@mui/system';
+		export default Object.keys(system);
+	`,
 	'src/dynamic.js': `
 		import * as content from '@craftercms/studio-ui/services/content';
 		export default Object.keys(content);
@@ -95,10 +99,18 @@ for (const [name, build] of Object.entries(tools)) {
 			);
 		});
 
-		it('warns when a namespace is used in a way that hides the names', async () => {
-			const warnings = [];
-			await build(project.root, 'src/dynamic.js', [studioPlugin()], { onwarn: (message) => warnings.push(message) });
-			assert.equal(warnings.filter((message) => message.includes('Cannot tell which named exports')).length, 1);
+		it('fails the build when the names are hidden and the library is not installed', async () => {
+			// A bundle without the names would only break at runtime, so the build names the module and the importer.
+			await assert.rejects(
+				build(project.root, 'src/unreadable.js', [studioPlugin({ root: project.root })]),
+				(error) => error.message.includes('"@mui/system"') && error.message.includes('unreadable.js')
+			);
+		});
+
+		it('exports every name of the installed library when the importers hide them', async () => {
+			const output = await build(project.root, 'src/dynamic.js', [studioPlugin({ root: project.root })]);
+			const { default: names } = await evaluate(project, output, registry);
+			assert.deepEqual(names.sort(), ['default', 'fetchAll', 'other']);
 		});
 	});
 }
