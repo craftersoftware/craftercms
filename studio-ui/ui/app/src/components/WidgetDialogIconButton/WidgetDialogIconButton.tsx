@@ -24,7 +24,6 @@ import { useDispatch, useStore } from 'react-redux';
 import { pushDialog, updateDialogState } from '../../state/actions/dialogStack';
 import { createComponentId } from '../../utils/system';
 import GlobalState from '../../models/GlobalState';
-import { EnhancedDialogProps } from '../EnhancedDialog';
 
 interface WidgetDialogIconButtonProps {
 	title: TranslationOrText;
@@ -42,15 +41,10 @@ export function WidgetDialogIconButton(props: WidgetDialogIconButtonProps) {
 	const openEmbeddedApp = () => {
 		const existing = store.getState().dialogStack.byId[widgetDialogId];
 		if (existing) {
-			const { isMinimized } = existing.props as EnhancedDialogProps;
 			dispatch(
 				updateDialogState({
 					id: widgetDialogId,
-					props: {
-						title,
-						widget,
-						...(isMinimized && { isMinimized: false })
-					}
+					props: { title, widget, open: true, isMinimized: false }
 				})
 			);
 		} else {
