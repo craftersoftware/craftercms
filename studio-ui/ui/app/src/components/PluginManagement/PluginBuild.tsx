@@ -20,6 +20,7 @@ import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
 import Stack from '@mui/material/Stack';
 import Box from '@mui/material/Box';
+import Skeleton from '@mui/material/Skeleton';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { describePluginBuild, getPluginBuildStatus } from '../../utils/pluginBuild';
@@ -28,15 +29,25 @@ export interface PluginBuildProps {
 	build?: PluginBuildInfo;
 	/** The running Studio's version, `null` until it is known. */
 	studioVersion: string | null;
+	/**
+	 * The build info is still being read (Plugin Management's manifest read, see `loadManifestBuilds`). Shown as a
+	 * placeholder rather than Unknown, which would wrongly say the plugin was built without the preset.
+	 */
+	loading?: boolean;
 }
 
 /**
  * What a plugin declared at build time (see `definePlugin`). A plugin that was not built with the preset, or that was
- * not loaded in this session, has no build info: unknown, which is not the same as compatible.
+ * not loaded in this session, has no build info: unknown, which is not the same as compatible. While its build info is
+ * still being read (`loading`), a placeholder stands in for it.
  */
-export function PluginBuild({ build, studioVersion }: PluginBuildProps) {
+export function PluginBuild({ build, studioVersion, loading = false }: PluginBuildProps) {
 	const { formatMessage } = useIntl();
 	const description = build && describePluginBuild(build);
+	if (!description && loading) {
+		// A text line's height, like the versions it stands in for; the Skeleton takes its colour from the theme.
+		return <Skeleton variant="text" width={80} />;
+	}
 	if (!description) {
 		return (
 			<Typography variant="body2" color="text.secondary">

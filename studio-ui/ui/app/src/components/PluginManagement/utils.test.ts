@@ -18,7 +18,8 @@
  * Plugin Management finds a plugin's build manifest among the files the plugin installed, so it can show what the
  * plugin was built for without loading the plugin's code (craftersoftware/craftercms#9655): which manifest is used,
  * and which plugins are asked for one at all. For a plugin whose code is loaded, the build info is matched to the
- * installed plugin by the id in its stamp, since the descriptor id is the author's (D-55).
+ * installed plugin by the id in its stamp, since the descriptor id is the author's (D-55). While manifests are read,
+ * the plugins still waiting are reported as pending, so their rows don't show Unknown before the read settles.
  */
 // utils.ts reads Studio's default entry file name from utils/constants.ts, whose extensionless imports need the loader.
 import '../../../test/registerTsLoader.mjs';
@@ -210,16 +211,42 @@ describe('loadManifestBuilds', () => {
 		assert.deepEqual(shown, {});
 	});
 
-	it('reports no build for a plugin whose manifest is missing', async () => {
-		const found: Array<Record<string, unknown>> = [];
+	it('reports no build for a plugin whose manifest is missing, and stops listing it as pending', async () => {
+		const found: Array<[Record<string, unknown>, string[]]> = [];
 		loadManifestBuilds(
 			'editorial',
 			[pluginWithId('not.loaded', manifest('not.loaded'))],
 			() => undefined,
 			async () => undefined,
-			(builds) => found.push(builds)
+			(builds, pending) => found.push([builds, pending])
 		);
 		await flush();
-		assert.deepEqual(found, [{}], 'only the initial empty table');
+		assert.deepEqual(found, [
+			[{}, ['not.loaded']],
+			[{}, []]
+		]);
+	});
+
+	it('lists the plugins whose manifest is still being read as pending until each read settles', async () => {
+		const reports: string[][] = [];
+		const answers: Record<string, (value: typeof build | undefined) => void> = {};
+		loadManifestBuilds(
+			'editorial',
+			[
+				pluginWithId('slow', manifest('slow')),
+				pluginWithId('fast', manifest('fast')),
+				pluginWithId('no.manifest', '/x/no/manifest/control/c/index.js')
+			],
+			() => undefined,
+			(builder) => new Promise((resolve) => (answers[builder.id] = resolve)),
+			(_builds, pending) => reports.push(pending)
+		);
+		assert.deepEqual(reports, [['slow', 'fast']], 'a plugin without a manifest is never pending');
+		answers.fast(build);
+		await flush();
+		assert.deepEqual(reports.at(-1), ['slow']);
+		answers.slow(undefined);
+		await flush();
+		assert.deepEqual(reports.at(-1), []);
 	});
 });

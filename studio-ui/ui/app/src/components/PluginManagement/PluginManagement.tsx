@@ -154,13 +154,25 @@ export const PluginManagement = (props: PluginManagementProps) => {
 	}, [dispatch, listPluginsPermission, refresh, siteId]);
 
 	// The build info of a plugin whose code is loaded is in the registry (see loadedBuildOf); for the others it comes
-	// from the manifest beside the entry file, without loading plugin code (see loadManifestBuilds).
-	const [manifestBuilds, setManifestBuilds] = useState<LookupTable<PluginBuildInfo>>({});
+	// from the manifest beside the entry file, without loading plugin code (see loadManifestBuilds). `pending` lists the
+	// manifests still being read, whose rows show a placeholder instead of Unknown. `plugins` is the list the reads are
+	// for: until the effect has started them for the current list (it runs after the first render of that list), every
+	// row counts as pending, so no row flashes Unknown before its read has even begun.
+	const [manifestBuilds, setManifestBuilds] = useState<{
+		plugins: PluginRecord[] | null;
+		builds: LookupTable<PluginBuildInfo>;
+		pending: string[];
+	}>({ plugins: null, builds: {}, pending: [] });
 	useEffect(
 		() =>
-			plugins ? loadManifestBuilds(siteId, plugins, loadedBuildOf, fetchPluginStamp, setManifestBuilds) : undefined,
+			plugins
+				? loadManifestBuilds(siteId, plugins, loadedBuildOf, fetchPluginStamp, (builds, pending) =>
+						setManifestBuilds({ plugins, builds, pending })
+					)
+				: undefined,
 		[plugins, siteId]
 	);
+	const isBuildLoading = (id: string) => manifestBuilds.plugins !== plugins || manifestBuilds.pending.includes(id);
 
 	const onSearchPlugin = () => {
 		setOpenMarketPlaceDialog({ installPermission: installPluginsPermission });
@@ -312,8 +324,9 @@ export const PluginManagement = (props: PluginManagementProps) => {
 										</StyledTableCell>
 										<StyledTableCell align="left">
 											<PluginBuild
-												build={loadedBuildOf(plugin.id) ?? manifestBuilds[plugin.id]}
+												build={loadedBuildOf(plugin.id) ?? manifestBuilds.builds[plugin.id]}
 												studioVersion={studioVersion}
+												loading={isBuildLoading(plugin.id)}
 											/>
 										</StyledTableCell>
 										<StyledTableCell align="left">

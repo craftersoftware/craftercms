@@ -110,8 +110,8 @@ export interface PluginBuildInfo {
 	studioUi: string | null;
 	/**
 	 * The CrafterCMS release lines (`major.minor`) that `studioUi` belongs to, as its package.json declares them.
-	 * Informational: shown in Plugin Management and checked against `crafterCmsVersions` at build time, never compared
-	 * with the running Studio.
+	 * Informational: checked against `crafterCmsVersions` at build time, never shown in Studio or compared with the
+	 * running Studio.
 	 */
 	productVersions: string[];
 }

@@ -118,7 +118,7 @@ The `Widget` host:
 
 Registration details:
 
-- plugin descriptors are deduplicated by `PluginDescriptor.id`;
+- descriptors that share an id merge into one record: each file adds its widgets, controls, data sources, locales, scripts and stylesheets (each asset once), and two plugin installs that share an id get one console warning;
 - widgets are deduplicated independently by widget id;
 - relative `scripts` / `stylesheets` resolve beside the imported bundle;
 - locales augment Studio translations;
