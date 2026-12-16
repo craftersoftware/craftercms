@@ -160,13 +160,14 @@ export interface ValidatorContext {
 	 */
 	getValue(fieldId: string): unknown;
 	/**
-	 * The item the field belongs to: `path` (`undefined` while it is being created), `pathInSite` (its folder) and
-	 * `mode` (`'create'` or `'edit'`). Read only and frozen. Inside a repeat item or an embedded component it is the
-	 * item that contains them. When the parent form validates a repeat item or an embedded component in place (the
-	 * nested runs below spread the parent's meta), that includes the parent's `mode`; only a component opened in its own
-	 * form gets that form's `mode` (`prepareEmbeddedItemForm` sets `'edit'`). The plugin guide says so. A validator can't call `craftercms.formsEngine.controls.useFormItemInfo()` (it is not a
-	 * component), so the host passes the same snapshot here (B16; e.g. "this URL is already used by another item"
-	 * skips `item.path`, and has nothing to skip in create mode). See {@link FormItemInfo}.
+	 * The item the field belongs to: `path` (`undefined` while it is being created), `pathInSite` (its folder, as
+	 * `/articles/2020/6/` in both modes) and `mode` (`'create'` or `'edit'`). Read only and frozen. Inside a repeat
+	 * item or an embedded component it is the item that contains them. When the parent form validates a repeat item or
+	 * an embedded component in place (the nested runs below spread the parent's meta), that includes the parent's
+	 * `mode`; only a component opened in its own form gets that form's `mode` (`prepareEmbeddedItemForm` sets
+	 * `'edit'`). The plugin guide says so. A validator can't call `craftercms.formsEngine.controls.useFormItemInfo()`
+	 * (it is not a component), so the host passes the same snapshot here (B16; e.g. "this URL is already used by
+	 * another item" skips `item.path`, and has nothing to skip in create mode). See {@link FormItemInfo}.
 	 */
 	readonly item: FormItemInfo;
 }

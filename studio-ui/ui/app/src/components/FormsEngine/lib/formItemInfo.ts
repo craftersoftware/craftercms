@@ -32,8 +32,10 @@ import type { FormsEngineItemMetaContextProps } from './formsEngineContext';
  * so a controller and a control in the same form agree:
  * - `path`: the item's path when it exists; `undefined` while it is being created. A repeat item opened as its own
  *   form and an embedded component report the path of the item that contains them.
- * - `pathInSite`: the folder in the site the item is (or will be) in, without `/site/website` style roots
- *   (`createPathInProject`). For a new item it is where the create was asked for.
+ * - `pathInSite`: the folder in the site the item is (or will be) in, without the `/site/website` (`/site/components`, ...)
+ *   root, with a leading and a trailing slash, `/` at the top: `/articles/2020/6/`. For an existing item it is what
+ *   `createPathInProject` gives; for a new item, where the create was asked for. See `toPathInSite` for why it is
+ *   normalized here.
  * - `mode`: `'create'` or `'edit'`, how the form was opened. An existing embedded component is `'edit'`, a repeat
  *   item opened as its own form has the mode of the form it belongs to. That is the mode in the component's or item's
  *   own form: when the parent validates them in place (validators.ts, the nested runs), the snapshot is the parent's,
@@ -55,6 +57,23 @@ const noItem: FormItemInfo = Object.freeze({ path: undefined, pathInSite: '', mo
 const snapshots = new WeakMap<FormsEngineItemMetaContextProps, FormItemInfo>();
 
 /**
+ * The item meta's `pathInSite` in the one shape the contract promises: no `/site/<root>`, a leading and a trailing slash.
+ *
+ * Why here: the host fills `pathInSite` two ways. An edit form gets `createPathInProject`(path) (formUtils.tsx), already
+ * `/articles/2020/6/`. A create form gets the macro-processed `create.path` (FormsEngine.tsx, the create branch), the
+ * full `/site/website/articles/2020/6`. A repeat item or embedded component inherits its parent's. Built-in code reads
+ * the create shape as it is (`createPath`, the create header, `FileName`'s base path in validators.ts), so the meta
+ * keeps it, and only the plugin snapshot is normalized: a plugin then gets the same shape in both modes. Idempotent, so
+ * an edit value passes through unchanged. Empty stays empty (no folder known).
+ */
+export function toPathInSite(pathInSite: string | null | undefined): string {
+	if (!pathInSite) return '';
+	// `/site/website`, `/site/components`, ...: `/site` and the root folder after it, as `createPathInProject` drops them.
+	const inSite = pathInSite.replace(/^\/site\/[^/]+(?=\/|$)/, '');
+	return `/${inSite}/`.replace(/\/+/g, '/');
+}
+
+/**
  * The plugin-facing snapshot of a form's item meta. Derived, never stored: the host's meta stays the one source.
  * `mode` falls back to the path (an item with a path is being edited) for a meta built without one, as tests do.
  */
@@ -65,7 +84,7 @@ export function formItemInfoOf(itemMeta: FormsEngineItemMetaContextProps | null 
 		const path = itemMeta.path || undefined;
 		snapshot = Object.freeze({
 			path,
-			pathInSite: itemMeta.pathInSite ?? '',
+			pathInSite: toPathInSite(itemMeta.pathInSite),
 			mode: itemMeta.mode ?? (path ? 'edit' : 'create')
 		});
 		snapshots.set(itemMeta, snapshot);

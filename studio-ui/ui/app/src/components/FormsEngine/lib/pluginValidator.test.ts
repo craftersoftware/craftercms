@@ -75,15 +75,15 @@ describe('plugin validator', () => {
 		});
 		const editMeta = {
 			siteId: 'editorial',
-			itemMeta: { path: '/site/website/articles/a.xml', pathInSite: '/articles', mode: 'edit', contentXml: '<page/>' }
+			itemMeta: { path: '/site/website/articles/a.xml', pathInSite: '/', mode: 'edit', contentXml: '<page/>' }
 		};
 		await validateFieldValue(field, 'abc', editMeta as never);
-		assert.deepEqual(item, { path: '/site/website/articles/a.xml', pathInSite: '/articles', mode: 'edit' });
+		assert.deepEqual(item, { path: '/site/website/articles/a.xml', pathInSite: '/', mode: 'edit' });
 		await validateFieldValue(field, 'abc', {
 			siteId: 'editorial',
-			itemMeta: { path: null, pathInSite: '/articles', mode: 'create' }
+			itemMeta: { path: null, pathInSite: '/site/website/articles', mode: 'create' }
 		} as never);
-		assert.deepEqual(item, { path: undefined, pathInSite: '/articles', mode: 'create' });
+		assert.deepEqual(item, { path: undefined, pathInSite: '/articles/', mode: 'create' });
 	});
 
 	it('is called with (value, ctx) and the context has only the public members', async () => {

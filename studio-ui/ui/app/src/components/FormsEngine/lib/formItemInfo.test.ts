@@ -26,7 +26,7 @@ import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
 import type { FormsEngineItemMetaContextProps } from './formsEngineContext.ts';
 
-const { formItemInfoOf } = await import('./formItemInfo.ts');
+const { formItemInfoOf, toPathInSite } = await import('./formItemInfo.ts');
 
 const meta = (props: Partial<FormsEngineItemMetaContextProps>) =>
 	({
@@ -41,16 +41,16 @@ const meta = (props: Partial<FormsEngineItemMetaContextProps>) =>
 describe('formItemInfoOf', () => {
 	it('gives path, pathInSite and mode, and none of the rest of the meta', () => {
 		const info = formItemInfoOf(
-			meta({ path: '/site/website/articles/a/index.xml', pathInSite: '/articles/a', mode: 'edit' })
+			meta({ path: '/site/website/articles/a/index.xml', pathInSite: '/articles/', mode: 'edit' })
 		);
-		assert.deepEqual(info, { path: '/site/website/articles/a/index.xml', pathInSite: '/articles/a', mode: 'edit' });
+		assert.deepEqual(info, { path: '/site/website/articles/a/index.xml', pathInSite: '/articles/', mode: 'edit' });
 		assert.deepEqual(Object.keys(info).sort(), ['mode', 'path', 'pathInSite']);
 	});
 
 	it('reports a create form with no path, where the create was asked for', () => {
-		assert.deepEqual(formItemInfoOf(meta({ path: null, pathInSite: '/articles', mode: 'create' })), {
+		assert.deepEqual(formItemInfoOf(meta({ path: null, pathInSite: '/site/website/articles', mode: 'create' })), {
 			path: undefined,
-			pathInSite: '/articles',
+			pathInSite: '/articles/',
 			mode: 'create'
 		});
 	});
@@ -80,6 +80,45 @@ describe('formItemInfoOf', () => {
 		const first = meta({ path: '/site/website/a.xml', pathInSite: '/', mode: 'edit' });
 		assert.equal(formItemInfoOf(first), formItemInfoOf(first));
 		assert.notEqual(formItemInfoOf({ ...first, path: '/site/website/b.xml' }), formItemInfoOf(first));
+	});
+
+	// The host fills `pathInSite` two ways: an edit form with `createPathInProject(path)` (`/articles/2020/6/`), a create
+	// form with the macro-processed `create.path` (`/site/website/articles/2020/6`); repeat items inherit the parent's.
+	// Plugins must get one shape in every mode: no `/site/<root>`, a leading and a trailing slash.
+	it('gives pathInSite one shape for edit, create and repeat items', () => {
+		const edit = formItemInfoOf(
+			meta({
+				path: '/site/website/articles/2020/6/my-article/index.xml',
+				pathInSite: '/articles/2020/6/',
+				mode: 'edit'
+			})
+		);
+		const create = formItemInfoOf(meta({ path: null, pathInSite: '/site/website/articles/2020/6', mode: 'create' }));
+		assert.equal(edit.pathInSite, '/articles/2020/6/');
+		assert.equal(create.pathInSite, '/articles/2020/6/');
+		// A repeat item opened as its own form carries its parent's value, whichever shape that is.
+		const repeatOfCreate = meta({ path: null, pathInSite: '/site/website/articles/2020/6', mode: 'create' });
+		assert.equal(formItemInfoOf(repeatOfCreate).pathInSite, '/articles/2020/6/');
+		const repeatOfEdit = meta({
+			path: '/site/website/articles/2020/6/my-article/index.xml',
+			pathInSite: '/articles/2020/6/'
+		});
+		assert.equal(formItemInfoOf(repeatOfEdit).pathInSite, '/articles/2020/6/');
+	});
+
+	it('normalizes pathInSite the way createPathInProject does, for any root', () => {
+		assert.equal(toPathInSite('/site/components/headers'), '/headers/');
+		assert.equal(toPathInSite('/site/website'), '/');
+		assert.equal(toPathInSite('/site/website/'), '/');
+		assert.equal(toPathInSite('/'), '/');
+		assert.equal(toPathInSite('/articles/2020/6/'), '/articles/2020/6/', 'an edit value is unchanged');
+		assert.equal(toPathInSite('/site/website//articles'), '/articles/');
+		// Only a leading `/site/<root>` is a root: a folder named "site" inside the site stays.
+		assert.equal(toPathInSite('/site/website/site/x'), '/site/x/');
+		assert.equal(toPathInSite('/sites/x'), '/sites/x/');
+		assert.equal(toPathInSite(''), '');
+		assert.equal(toPathInSite(null), '');
+		assert.equal(toPathInSite(undefined), '');
 	});
 
 	it('answers "new item, no folder" when there is no meta', () => {

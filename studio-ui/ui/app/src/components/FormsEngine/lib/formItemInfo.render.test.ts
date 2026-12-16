@@ -75,10 +75,10 @@ async function mount(tree: React.ReactElement) {
 describe('controls host useFormItemInfo', () => {
 	it('gives a plugin control the form item, the same object on every render', async () => {
 		seen.length = 0;
-		const meta = itemMeta('/site/website/articles/a/index.xml', '/articles/a', 'edit');
+		const meta = itemMeta('/site/website/articles/a/index.xml', '/articles/', 'edit');
 		const tree = () => h(ItemMetaContext.Provider, { value: meta }, h(PluginControl));
 		const { container, root } = await mount(tree());
-		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/a/index.xml /articles/a');
+		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/a/index.xml /articles/');
 		await act(async () => {
 			root.render(tree());
 		});
@@ -89,19 +89,15 @@ describe('controls host useFormItemInfo', () => {
 
 	it('reports a create form, and follows a new meta', async () => {
 		const { container, root } = await mount(
-			h(ItemMetaContext.Provider, { value: itemMeta(null, '/articles', 'create') }, h(PluginControl))
+			h(ItemMetaContext.Provider, { value: itemMeta(null, '/site/website/articles', 'create') }, h(PluginControl))
 		);
-		assert.equal(container.querySelector('#item')?.textContent, 'create - /articles');
+		assert.equal(container.querySelector('#item')?.textContent, 'create - /articles/');
 		await act(async () => {
 			root.render(
-				h(
-					ItemMetaContext.Provider,
-					{ value: itemMeta('/site/website/articles/b.xml', '/articles', 'edit') },
-					h(PluginControl)
-				)
+				h(ItemMetaContext.Provider, { value: itemMeta('/site/website/articles/b.xml', '/', 'edit') }, h(PluginControl))
 			);
 		});
-		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/b.xml /articles');
+		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/b.xml /');
 	});
 
 	it('throws outside a form', async () => {
