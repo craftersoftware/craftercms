@@ -24,7 +24,7 @@
  * running Studio's line is among them. Patch releases never cause a mismatch: `crafterCmsVersions` lists exact
  * releases for the Marketplace (`Version.java` `equals` compares all three numbers), and an exact match here would
  * warn about every plugin on each patch release unless its YAML listed it. `craftercms-plugin.yaml` is the single
- * source; the `productVersions` of the studio-ui a plugin was built with are only shown, not compared.
+ * source; the `productVersions` of the studio-ui a plugin was built with are neither compared nor shown here.
  */
 import type { PluginBuildInfo } from '../models/PluginDescriptor';
 

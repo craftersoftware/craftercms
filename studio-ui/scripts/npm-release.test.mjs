@@ -85,7 +85,7 @@ test('repositoryError accepts the monorepo as npm writes it, and nothing else', 
 		assert.match(repositoryError({ repository }), /expected https:\/\/github\.com\/craftersoftware\/craftercms/);
 });
 
-// Package names after `--` are never options (#9661, review): `--publish` there is an unknown package, so a caller that
+// Package names after `--` are never options: `--publish` there is an unknown package, so a caller that
 // splits untrusted input into arguments cannot turn a dry run into a publish. The arguments are chosen so that the script
 // stops at argument parsing, before any registry, build or npm call, whether or not the `--` handling works: with it,
 // `--publish` is an unknown package; without it, `--` itself is an unknown option. No valid package name is used. The

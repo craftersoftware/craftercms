@@ -118,7 +118,7 @@ built manifest that names another.
 #       - run: node .yarn/releases/yarn-4.2.2.cjs install --immutable
 #       # Inputs go through env, not ${{ }} in the command, so a crafted input can't inject shell. The shell still splits
 #       # an unquoted $PACKAGES into arguments, so `studio-ui --publish` would publish on a dry run: only `--all` or
-#       # package ids (no token may start with `-`) get through (#9661, review).
+#       # package ids (no token may start with `-`) get through.
 #       - env: { PACKAGES: '${{ inputs.packages }}', PUBLISH: "${{ inputs.publish && '--publish' || '' }}" }
 #         run: |
 #           [[ "$PACKAGES" =~ ^(--all|[a-z0-9][a-z0-9-]*( [a-z0-9][a-z0-9-]*)*)$ ]] || { echo "::error::packages must be --all or package ids"; exit 1; }

@@ -164,8 +164,6 @@ export function importFile(site: string, type: string, name: string, file: strin
 export function importFile(site: string, type: string, name: string, file: string, id: string): Promise<PluginModule>;
 // `async` so that a locator `buildFileUrl` refuses (InvalidPluginFileError, #9656 review L1) rejects the returned
 // promise like any other failed import, instead of throwing synchronously at callers that only handle rejections.
-// `async` so that a locator `buildFileUrl` refuses (InvalidPluginFileError, #9656 review L1) rejects the returned
-// promise like any other failed import, instead of throwing synchronously at callers that only handle rejections.
 // The import goes through `pluginLoaderEnv` so that the tests can replace it (craftersoftware/craftercms#9655).
 export async function importFile(...args: PluginFileArgs): Promise<PluginModule> {
 	return pluginLoaderEnv.importModule(toRequestUrl(buildFileUrl(toFileBuilder(args)))) as Promise<PluginModule>;

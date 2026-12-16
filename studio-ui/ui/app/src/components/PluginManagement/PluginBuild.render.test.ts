@@ -16,8 +16,9 @@
 
 /**
  * Plugin Management shows what a plugin was built for: the declared versions for a stamped plugin, "Unknown" for one
- * without build info, and a warning (the plugin is still listed and loaded) when the versions do not fit the Studio,
- * named for assistive technology whether or not its tooltip is open.
+ * without build info, a placeholder (not "Unknown") while the build info is still being read, and a warning (the
+ * plugin is still listed and loaded) when the versions do not fit the Studio, named for assistive technology whether or
+ * not its tooltip is open.
  */
 import '../../../test/stringListDomSetup.mjs';
 import '../../../test/registerTsLoader.mjs';
@@ -108,6 +109,17 @@ describe('PluginBuild', () => {
 		const host = await render(React.createElement(PluginBuild, { studioVersion: '5.0.0' }));
 		assert.equal(host.textContent, 'Unknown');
 		assert.equal(host.querySelector(WARNING), null, 'nothing to hover for an explanation');
+	});
+
+	it('shows a placeholder, not unknown, while the build info is being read', async () => {
+		const host = await render(React.createElement(PluginBuild, { studioVersion: '5.0.0', loading: true }));
+		assert.equal(host.textContent, '', 'not "Unknown", which would say the plugin was built without the preset');
+		assert.ok(host.querySelector('.MuiSkeleton-root'));
+	});
+
+	it('shows the build once it is known, even if the read is still reported as loading', async () => {
+		const host = await render(React.createElement(PluginBuild, { build, studioVersion: '5.0.0', loading: true }));
+		assert.equal(host.textContent, 'CrafterCMS 5.0.0 / @craftercms/studio-ui 6.0.0');
 	});
 
 	it('does not warn while the Studio version is not known yet', async () => {

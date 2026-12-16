@@ -63,32 +63,41 @@ export function loadedBuildOfInstall(
  * Reads the manifests of the listed plugins whose code hasn't registered build info. No request is made for a plugin
  * whose installed files have no manifest (built without the preset): it shows as Unknown. `fetchStamp` is
  * `fetchPluginStamp`, which keeps every manifest until Plugin Management installs or uninstalls a plugin
- * (`forgetPluginStamps`).
+ * (`forgetPluginStamps`), and which never rejects (any failure, including its timeout, resolves `undefined`).
  *
  * `onBuilds` always gets the whole table for this list, starting with an empty one: the builds of an earlier list are
  * dropped, so a plugin that was uninstalled and reinstalled without a manifest shows as Unknown again instead of
- * keeping its previous installation's build. Returns a function that stops reporting, for an effect's cleanup (the
- * list changed, or the view unmounted), so a request of an earlier list never lands in a later one.
+ * keeping its previous installation's build. With the table comes `pending`, the ids whose manifest is still being
+ * read: until a read settles, the plugin's build is not known yet, which Plugin Management shows as loading rather
+ * than as Unknown, since Unknown means "built without the preset" and a slow read can take up to the stamp timeout
+ * (`PLUGIN_STAMP_TIMEOUT_MS`) before the real build appears (craftersoftware/craftercms#9655, spec W2). Every read
+ * settles, so every id leaves `pending`. Returns a function that stops reporting, for an effect's cleanup (the list
+ * changed, or the view unmounted), so a request of an earlier list never lands in a later one.
  */
 export function loadManifestBuilds(
 	site: string,
 	plugins: PluginRecord[],
 	loadedBuildOf: (id: string) => PluginBuildInfo | undefined,
 	fetchStamp: (builder: PluginFileBuilder) => Promise<PluginBuildInfo | undefined>,
-	onBuilds: (builds: Record<string, PluginBuildInfo>) => void
+	onBuilds: (builds: Record<string, PluginBuildInfo>, pending: string[]) => void
 ): () => void {
 	let cancelled = false;
 	let builds: Record<string, PluginBuildInfo> = {};
-	onBuilds(builds);
+	const pending = new Set<string>();
 	plugins.forEach((plugin) => {
 		const builder = !loadedBuildOf(plugin.id) && getPluginStampBuilder(site, plugin);
 		if (!builder) return;
+		pending.add(plugin.id);
 		fetchStamp(builder).then((stamp) => {
-			if (!stamp || cancelled) return;
-			builds = { ...builds, [plugin.id]: stamp };
-			onBuilds(builds);
+			if (cancelled) return;
+			// Reported even without a stamp, so the plugin leaves `pending` and shows as Unknown.
+			pending.delete(plugin.id);
+			if (stamp) builds = { ...builds, [plugin.id]: stamp };
+			onBuilds(builds, [...pending]);
 		});
 	});
+	// The first report comes after every read has started, so it already lists them all as pending.
+	onBuilds(builds, [...pending]);
 	return () => {
 		cancelled = true;
 	};

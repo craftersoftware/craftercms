@@ -186,7 +186,7 @@ function parseArgs(argv) {
 		'--without-versions-file': () => (options.withoutVersionsFile = true)
 	};
 	// After a bare `--` every argument is a package id, even one that starts with `-` (which is then refused as an unknown
-	// package, never read as a flag): a caller that passes untrusted package names puts them after it (#9661, review).
+	// package, never read as a flag): a caller that passes untrusted package names puts them after it.
 	const end = argv.indexOf('--');
 	const names = end === -1 ? [] : argv.slice(end + 1);
 	for (const arg of end === -1 ? argv : argv.slice(0, end)) {

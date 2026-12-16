@@ -169,7 +169,7 @@ const project = createProject({
 	'craftercms-plugin.yaml': yaml,
 	'src/index.js': `
 		import { definePlugin } from '@craftercms/studio-ui/utils/definePlugin';
-		export default definePlugin({ id: 'Yoast', widgets: { Panel: 'panel', 'org.example.plugin.Other': 'other', 'org.example.pluginX': 'x' } });
+		export default definePlugin({ id: 'org.example.panels', widgets: { Panel: 'panel', 'org.example.plugin.Other': 'other', 'org.example.pluginX': 'x' } });
 	`,
 	'src/prefixed.js': `
 		const widgets = { 'org.example.plugin.Panel': 'panel' };
@@ -324,7 +324,7 @@ for (const [name, run] of Object.entries(tools)) {
 		it("keeps the author's descriptor id and the widget ids as written", async () => {
 			const { output } = await build('src/index.js');
 			const { default: descriptor } = await evaluate(project, output, registry);
-			assert.equal(descriptor.id, 'Yoast');
+			assert.equal(descriptor.id, 'org.example.panels');
 			assert.deepEqual(Object.keys(descriptor.widgets), ['Panel', 'org.example.plugin.Other', 'org.example.pluginX']);
 			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
 		});
