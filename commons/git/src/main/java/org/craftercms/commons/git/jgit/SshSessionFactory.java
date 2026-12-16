@@ -56,6 +56,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -64,9 +65,10 @@ import java.security.KeyPair;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -78,7 +80,11 @@ import java.util.function.Supplier;
  * <p>
  * A host's SSH config {@code KexAlgorithms} entry can narrow that offer but never add to it. For example,
  * {@code KexAlgorithms mlkem768x25519-sha256} makes that host hybrid-only, and
- * {@code KexAlgorithms -ecdh-sha2-nistp*} drops the NIST curves for that host.
+ * {@code KexAlgorithms -ecdh-sha2-nistp*} drops the NIST curves for that host. An entry that leaves no algorithm,
+ * such as a misspelled name, fails the connection instead of falling back to the full offer.
+ * <p>
+ * An algorithm that Apache SSHD reports as unsupported, for example ML-KEM without Bouncy Castle, is left out of
+ * the offer.
  *
  * @author joseross
  * @since 4.0.0
@@ -98,6 +104,16 @@ public class SshSessionFactory extends SshdSessionFactory {
 		BuiltinDHFactories.ecdhp384,
 		BuiltinDHFactories.ecdhp521
 	};
+
+	/**
+	 * {@link #KEY_EXCHANGE} without the algorithms this runtime cannot use.
+	 */
+	private static final List<BuiltinDHFactories> SUPPORTED_KEY_EXCHANGE = supportedKeyExchange();
+
+	/**
+	 * Host and {@code KexAlgorithms} pairs already warned about, so a repeated connection logs at debug only.
+	 */
+	private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * The folder for the SSH configuration
@@ -221,9 +237,22 @@ public class SshSessionFactory extends SshdSessionFactory {
 		};
 	}
 
+	private static List<BuiltinDHFactories> supportedKeyExchange() {
+		List<BuiltinDHFactories> supported = new ArrayList<>();
+		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
+			if (factory.isSupported()) {
+				supported.add(factory);
+			} else {
+				logger.warn("SSH key exchange '{}' is not supported in this runtime and will not be offered",
+					factory.getName());
+			}
+		}
+		return Collections.unmodifiableList(supported);
+	}
+
 	private static List<KeyExchangeFactory> keyExchangeFactories() {
 		List<KeyExchangeFactory> factories = new ArrayList<>();
-		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
+		for (BuiltinDHFactories factory : SUPPORTED_KEY_EXCHANGE) {
 			factories.add(ClientBuilder.DH2KEX.apply(factory));
 		}
 		return factories;
@@ -232,20 +261,22 @@ public class SshSessionFactory extends SshdSessionFactory {
 	/**
 	 * Narrows this factory's list by an ssh-config {@code KexAlgorithms} value, keeping this factory's order.
 	 * <ul>
+	 *     <li>An absent or blank value keeps the full list.</li>
 	 *     <li>A plain list keeps only the algorithms it names.</li>
-	 *     <li>A {@code -} list removes the algorithms it names, and accepts {@code *} and {@code ?} patterns.</li>
+	 *     <li>A {@code -} list removes the algorithms it names.</li>
 	 *     <li>A {@code +} or {@code ^} list would only add or reorder algorithms, so it is ignored.</li>
 	 * </ul>
-	 * If nothing is left, the full list is used, as JGit does when a {@code KexAlgorithms} value names no known
-	 * algorithm.
+	 * Plain and {@code -} lists accept {@code *} and {@code ?} patterns. Names are case-sensitive, as in OpenSSH.
 	 *
-	 * @param host       the host being connected, for logging
+	 * @param host       the host being connected, for messages
 	 * @param configured the host's ssh-config {@code KexAlgorithms} value, or {@code null}
 	 * @return comma-separated algorithm names, most preferred first
+	 * @throws IOException if a non-blank value leaves no algorithm, so a restriction that cannot be applied fails
+	 *                     the connection instead of offering the full list
 	 */
-	static String kexAlgorithmList(String host, String configured) {
+	static String kexAlgorithmList(String host, String configured) throws IOException {
 		List<String> offer = new ArrayList<>();
-		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
+		for (BuiltinDHFactories factory : SUPPORTED_KEY_EXCHANGE) {
 			offer.add(factory.getName());
 		}
 		if (configured == null || configured.isBlank()) {
@@ -256,26 +287,24 @@ public class SshSessionFactory extends SshdSessionFactory {
 		switch (value.charAt(0)) {
 			case '+':
 			case '^':
-				logger.warn("Ignoring KexAlgorithms '{}' for host '{}': it cannot add to or reorder the key exchange list",
-					value, host);
+				warnOnce(host, value, "Ignoring KexAlgorithms '{}' for host '{}': it cannot add to or reorder the "
+					+ "key exchange list");
 				break;
 			case '-':
-				narrowed.removeIf(name -> matchesAny(name, value.substring(1)));
+				narrowed.removeIf(name -> matchesAny(host, name, value.substring(1)));
 				break;
 			default:
-				Set<String> listed = new HashSet<>(Arrays.asList(value.split("\\s*,\\s*")));
-				narrowed.removeIf(name -> !listed.contains(name));
+				narrowed.removeIf(name -> !matchesAny(host, name, value));
 				break;
 		}
 		if (narrowed.isEmpty()) {
-			logger.warn("KexAlgorithms '{}' for host '{}' leaves no supported key exchange algorithm, using {}",
-				value, host, offer);
-			return String.join(",", offer);
+			throw new IOException("KexAlgorithms '" + value + "' for host '" + host + "' leaves no supported key "
+				+ "exchange algorithm. Supported: " + String.join(",", offer));
 		}
 		return String.join(",", narrowed);
 	}
 
-	private static boolean matchesAny(String name, String patterns) {
+	private static boolean matchesAny(String host, String name, String patterns) {
 		for (String pattern : patterns.split("\\s*,\\s*")) {
 			if (pattern.indexOf('*') < 0 && pattern.indexOf('?') < 0) {
 				if (pattern.equals(name)) {
@@ -290,10 +319,18 @@ public class SshSessionFactory extends SshdSessionFactory {
 					return true;
 				}
 			} catch (InvalidPatternException e) {
-				logger.warn("Ignoring invalid KexAlgorithms pattern '{}'", pattern);
+				warnOnce(host, pattern, "Ignoring invalid KexAlgorithms pattern '{}' for host '{}'");
 			}
 		}
 		return false;
+	}
+
+	private static void warnOnce(String host, String value, String message) {
+		if (WARNED.add(host + '\n' + value)) {
+			logger.warn(message, value, host);
+		} else {
+			logger.debug(message, value, host);
+		}
 	}
 
 	private Supplier<KeyPasswordProvider> newKeyPasswordProvider(CredentialsProvider credentialsProvider) {

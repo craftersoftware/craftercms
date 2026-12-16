@@ -31,6 +31,7 @@ import org.eclipse.jgit.util.FS;
 import org.junit.Test;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -38,7 +39,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
@@ -119,18 +122,59 @@ public class SshSessionFactoryKeyExchangeTest {
 	}
 
 	/**
-	 * A {@code KexAlgorithms} entry cannot add an algorithm outside this factory's list.
+	 * A {@code KexAlgorithms} entry cannot add an algorithm outside this factory's list. Naming only such an
+	 * algorithm leaves nothing, so the connection fails before key exchange.
 	 */
 	@Test(timeout = 20000)
 	public void kexAlgorithmsCannotAddDiffieHellmanGroup14Sha256() throws Exception {
-		AtomicReference<String> negotiated = new AtomicReference<>();
-		assertThrows(TransportException.class,
-			() -> connect(sshConfig(
-				"Host *",
-				"StrictHostKeyChecking no",
-				"KexAlgorithms " + DIFFIE_HELLMAN_GROUP14_SHA256),
-				BuiltinDHFactories.dhg14_256, negotiated));
-		assertNotEquals(DIFFIE_HELLMAN_GROUP14_SHA256, negotiated.get());
+		assertFailsClosed(DIFFIE_HELLMAN_GROUP14_SHA256, BuiltinDHFactories.dhg14_256);
+	}
+
+	/**
+	 * A misspelled hybrid-only entry fails the connection instead of offering the classical algorithms.
+	 */
+	@Test(timeout = 20000)
+	public void misspelledHybridOnlyEntryFailsClosed() throws Exception {
+		assertFailsClosed("mlkem768x25519-sha265", BuiltinDHFactories.curve25519);
+	}
+
+	/**
+	 * Names are case-sensitive, so a wrong-case entry leaves nothing and fails the connection.
+	 */
+	@Test(timeout = 20000)
+	public void wrongCaseEntryFailsClosed() throws Exception {
+		assertFailsClosed("MLKEM768X25519-SHA256", BuiltinDHFactories.curve25519);
+	}
+
+	/**
+	 * A {@code -*} entry removes everything and fails the connection.
+	 */
+	@Test(timeout = 20000)
+	public void removeAllEntryFailsClosed() throws Exception {
+		assertFailsClosed("-*", BuiltinDHFactories.curve25519);
+	}
+
+	/**
+	 * A plain entry accepts patterns, so {@code mlkem*} makes the host hybrid-only.
+	 */
+	@Test(timeout = 20000)
+	public void wildcardHybridOnlyEntryOffersOnlyMlkem768x25519() throws Exception {
+		String[] result = negotiate(sshConfig(
+			"Host 127.0.0.1",
+			"StrictHostKeyChecking no",
+			"KexAlgorithms mlkem*"), BuiltinDHFactories.mlkem768x25519);
+		assertEquals(MLKEM768_X25519_SHA256, result[0]);
+		assertEquals(MLKEM768_X25519_SHA256, keyExchangeNames(result[1]));
+	}
+
+	/**
+	 * Without a {@code KexAlgorithms} entry, the client offers the full list.
+	 */
+	@Test(timeout = 20000)
+	public void absentEntryOffersFullList() throws Exception {
+		String[] result = negotiate(sshConfig("Host *", "StrictHostKeyChecking no"), BuiltinDHFactories.ecdhp521);
+		assertEquals(ECDH_SHA2_NISTP521, result[0]);
+		assertEquals(OFFERED_KEY_EXCHANGE, keyExchangeNames(result[1]));
 	}
 
 	/**
@@ -205,12 +249,79 @@ public class SshSessionFactoryKeyExchangeTest {
 	 * Narrowing keeps this factory's preference order, and {@code ^} cannot reorder it.
 	 */
 	@Test
-	public void kexAlgorithmListKeepsFactoryOrder() {
+	public void kexAlgorithmListKeepsFactoryOrder() throws Exception {
 		assertEquals(MLKEM768_X25519_SHA256 + "," + CURVE25519_SHA256,
 			SshSessionFactory.kexAlgorithmList("host", CURVE25519_SHA256 + ", " + MLKEM768_X25519_SHA256));
 		assertEquals(OFFERED_KEY_EXCHANGE,
 			SshSessionFactory.kexAlgorithmList("host", "^" + ECDH_SHA2_NISTP521));
+	}
+
+	/**
+	 * An absent or blank value keeps the full list, and {@code +} cannot add to it.
+	 */
+	@Test
+	public void kexAlgorithmListKeepsFullListForAbsentBlankOrAppend() throws Exception {
 		assertEquals(OFFERED_KEY_EXCHANGE, SshSessionFactory.kexAlgorithmList("host", null));
+		assertEquals(OFFERED_KEY_EXCHANGE, SshSessionFactory.kexAlgorithmList("host", ""));
+		assertEquals(OFFERED_KEY_EXCHANGE, SshSessionFactory.kexAlgorithmList("host", "  \t"));
+		assertEquals(OFFERED_KEY_EXCHANGE,
+			SshSessionFactory.kexAlgorithmList("host", "+" + DIFFIE_HELLMAN_GROUP14_SHA256));
+	}
+
+	/**
+	 * Plain and {@code -} values accept patterns, whitespace, and a trailing comma.
+	 */
+	@Test
+	public void kexAlgorithmListNarrowsWithPatternsAndWhitespace() throws Exception {
+		assertEquals(MLKEM768_X25519_SHA256 + "," + CURVE25519_SHA256,
+			SshSessionFactory.kexAlgorithmList("host", " " + MLKEM768_X25519_SHA256 + " ,\t" + CURVE25519_SHA256 + ","));
+		assertEquals(MLKEM768_X25519_SHA256, SshSessionFactory.kexAlgorithmList("host", "mlkem*"));
+		assertEquals(CURVE25519_SHA256 + "," + CURVE25519_SHA256_LIBSSH,
+			SshSessionFactory.kexAlgorithmList("host", "curve25519-sha256*"));
+		assertEquals(String.join(",", MLKEM768_X25519_SHA256, CURVE25519_SHA256, CURVE25519_SHA256_LIBSSH),
+			SshSessionFactory.kexAlgorithmList("host", "-ecdh-sha2-nistp*"));
+		assertEquals(String.join(",", MLKEM768_X25519_SHA256, ECDH_SHA2_NISTP256, ECDH_SHA2_NISTP384,
+				ECDH_SHA2_NISTP521),
+			SshSessionFactory.kexAlgorithmList("host", "-curve25519-sha256, curve25519-sha256@libssh.org"));
+	}
+
+	/**
+	 * A non-blank value that leaves nothing throws, naming the host and the value.
+	 */
+	@Test
+	public void kexAlgorithmListFailsClosedWhenNothingIsLeft() {
+		for (String value : List.of("mlkem768x25519-sha265", "MLKEM768X25519-SHA256", "-*", "nomatch*",
+				DIFFIE_HELLMAN_GROUP14_SHA256, ",")) {
+			IOException e = assertThrows(value, IOException.class,
+				() -> SshSessionFactory.kexAlgorithmList("git.example", value));
+			assertTrue(e.getMessage(), e.getMessage().contains("'git.example'"));
+			assertTrue(e.getMessage(), e.getMessage().contains("'" + value + "'"));
+		}
+	}
+
+	/**
+	 * ML-KEM needs Bouncy Castle at runtime. If a dependency change drops it, this fails instead of the client
+	 * quietly offering only classical key exchange.
+	 */
+	@Test
+	public void mlkem768x25519IsSupported() {
+		assertTrue(BuiltinDHFactories.mlkem768x25519.isSupported());
+	}
+
+	private void assertFailsClosed(String kexAlgorithms, BuiltinDHFactories serverKex) throws Exception {
+		AtomicReference<String> negotiated = new AtomicReference<>();
+		TransportException e = assertThrows(TransportException.class,
+			() -> connect(sshConfig(
+				"Host *",
+				"StrictHostKeyChecking no",
+				"KexAlgorithms " + kexAlgorithms), serverKex, negotiated));
+		assertNull(negotiated.get());
+		StringBuilder messages = new StringBuilder();
+		for (Throwable t = e; t != null; t = t.getCause()) {
+			messages.append(t.getMessage()).append('\n');
+		}
+		assertTrue(messages.toString(), messages.toString().contains("leaves no supported key exchange algorithm"));
+		assertTrue(messages.toString(), messages.toString().contains("'" + kexAlgorithms + "'"));
 	}
 
 	private void assertRefused(File sshDir, BuiltinDHFactories serverKex) throws Exception {
