@@ -19,6 +19,7 @@
  * A close leaves the item mounted with open: false so the exit transition can pop it.
  * Nested leftActions and rightActions onClick actions become dispatching functions.
  * Pushing the same shim again keeps both instances and their props.
+ * An update* or close* after that duplicate show changes the newest instance, which is the one selectLatestLegacyDialog returns.
  * Closing the code editor and showing it again before the exit transition opens another instance.
  */
 
@@ -30,9 +31,17 @@ const { configureStore } = await import('@reduxjs/toolkit');
 const { combineEpics, createEpicMiddleware } = await import('redux-observable');
 const { default: dialogStack } = await import('../reducers/dialogStack.ts');
 const { default: mappedDialogs } = await import('./mappedDialogs.ts');
-const { showConfirmDialog, closeConfirmDialog, showViewVersionDialog, showCodeEditorDialog, closeCodeEditorDialog } =
-	await import('../actions/dialogs.ts');
-const { generateDialogId } = await import('../../utils/dialogs.ts');
+const {
+	showConfirmDialog,
+	closeConfirmDialog,
+	showViewVersionDialog,
+	showCodeEditorDialog,
+	closeCodeEditorDialog,
+	showDeleteDialog,
+	updateDeleteDialog,
+	closeDeleteDialog
+} = await import('../actions/dialogs.ts');
+const { generateDialogId, selectLatestLegacyDialog } = await import('../../utils/dialogs.ts');
 
 type HeaderClick = { type?: string } | ((output?: unknown) => void);
 type StackItem = {
@@ -42,6 +51,7 @@ type StackItem = {
 		open?: boolean;
 		body?: string;
 		path?: string;
+		isFetching?: boolean;
 		onClose?: () => void;
 		leftActions?: Array<{ onClick?: HeaderClick }>;
 		rightActions?: Array<{ onClick?: HeaderClick }>;
@@ -164,6 +174,29 @@ describe('mapped dialog shims', () => {
 		assert.deepEqual(
 			items.map((item) => item.props.body),
 			['First', 'Second']
+		);
+	});
+
+	it('updates and closes the newest instance after the same shim is shown twice', () => {
+		const store = createStore();
+		const legacyKey = generateDialogId(showDeleteDialog.type);
+		store.dispatch(showDeleteDialog({ isFetching: false }));
+		store.dispatch(showDeleteDialog({ isFetching: false }));
+		const items = stackItems(store);
+		assert.equal(items.length, 2);
+		assert.equal(selectLatestLegacyDialog(store.getState(), legacyKey)?.id, items[1].id);
+		store.dispatch(updateDeleteDialog({ isFetching: true }));
+		const updated = stackItems(store);
+		assert.equal(updated[0].props.isFetching, false);
+		assert.equal(updated[1].props.isFetching, true);
+		assert.equal(selectLatestLegacyDialog(store.getState(), legacyKey)?.id, items[1].id);
+		store.dispatch(closeDeleteDialog());
+		const closed = stackItems(store);
+		assert.equal(closed[0].props.open, true);
+		assert.equal(closed[1].props.open, false);
+		assert.deepEqual(
+			closed.map((item) => item.id),
+			items.map((item) => item.id)
 		);
 	});
 });
