@@ -30,7 +30,9 @@ import org.apache.sshd.common.kex.KeyExchangeFactory;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.signature.BuiltinSignatures;
 import org.apache.sshd.common.signature.Signature;
+import org.eclipse.jgit.errors.InvalidPatternException;
 import org.eclipse.jgit.errors.TransportException;
+import org.eclipse.jgit.fnmatch.FileNameMatcher;
 import org.eclipse.jgit.internal.transport.sshd.GssApiWithMicAuthFactory;
 import org.eclipse.jgit.internal.transport.sshd.JGitPublicKeyAuthFactory;
 import org.eclipse.jgit.internal.transport.sshd.JGitServerKeyVerifier;
@@ -50,6 +52,8 @@ import org.eclipse.jgit.transport.sshd.SshdSession;
 import org.eclipse.jgit.transport.sshd.SshdSessionFactory;
 import org.eclipse.jgit.transport.sshd.agent.ConnectorFactory;
 import org.eclipse.jgit.util.FS;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
@@ -60,7 +64,9 @@ import java.security.KeyPair;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -69,11 +75,17 @@ import java.util.function.Supplier;
  * Key exchange offers {@code mlkem768x25519-sha256} first, then {@code curve25519-sha256}, its libssh name, and
  * the NIST P-256, P-384, and P-521 curves. A server that supports the hybrid algorithm selects it. A server that
  * does not can still use Curve25519 or those NIST curves.
+ * <p>
+ * A host's SSH config {@code KexAlgorithms} entry can narrow that offer but never add to it. For example,
+ * {@code KexAlgorithms mlkem768x25519-sha256} makes that host hybrid-only, and
+ * {@code KexAlgorithms -ecdh-sha2-nistp*} drops the NIST curves for that host.
  *
  * @author joseross
  * @since 4.0.0
  */
 public class SshSessionFactory extends SshdSessionFactory {
+
+	private static final Logger logger = LoggerFactory.getLogger(SshSessionFactory.class);
 
 	/**
 	 * Client key-exchange offer, most preferred first. Names come from Apache SSHD.
@@ -191,19 +203,20 @@ public class SshSessionFactory extends SshdSessionFactory {
 	}
 
 	/**
-	 * Pins {@code KexAlgorithms} to this factory's list so an ssh-config {@code KexAlgorithms} line cannot put
-	 * any other algorithm into the proposal.
+	 * Replaces {@code KexAlgorithms} with this factory's list, narrowed by the host's ssh-config
+	 * {@code KexAlgorithms} entry if it has one, so that entry cannot put any other algorithm into the proposal.
 	 */
 	private HostConfigEntryResolver hostConfigResolver(SshConfigStore store) {
 		HostConfigEntryResolver delegate = new JGitSshConfig(store);
 		return (host, port, localAddress, username, proxyJump, attributes) -> {
 			HostConfigEntry entry = delegate.resolveEffectiveHost(
 				host, port, localAddress, username, proxyJump, attributes);
+			String configured = entry != null ? entry.getProperty(SshConstants.KEX_ALGORITHMS) : null;
 			if (entry == null) {
 				int resolvedPort = port > 0 ? port : SshConstants.SSH_DEFAULT_PORT;
 				entry = new HostConfigEntry(host, host, resolvedPort, username);
 			}
-			entry.setProperty(SshConstants.KEX_ALGORITHMS, kexAlgorithmList());
+			entry.setProperty(SshConstants.KEX_ALGORITHMS, kexAlgorithmList(host, configured));
 			return entry;
 		};
 	}
@@ -216,15 +229,71 @@ public class SshSessionFactory extends SshdSessionFactory {
 		return factories;
 	}
 
-	private static String kexAlgorithmList() {
-		StringBuilder algorithms = new StringBuilder();
+	/**
+	 * Narrows this factory's list by an ssh-config {@code KexAlgorithms} value, keeping this factory's order.
+	 * <ul>
+	 *     <li>A plain list keeps only the algorithms it names.</li>
+	 *     <li>A {@code -} list removes the algorithms it names, and accepts {@code *} and {@code ?} patterns.</li>
+	 *     <li>A {@code +} or {@code ^} list would only add or reorder algorithms, so it is ignored.</li>
+	 * </ul>
+	 * If nothing is left, the full list is used, as JGit does when a {@code KexAlgorithms} value names no known
+	 * algorithm.
+	 *
+	 * @param host       the host being connected, for logging
+	 * @param configured the host's ssh-config {@code KexAlgorithms} value, or {@code null}
+	 * @return comma-separated algorithm names, most preferred first
+	 */
+	static String kexAlgorithmList(String host, String configured) {
+		List<String> offer = new ArrayList<>();
 		for (BuiltinDHFactories factory : KEY_EXCHANGE) {
-			if (algorithms.length() > 0) {
-				algorithms.append(',');
-			}
-			algorithms.append(factory.getName());
+			offer.add(factory.getName());
 		}
-		return algorithms.toString();
+		if (configured == null || configured.isBlank()) {
+			return String.join(",", offer);
+		}
+		String value = configured.trim();
+		List<String> narrowed = new ArrayList<>(offer);
+		switch (value.charAt(0)) {
+			case '+':
+			case '^':
+				logger.warn("Ignoring KexAlgorithms '{}' for host '{}': it cannot add to or reorder the key exchange list",
+					value, host);
+				break;
+			case '-':
+				narrowed.removeIf(name -> matchesAny(name, value.substring(1)));
+				break;
+			default:
+				Set<String> listed = new HashSet<>(Arrays.asList(value.split("\\s*,\\s*")));
+				narrowed.removeIf(name -> !listed.contains(name));
+				break;
+		}
+		if (narrowed.isEmpty()) {
+			logger.warn("KexAlgorithms '{}' for host '{}' leaves no supported key exchange algorithm, using {}",
+				value, host, offer);
+			return String.join(",", offer);
+		}
+		return String.join(",", narrowed);
+	}
+
+	private static boolean matchesAny(String name, String patterns) {
+		for (String pattern : patterns.split("\\s*,\\s*")) {
+			if (pattern.indexOf('*') < 0 && pattern.indexOf('?') < 0) {
+				if (pattern.equals(name)) {
+					return true;
+				}
+				continue;
+			}
+			try {
+				FileNameMatcher matcher = new FileNameMatcher(pattern, null);
+				matcher.append(name);
+				if (matcher.isMatch()) {
+					return true;
+				}
+			} catch (InvalidPatternException e) {
+				logger.warn("Ignoring invalid KexAlgorithms pattern '{}'", pattern);
+			}
+		}
+		return false;
 	}
 
 	private Supplier<KeyPasswordProvider> newKeyPasswordProvider(CredentialsProvider credentialsProvider) {

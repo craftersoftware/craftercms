@@ -133,6 +133,92 @@ public class SshSessionFactoryKeyExchangeTest {
 		assertNotEquals(DIFFIE_HELLMAN_GROUP14_SHA256, negotiated.get());
 	}
 
+	/**
+	 * {@code KexAlgorithms mlkem768x25519-sha256} on a host makes that host hybrid-only.
+	 */
+	@Test(timeout = 20000)
+	public void hybridOnlyHostOffersOnlyMlkem768x25519() throws Exception {
+		String[] result = negotiate(sshConfig(
+			"Host 127.0.0.1",
+			"StrictHostKeyChecking no",
+			"KexAlgorithms " + MLKEM768_X25519_SHA256), BuiltinDHFactories.mlkem768x25519);
+		assertEquals(MLKEM768_X25519_SHA256, result[0]);
+		assertEquals(MLKEM768_X25519_SHA256, keyExchangeNames(result[1]));
+	}
+
+	/**
+	 * A hybrid-only host does not fall back to Curve25519.
+	 */
+	@Test(timeout = 20000)
+	public void hybridOnlyHostRefusesCurve25519() throws Exception {
+		assertRefused(sshConfig(
+			"Host 127.0.0.1",
+			"StrictHostKeyChecking no",
+			"KexAlgorithms " + MLKEM768_X25519_SHA256), BuiltinDHFactories.curve25519);
+	}
+
+	/**
+	 * A hybrid-only entry for a different host does not apply to this remote.
+	 */
+	@Test(timeout = 20000)
+	public void hybridOnlyForAnotherHostDoesNotApply() throws Exception {
+		String[] result = negotiate(sshConfig(
+			"Host github.example",
+			"KexAlgorithms " + MLKEM768_X25519_SHA256,
+			"Host *",
+			"StrictHostKeyChecking no"), BuiltinDHFactories.curve25519);
+		assertEquals(CURVE25519_SHA256, result[0]);
+		assertEquals(OFFERED_KEY_EXCHANGE, keyExchangeNames(result[1]));
+	}
+
+	/**
+	 * A {@code -} entry removes algorithms from the offer, with patterns.
+	 */
+	@Test(timeout = 20000)
+	public void kexAlgorithmsRemovalDropsNistCurves() throws Exception {
+		String[] result = negotiate(removeNistCurves(), BuiltinDHFactories.curve25519);
+		assertEquals(CURVE25519_SHA256, result[0]);
+		assertEquals(String.join(",", MLKEM768_X25519_SHA256, CURVE25519_SHA256, CURVE25519_SHA256_LIBSSH),
+			keyExchangeNames(result[1]));
+		assertRefused(removeNistCurves(), BuiltinDHFactories.ecdhp256);
+	}
+
+	private File removeNistCurves() throws Exception {
+		return sshConfig(
+			"Host *",
+			"StrictHostKeyChecking no",
+			"KexAlgorithms -ecdh-sha2-nistp*");
+	}
+
+	/**
+	 * A {@code +} entry cannot add an algorithm outside this factory's list.
+	 */
+	@Test(timeout = 20000)
+	public void kexAlgorithmsAppendCannotAddDiffieHellmanGroup14Sha256() throws Exception {
+		assertRefused(sshConfig(
+			"Host *",
+			"StrictHostKeyChecking no",
+			"KexAlgorithms +" + DIFFIE_HELLMAN_GROUP14_SHA256), BuiltinDHFactories.dhg14_256);
+	}
+
+	/**
+	 * Narrowing keeps this factory's preference order, and {@code ^} cannot reorder it.
+	 */
+	@Test
+	public void kexAlgorithmListKeepsFactoryOrder() {
+		assertEquals(MLKEM768_X25519_SHA256 + "," + CURVE25519_SHA256,
+			SshSessionFactory.kexAlgorithmList("host", CURVE25519_SHA256 + ", " + MLKEM768_X25519_SHA256));
+		assertEquals(OFFERED_KEY_EXCHANGE,
+			SshSessionFactory.kexAlgorithmList("host", "^" + ECDH_SHA2_NISTP521));
+		assertEquals(OFFERED_KEY_EXCHANGE, SshSessionFactory.kexAlgorithmList("host", null));
+	}
+
+	private void assertRefused(File sshDir, BuiltinDHFactories serverKex) throws Exception {
+		AtomicReference<String> negotiated = new AtomicReference<>();
+		assertThrows(TransportException.class, () -> connect(sshDir, serverKex, negotiated));
+		assertNotEquals(serverKex.getName(), negotiated.get());
+	}
+
 	private void assertNegotiated(BuiltinDHFactories serverKex, String expected) throws Exception {
 		String[] result = negotiate(sshConfig("Host *", "StrictHostKeyChecking no"), serverKex);
 		assertEquals(expected, result[0]);
