@@ -16,7 +16,8 @@
 
 /**
  * Built-in validators keep their behaviour on the (value, ctx) signature: which messages, in which order, and the
- * host-owned required short-circuit. The file-name validator owns its required message.
+ * host-owned required short-circuit. The file-name validator owns its required message. The file also pins the Force
+ * HTTPS descriptor's default id (`force-https`), which Engine and site config read.
  */
 
 import assert from 'node:assert/strict';
