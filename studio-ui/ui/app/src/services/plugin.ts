@@ -39,8 +39,22 @@ import { controlMap as descriptorControlMap } from '../components/ContentTypeMan
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
 import { CONTROL_API_VERSION, type AnyValue, type ControlProps } from '../components/FormsEngine/types';
 import type { Validator } from '../components/FormsEngine/lib/validators';
+import { InvalidPluginDescriptorError, InvalidPluginFileError } from '../utils/pluginErrors';
 
 const DEFAULT_FILE_NAME = 'index.js';
+
+/** Value of the plugin id URL segment for plugins that don't have an id (the segment can't be left out). */
+const NO_PLUGIN_ID = '_';
+
+/**
+ * Returns `value`, or throws {@link InvalidPluginFileError} when it is exactly `.` or `..`, which the browser would
+ * treat as path navigation in the plugin file URL (see {@link buildFileUrl}). `whole` is what the error reports, the
+ * whole file path when `value` is one of its segments.
+ */
+function rejectDotSegment(value: string, part: string, whole: string = value): string {
+	if (value === '.' || value === '..') throw new InvalidPluginFileError(part, whole);
+	return value;
+}
 
 type ControlContributionCommit = {
 	typeKey: string;
@@ -53,48 +67,70 @@ type ControlContributionCommit = {
 	validator?: Validator<AnyValue>;
 };
 
-function isPluginFileBuilder(target: any): target is PluginFileBuilder {
+function isPluginFileBuilder(target: unknown): target is PluginFileBuilder {
 	return typeof target === 'object';
 }
 
+/**
+ * Arguments of the plugin file functions (`buildFileUrl`, `importFile`, `importPlugin`), which accept either a
+ * {@link PluginFileBuilder} or its parts. The public overloads list the valid combinations; the implementations take
+ * this union as rest parameters (instead of reading `arguments`) so that they type check and the lint rules apply.
+ */
+type PluginFileArgs =
+	[builder: PluginFileBuilder] | [site: string, type: string, name: string, file?: string, id?: string];
+
+/** Normalizes {@link PluginFileArgs} to a builder, which is what `registerPlugin` keeps as the plugin's source. */
+function toFileBuilder(args: PluginFileArgs): PluginFileBuilder {
+	const [siteOrBuilder, type, name, file, id] = args;
+	return isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(siteOrBuilder, type, name, file, id);
+}
+
+/**
+ * Builds the URL of a plugin file: `/studio/1/plugin/{site}/file/{id|_}/{type}/{name}/{file path}`.
+ *
+ * The file path is part of the URL path (instead of a query string argument) so that the references a file makes to
+ * its siblings (ES module imports like `import './chunk.mjs'`, CSS `url()` assets) resolve, relative to the folder of
+ * the file's own URL, to other files of the same plugin. Every segment is URL encoded; the `/` separating the folders
+ * of the file path are preserved. Plugins without an id use `_` as the id segment.
+ *
+ * Studio resolves the part after the id relative to the root folder of the plugin, which is where `{type}/{name}/{file}`
+ * is, so the URLs that the browser builds for the relative imports of a file (including the ones that go up to files
+ * shared by several entries of the plugin) are served by the same route.
+ *
+ * Throws {@link InvalidPluginFileError} when `site`, `id`, `type` or `name` is exactly `.` or `..`, or when the file
+ * path has a `.` or `..` segment (review finding L1 on #9672). `encodeURIComponent` leaves those values unchanged
+ * and URL parsing resolves them (and their `%2e` forms) as path navigation, so the browser would collapse them before
+ * sending the request, and the URL could leave `/file/{id}/` (or the whole plugin route) without the server-side
+ * containment ever seeing it. Any dot-segment in the file path is refused, not only the ones that climb above
+ * `{type}/{name}`: the file is a path relative to `{type}/{name}` that comes from configuration, it never needs one (the
+ * relative references between plugin files are resolved by the browser from the file's URL, not through this
+ * function), the 4.x query-string route already refused `..` in `filename` (`@ValidateSecurePathParam`), and a
+ * single spelling per file keeps the URL-keyed plugin caches one entry per file. Refusing instead of normalizing keeps
+ * the rule obvious and the check trivial.
+ * See https://github.com/craftersoftware/craftercms/issues/9656
+ */
 export function buildFileUrl(fileBuilder: PluginFileBuilder): string;
 export function buildFileUrl(site: string, type: string, name: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string, id: string): string;
-export function buildFileUrl(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): string {
-	let site = siteOrBuilder;
-	if (isPluginFileBuilder(siteOrBuilder)) {
-		const builder = siteOrBuilder;
-		site = builder.site;
-		type = builder.type;
-		name = builder.name;
-		file = builder.file;
-		id = builder.id;
-	}
-	let url = `/studio/1/plugin/${site}/file?type=${type}&name=${name}&filename=${file ?? DEFAULT_FILE_NAME}`;
-
-	if (id) {
-		url += `&pluginId=${id}`;
-	}
-
-	return url;
+export function buildFileUrl(...args: PluginFileArgs): string {
+	const { site, type, name, file, id } = toFileBuilder(args);
+	const filePath = (file ?? DEFAULT_FILE_NAME)
+		.split('/')
+		.filter((segment) => segment !== '')
+		.map((segment) => encodeURIComponent(rejectDotSegment(segment, 'file', file)))
+		.join('/');
+	return [
+		'/studio/1/plugin',
+		encodeURIComponent(rejectDotSegment(site, 'site')),
+		'file',
+		id ? encodeURIComponent(rejectDotSegment(id, 'id')) : NO_PLUGIN_ID,
+		encodeURIComponent(rejectDotSegment(type, 'type')),
+		encodeURIComponent(rejectDotSegment(name, 'name')),
+		filePath
+	].join('/');
 }
 
-export function createFileBuilder(site: string, type: string, name: string): PluginFileBuilder;
-export function createFileBuilder(site: string, type: string, name: string, file: string): PluginFileBuilder;
-export function createFileBuilder(
-	site: string,
-	type: string,
-	name: string,
-	file: string,
-	id: string
-): PluginFileBuilder;
 export function createFileBuilder(
 	site: string,
 	type: string,
@@ -111,19 +147,22 @@ export function createFileBuilder(
 	};
 }
 
-export function importFile(fileBuilder: PluginFileBuilder): Promise<any>;
-export function importFile(site: string, type: string, name: string): Promise<any>;
-export function importFile(site: string, type: string, name: string, file: string): Promise<any>;
-export function importFile(site: string, type: string, name: string, file: string, id: string): Promise<any>;
-export function importFile(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): Promise<any> {
-	// @ts-expect-error — methods share same signature, this is fine.
-	let url = buildFileUrl(...arguments);
+/**
+ * The namespace of a dynamically imported plugin file. Its members are whatever the plugin author exports, so they are
+ * untyped. This stays loose (the return type used to be `any`) so that consumers of the public `importFile` and
+ * `useImportFile` keep compiling.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PluginModule = Record<string, any>;
+
+export function importFile(fileBuilder: PluginFileBuilder): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string, file: string): Promise<PluginModule>;
+export function importFile(site: string, type: string, name: string, file: string, id: string): Promise<PluginModule>;
+// `async` so that a locator `buildFileUrl` refuses (InvalidPluginFileError, #9656 review L1) rejects the returned
+// promise like any other failed import, instead of throwing synchronously at callers that only handle rejections.
+export async function importFile(...args: PluginFileArgs): Promise<PluginModule> {
+	let url = buildFileUrl(toFileBuilder(args));
 	if (import.meta.env.DEV && !hasProtocol(url)) {
 		url = `${origin}${url}`;
 	}
@@ -145,25 +184,18 @@ export function importPlugin(
 	file: string,
 	id: string
 ): Promise<PluginDescriptor>;
-export function importPlugin(
-	siteOrBuilder: PluginFileBuilder | string,
-	type?: string,
-	name?: string,
-	file?: string,
-	id?: string
-): Promise<PluginDescriptor> {
-	// @ts-ignore — methods share the same signature(s)
-	const args: [string, string, string, string, string] = arguments;
-	// @ts-expect-error — methods share same signature, this is fine.
-	const url = buildFileUrl(...arguments);
-	return importFile(...args).then((module) => {
-		const plugin: PluginDescriptor = module.plugin ?? module.default;
+// `async` for the same reason as importFile: an InvalidPluginFileError from buildFileUrl rejects, it doesn't throw.
+export async function importPlugin(...args: PluginFileArgs): Promise<PluginDescriptor> {
+	const builder = toFileBuilder(args);
+	const url = buildFileUrl(builder);
+	return importFile(builder).then((module) => {
+		const plugin = (module.plugin ?? module.default) as PluginDescriptor | undefined;
 		if (!plugin?.id || typeof plugin.id !== 'string') {
-			throw new Error(`Plugin file at "${url}" must export a PluginDescriptor with a string id.`);
+			throw new InvalidPluginDescriptorError(url);
 		}
 		// Always call registerPlugin: when the id is already known (e.g. widget host loaded first),
 		// registerPlugin still installs any new FE controls/dataSources contributions.
-		registerPlugin(plugin, isPluginFileBuilder(siteOrBuilder) ? siteOrBuilder : createFileBuilder(...args));
+		registerPlugin(plugin, builder);
 		return plugin;
 	});
 }
@@ -331,18 +363,34 @@ export function registerPlugin(plugin: PluginDescriptor, source?: PluginFileBuil
 	augmentTranslations(plugin.locales);
 	// TODO: Allow externals?
 	if (source) {
-		plugin.stylesheets?.forEach((href) =>
-			appendStylesheet(
-				typeof href === 'string' ? (hasProtocol(href) ? href : buildFileUrl({ ...source, file: href })) : href
-			)
-		);
-		plugin.scripts?.forEach((src) =>
-			appendScript(typeof src === 'string' ? (hasProtocol(src) ? src : buildFileUrl({ ...source, file: src })) : src)
-		);
+		plugin.stylesheets?.forEach((href) => {
+			const resolved = typeof href === 'string' ? resolveAssetUrl(source, href) : href;
+			if (resolved) appendStylesheet(resolved);
+		});
+		plugin.scripts?.forEach((src) => {
+			const resolved = typeof src === 'string' ? resolveAssetUrl(source, src) : src;
+			if (resolved) appendScript(resolved);
+		});
 	} else {
 		console.error('Scripts & stylesheets not allowed for umd bundles');
 	}
 	return true;
+}
+
+/**
+ * URL of a string `scripts` / `stylesheets` entry of a descriptor: absolute URLs as they are, others as a file of the
+ * plugin. An entry `buildFileUrl` refuses (a `.` or `..` segment, InvalidPluginFileError, #9656 review L1) is logged
+ * and skipped: by then the plugin is already registered, so throwing would reject the import of a plugin whose widgets
+ * and controls are in place, over one asset.
+ */
+function resolveAssetUrl(source: PluginFileBuilder, href: string): string | undefined {
+	if (hasProtocol(href)) return href;
+	try {
+		return buildFileUrl({ ...source, file: href });
+	} catch (error) {
+		console.error(error);
+		return undefined;
+	}
 }
 
 export function registerComponents(widgets?: LookupTable<WidgetRecord>): void {
@@ -374,7 +422,7 @@ export function appendScript(src: string | object): Promise<Event> {
 function appendLoadable(type: 'link' | 'script', attributes: object): Promise<Event> {
 	return new Promise((resolve, reject) => {
 		const element = document.createElement(type);
-		for (let attr in attributes) {
+		for (const attr in attributes) {
 			if (Object.prototype.hasOwnProperty.call(attributes, attr)) {
 				element.setAttribute(attr, attributes[attr]);
 			}

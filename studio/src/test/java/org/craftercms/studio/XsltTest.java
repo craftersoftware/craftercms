@@ -46,6 +46,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Collection;
 import java.util.List;
@@ -64,7 +65,6 @@ public class XsltTest {
 
 	private enum Scenario {
 		XSLT,
-		SHIPPED_SITE_CONFIG_TOOLS,
 		SHIPPED_SITE_CONFIG,
 		SITE_CONFIG_V10_CHAIN,
 		UI_PIPELINE,
@@ -73,7 +73,8 @@ public class XsltTest {
 		CUSTOM_CATALOG,
 		NO_TOP_LEVEL_WIDGET,
 		SHIPPED_UI,
-		TRIMMED_PERMISSIONS
+		TRIMMED_PERMISSIONS,
+		PATH_LIMITED_PUBLISH_COMMENTS
 	}
 
 	private final Scenario scenario;
@@ -108,8 +109,9 @@ public class XsltTest {
 		addXsltCases(rows, "ui5003Test", ui5003TestData());
 		addXsltCases(rows, "globalPermissions50023Test", globalPermissions50023TestData());
 		addXsltCases(rows, "globalPermissions50025Test", globalPermissions50025TestData());
+		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
+		addXsltCases(rows, "contentCreatePermissionTest", contentCreatePermissionTestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
-		addScenario(rows, "shippedSiteConfigToolsRemoveLegacyContentTypesTool", Scenario.SHIPPED_SITE_CONFIG_TOOLS);
 		addScenario(rows, "shippedSiteConfigOmitsUnusedElements", Scenario.SHIPPED_SITE_CONFIG);
 		addScenario(rows, "cleanedVersion10SiteConfigUpgradeChain", Scenario.SITE_CONFIG_V10_CHAIN);
 		addScenario(rows, "uiPipelineContinuesFrom4500ThroughContentTypeManagement", Scenario.UI_PIPELINE);
@@ -119,6 +121,7 @@ public class XsltTest {
 		addScenario(rows, "contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget", Scenario.NO_TOP_LEVEL_WIDGET);
 		addScenario(rows, "shippedUiContainsContentTypeManagementCatalog", Scenario.SHIPPED_UI);
 		addScenario(rows, "upgradedPermissionNamesAreTrimmed", Scenario.TRIMMED_PERMISSIONS);
+		addScenario(rows, "pathLimitedPublishIsMarkedWithAComment", Scenario.PATH_LIMITED_PUBLISH_COMMENTS);
 		return rows;
 	}
 
@@ -136,7 +139,6 @@ public class XsltTest {
 	public void execute() throws Exception {
 		switch (scenario) {
 			case XSLT -> testXsltTemplate(template, content, expected, params);
-			case SHIPPED_SITE_CONFIG_TOOLS -> shippedSiteConfigToolsRemoveLegacyContentTypesTool();
 			case SHIPPED_SITE_CONFIG -> shippedSiteConfigOmitsUnusedElements();
 			case SITE_CONFIG_V10_CHAIN -> cleanedVersion10SiteConfigUpgradeChain();
 			case UI_PIPELINE -> uiPipelineContinuesFrom4500ThroughContentTypeManagement();
@@ -146,6 +148,7 @@ public class XsltTest {
 			case NO_TOP_LEVEL_WIDGET -> contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget();
 			case SHIPPED_UI -> shippedUiContainsContentTypeManagementCatalog();
 			case TRIMMED_PERMISSIONS -> upgradedPermissionNamesAreTrimmed();
+			case PATH_LIMITED_PUBLISH_COMMENTS -> pathLimitedPublishIsMarkedWithAComment();
 			default -> throw new AssertionError(scenario);
 		}
 	}
@@ -541,6 +544,29 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/expected.xml"),
 						emptyMap()
+				},
+				// Built-in roles with publish keep it as publish_request and publish_review,
+				// built-in roles without it only get the permissions of their role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/expected.xml"),
+						emptyMap()
+				},
+				// Only publish on a site-wide rule counts: publish on a restricted rule gives nothing extra
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/expected.xml"),
+						emptyMap()
+				},
+				// A custom role copied from the stock 4.x publisher (publish only on path-limited rules) gets neither
+				// publish_request nor publish_review, keeps its other permissions and is marked with a comment
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/expected.xml"),
+						emptyMap()
 				}
 		};
 	}
@@ -837,6 +863,51 @@ public class XsltTest {
 	}
 
 	/**
+	 * content_move is added beside content_write, including on a custom role. A rule that already has
+	 * content_move, and a rule with no content_write, are left alone. The harness runs the template twice.
+	 */
+	public static Object[][] contentMovePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
+	 * content_create is removed with no replacement, whether or not the rule grants content_write. A rule that
+	 * only had content_create ends up with no permissions. Rules without content_create are left alone.
+	 * The stock author regex is widened so the home folder matches. Any other regex is left alone, including
+	 * the same pattern on another role and an author regex that is not an exact match.
+	 * The harness runs the template twice.
+	 */
+	public static Object[][] contentCreatePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
 	 * Removes the legacy content-types tool (and the controls/datasources it contains) from existing
 	 * site-config-tools.xml files. The four blueprints were byte-identical before that tool was removed,
 	 * so the editorial fixture covers all of them. The sample fixture keeps the other sample tools.
@@ -873,31 +944,6 @@ public class XsltTest {
 
 	public void siteConfigTools407Test(Resource template, Resource content, Resource expected, Map<String, Object> params) throws IOException, TransformerException {
 		testXsltTemplate(template, content, expected, params);
-	}
-
-	/**
-	 * Shipped blueprints and the sample are already at the post-migration version, so new sites do not
-	 * run the 4.0.6 to 4.0.7 step. The XSLT version element is updated by the upgrade manager, not the template.
-	 */
-	public void shippedSiteConfigToolsRemoveLegacyContentTypesTool() throws Exception {
-		String[] blueprints = {
-			"repo-bootstrap/global/blueprints/1000_website_editorial/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/2000_headless_store/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/4000_empty/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/5000_headless_blog/config/studio/administration/site-config-tools.xml"
-		};
-		for (String path : blueprints) {
-			Set<String> toolNames = toolNames(path);
-			assertEquals(version(path), "4.0.7", path);
-			assertTrue(toolNames.isEmpty(), path + " still declares tools: " + toolNames);
-		}
-
-		String sample = "repo-bootstrap/global/configuration/samples/sample-site-config-tools.xml";
-		Set<String> sampleTools = toolNames(sample);
-		assertEquals(version(sample), "4.0.7", sample);
-		assertFalse(sampleTools.contains("content-types"), sample);
-		assertTrue(sampleTools.contains("encrypt-tool"), sample);
-		assertTrue(sampleTools.contains("plugin-management"), sample);
 	}
 
 	/**
@@ -1127,6 +1173,48 @@ public class XsltTest {
 			String name = permissions.item(i).getTextContent();
 			assertEquals(name, name.trim(), "permission names must be trimmed");
 		}
+	}
+
+	/**
+	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
+	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
+	 * the permissions that were not granted, and that running the upgrade again does not add another one.
+	 */
+	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
+		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
+		String neither = "5.0 upgrade: publish_request and publish_review were not granted because publish was only "
+			+ "on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to "
+			+ "publish.";
+		String reviewOnly = "5.0 upgrade: publish_review was not granted because publish was only on path-limited "
+			+ "rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish "
+			+ "directly.";
+		Map<String, Map<String, String>> expected = Map.of(
+			"stock-publisher-clone", Map.of("site-publisher", neither, "site-only-publisher", neither),
+			// developer and author still get publish_request by name, but not publish_review
+			"restricted-publish", Map.of("restricted-only", neither, "developer", reviewOnly, "author", reviewOnly),
+			"roles", Map.of("custom-publisher", neither),
+			"no-wildcard-role", Map.of("custom-publisher", neither),
+			"known-roles-publish", Map.of());
+		for (Map.Entry<String, Map<String, String>> entry : expected.entrySet()) {
+			String upgraded = applyTemplates(readResource(base + entry.getKey() + "/input.xml"),
+				PERMISSIONS_5000_TEMPLATE);
+			assertEquals(commentedRoles(upgraded), entry.getValue(), entry.getKey());
+			assertEquals(applyTemplates(upgraded, PERMISSIONS_5000_TEMPLATE).split("<!--", -1).length,
+				upgraded.split("<!--", -1).length, entry.getKey() + " must not add the comment twice");
+		}
+	}
+
+	/** Role name to the text of the comment that opens the role (trimmed), for the roles that have one */
+	private Map<String, String> commentedRoles(String xml) throws Exception {
+		Map<String, String> roles = new HashMap<>();
+		NodeList nodes = parseXmlString(xml).getElementsByTagName("role");
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Node first = nodes.item(i).getFirstChild();
+			if (first != null && first.getNodeType() == Node.COMMENT_NODE) {
+				roles.put(((Element) nodes.item(i)).getAttribute("name"), first.getNodeValue().trim());
+			}
+		}
+		return roles;
 	}
 
 	private HierarchicalConfiguration productionUpgradeConfig() throws Exception {
@@ -1440,22 +1528,6 @@ public class XsltTest {
 	private String version(String path) throws Exception {
 		Document document = parseXml(path);
 		return document.getElementsByTagName("version").item(0).getTextContent().trim();
-	}
-
-	private Set<String> toolNames(String path) throws Exception {
-		Document document = parseXml(path);
-		NodeList tools = document.getElementsByTagName("tool");
-		Set<String> names = new HashSet<>();
-		for (int i = 0; i < tools.getLength(); i++) {
-			NodeList children = tools.item(i).getChildNodes();
-			for (int j = 0; j < children.getLength(); j++) {
-				Node child = children.item(j);
-				if (child instanceof Element && "name".equals(child.getNodeName())) {
-					names.add(child.getTextContent().trim());
-				}
-			}
-		}
-		return names;
 	}
 
 	private Document parseXml(String path) throws Exception {

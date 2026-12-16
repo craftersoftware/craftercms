@@ -15,7 +15,7 @@
 
 [versions]
 craftercms = "5.0.0-SNAPSHOT"
-java = "21"
+java = "25"
 spring = "7.1.0"
 commons-lang3 = "3.22.0"
 commons-lang = "2.6"
