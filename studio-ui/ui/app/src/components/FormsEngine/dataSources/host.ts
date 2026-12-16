@@ -24,7 +24,7 @@ import {
 import { dataSourceModuleRegistry, registerDataSourceModule } from './registry';
 import { DATA_SOURCE_API_VERSION } from './types';
 import { CONTROL_API_VERSION } from '../types';
-import { FormsEngineField, useFieldValue } from '../lib/lazyHostMembers';
+import { FormsEngineField, useFieldValue, useFormItem } from '../lib/lazyHostMembers';
 import {
 	XML_ATTRIBUTE_PREFIX,
 	XML_CDATA_KEY,
@@ -67,6 +67,11 @@ export const formsEngineDataSourcesHost = Object.freeze({
  * wasn't initialized, instead of throwing) and keeps the atom map and Jotai internal.
  * The hook must be the host's own instance, so it is exposed here rather than
  * imported/bundled by the plugin.
+ *
+ * `useFormItem()` gives a plugin control the item the form edits: `{ path, pathInSite, mode }` (lib/formItemInfo.ts),
+ * frozen and stable across renders (B16: a URL control shows the prefix from `pathInSite` and checks "URL already
+ * used" against other items than `path`). Plugin validators get the same object as `ctx.item`. It is a hook over the
+ * form's contexts, so, like `useFieldValue`, it must be the host's instance.
  */
 export const formsEngineControlsHost = Object.freeze({
 	apiVersion: CONTROL_API_VERSION,
@@ -77,6 +82,7 @@ export const formsEngineControlsHost = Object.freeze({
 	getValueSerializer: getPluginControlValueSerializer,
 	getValidator: getPluginControlValidator,
 	useFieldValue,
+	useFormItem,
 	FormsEngineField,
 	/** Special keys a `valueSerializer` may use in the shape it returns. See the plugins doc. */
 	xmlKeys: Object.freeze({

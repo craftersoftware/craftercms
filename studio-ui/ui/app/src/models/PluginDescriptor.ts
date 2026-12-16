@@ -32,6 +32,7 @@ import type {
 	ValidatorResult
 } from '../components/FormsEngine/lib/validators';
 import type { FormsEngineFieldPublicProps } from '../components/FormsEngine/components/FormsEngineField';
+import type { FormItemInfo } from '../components/FormsEngine/lib/formItemInfo';
 
 /**
  * The types a FE2 control plugin is written against, importable from `@craftercms/studio-ui/models`.
@@ -40,6 +41,7 @@ import type { FormsEngineFieldPublicProps } from '../components/FormsEngine/comp
 export type {
 	ControlProps,
 	FieldValidityMessage,
+	FormItemInfo,
 	FormsEngineFieldPublicProps,
 	Validator,
 	ValidatorContext,

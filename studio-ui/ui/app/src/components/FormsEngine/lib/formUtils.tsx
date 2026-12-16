@@ -1900,7 +1900,9 @@ export function prepareEmbeddedItemForm(props: {
 			pathInSite: parentPathInSite,
 			contentType,
 			contentXml,
-			contentObject
+			contentObject,
+			// An existing embedded component opens for edit, whatever its parent's mode (`resolveFormControllerMode`, B16).
+			mode: 'edit'
 		}
 	};
 }

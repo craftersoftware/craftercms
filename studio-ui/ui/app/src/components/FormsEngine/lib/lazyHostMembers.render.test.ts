@@ -56,7 +56,8 @@ const realMembers = (): HostMembers => ({
 	FormsEngineField: React.forwardRef<HTMLDivElement, { children?: React.ReactNode }>(function RealField(props, ref) {
 		return h('div', { ref, id: 'real-field' }, props.children);
 	}) as unknown as HostMembers['FormsEngineField'],
-	useFieldValue: ((fieldId: string) => [`value of ${fieldId}`, () => undefined, true]) as HostMembers['useFieldValue']
+	useFieldValue: ((fieldId: string) => [`value of ${fieldId}`, () => undefined, true]) as HostMembers['useFieldValue'],
+	useFormItem: () => Object.freeze({ path: undefined, pathInSite: '', mode: 'create' as const })
 });
 
 async function mount(tree: React.ReactElement) {

@@ -303,7 +303,7 @@ export default {
 			dataSourceBindings: [{ propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' }],
 			valueRetriever: (raw, ctx) => /* XML → form value; ctx = { field } */,
 			valueSerializer: (value, ctx) => /* form value → XML-ready shape; ctx = { field, contentTypesById } */,
-			validator: async (value, ctx) => ({ valid: true, messages: [] }) // ctx = { field, signal, siteId, getValue }
+			validator: async (value, ctx) => ({ valid: true, messages: [] }) // ctx = { field, signal, siteId, getValue, item }
 		}
 	}
 };
@@ -363,19 +363,27 @@ function MyPicker({ field, inputId, labelId, value, setValue }) {
 
 The default wrapper takes its `sx` from `fieldSx` on the contribution.
 
-> **Outside a form.** `FormsEngineField` and `useFieldValue` on `craftercms.formsEngine.controls` load their implementation on first use. A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
+> **Outside a form.** `FormsEngineField`, `useFieldValue` and `useFormItem` on `craftercms.formsEngine.controls` load their implementation on first use (`useFormItem` needs a form around it, and throws outside one). A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
 
 ### Control, hook and XML contracts
 
 Everything below is public contract. `ControlProps` and every hook context may gain members. Existing members and their meaning stay stable. `field` and `contentType` are `Readonly` and, for the hooks, frozen at runtime: assigning to a field definition throws.
 
-The types are exported, type-only, from `@craftercms/studio-ui/models` (and `models/PluginDescriptor`): `ControlProps`, `ControlPluginContribution`, `ValueRetriever`, `ValueSerializer`, `Validator`, `ValidatorContext`, `ValidatorResult`, `FieldValidityMessage` and `FormsEngineFieldPublicProps`. Anything else under `components/FormsEngine` is host-internal.
+The types are exported, type-only, from `@craftercms/studio-ui/models` (and `models/PluginDescriptor`): `ControlProps`, `ControlPluginContribution`, `ValueRetriever`, `ValueSerializer`, `Validator`, `ValidatorContext`, `ValidatorResult`, `FieldValidityMessage`, `FormsEngineFieldPublicProps` and `FormItemInfo`. Anything else under `components/FormsEngine` is host-internal.
 
 ```ts
 import type { ControlProps, Validator } from '@craftercms/studio-ui/models';
 ```
 
 `ControlProps<V = unknown>`: `value: V`, `setValue(newValue: V)`, `field`, `contentType`, `readonly`, `autoFocus`, `inputId`, `labelId`, and optional `dataSources`. Type a control with its value type, for example `ControlProps<string>`. Built-in props follow the same pattern, such as `NodeSelectorProps` for `ControlProps<NodeSelectorItem[]>`.
+
+`craftercms.formsEngine.controls.useFormItem()` gives a control the item the form edits, as a frozen `FormItemInfo`: `path` (the item's path, `undefined` while it is being created), `pathInSite` (the folder the item is, or will be, in) and `mode` (`'create'` or `'edit'`). Inside a repeat item or an embedded component it is the item that contains them, and an existing embedded component is `'edit'`, the same rules a form controller gets. It returns the same object while the item stays the same, so it is safe in effect dependencies. Typical use: a URL or slug control that shows a prefix based on `pathInSite`, and whose validator checks that the URL isn't already used by another item. Validators can't call hooks, so they get the same object as `ctx.item`.
+
+```js
+const { useFormItem } = globalThis.craftercms.formsEngine.controls;
+// Inside the plugin control component:
+const { path, pathInSite, mode } = useFormItem();
+```
 
 `ControlPluginContribution<V>` is the typed shape of one `controls` entry: `apiVersion?: 1` (`CONTROL_API_VERSION`, see [§10](#10-plugin-api-versioning)), `Component`, `fieldChrome`, `fieldSx`, `dataSourceBindings`, `valueRetriever`, `valueSerializer` and `validator`. `apiVersion` is typed as `typeof CONTROL_API_VERSION`, so a literal other than the current contract is a compile error for authors who type their entries.
 
@@ -394,11 +402,11 @@ export default {
 };
 ```
 
-| Hook              | Signature                                                             | Context (`ctx`)                       |
-| ----------------- | --------------------------------------------------------------------- | ------------------------------------- |
-| `valueRetriever`  | `(value, ctx) => V`. Synchronous.                                     | `{ field }`                           |
-| `valueSerializer` | `(value, ctx) => unknown`. Synchronous. Returns an XML builder shape. | `{ field, contentTypesById }`         |
-| `validator`       | `(value, ctx) => { valid, messages? }`. May be async.                 | `{ field, signal, siteId, getValue }` |
+| Hook              | Signature                                                             | Context (`ctx`)                             |
+| ----------------- | --------------------------------------------------------------------- | ------------------------------------------- |
+| `valueRetriever`  | `(value, ctx) => V`. Synchronous.                                     | `{ field }`                                 |
+| `valueSerializer` | `(value, ctx) => unknown`. Synchronous. Returns an XML builder shape. | `{ field, contentTypesById }`               |
+| `validator`       | `(value, ctx) => { valid, messages? }`. May be async.                 | `{ field, signal, siteId, getValue, item }` |
 
 A validator returns `{ valid: boolean, messages?: FieldValidityMessage[] }` and never mutates an argument. The field is valid only when `valid === true`. A result of any other shape is reported in the console and treated as invalid. That includes `messages` that is not an array, or an entry that is not one of the message forms below. Messages show under the field in the order given. A `FieldValidityMessage` is a string, a `react-intl` `MessageDescriptor`, or `[MessageDescriptor, values]`.
 
@@ -406,6 +414,7 @@ A string is shown as is. A descriptor is formatted with `react-intl`, and `value
 
 - `ctx.signal` is an `AbortSignal` that aborts when this validation run is superseded before it settles. This can happen when the value changes, when a value read through `getValue` changes, or when the form's relevance changes. So `signal.aborted` can be `true` while your own value is unchanged. Pass it to `fetch` or any abortable call. The result of a superseded run is discarded: the field shows, and a save waits for, the result of the latest run, so a validator that stops when aborted never leaves the field invalid.
 - `ctx.getValue(fieldId)` returns the current value of a field that lives next to the one being validated, or `undefined` for an id that level does not have. For a top-level field that is the open form's fields. For a field inside a repeat item it is that item's fields, and for a field inside an embedded component it is that component's fields. A nested field never sees the page's values, so the same data gets the same verdict whether the item is validated from its parent or in its own form. Reading a field makes this field validate again when that field changes. The file name is the `file-name` field, so `ctx.getValue('file-name')` returns it in a top-level form, and editing it validates only the validators that read it this way.
+- `ctx.item` is the item the field belongs to, `{ path, pathInSite, mode }`, read only and frozen: the same object `useFormItem()` returns (see above). Use it to tell a new item from an existing one, for example to skip the item's own `path` when checking that a value isn't already used by another item.
 - A validator that throws, rejects, or returns a malformed result is treated as invalid, so a failed request does not break form validation. The detail goes to the console and the user sees a generic message under the field: "This value couldn't be validated. Try again or contact your administrator." An intentional `{ valid: false }` is not a failure and shows only the messages you return. A validator that fails with an `AbortError` while `ctx.signal` is aborted is neither logged nor shown: that run was superseded and its outcome is discarded. In every other case the host logs the failure and shows the message, including a validator that aborts its own controller, and an `AbortError` while `ctx.signal` is not aborted.
 - A `valueRetriever` that throws is reported in the console, naming the plugin and the field, and that field alone gets its raw value, so the rest of the form still loads. A `valueSerializer` that throws is not recovered from, because a fallback would write XML that does not hold what the author entered: the save stops with an error that names the field and the plugin.
 - The `field` a hook receives, and the `contentTypesById` a serializer receives, are frozen. The host objects published on `craftercms.formsEngine` (`controls`, `dataSources`, `formControllers`) are frozen too, and `getControl`, `getDataSourceBindings` and `dataSources.get` / `getAll` return read-only entries, so one plugin cannot change what another plugin or a built-in sees.
@@ -587,7 +596,7 @@ interface ControlPluginContribution<V = unknown> {
 	fieldSx?: SxProps<Theme>; // optional sx for the default wrapper
 	valueRetriever?: ValueRetriever<V>; // optional XML → form value: (value, { field }) => V. `value` is a string (never auto-typed), an object for elements with children, or undefined when absent with no default
 	valueSerializer?: ValueSerializer<V>; // optional form value → XML shape: (value, { field, contentTypesById }) => unknown
-	validator?: Validator<V>; // optional type-specific: (value, { field, signal, siteId, getValue }) => { valid, messages? }
+	validator?: Validator<V>; // optional type-specific: (value, { field, signal, siteId, getValue, item }) => { valid, messages? }
 }
 ```
 
