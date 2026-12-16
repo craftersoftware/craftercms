@@ -21,16 +21,24 @@
 // - stays quiet for a stable export of the same module (the beta list is per export, not per module);
 // - never fails the build, and still reads the module from Studio like any contract module;
 // - keeps working with a `contract.json` written before the field existed (no warning, no error).
-// The contract file is the real one, so the test also fails if the initial beta list changes without the tests.
+// The contract is a fixture with its own beta list, so which names the owner marked beta is not tested here.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
-import { codeOf, createProject, tools } from './helpers.mjs';
-import { contract, studioUiPackageName } from '../../app/src/env/pluginContract.mjs';
+import { codeOf, createProject, markers, tools } from './helpers.mjs';
+import { studioUiPackageName } from '../../app/src/env/pluginContract.mjs';
 import { contractJsonOf } from '../../app/scripts/packageExports.mjs';
 
+const fixture = [
+	{
+		path: 'utils/dialogs',
+		since: '6.0.0',
+		exports: ['openContentForm', 'ContentFormError', 'openErrorDialog', 'openConfirmDialog'],
+		beta: ['openContentForm', 'ContentFormError']
+	}
+];
 const json = contractJsonOf({
-	contract,
+	contract: fixture,
 	unprovidedSubpaths: [],
 	bundledSubpaths: [],
 	packageName: studioUiPackageName,
@@ -86,10 +94,11 @@ for (const [name, build] of Object.entries(tools)) {
 				const [message] = warnings.filter((warning) => warning.includes(`"${exportName}" from`));
 				assert.ok(message, exportName);
 				assert.match(message, /from "@craftercms\/studio-ui\/utils\/dialogs" is beta/);
-				assert.match(message, /may change within 5\.x/);
+				assert.match(message, /may change within CrafterCMS 5\.x/);
 			}
 			assert.ok(!warnings.some((warning) => warning.includes('openErrorDialog')));
-			assert.ok(code.includes('craftercms.modules') || code.includes('utils/dialogs'), 'still read from Studio');
+			assert.ok(code.includes(`("${studioUiPackageName}/utils/dialogs")`), 'still read from Studio');
+			assert.ok(!code.includes(markers.studioUi), 'not bundled');
 		});
 
 		it('warns once per export per build, however many modules import it', async () => {

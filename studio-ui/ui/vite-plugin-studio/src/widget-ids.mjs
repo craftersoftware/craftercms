@@ -64,7 +64,7 @@ export async function findWidgetIds(context, moduleId, codeOf, exportName = 'def
 		let descriptor = await exportedValue(context, moduleId, exportName, codeOf, 0);
 		// Studio loads the default export when `plugin` is null or undefined (`export const plugin = null;`), and the
 		// runtime stamps that one, so the build checks it too. A default that is nullish has no descriptor at all.
-		if (descriptor === nullish && exportName === 'plugin') {
+		if ((descriptor === nullish || descriptor === ambiguous) && exportName === 'plugin') {
 			descriptor = await exportedValue(context, moduleId, 'default', codeOf, 0);
 		}
 		if (descriptor === nullish) return none;
@@ -107,10 +107,17 @@ async function moduleOf(context, moduleId, codeOf) {
 // lets the next `export *` supply it.
 const notExported = { status: 'not-exported' };
 
+// What `resolveExport` returns for a name that two `export *` declarations supply with different bindings. ES leaves
+// such a name out of the module's exports (it is ambiguous), so it is provably NOT exported, unlike `unknown`, where
+// the source just can't be read. The entry then has no `plugin`, and Studio loads the default export instead (#9680,
+// review): `findWidgetIds` checks that one.
+const ambiguous = { status: 'ambiguous' };
+
 // The expression a module exports as `name`, followed through re-exports and imports of other plugin modules. A name the
 // module doesn't export is `unknown`, like any value the build can't tell.
 async function exportedValue(context, moduleId, name, codeOf, hops) {
 	const binding = await resolveExport(context, moduleId, name, codeOf, hops, new Set());
+	if (binding === ambiguous) return ambiguous;
 	if (binding === notExported || binding === unknown) return unknown;
 	const expression = binding.declaration ?? { type: 'Identifier', name: binding.local };
 	return valueOf(context, binding.module, expression, codeOf, binding.hops);
@@ -153,7 +160,8 @@ async function resolveExport(context, moduleId, name, codeOf, hops, resolving) {
 				// A re-export of a name the other module doesn't export is an error ES reports at link time; the build
 				// can't tell more than `unknown` about it.
 				const binding = await resolveExport(context, resolved.id, local, codeOf, hops + 1, chain);
-				return binding === notExported ? unknown : binding;
+				// A re-export of a missing or ambiguous name is a link error, which the build can't tell more about.
+				return binding === notExported || binding === ambiguous ? unknown : binding;
 			}
 			if (node.declaration?.declarations?.some((item) => item.id.name === name)) return { module, hops, local: name };
 		}
@@ -181,6 +189,7 @@ async function resolveThroughStars(context, module, name, codeOf, hops, resolvin
 		if (binding === notExported) continue;
 		// A star whose binding can't be told may or may not be the one the others lead to.
 		if (binding === unknown) return unknown;
+		if (binding === ambiguous) return ambiguous;
 		if (found === notExported) found = binding;
 		else if (bindingKey(found) !== bindingKey(binding)) {
 			// The two keys may still be one binding: a barrel that imports `plugin` and exports it (`import { plugin }
@@ -190,7 +199,7 @@ async function resolveThroughStars(context, module, name, codeOf, hops, resolvin
 				definingBinding(context, found, codeOf, hops + 1),
 				definingBinding(context, binding, codeOf, hops + 1)
 			]);
-			if (bindingKey(first) !== bindingKey(second)) return unknown;
+			if (bindingKey(first) !== bindingKey(second)) return ambiguous;
 		}
 	}
 	return found;
@@ -209,7 +218,7 @@ async function definingBinding(context, binding, codeOf, hops) {
 	if (!resolved || resolved.external) return binding;
 	await context.load({ id: resolved.id });
 	const target = await resolveExport(context, resolved.id, imported.imported, codeOf, hops + 1, new Set());
-	if (target === notExported || target === unknown) return binding;
+	if (target === notExported || target === unknown || target === ambiguous) return binding;
 	return definingBinding(context, target, codeOf, hops + 1);
 }
 
@@ -283,7 +292,7 @@ async function valueOf(context, module, node, codeOf, hops) {
 				if (imported === null) return unknown;
 			}
 			// `undefined` is a global, so a module that declares or imports its own `undefined` has returned above.
-			return node.name === 'undefined' ? nullish : unknown;
+			return node.name === 'undefined' && !declaresName(module, 'undefined') ? nullish : unknown;
 		default:
 			return unknown;
 	}
@@ -291,7 +300,9 @@ async function valueOf(context, module, node, codeOf, hops) {
 
 // The root object of a member chain: `a` for `a.b[c].d`, the node itself when it is not a member expression.
 function rootOf(node) {
-	while (node?.type === 'MemberExpression') node = node.object;
+	// `widgets?.Panel` is a ChainExpression around the member: a write through it (`delete widgets?.Panel`) is a write
+	// to `widgets` too (#9680, review).
+	while (node?.type === 'MemberExpression' || node?.type === 'ChainExpression') node = node.object ?? node.expression;
 	return node;
 }
 

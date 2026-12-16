@@ -44,8 +44,8 @@
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
-import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { contractOf } from './src/contract.mjs';
 import { createBuildInfo, findPluginYaml, findStudioUi } from './src/build-info.mjs';
@@ -70,8 +70,11 @@ const registrySource = runtimeSourceOf('./src/registry.mjs');
 // Only script modules can be wrapped. Other entries (an `index.html` in a Vite app build, another plugin's virtual
 // entry) are left to their own plugins: Vite's HTML plugin, for one, finds its chunk by the HTML file's id.
 const scriptEntry = /^[^\0].*\.[cm]?[jt]sx?(\?.*)?$/;
-// Separates the specifier from the names in a shared module's id; `#` is not part of any specifier.
-const SEPARATOR = '#';
+// A shared module's id is the specifier and the names it must export, as JSON, so that a name with any character
+// (`format-label`, or one with `,` or `#`, which ES allows as a string export name) cannot be confused with a separator
+// (#9680, review). `sharedModuleIdOf` and `parseSharedModuleId` are the only two places that know the format.
+const sharedModuleIdOf = (specifier, names) => PREFIX + JSON.stringify([specifier, names]);
+const parseSharedModuleId = (id) => JSON.parse(id.slice(PREFIX.length));
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
 const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1).join('/');
@@ -119,6 +122,13 @@ export default function studioPlugin(options = {}) {
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
 		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null && !contractLegacy(specifier));
 	const warned = new Set();
+	// The text of the installed `contract.json` as of the last build, and whether this build's differs. Rollup keeps each
+	// module's resolved imports in its cache, and a cached importer is not resolved again: after a change to the contract
+	// (a legacy path no longer listed, a beta export added) it would keep the old virtual module ids. `watchChange`
+	// can't see the file unless it is watched, and `shouldTransformCachedModule` makes Rollup transform and resolve
+	// the modules again when it changed, and only then (#9680, review).
+	let contractText;
+	let contractChanged = false;
 	let root = options.root;
 	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
 	// searched from; the installed @craftercms/studio-ui is looked up from here (see createBuildInfo).
@@ -165,7 +175,7 @@ export default function studioPlugin(options = {}) {
 		for (const name of [...imported].filter((name) => beta.has(name)).sort()) {
 			warnOnce(
 				context,
-				`"${name}" from "${specifier}" is beta: it is provided by Studio but may change within 5.x. Check the changelog when you update Studio.`
+				`"${name}" from "${specifier}" is beta: it is provided by Studio but may change within CrafterCMS 5.x. Check the changelog when you update Studio.`
 			);
 		}
 	}
@@ -310,11 +320,17 @@ export default function studioPlugin(options = {}) {
 	function externalsOf(chunk) {
 		return Object.keys(chunk.modules)
 			.filter((id) => id.startsWith(PREFIX))
-			.map((id) => id.slice(PREFIX.length).split(SEPARATOR)[0]);
+			.map((id) => parseSharedModuleId(id)[0]);
 	}
 
+	// Also the entry facade Rollup writes for a second entry name that resolves to the same file (`{ a: 'src/index.js',
+	// b: 'src/index.js' }`): it re-exports from the other chunk, has no modules of its own, and is told by its facade id,
+	// so it is checked and stamped like any entry (#9680, review).
 	const isWrappedEntry = (chunk) =>
-		chunk.type === 'chunk' && chunk.isEntry && Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX));
+		chunk.type === 'chunk' &&
+		chunk.isEntry &&
+		(chunk.facadeModuleId?.startsWith(ENTRY_PREFIX) ||
+			Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX)));
 
 	// With several entries, Rollup writes the code they share (a helper, this preset's runtime) once to a shared chunk that
 	// each entry imports by relative path (`../../_studio-runtime-<hash>.mjs`); a lazy `import()` becomes a chunk of its
@@ -397,7 +413,13 @@ export default function studioPlugin(options = {}) {
 			const yamlFile = findPluginYaml(root ?? process.cwd());
 			if (yamlFile) this.addWatchFile(yamlFile);
 			// The same studio-ui the build info describes (#9655, spec W4).
-			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
+			const studioUiFile = findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd());
+			const contractFile = studioUiFile && join(dirname(studioUiFile), 'contract.json');
+			const text = contractFile && existsSync(contractFile) ? readFileSync(contractFile, 'utf8') : null;
+			contractChanged = contractText !== undefined && text !== contractText;
+			contractText = text;
+			if (contractFile && text !== null) this.addWatchFile(contractFile);
+			const contract = contractOf(studioUiFile, warn);
 			if (!options.contractExports) contractExports = contract.exportsOf;
 			if (!options.contractLegacy) contractLegacy = contract.legacyOf;
 			if (!options.contractBeta) contractBeta = contract.betaOf;
@@ -405,6 +427,9 @@ export default function studioPlugin(options = {}) {
 			bundled = contract.bundled;
 			warned.clear();
 			foreignWidgetIds.clear();
+		},
+		shouldTransformCachedModule() {
+			return contractChanged;
 		},
 		watchChange(id, change) {
 			if (change.event === 'delete') transformed.delete(id);
@@ -456,26 +481,29 @@ export default function studioPlugin(options = {}) {
 			const legacyKind = contractExports(source) === null ? contractLegacy(source) : undefined;
 			if (legacyKind && !legacyIsRead(this, importer, source, legacyKind)) return null;
 			const names = [...importedNames(this, importer, source)].filter((name) => name !== 'default').sort();
-			return PREFIX + source + SEPARATOR + names.join(',');
+			return sharedModuleIdOf(source, names);
 		},
 		async load(id) {
 			if (id.startsWith(ENTRY_PREFIX)) return loadEntry(this, id.slice(ENTRY_PREFIX.length));
 			if (id === RUNTIME_ID) return runtimeSource;
 			if (id === REGISTRY_ID) return registrySource;
 			if (!id.startsWith(PREFIX)) return null;
-			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
+			const [specifier, names] = parseSharedModuleId(id);
 			// Runs when the plugin file evaluates (src/registry.mjs: one registry check and error text per plugin file).
 			// Each name is read into a private binding and exported under its own name in one `export { ... as name }`:
 			// an export name never declares a local, so a name the plugin imports can't collide with the module's own
 			// bindings (`readShared`, `__module`), and a reserved word that is a legal export name (`delete`) still works.
-			const exported = names.split(',').filter((name) => identifier.test(name));
+			// A name that is not an identifier is exported as a string (`export { x as "format-label" }`, ES2022), which a
+			// plugin may import with `import { "format-label" as formatLabel }`; one that is not well-formed text can't be.
+			const exported = names.filter((name) => name.isWellFormed());
+			const exportName = (name) => (identifier.test(name) ? name : JSON.stringify(name));
 			return [
 				`import { readShared as __readShared } from ${JSON.stringify(REGISTRY_ID)};`,
 				`const __module = __readShared(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
 				...exported.map((name, index) => `const __export${index} = __module[${JSON.stringify(name)}];`),
 				...(exported.length
-					? [`export { ${exported.map((name, index) => `__export${index} as ${name}`).join(', ')} };`]
+					? [`export { ${exported.map((name, index) => `__export${index} as ${exportName(name)}`).join(', ')} };`]
 					: [])
 			].join('\n');
 		},

@@ -56,11 +56,19 @@ for (const [name, run] of Object.entries(tools)) {
 		it('fails a build with several entries that share code, naming the entries and the files', async () => {
 			await assert.rejects(build(run, { a: 'src/a.js', b: 'src/b.js' }), (error) => {
 				const text = message(error);
-				assert.match(text, /a\.js imports /);
-				assert.match(text, /b\.js imports /);
+				// Each line names a chunk file after "imports", whatever hash the tool puts in its name.
+				assert.match(text, /^a\.js imports \S+\.m?js$/m);
+				assert.match(text, /^b\.js imports \S+\.m?js$/m);
 				assert.match(text, /#9656/);
 				assert.match(text, /Build each entry separately/);
 				assert.match(text, /One build per entry/);
+				return true;
+			});
+		});
+
+		it('fails a second entry name for the same file, which Rollup writes as a facade that imports the first', async () => {
+			await assert.rejects(build(run, { a: 'src/alone.js', b: 'src/alone.js' }), (error) => {
+				assert.match(message(error), /^b\.js imports \S+\.m?js$/m);
 				return true;
 			});
 		});

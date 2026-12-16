@@ -45,6 +45,12 @@ const project = createProject({
 		import { readShared, __module, delete as remove } from '@craftercms/studio-ui/services/content';
 		export const values = [readShared, __module, remove];
 	`,
+	// Names that are legal ES string export names but not identifiers, with the characters the shared module's id once
+	// used as separators (#9680, review).
+	'src/string-names.js': `
+		import { "format-label" as formatLabel, "a,b" as comma, "c#d" as hash } from '@craftercms/studio-ui/services/content';
+		export const values = [formatLabel, comma, hash];
+	`,
 	'src/dynamic.js': `
 		import * as content from '@craftercms/studio-ui/services/content';
 		export default Object.keys(content);
@@ -60,7 +66,10 @@ const registry = {
 		fourth: 'fourth',
 		readShared: 'readShared',
 		__module: '__module',
-		delete: 'delete'
+		delete: 'delete',
+		'format-label': 'format-label',
+		'a,b': 'a,b',
+		'c#d': 'c#d'
 	},
 	'@craftercms/studio-ui/hooks/useActiveSiteId': { default: 'useActiveSiteId' },
 	'@mui/material': { Button: 'Button' }
@@ -79,6 +88,12 @@ for (const [name, build] of Object.entries(tools)) {
 			const output = await build(project.root, 'src/clashing.js', [studioPlugin()]);
 			const { values } = await evaluate(project, output, registry);
 			assert.deepEqual(values, ['readShared', '__module', 'delete']);
+		});
+
+		it('resolves names that are not identifiers, whatever characters they have', async () => {
+			const output = await build(project.root, 'src/string-names.js', [studioPlugin()]);
+			const { values } = await evaluate(project, output, registry);
+			assert.deepEqual(values, ['format-label', 'a,b', 'c#d']);
 		});
 
 		it('does not read the members of a local binding that shadows a namespace', async () => {

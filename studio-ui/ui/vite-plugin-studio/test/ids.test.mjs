@@ -339,6 +339,26 @@ const project = createProject({
 		Object.assign(widgets, { Other: 'other' });
 		export default { id: 'org.example.plugin', widgets };
 	`,
+	// \`delete widgets?.Panel\` writes to the map through an optional chain (#9680, review).
+	'src/deleted-optional.js': `
+		const widgets = { Panel: 'panel', 'org.example.plugin.Other': 'other' };
+		delete widgets?.Panel;
+		export default { id: 'org.example.plugin', widgets };
+	`,
+	// A destructured local named \`undefined\` is not the global: the named export holds a descriptor, so the default
+	// (whose Panel is foreign) is not what Studio loads (#9680, review).
+	'src/local-undefined.js': `
+		const { undefined } = { undefined: { id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': 'panel' } } };
+		export { undefined as plugin };
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// Two stars that supply different \`plugin\` bindings leave the name ambiguous, so the entry has none and Studio loads
+	// the default export: that is the one to check (#9680, review).
+	'src/star-ambiguous-default.js': `
+		export * from './star-foreign-descriptor.js';
+		export * from './star-other-descriptor.js';
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
 	// A \`let\` nothing writes to keeps its literal reading.
 	'src/unchanged-let.js': `
 		let widgets = { Panel: 'panel' };
@@ -442,6 +462,19 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/star-ambiguous.js', { widgetIdPrefix: 'error' });
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
+		});
+
+		it('checks the default descriptor when two export * declarations make the plugin export ambiguous', async () => {
+			const { warnings } = await build('src/star-ambiguous-default.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-ambiguous-default\.js: Panel\n/);
+		});
+
+		it('does not take a local binding named undefined for the global', async () => {
+			// It can't be read through the destructuring, so it is "cannot check", not the foreign Panel of the unused default.
+			const { warnings } = await build('src/local-undefined.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]local-undefined\.js/);
 		});
 
 		it('checks a plugin export that two export * declarations lead to through one binding', async () => {
@@ -582,7 +615,7 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]assigned-later\.js/);
 		});
 
-		for (const file of ['reassigned', 'mutated', 'assigned']) {
+		for (const file of ['reassigned', 'mutated', 'assigned', 'deleted-optional']) {
 			it(`cannot check widgets whose map the module writes to after declaring it (${file})`, async () => {
 				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
 				assert.equal(warnings.length, 1);
