@@ -148,7 +148,8 @@ const SEMVER =
 // Command line
 
 function printUsage() {
-	console.log(`Usage: node scripts/npm-release.mjs (--all | <package>...) [options]
+	console.log(`Usage: node scripts/npm-release.mjs (--all | [--] <package>...) [options]
+(after a bare \`--\` every argument is a package, never an option)
 
 Packages: ${PACKAGES.map((p) => p.id).join(', ')}
   --all            every package; one whose version is already on npm is skipped (not bumped since its last release).
@@ -184,7 +185,11 @@ function parseArgs(argv) {
 		'--skip-build': () => (options.skipBuild = true),
 		'--without-versions-file': () => (options.withoutVersionsFile = true)
 	};
-	for (const arg of argv) {
+	// After a bare `--` every argument is a package id, even one that starts with `-` (which is then refused as an unknown
+	// package, never read as a flag): a caller that passes untrusted package names puts them after it (#9661, review).
+	const end = argv.indexOf('--');
+	const names = end === -1 ? [] : argv.slice(end + 1);
+	for (const arg of end === -1 ? argv : argv.slice(0, end)) {
 		if (arg === '--help' || arg === '-h') {
 			printUsage();
 			process.exit(0);
@@ -198,6 +203,7 @@ function parseArgs(argv) {
 			options.ids.push(arg);
 		}
 	}
+	options.ids.push(...names);
 	if (options.all === options.ids.length > 0) fail('Name the packages to release, or pass --all (not both).');
 	const unknown = options.ids.filter((id) => !PACKAGES.some((p) => p.id === id));
 	if (unknown.length)

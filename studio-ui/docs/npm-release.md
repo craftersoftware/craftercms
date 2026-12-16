@@ -138,7 +138,11 @@ actions; otherwise the workflow has to use `npm stage publish`, and a maintainer
 #         with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
 #       - run: npm install -g npm@^11.5.1
 #       - run: node .yarn/releases/yarn-4.2.2.cjs install --immutable
-#       # Inputs go through env, not ${{ }} in the command, so a crafted input can't inject shell.
+#       # Inputs go through env, not ${{ }} in the command, so a crafted input can't inject shell. The shell still splits
+#       # an unquoted $PACKAGES into arguments, so `studio-ui --publish` would publish on a dry run: only `--all` or
+#       # package ids (no token may start with `-`) get through (#9661, review).
 #       - env: { PACKAGES: '${{ inputs.packages }}', PUBLISH: "${{ inputs.publish && '--publish' || '' }}" }
-#         run: node scripts/npm-release.mjs $PACKAGES $PUBLISH --provenance
+#         run: |
+#           [[ "$PACKAGES" =~ ^(--all|[a-z0-9][a-z0-9-]*( [a-z0-9][a-z0-9-]*)*)$ ]] || { echo "::error::packages must be --all or package ids"; exit 1; }
+#           node scripts/npm-release.mjs $PUBLISH --provenance $PACKAGES
 ```
