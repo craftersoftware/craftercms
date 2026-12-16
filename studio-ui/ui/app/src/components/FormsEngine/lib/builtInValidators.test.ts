@@ -140,7 +140,8 @@ describe('built-in validators on the new signature', () => {
 		assert.equal((await validateFieldValue(required, undefined, meta)).isValid, false);
 		assert.equal((await validateFieldValue(required, true, meta)).isValid, true);
 		assert.equal((await validateFieldValue(optional, false, meta)).isValid, true);
-
+	});
+	it('forcehttps: new fields default to the force-https id that Engine and site config read', () => {
 		assert.equal(forceHttpsDescriptor.fields.id.defaultValue, 'force-https');
 	});
 
