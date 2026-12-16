@@ -367,4 +367,63 @@ describe('FormsEngineField Undo', () => {
 			mock.timers.reset();
 		}
 	});
+
+	it('keeps one snapshot when focus moves inside the control portal', async () => {
+		const { createPortal } = await import('react-dom');
+		const id = 'choice_s';
+		const field = fieldFor(id, 'dropdown');
+		const entry = createEntry([id]);
+		entry.originalValues = { [id]: 'a' };
+		entry.fieldUpdates$ = new Subject();
+		const [valueAtom] = createFieldAtoms(field, 'a', { current: entry } as never);
+		entry.atoms.valueByFieldId[id] = valueAtom;
+		const store = createStore();
+		const popover = () =>
+			createPortal(
+				React.createElement(
+					'div',
+					{ 'data-testid': 'popover' },
+					React.createElement('button', { type: 'button' }, 'one'),
+					React.createElement('button', { type: 'button' }, 'two')
+				),
+				document.body
+			);
+		const host = await mountTree(
+			createItemsStore(baseItems()),
+			React.createElement(
+				JotaiProvider,
+				{ store },
+				React.createElement(
+					FormHost,
+					{ entry },
+					React.createElement(
+						FormsEngineField,
+						{ field, htmlFor: `${id}-input`, isValid: true },
+						React.createElement(popover)
+					)
+				)
+			)
+		);
+		await settle();
+		const [one, two] = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="popover"] button'));
+		mock.timers.enable({ apis: ['setTimeout'] });
+		try {
+			await act(async () => {
+				one.focus();
+			});
+			await act(async () => {
+				store.set(valueAtom, 'b');
+			});
+			await act(async () => {
+				two.focus();
+			});
+			await act(async () => {
+				store.set(valueAtom, 'c');
+			});
+			await undo(host, id);
+			assert.equal(store.get(valueAtom), 'a');
+		} finally {
+			mock.timers.reset();
+		}
+	});
 });
