@@ -15,9 +15,9 @@
  */
 
 /**
- * `craftercms.formsEngine.controls.useFormItemInfo()` (B16) as a plugin control calls it: the host's stand-in, backed by
- * the real hook once `hostMembersImpl` is installed (as it is whenever a form renders). It reads the form's item meta
- * from `ItemMetaContext`, returns the same frozen `{ path, pathInSite, mode }` across renders, follows a new meta
+ * `craftercms.formsEngine.controls.useFormItemInfo()` (B16) as a plugin control calls it: the host's stand-in, backed
+ * by the real hook once `hostMembersImpl` is installed (as it is whenever a form renders). It reads the form's item
+ * meta from `ItemMetaContext`, returns the same frozen `{ path, pathInSite, mode }` across renders, follows a new meta
  * (a saved rename replaces it), and throws outside a form like the other form hooks.
  */
 

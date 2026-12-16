@@ -306,8 +306,8 @@ export function createContentFormHelper(
 			};
 			// Known gap, left as is at code freeze (no behaviour change): nothing is shown while this check runs, unlike
 			// Studio's own `showContentForm`, which opens the dialog in its loading state, and a request that stalls never
-			// settles, so the plugin's promise stays pending. The preset README (`openContentForm`) tells plugin authors to show
-			// their own progress meanwhile.
+			// settles, so the plugin's promise stays pending. The preset README (`openContentForm`) tells plugin authors to
+			// show their own progress meanwhile.
 			return {
 				site,
 				options: checkedOptions,

@@ -15,10 +15,10 @@
  */
 
 /**
- * `formItemInfoOf` is what plugins learn about the item a form edits (B16): `craftercms.formsEngine.controls.useFormItemInfo()`
- * and a plugin validator's `ctx.item` both return it. Covers the path/mode rules (the ones form controllers get), that
- * the snapshot is frozen and holds nothing else of the host's meta, and that it is the same object for the same meta,
- * which is what keeps the hook stable across renders.
+ * `formItemInfoOf` is what plugins learn about the item a form edits (B16):
+ * `craftercms.formsEngine.controls.useFormItemInfo()` and a plugin validator's `ctx.item` both return it. Covers the
+ * path/mode rules (the ones form controllers get), that the snapshot is frozen and holds nothing else of the host's
+ * meta, and that it is the same object for the same meta, which is what keeps the hook stable across renders.
  */
 
 import assert from 'node:assert/strict';

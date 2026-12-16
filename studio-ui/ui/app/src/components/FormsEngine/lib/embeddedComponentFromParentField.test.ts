@@ -102,7 +102,8 @@ describe('prepareEmbeddedItemForm', () => {
 			contentTypesById: types
 		} as never);
 		assert.equal(req.itemMeta.contentObject, component);
-		// An existing embedded component opens for edit, whatever its parent's mode (B16, the rule the plugin guide states).
+		// An existing embedded component opens for edit, whatever its parent's mode (B16, the rule the plugin guide
+		// states).
 		assert.equal(req.itemMeta.mode, 'edit');
 	});
 });

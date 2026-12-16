@@ -68,12 +68,12 @@ export const formsEngineDataSourcesHost = Object.freeze({
  * The hook must be the host's own instance, so it is exposed here rather than
  * imported/bundled by the plugin.
  *
- * `useFormItemInfo()` gives a plugin control the item the form edits: `{ path, pathInSite, mode }` (lib/formItemInfo.ts),
- * frozen and stable across renders (B16: a URL control shows the prefix from `pathInSite` and checks "URL already
- * used" against other items than `path`). Plugin validators get the same object as `ctx.item`. It is a hook over the
- * form's contexts, so, like `useFieldValue`, it must be the host's instance. It is named `useFormItemInfo`, not
- * `useFormItem`: FE2's own `useFormItem()` (lib/formItem.ts) returns the form's `ContentItem`, and one name for two different
- * hooks would mislead whoever reads Studio's source or docs next to a plugin.
+ * `useFormItemInfo()` gives a plugin control the item the form edits: `{ path, pathInSite, mode }`
+ * (lib/formItemInfo.ts), frozen and stable across renders (B16: a URL control shows the prefix from `pathInSite` and
+ * checks "URL already used" against other items than `path`). Plugin validators get the same object as `ctx.item`. It
+ * is a hook over the form's contexts, so, like `useFieldValue`, it must be the host's instance. It is named
+ * `useFormItemInfo`, not `useFormItem`: FE2's own `useFormItem()` (lib/formItem.ts) returns the form's `ContentItem`,
+ * and one name for two different hooks would mislead whoever reads Studio's source or docs next to a plugin.
  */
 export const formsEngineControlsHost = Object.freeze({
 	apiVersion: CONTROL_API_VERSION,
