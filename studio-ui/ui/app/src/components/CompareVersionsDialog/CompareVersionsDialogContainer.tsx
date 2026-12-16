@@ -177,6 +177,7 @@ export function CompareVersionsDialogContainer(props: CompareVersionsDialogConta
 			});
 			return () => {
 				subscription.unsubscribe();
+				setFetchError(null);
 				setSelectionContent({
 					a: { content: null, xml: null },
 					b: { content: null, xml: null }
