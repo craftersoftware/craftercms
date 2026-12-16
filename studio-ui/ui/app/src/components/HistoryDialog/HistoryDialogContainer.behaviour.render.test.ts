@@ -273,76 +273,49 @@ describe('HistoryDialogContainer per instance', () => {
 		assert.equal(view.host.textContent?.includes('before-revert'), false);
 	});
 
-	it('shows the error when revert fails', async () => {
-		const home = page('/site/website/index.xml', 'Home');
-		const actions: Array<{
-			type: string;
-			payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
-		}> = [];
-		const store = createStore([home], actions);
-		const view = await mount(store, { item: home });
-		await releaseHistory(home.path, 'home-current');
-		const options = [...view.host.querySelectorAll('button')].filter(
-			(button) => button.getAttribute('aria-label') === 'Options'
-		);
-		assert.equal(options.length, 2);
-		await act(async () => {
-			options[1].click();
+	for (const { name, withoutResponse, message } of [
+		{ name: 'shows the error when revert fails', withoutResponse: false, message: 'Revert failed.' },
+		{
+			name: 'shows an unknown error when revert fails with no response',
+			withoutResponse: true,
+			message: 'An unknown error has occurred.'
+		}
+	]) {
+		it(name, async () => {
+			revertWithoutResponse = withoutResponse;
+			const home = page('/site/website/index.xml', 'Home');
+			const actions: Array<{
+				type: string;
+				payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
+			}> = [];
+			const store = createStore([home], actions);
+			const view = await mount(store, { item: home });
+			await releaseHistory(home.path, 'home-current');
+			const options = [...view.host.querySelectorAll('button')].filter(
+				(button) => button.getAttribute('aria-label') === 'Options'
+			);
+			assert.equal(options.length, 2);
+			await act(async () => {
+				options[1].click();
+			});
+			const revertItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+				item.textContent?.includes('this version')
+			);
+			assert.ok(revertItem, 'revert menu item was not shown');
+			await act(async () => {
+				revertItem.click();
+			});
+			const confirm = actions.find(
+				(action) => action.type === 'PUSH_DIALOG' && String(action.payload?.component).includes('ConfirmDialog')
+			);
+			assert.ok(confirm?.payload?.props?.onOk, 'revert confirmation was not opened');
+			await act(async () => {
+				confirm.payload?.props?.onOk?.();
+			});
+			const shown = actions.filter((action) => action.type === showErrorDialog.type);
+			assert.equal(shown.length, 1);
+			assert.equal(shown[0].payload?.error?.message, message);
+			assert.equal(view.host.querySelector('[role="progressbar"]'), null);
 		});
-		const revertItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-			item.textContent?.includes('this version')
-		);
-		assert.ok(revertItem, 'revert menu item was not shown');
-		await act(async () => {
-			revertItem.click();
-		});
-		const confirm = actions.find(
-			(action) => action.type === 'PUSH_DIALOG' && String(action.payload?.component).includes('ConfirmDialog')
-		);
-		assert.ok(confirm?.payload?.props?.onOk, 'revert confirmation was not opened');
-		await act(async () => {
-			confirm.payload?.props?.onOk?.();
-		});
-		const shown = actions.filter((action) => action.type === showErrorDialog.type);
-		assert.equal(shown.length, 1);
-		assert.equal(shown[0].payload?.error?.message, 'Revert failed.');
-		assert.equal(view.host.querySelector('[role="progressbar"]'), null);
-	});
-
-	it('shows an unknown error when revert fails with no response', async () => {
-		revertWithoutResponse = true;
-		const home = page('/site/website/index.xml', 'Home');
-		const actions: Array<{
-			type: string;
-			payload?: { error?: { message?: string }; props?: { onOk?: () => void }; component?: string };
-		}> = [];
-		const store = createStore([home], actions);
-		const view = await mount(store, { item: home });
-		await releaseHistory(home.path, 'home-current');
-		const options = [...view.host.querySelectorAll('button')].filter(
-			(button) => button.getAttribute('aria-label') === 'Options'
-		);
-		assert.equal(options.length, 2);
-		await act(async () => {
-			options[1].click();
-		});
-		const revertItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-			item.textContent?.includes('this version')
-		);
-		assert.ok(revertItem, 'revert menu item was not shown');
-		await act(async () => {
-			revertItem.click();
-		});
-		const confirm = actions.find(
-			(action) => action.type === 'PUSH_DIALOG' && String(action.payload?.component).includes('ConfirmDialog')
-		);
-		assert.ok(confirm?.payload?.props?.onOk, 'revert confirmation was not opened');
-		await act(async () => {
-			confirm.payload?.props?.onOk?.();
-		});
-		const shown = actions.filter((action) => action.type === showErrorDialog.type);
-		assert.equal(shown.length, 1);
-		assert.equal(shown[0].payload?.error?.message, 'An unknown error has occurred.');
-		assert.equal(view.host.querySelector('[role="progressbar"]'), null);
-	});
+	}
 });
