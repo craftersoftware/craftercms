@@ -14,6 +14,7 @@
 * [dialogStack]
   * `pushDialog` takes an optional `singletonKey`. If an item with the same key is open it is restored (un-minimized) instead of pushing a new one. The built-in path dedupe for `CodeEditorDialog` and `FormsEngineDialog` moved to this key, so callers that push those dialogs directly must pass `singletonKey` to keep one instance per path.
   * A `show*` action opens a new instance when one is already open. The first instance keeps the fixed id (e.g. `CONFIRM_DIALOG`). Later ones get `<fixedId>:<random>` and record the fixed id as `legacyKey`. `update*` and `close*` actions target the newest open instance.
+  * `pushDialog` with an `id` that is already on the stack, including an item that is still fading out after a close, is ignored and warns in development. Before, it replaced that item. Use `updateDialogState` to change an open item, or push without an `id` to open another instance.
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.
