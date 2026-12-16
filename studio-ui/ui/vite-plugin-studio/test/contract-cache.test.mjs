@@ -17,7 +17,8 @@
 // Covers a rebuild from Rollup's cache, as in watch mode, after the installed studio-ui's `contract.json` changed
 // (#9680, review). Rollup keeps each module's resolved imports in its cache and does not resolve an unchanged importer
 // again, so a path the contract stopped listing would keep its old virtual module id and the emitted code would still
-// read it from Studio's registry. The preset watches the file and, only when its text changed, has Rollup transform and
+// read it from Studio's registry. The preset watches the file (Rollup's watch mode; Vite's build watch ignores
+// node_modules, so under Vite a contract change takes effect on the next rebuild or a restart) and, only when its text changed, has Rollup transform and
 // resolve the cached modules again (`shouldTransformCachedModule`): each module's `meta` carries a hash of the contract it
 // was resolved against, which lives in Rollup's cache, so a NEW plugin instance given the same cache notices too. Rollup only: Vite builds are not incremental and
 // Rolldown has no such cache.

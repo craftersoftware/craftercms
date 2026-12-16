@@ -419,6 +419,8 @@ export default function studioPlugin(options = {}) {
 			contractHash = createHash('sha1')
 				.update(contract.text ?? '')
 				.digest('hex');
+			// Rollup's watch mode rebuilds when the file changes. Vite's build watch ignores node_modules, so under Vite a
+			// contract change takes effect on the next rebuild (for any other reason) or a restart (#9680, review).
 			if (contract.file && contract.text !== null) this.addWatchFile(contract.file);
 			if (!options.contractExports) contractExports = contract.exportsOf;
 			if (!options.contractLegacy) contractLegacy = contract.legacyOf;

@@ -293,7 +293,8 @@ comment in the bundle is not part of the contract.
 At the start of each build the preset reads `contract.json` from the installed `@craftercms/studio-ui` (the one the
 build stamp describes; `src/contract.mjs`). Studio generates that file from its contract file
 (`ui/app/src/env/pluginContract.mjs`), the same list `craftercms.modules` serves, so the preset needs no list of its
-own. For a `@craftercms/studio-ui` specifier the map gives:
+own. The file is watched in Rollup's watch mode; Vite's build watch ignores `node_modules`, so under Vite a change to the
+contract takes effect on the next rebuild or a restart. For a `@craftercms/studio-ui` specifier the map gives:
 
 - the names it exports, when it is in the contract. They are added to the names found in the importing modules.
 - `null`, when it is outside the contract: it stays bundled and is reported, unless it is in the `legacy` section (see

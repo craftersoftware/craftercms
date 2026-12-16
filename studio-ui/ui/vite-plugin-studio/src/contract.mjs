@@ -79,15 +79,17 @@ export function contractOf(studioUiFile, warn) {
 	};
 	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
 	if (!file || !existsSync(file)) return noMap;
-	const text = readFileSync(file, 'utf8');
 	noMap.file = file;
-	noMap.text = text;
+	let text;
 	let exportsBySpecifier;
 	let betaBySpecifier;
 	let legacyBySpecifier;
 	let notProvided;
 	let bundled;
 	try {
+		// Read inside the try: a `contract.json` that exists but can't be read (a directory, EACCES) is a warning like one
+		// that can't be parsed, never a build failure. `text` stays null then (#9680, review).
+		text = readFileSync(file, 'utf8');
 		const { modules, legacy = {}, notProvided: unprovided = [], bundled: bundledSubpaths = [] } = JSON.parse(text);
 		if (!modules || typeof modules !== 'object') throw new Error('it has no "modules" object');
 		if (!legacy || typeof legacy !== 'object' || Object.values(legacy).some((kind) => !legacyKinds.has(kind))) {
@@ -127,6 +129,8 @@ export function contractOf(studioUiFile, warn) {
 		warn(
 			`Could not read ${file}: ${error.message}. Every @craftercms/studio-ui import is read from Studio and none is checked against the contract.`
 		);
+		// Text that was read but is not a usable contract still counts for the cache check, so fixing it is a change.
+		noMap.text = text ?? null;
 		return noMap;
 	}
 	return {

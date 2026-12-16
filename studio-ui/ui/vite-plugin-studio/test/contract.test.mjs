@@ -22,6 +22,9 @@
 // Studio's contract file, so a change to the file's shape on either side fails here. Its `notProvided` list (D-56) makes
 // an import of a shared-library subpath Studio does not serve a build error.
 import { after, describe, it } from 'node:test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { contractOf } from '../src/contract.mjs';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
 import { codeOf, createProject, evaluate, markers, tools } from './helpers.mjs';
@@ -239,3 +242,20 @@ for (const [name, build] of Object.entries(tools)) {
 		});
 	});
 }
+
+describe('a contract.json that exists but cannot be read', () => {
+	const unreadable = createProject({ 'node_modules/@craftercms/studio-ui/package.json': '{}' });
+	after(() => unreadable.dispose());
+
+	it('is a warning and no map, not an error (here the path is a directory)', () => {
+		const folder = join(unreadable.root, 'node_modules/@craftercms/studio-ui');
+		mkdirSync(join(folder, 'contract.json'));
+		const warnings = [];
+		const contract = contractOf(join(folder, 'package.json'), (message) => warnings.push(message));
+		assert.equal(warnings.length, 1);
+		assert.match(warnings[0], /Could not read .*contract\.json/);
+		assert.equal(contract.exportsOf('@craftercms/studio-ui/services/content'), undefined);
+		assert.equal(contract.text, null);
+		assert.equal(contract.file, join(folder, 'contract.json'));
+	});
+});
