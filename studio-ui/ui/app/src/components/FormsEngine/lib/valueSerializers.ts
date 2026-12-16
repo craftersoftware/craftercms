@@ -94,7 +94,7 @@ export const valueSerializersLookup: Record<BuiltInControlType | DescriptorContr
 	variable: undefined,
 	'date-time-expression-input': undefined,
 	'input-email': undefined,
-	'input-link': undefined,
+	'input-link': (value, { field }) => prepareString(field, value as string),
 	'input-phone': undefined,
 	'delete-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
 	'copy-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
