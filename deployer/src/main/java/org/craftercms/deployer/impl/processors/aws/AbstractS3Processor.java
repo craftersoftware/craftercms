@@ -119,7 +119,8 @@ public abstract class AbstractS3Processor extends AbstractMainDeploymentProcesso
 	 * @return
 	 */
 	protected S3AsyncClient buildAsyncClient() {
-		S3AsyncClientBuilder builder = S3AsyncClient.builder();
+		S3AsyncClientBuilder builder = S3AsyncClient.builder()
+			.httpClientBuilder(AwsUtils.nettyHttpClientBuilder());
 		builderConfigurer.configureClientBuilder(builder);
 
 		return builder.build();
