@@ -19,7 +19,7 @@ import { PublishingStatusDialogStateProps } from '../../components/PublishingSta
 import { PublishingStatus } from '../../models/Publishing';
 
 export const updatePublishingStatus = /*#__PURE__*/ createAction<Partial<PublishingStatusDialogStateProps>>(
-	'UPDATE_PUBLISHING_STATUS_DIALOG'
+	'UPDATE_PUBLISHING_STATUS'
 );
 
 export const fetchPublishingStatus = /*#__PURE__*/ createAction('FETCH_PUBLISHING_STATUS');

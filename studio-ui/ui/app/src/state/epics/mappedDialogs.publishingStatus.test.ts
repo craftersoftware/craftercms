@@ -15,8 +15,8 @@
  */
 
 /**
- * SHOW_PUBLISHING_STATUS_DIALOG, UPDATE_PUBLISHING_STATUS_DIALOG and CLOSE_PUBLISHING_STATUS_DIALOG share one id.
- * Show opens that item. Update and close change it, and close leaves it mounted for the exit transition.
+ * UPDATE_PUBLISHING_STATUS and HIDE_PUBLISHING_STATUS_DIALOG keep their type strings and change the
+ * SHOW_PUBLISHING_STATUS_DIALOG item. Close leaves it mounted for the exit transition.
  */
 
 import '../../../test/registerTsLoader.mjs';
@@ -67,6 +67,7 @@ function createStore(
 
 describe('Publishing Status dialog ids', () => {
 	it('updates the open Publishing Status item', () => {
+		assert.equal(updatePublishingStatus.type, 'UPDATE_PUBLISHING_STATUS');
 		const store = createStore();
 		store.dispatch(updatePublishingStatus({ isFetching: false }));
 		const { ids, byId } = store.getState().dialogStack;
@@ -92,6 +93,7 @@ describe('Publishing Status dialog ids', () => {
 	});
 
 	it('closes the open Publishing Status item', () => {
+		assert.equal(closePublishingStatusDialog.type, 'HIDE_PUBLISHING_STATUS_DIALOG');
 		const store = createStore();
 		store.dispatch(closePublishingStatusDialog());
 		const { ids, byId } = store.getState().dialogStack;

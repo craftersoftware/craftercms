@@ -142,6 +142,14 @@ const dialogsMap = {
 const allowMinimizeDialogs = [showPreviewDialog.type, showCodeEditorDialog.type, showWidgetDialog.type];
 const allowFullScreenDialogs = [showPreviewDialog.type, showCodeEditorDialog.type];
 
+/** UPDATE_PUBLISHING_STATUS and HIDE_PUBLISHING_STATUS_DIALOG keep their names and target the show dialog. */
+function legacyDialogKey(type: string): string {
+	if (type === updatePublishingStatus.type || type === closePublishingStatusDialog.type) {
+		return generateDialogId(showPublishingStatusDialog.type);
+	}
+	return generateDialogId(type);
+}
+
 /** A minimized dialog has no exit transition, so it is removed immediately. Otherwise the exit transition pops it. */
 function closeMappedDialog(state: GlobalState, id: string) {
 	const isMinimized = Boolean(
@@ -247,7 +255,8 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 			),
 			withLatestFrom(state$),
 			map(([{ payload, type }, state]) => {
-				const id = selectLatestLegacyDialog(state, generateDialogId(type))?.id ?? generateDialogId(type);
+				const key = legacyDialogKey(type);
+				const id = selectLatestLegacyDialog(state, key)?.id ?? key;
 				return updateDialogState({
 					id,
 					props: {
@@ -293,9 +302,10 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 				closeFolderMoveAlertDialog.type
 			),
 			withLatestFrom(state$),
-			map(([{ type }, state]) =>
-				closeMappedDialog(state, selectLatestLegacyDialog(state, generateDialogId(type))?.id ?? generateDialogId(type))
-			)
+			map(([{ type }, state]) => {
+				const key = legacyDialogKey(type);
+				return closeMappedDialog(state, selectLatestLegacyDialog(state, key)?.id ?? key);
+			})
 		),
 	// endregion
 
