@@ -239,7 +239,7 @@
                      </constraints>
                   </field>
                   <field>
-                     <type>input</type>
+                     <type>input-link</type>
                      <id>url_s</id>
                      <iceId/>
                      <title>URL</title>
@@ -281,8 +281,8 @@
                         </constraint>
                         <constraint>
                            <name>pattern</name>
-                           <value/>
-                           <type>string</type>
+									<value>^(#\S*|(https?://)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}([/#]\S*)?)$</value>
+									<type>string</type>
                         </constraint>
                      </constraints>
                   </field>

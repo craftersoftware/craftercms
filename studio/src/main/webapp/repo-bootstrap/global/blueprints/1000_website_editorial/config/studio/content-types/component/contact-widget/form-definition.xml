@@ -235,7 +235,7 @@
                </constraints>
             </field>
             <field>
-               <type>input</type>
+               <type>input-email</type>
                <id>email_s</id>
                <iceId/>
                <title>Email</title>
@@ -272,13 +272,13 @@
                   </constraint>
                   <constraint>
                      <name>pattern</name>
-                     <value/>
-                     <type>string</type>
+							<value>^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$</value>
+							<type>string</type>
                   </constraint>
                </constraints>
             </field>
             <field>
-               <type>input</type>
+               <type>input-phone</type>
                <id>phone_s</id>
                <iceId/>
                <title>Phone</title>
@@ -315,8 +315,8 @@
                   </constraint>
                   <constraint>
                      <name>pattern</name>
-                     <value/>
-                     <type>string</type>
+							<value>^\+?[0-9\s\-()]{7,20}$</value>
+							<type>string</type>
                   </constraint>
                </constraints>
             </field>
