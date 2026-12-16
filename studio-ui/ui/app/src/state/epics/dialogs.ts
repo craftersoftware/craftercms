@@ -39,6 +39,7 @@ import { CrafterCMSEpic } from '../store';
 import { formEngineMessages } from '../../env/i18n-legacy';
 import infoGraphic from '../../assets/information.svg';
 import { nnou, nou } from '../../utils/object';
+import { deprecated } from '../../utils/deprecated';
 import { getHostToGuestBus } from '../../utils/subjects';
 import { unlockItem } from '../actions/content';
 import { generateDialogId } from '../../utils/dialogSessions';
@@ -79,6 +80,17 @@ const dialogEpics: CrafterCMSEpic[] = [
 	(action$, state$, { store }) =>
 		action$.pipe(
 			ofType(showEditDialog.type),
+			// The one call site of `deprecated()` so far (decided 15 Dec 2026 (#9655)): `showEditDialog` is a plugin-facing
+			// 4.x action scheduled for removal in 6.0 (see its @deprecated tag), and Studio's own code opens the form with
+			// `showContentForm`, so only a plugin (dispatching it or posting it from a 4.x guest) gets here. Warns once.
+			tap(() =>
+				deprecated('showEditDialog (SHOW_EDIT_DIALOG)', {
+					since: '5.0',
+					removedIn: '6.0',
+					alternative:
+						'`openContentForm` from `@craftercms/studio-ui/utils/dialogs` (or `showContentForm` from `utils/system`)'
+				})
+			),
 			withLatestFrom(state$),
 			map(([{ payload }, state]) =>
 				showContentForm({

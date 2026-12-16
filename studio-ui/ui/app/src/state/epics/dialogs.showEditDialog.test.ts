@@ -23,7 +23,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import '../../../test/registerTsLoader.mjs';
 // The store reads `window` when it loads.
 import '../../../test/stringListDomSetup.mjs';
@@ -52,6 +52,25 @@ const forms = (store: ReturnType<typeof createStoreSync>) =>
 	) as unknown as FormDialog[];
 /** An action whose effect is visible in state: a stack entry under `id`. Stands in for a plugin's callback action. */
 const probe = (id: string) => pushDialog({ id, component: 'probe' });
+
+describe('showEditDialog: deprecation notice', () => {
+	it('tells the plugin once, with the uniform message of deprecated(), however often it is dispatched', () => {
+		const warn = mock.method(console, 'warn', () => {});
+		try {
+			const store = createStoreSync();
+			store.dispatch(showEditDialog({ path }));
+			store.dispatch(showEditDialog({ path: '/site/website/other/index.xml' }));
+			const messages = warn.mock.calls.map((call) => String(call.arguments[0]));
+			assert.equal(
+				messages.filter((message) => message.startsWith('showEditDialog (SHOW_EDIT_DIALOG) is deprecated')).length,
+				1
+			);
+			assert.match(messages[0], /since 5\.0 and will be removed in 6\.0\. Use .*openContentForm.* instead\./);
+		} finally {
+			warn.mock.restore();
+		}
+	});
+});
 
 describe('showEditDialog: Redux path', () => {
 	it('is one action, also exported from actions/preview', () => {
