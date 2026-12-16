@@ -85,13 +85,15 @@ test('repositoryError accepts the monorepo as npm writes it, and nothing else', 
 });
 
 // Package names after `--` are never options (#9661, review): `--publish` there is an unknown package, so a caller that
-// splits untrusted input into arguments cannot turn a dry run into a publish. The script stops before any build or npm call.
+// splits untrusted input into arguments cannot turn a dry run into a publish. The arguments are chosen so that the script
+// stops at argument parsing, before any registry, build or npm call, whether or not the `--` handling works: with it,
+// `--publish` is an unknown package; without it, `--bogus` is an unknown option. No valid package name is used.
 test('a package name after -- is never read as an option', () => {
 	const run = (...args) =>
-		spawnSync(process.execPath, [new URL('./npm-release.mjs', import.meta.url).pathname, ...args], {
+		spawnSync(process.execPath, [fileURLToPath(new URL('./npm-release.mjs', import.meta.url)), ...args], {
 			encoding: 'utf8'
 		});
-	const result = run('--', 'studio-ui', '--publish');
+	const result = run('--', '--publish');
 	assert.notEqual(result.status, 0);
 	assert.match(result.stderr + result.stdout, /Unknown package\(s\): --publish/);
 	assert.match(run('--publish', '--bogus').stderr + '', /Unknown option "--bogus"/);
