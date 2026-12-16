@@ -24,6 +24,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { compareVersions, distTagFor, repositoryError } from './npm-release.mjs';
 
 test('compareVersions orders by semver precedence, prereleases before their release', () => {
