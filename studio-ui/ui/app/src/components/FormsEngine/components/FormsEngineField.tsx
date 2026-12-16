@@ -30,6 +30,7 @@ import React, {
 	PropsWithChildren,
 	ReactNode,
 	SyntheticEvent,
+	useCallback,
 	useContext,
 	useEffect,
 	useId,
@@ -277,6 +278,14 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const committedValueRef = useRef(value);
 	const committedAdditionalRef = useRef(additionalValues);
 	const systemWriteRef = useRef(false);
+	// One undo step per gesture. The snapshot is the value before the first write. Later writes in the
+	// burst keep it. The burst ends when focus leaves the field, or after a second with no writes.
+	const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const endBurst = useCallback(() => {
+		if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+		burstTimerRef.current = null;
+	}, []);
+	useEffect(() => () => endBurst(), [endBurst]);
 	const fieldUpdates$ = stableForm.fieldUpdates$;
 	const trackedFieldIds = useMemo(() => new Set([fieldId, ...additionalFieldIds]), [fieldId, additionalFieldIds]);
 	useLayoutEffect(() => {
@@ -302,6 +311,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 		// If the write is internal (a rollback or controller), clear the undo entry and the flag.
 		if (systemWriteRef.current) {
 			systemWriteRef.current = false;
+			endBurst();
 			clearFieldUndo(stableForm, fieldId);
 			setUndoEntry(null);
 			return;
@@ -310,16 +320,21 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 		// While a move is registered, this value update is that move. Another action removes it first.
 		const move = fieldMoveUndo(stableForm, fieldId);
 		if (move) {
+			endBurst();
 			setUndoEntry(move);
 			return;
 		}
 		if (fieldHasNativeUndo(field.type)) {
+			endBurst();
 			clearFieldUndo(stableForm, fieldId);
 			setUndoEntry(null);
 			return;
 		}
-		setUndoEntry({ type: 'value', previous, additional: previousAdditional });
-	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, field.type]);
+		// The first write of a gesture takes the snapshot. Writes that follow keep it.
+		if (!burstTimerRef.current) setUndoEntry({ type: 'value', previous, additional: previousAdditional });
+		if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+		burstTimerRef.current = setTimeout(endBurst, 1000);
+	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, field.type, endBurst]);
 	// The label id is the group name. A control with no label id passes the id `useFieldControlA11y` uses.
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
@@ -327,6 +342,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const handleRollback = () => formApi.rollbackField(field.id);
 	const handleUndo = () => {
 		if (!visibleUndo) return;
+		endBurst();
 		if (visibleUndo.type === 'move') {
 			setUndoEntry(null);
 			visibleUndo.run();
@@ -355,6 +371,7 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			nextNode != null && inside && (isButtonOrFollows(menuButtonRef.current, nextNode) || isInMenu(nextNode))
 		);
 		if (inside) return;
+		endBurst();
 		if (isValid || validityData.state !== 'hasData') return;
 		const errorText = (validityData.data?.messages ?? [])
 			.map((messageData) => translateValidityMessage(messageData, formatMessage))

@@ -15,14 +15,14 @@
  */
 
 /**
- * Options → Undo keeps the last change for a control with no Ctrl+Z.
+ * Options → Undo keeps one gesture for a control with no Ctrl+Z.
  * A text input does not show it. A node-selector move uses the move's own reversal.
  */
 
 import '../../../../test/stringListDomSetup.mjs';
 import '../../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import { Subject } from 'rxjs';
 
 const { React, act, FormHost, createEntry, createItemsStore, baseItems, fieldFor, mountTree, settle, unmountAll } =
@@ -68,9 +68,19 @@ const openMenu = (host: HTMLElement, id: string) =>
 	act(async () => {
 		host.querySelector<HTMLButtonElement>(`[data-field-id="${id}"] button[aria-haspopup]`)!.click();
 	});
+async function undo(host: HTMLElement, id: string) {
+	await openMenu(host, id);
+	const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+		(entry) => entry.textContent === 'Undo last change'
+	);
+	assert.ok(item);
+	await act(async () => {
+		item.click();
+	});
+}
 
 describe('FormsEngineField Undo', () => {
-	it('restores only the last change on a control that has no Ctrl+Z', async () => {
+	it('restores the value from before a burst of writes', async () => {
 		const { host, id, store, valueAtom } = await renderField('dropdown', 'a');
 		await act(async () => {
 			store.set(valueAtom, 'b');
@@ -86,7 +96,7 @@ describe('FormsEngineField Undo', () => {
 		await act(async () => {
 			undo!.click();
 		});
-		assert.equal(store.get(valueAtom), 'b');
+		assert.equal(store.get(valueAtom), 'a');
 		await openMenu(host, id);
 		assert.equal(menuItems().includes('Undo last change'), false);
 	});
@@ -266,5 +276,64 @@ describe('FormsEngineField Undo', () => {
 		});
 		await openMenu(host, id);
 		assert.ok(menuItems().includes('Undo last change'));
+	});
+
+	/** ColorPicker writes at most every 500ms during a drag. Those writes are one gesture. */
+	it('undoes a color drag back to the color from before the drag', async () => {
+		const { host, id, store, valueAtom } = await renderField('color-picker', '#000000');
+		mock.timers.enable({ apis: ['setTimeout'] });
+		try {
+			for (const color of ['#111111', '#222222', '#333333']) {
+				await act(async () => {
+					store.set(valueAtom, color);
+				});
+				await act(async () => {
+					mock.timers.tick(500);
+				});
+			}
+			await undo(host, id);
+			assert.equal(store.get(valueAtom), '#000000');
+		} finally {
+			mock.timers.reset();
+		}
+	});
+
+	it('starts a new snapshot after blur and after the idle timeout', async () => {
+		const { host, id, store, valueAtom } = await renderField('dropdown', 'a');
+		mock.timers.enable({ apis: ['setTimeout'] });
+		try {
+			await act(async () => {
+				store.set(valueAtom, 'b');
+			});
+			await act(async () => {
+				store.set(valueAtom, 'c');
+			});
+			const button = host.querySelector<HTMLButtonElement>(`[data-field-id="${id}"] button`)!;
+			await act(async () => {
+				button.focus();
+			});
+			await act(async () => {
+				button.blur();
+			});
+			await act(async () => {
+				store.set(valueAtom, 'd');
+			});
+			await undo(host, id);
+			assert.equal(store.get(valueAtom), 'c');
+
+			await act(async () => {
+				store.set(valueAtom, 'e');
+			});
+			await act(async () => {
+				mock.timers.tick(1000);
+			});
+			await act(async () => {
+				store.set(valueAtom, 'f');
+			});
+			await undo(host, id);
+			assert.equal(store.get(valueAtom), 'e');
+		} finally {
+			mock.timers.reset();
+		}
 	});
 });
