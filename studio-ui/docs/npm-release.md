@@ -42,6 +42,21 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
 - **No secrets.** The script never reads a token. npm authenticates as usual: `npm login` by hand, or trusted
   publishing (OIDC) in CI.
 
+## Stability
+
+What a plugin may import from `@craftercms/studio-ui` is the plugin contract (`ui/app/src/env/pluginContract.mjs`,
+listed in the package's `contract.json` and `CONTRACT.md`). Its stability policy (decided 15 Dec 2026, #9655, from a
+comparison with Backstage, VS Code, WordPress, Directus and Contentful):
+
+- **Stable** contract exports are frozen until 6.0 (decision D1): no breaking change in any 5.x release.
+- **Beta** exports (the `beta` list of an entry, marked `@beta` in the source and `(beta)` in `CONTRACT.md`) may change
+  within 5.x, with a note in the changelog. `@craftercms/vite-plugin-studio` prints a build warning, once per export,
+  when a plugin imports one; it never fails the build. Beta exports graduate to stable by 6.0.
+- A breaking change to anything in the contract is marked **BREAKING** in the changelog.
+- An API scheduled for removal at 6.0 logs one uniform console warning per page session
+  (`deprecated()` in `ui/app/src/utils/deprecated.ts`). The `craftercms` global and the legacy `services`, `utils` and
+  `components` paths do not warn at runtime (D17); the preset warns about legacy imports at build time.
+
 ## Before the first release
 
 - **`versions.json`** (strategy decision 3) isn't in the repository yet. Until it is, a dry run only warns, and a real
