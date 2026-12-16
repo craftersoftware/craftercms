@@ -365,30 +365,36 @@ describe('no-edit save of typed values', () => {
 	});
 });
 
-describe('escapeContent on input-link', () => {
-	const linkType = (escapeContent: boolean) =>
-		parseType(`<form><title>T</title><content-type>/page/link</content-type><objectType>page</objectType>
+[
+	['input-link', 'link_s', 'link', 'https://x.com/?a=1'],
+	['input-email', 'email_s', 'email', 'a@x.com?a=1'],
+	['input-phone', 'phone_s', 'phone', '+1 555 0100 ext=1']
+].forEach(([controlType, fieldId, name, sample]) =>
+	describe(`escapeContent on ${controlType}`, () => {
+		const typedType = (escapeContent: boolean) =>
+			parseType(`<form><title>T</title><content-type>/page/${name}</content-type><objectType>page</objectType>
 		<properties></properties><sections><section><title>S</title><fields>
 		${field('file-name', 'file-name')}${field('internal-name', 'input')}
-		<field><type>input-link</type><id>link_s</id><title>link_s</title>
+		<field><type>${controlType}</type><id>${fieldId}</id><title>${fieldId}</title>
 		<properties><property><name>escapeContent</name><value>${escapeContent}</value><type>boolean</type></property></properties>
 		<constraints></constraints></field>
 		</fields></section></sections></form>`);
-	const linkXml = (value: string) =>
-		`<page><content-type>/page/link</content-type><objectId>0123abcd-0000-0000-0000-000000000000</objectId><link_s>${value}</link_s></page>`;
-	const savedText = (value: string, escapeContent: boolean) => {
-		const type = linkType(escapeContent);
-		return saveWithoutChanges(linkXml(value), { [type.id]: type }).querySelector('link_s').textContent;
-	};
-	it('keeps a URL with & as written when escapeContent is off', () => {
-		assert.equal(savedText('https://x.com/?a=1&amp;b=2', false), 'https://x.com/?a=1&b=2');
-	});
-	it('keeps double-encoded text as written when escapeContent is on', () => {
-		// Stored as &amp;amp; the editor shows &, so saving must encode it back to the same stored text.
-		assert.equal(savedText('https://x.com/?a=1&amp;amp;b=2', true), 'https://x.com/?a=1&amp;b=2');
-		assert.equal(savedText('&amp;lt;p&amp;gt;', true), '&lt;p&gt;');
-	});
-});
+		const typedXml = (value: string) =>
+			`<page><content-type>/page/${name}</content-type><objectId>0123abcd-0000-0000-0000-000000000000</objectId><${fieldId}>${value}</${fieldId}></page>`;
+		const savedText = (value: string, escapeContent: boolean) => {
+			const type = typedType(escapeContent);
+			return saveWithoutChanges(typedXml(value), { [type.id]: type }).querySelector(fieldId).textContent;
+		};
+		it('keeps a value with & as written when escapeContent is off', () => {
+			assert.equal(savedText(`${sample}&amp;b=2`, false), `${sample}&b=2`);
+		});
+		it('keeps double-encoded text as written when escapeContent is on', () => {
+			// Stored as &amp;amp; the editor shows &, so saving must encode it back to the same stored text.
+			assert.equal(savedText(`${sample}&amp;amp;b=2`, true), `${sample}&amp;b=2`);
+			assert.equal(savedText('&amp;lt;p&amp;gt;', true), '&lt;p&gt;');
+		});
+	})
+);
 
 describe('level descriptor without an internal-name field', () => {
 	const levelType = parseType(
