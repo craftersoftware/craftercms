@@ -372,7 +372,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			nextNode != null && inside && (isButtonOrFollows(menuButtonRef.current, nextNode) || isInMenu(nextNode))
 		);
 		if (inside) return;
-		endBurst();
+		// A blur that starts in the control's own portal (a popover or picker) stays in the gesture. The idle timeout ends it.
+		if (event.currentTarget.contains(event.target)) endBurst();
 		if (isValid || validityData.state !== 'hasData') return;
 		const errorText = (validityData.data?.messages ?? [])
 			.map((messageData) => translateValidityMessage(messageData, formatMessage))
