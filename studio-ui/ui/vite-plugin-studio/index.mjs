@@ -100,6 +100,9 @@ export default function studioPlugin(options = {}) {
 	// What Studio's registry serves for a studio-ui path outside the contract, from its legacy global (`contract.json`'s
 	// `legacy`, src/contract.mjs): 'module' (services, utils) or 'component' (components); owner's decision of 14 Dec 2026.
 	let contractLegacy = options.contractLegacy ?? (() => undefined);
+	// The beta exports of a contract module (decided 15 Dec 2026, #9655; src/contract.mjs): importing one is allowed and
+	// warned about, once per export per build.
+	let contractBeta = options.contractBeta ?? (() => []);
 	// Shared-library subpaths Studio does not serve, from the same contract.json (D-56); importing one fails the build.
 	let notProvided = new Set();
 	// Shared-library subpaths that are pure data and so are bundled into the plugin instead of being read from Studio
@@ -147,13 +150,29 @@ export default function studioPlugin(options = {}) {
 		} catch {
 			// Not plain JavaScript (no TypeScript or JSX plugin ran before this one): treated as incomplete below.
 		}
+		const imported = new Set(result.names);
 		const contractNames = contractExports(specifier);
 		contractNames?.forEach((name) => result.names.add(name));
-		return { ...result, contractNames };
+		return { ...result, imported, contractNames };
+	}
+
+	// Warns, once per export per build, about each beta export of a contract module that the importer names. Only the
+	// names the plugin's code uses count: collectNames adds all of the contract's names to its result, which would warn
+	// about a beta export nobody imports. A namespace passed around hides its names, so nothing is said about it. It
+	// never fails the build: a plugin may use a beta export knowingly.
+	function warnBeta(context, importer, specifier, imported) {
+		const beta = new Set(contractBeta(specifier));
+		for (const name of [...imported].filter((name) => beta.has(name)).sort()) {
+			warnOnce(
+				context,
+				`"${name}" from "${specifier}" is beta: it is provided by Studio but may change within 5.x. Check the changelog when you update Studio.`
+			);
+		}
 	}
 
 	function importedNames(context, importer, specifier) {
-		const { names, complete, contractNames } = collectNames(context, importer, specifier);
+		const { names, complete, imported, contractNames } = collectNames(context, importer, specifier);
+		warnBeta(context, importer, specifier, imported);
 		if (!complete && !contractNames) {
 			warnOnce(
 				context,
@@ -381,6 +400,7 @@ export default function studioPlugin(options = {}) {
 			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
 			if (!options.contractExports) contractExports = contract.exportsOf;
 			if (!options.contractLegacy) contractLegacy = contract.legacyOf;
+			if (!options.contractBeta) contractBeta = contract.betaOf;
 			notProvided = contract.notProvided;
 			bundled = contract.bundled;
 			warned.clear();

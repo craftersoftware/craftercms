@@ -40,6 +40,12 @@ export interface StudioPluginOptions {
 	 */
 	contractLegacy?: (specifier: string) => 'module' | 'component' | undefined;
 	/**
+	 * Replaces the beta exports of the contract map (the per-module `beta` of `contract.json`; see `src/contract.mjs`): given
+	 * a contract import specifier, the names it exports that may change within 5.x (stability policy, decided 15 Dec 2026,
+	 * #9655). Importing one prints a build warning, once per export per build; it never fails the build.
+	 */
+	contractBeta?: (specifier: string) => ReadonlyArray<string>;
+	/**
 	 * What to do with widget ids that start with neither `<descriptor id>.` (when the build can read the descriptor's
 	 * `id`) nor `<pluginId>.` (the id in `craftercms-plugin.yaml`). Default
 	 * `'warn'`: one build warning listing them. `'error'`: the build fails with the same list, to enforce the convention

@@ -55,16 +55,28 @@ const legacyKinds = new Set(['module', 'component']);
  * depends on the library version Studio ships, and an author option would turn off the check for a bundled copy of
  * the library's internals. Empty without a map, or for a `contract.json` written before the list existed.
  *
+ * `betaOf`, given a contract import specifier, answers the names it exports that are beta: provided by Studio, but they
+ * may change within 5.x (stability policy, decided 15 Dec 2026, #9655, after Backstage's `@beta` release tag; the
+ * file's per-module `beta`, from `beta` in Studio's contract file). Empty for a stable or unknown specifier, and for a
+ * `contract.json` written before the field existed. The preset warns when a plugin imports one; it never fails the build.
+ *
  * A `contract.json` that cannot be read is reported through `warn` and treated as no map, so the build goes on.
  * @param {string | null} studioUiFile the installed package.json (`findStudioUi` in src/build-info.mjs), or null.
  * @param {(message: string) => void} warn
- * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, legacyOf: (specifier: string) => 'module' | 'component' | undefined, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
+ * @returns {{ exportsOf: (specifier: string) => string[] | null | undefined, legacyOf: (specifier: string) => 'module' | 'component' | undefined, betaOf: (specifier: string) => ReadonlyArray<string>, notProvided: ReadonlySet<string>, bundled: ReadonlySet<string> }}
  */
 export function contractOf(studioUiFile, warn) {
-	const noMap = { exportsOf: () => undefined, legacyOf: () => undefined, notProvided: new Set(), bundled: new Set() };
+	const noMap = {
+		exportsOf: () => undefined,
+		legacyOf: () => undefined,
+		betaOf: () => [],
+		notProvided: new Set(),
+		bundled: new Set()
+	};
 	const file = studioUiFile && join(dirname(studioUiFile), 'contract.json');
 	if (!file || !existsSync(file)) return noMap;
 	let exportsBySpecifier;
+	let betaBySpecifier;
 	let legacyBySpecifier;
 	let notProvided;
 	let bundled;
@@ -97,6 +109,15 @@ export function contractOf(studioUiFile, warn) {
 				return [specifier, names];
 			})
 		);
+		betaBySpecifier = new Map(
+			Object.entries(modules).map(([specifier, module]) => {
+				const beta = module.beta ?? [];
+				if (!Array.isArray(beta) || !beta.every((name) => typeof name === 'string')) {
+					throw new Error(`"${specifier}" has a "beta" that is not a list of names`);
+				}
+				return [specifier, beta];
+			})
+		);
 		legacyBySpecifier = new Map(Object.entries(legacy));
 		notProvided = new Set(unprovided);
 		bundled = new Set(bundledSubpaths);
@@ -113,6 +134,7 @@ export function contractOf(studioUiFile, warn) {
 			return names ? [...names] : null;
 		},
 		legacyOf: (specifier) => legacyBySpecifier.get(specifier),
+		betaOf: (specifier) => betaBySpecifier.get(specifier) ?? [],
 		notProvided,
 		bundled
 	};

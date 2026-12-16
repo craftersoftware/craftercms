@@ -315,6 +315,21 @@ Studio owns both lists, and there is no option to add to them: whether a subpath
 library version Studio ships, and an author option would switch off the check that catches a stateful module bundled
 next to Studio's copy.
 
+### Stability and beta exports
+
+Stable contract exports are frozen until 6.0 (D1). An entry of the contract may list `beta` exports (decided 15 Dec 2026,
+#9655): they are provided by Studio but may change within 5.x, with a note in the changelog, and graduate to stable by
+6.0. `contract.json` carries the list (`beta`, per module). When a plugin imports one, the build prints a warning, once
+per export per build:
+
+```
+"openContentForm" from "@craftercms/studio-ui/utils/dialogs" is beta: it is provided by Studio but may change within 5.x. Check the changelog when you update Studio.
+```
+
+The build never fails because of it. The package's `CONTRACT.md` lists every entry with its `since` version and marks the
+beta exports. The full policy is in `studio-ui/docs/npm-release.md` ("Stability"). `contractBeta` replaces the lists (the
+tests use it).
+
 The `contractExports` option replaces the map's exported names (not `notProvided` or `bundled`), and `contractLegacy`
 the answers of the `legacy` section; the tests use them.
 
@@ -354,7 +369,7 @@ A path in neither list keeps the behaviour above. Prefer the contract's modules:
 
 The contract is one file, `ui/app/src/env/pluginContract.mjs`. To add a module:
 
-1. Add `{ path, since, exports }` to `contract` (`exports` lists every name, `default` included).
+1. Add `{ path, since, exports }` to `contract` (`exports` lists every name, `default` included). A name that is not stable yet also goes in the optional `beta` list.
 2. Run `yarn contract:generate` in `ui/app` (the `contract` command of `studio-ui/scripts/generateCode.js`, with the
    other code generators). It rewrites `src/env/contractModules.generated.ts`: the static imports and the table
    `craftercms.modules` serves, and the legacy paths' file-name exceptions and re-exported files, from `studioUI.ts`.
