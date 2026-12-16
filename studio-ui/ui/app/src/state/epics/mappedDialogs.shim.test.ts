@@ -19,6 +19,7 @@
  * A close leaves the item mounted with open: false so the exit transition can pop it.
  * Nested leftActions and rightActions onClick actions become dispatching functions.
  * Pushing the same shim again keeps both instances and their props.
+ * Closing the code editor and showing it again before the exit transition opens another instance.
  */
 
 import '../../../test/registerTsLoader.mjs';
@@ -29,7 +30,8 @@ const { configureStore } = await import('@reduxjs/toolkit');
 const { combineEpics, createEpicMiddleware } = await import('redux-observable');
 const { default: dialogStack } = await import('../reducers/dialogStack.ts');
 const { default: mappedDialogs } = await import('./mappedDialogs.ts');
-const { showConfirmDialog, closeConfirmDialog, showViewVersionDialog } = await import('../actions/dialogs.ts');
+const { showConfirmDialog, closeConfirmDialog, showViewVersionDialog, showCodeEditorDialog, closeCodeEditorDialog } =
+	await import('../actions/dialogs.ts');
 const { generateDialogId } = await import('../../utils/dialogs.ts');
 
 type HeaderClick = { type?: string } | ((output?: unknown) => void);
@@ -39,6 +41,7 @@ type StackItem = {
 	props: {
 		open?: boolean;
 		body?: string;
+		path?: string;
 		onClose?: () => void;
 		leftActions?: Array<{ onClick?: HeaderClick }>;
 		rightActions?: Array<{ onClick?: HeaderClick }>;
@@ -130,6 +133,21 @@ describe('mapped dialog shims', () => {
 				{ type: 'TEST_HEADER_RIGHT', payload: { from: 'right' } }
 			]
 		);
+	});
+
+	it('opens another code editor while the previous one is still fading out', () => {
+		const store = createStore();
+		store.dispatch(showCodeEditorDialog({ path: '/templates/a.ftl' }));
+		const [first] = stackItems(store);
+		store.dispatch(closeCodeEditorDialog());
+		assert.equal(store.getState().dialogStack.byId[first.id].props.open, false);
+		store.dispatch(showCodeEditorDialog({ path: '/templates/a.ftl' }));
+		const items = stackItems(store);
+		assert.equal(items.length, 2);
+		assert.equal(items[0].id, first.id);
+		assert.equal(items[0].props.open, false);
+		assert.notEqual(items[1].props.open, false);
+		assert.equal(items[1].props.path, '/templates/a.ftl');
 	});
 
 	it('keeps both instances when the same shim is shown twice', () => {

@@ -188,8 +188,9 @@ const showDialogsEpics: CrafterCMSEpic[] = [
 			withLatestFrom(state$),
 			map(([{ payload, type }, state]) => {
 				const fixedId = generateDialogId(type);
-				// Code editor stays one instance. Every other show* opens another, including while one is fading out.
-				if (type === showCodeEditorDialog.type && selectLatestLegacyDialog(state, fixedId)) return EMPTY;
+				// Code editor stays one instance. An editor that is fading out doesn't count, so reopening right after a close works.
+				const openEditor = type === showCodeEditorDialog.type ? selectLatestLegacyDialog(state, fixedId) : undefined;
+				if (openEditor && (openEditor.props as EnhancedDialogProps).open !== false) return EMPTY;
 				const dialogId = state.dialogStack.byId[fixedId] ? `${fixedId}:${nanoid()}` : fixedId;
 				const dialogProps: DialogStackItem<EnhancedDialogProps>['props'] = { ...payload };
 				Object.entries((payload as EnhancedDialogProps) ?? {}).forEach(([key, value]) => {

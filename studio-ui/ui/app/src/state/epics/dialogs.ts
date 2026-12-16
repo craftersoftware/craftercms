@@ -71,7 +71,10 @@ const dialogEpics: CrafterCMSEpic[] = [
 				let showValidation = false;
 
 				const fixedId = generateDialogId(type);
-				const dialogState = selectLatestLegacyDialog(state, fixedId);
+				const latestDialog = selectLatestLegacyDialog(state, fixedId);
+				// An editor that is fading out is already closed. It must not block another editor.
+				const dialogState =
+					latestDialog && (latestDialog.props as CodeEditorDialogStateProps).open !== false ? latestDialog : undefined;
 				const dialogId = dialogState?.id ?? fixedId;
 
 				if (dialogState) {
