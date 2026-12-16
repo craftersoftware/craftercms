@@ -76,6 +76,13 @@ describe('getPluginBuildStatus', () => {
 		assert.equal(getPluginBuildStatus(versions, '5.0.0'), 'mismatch');
 	});
 
+	it('is unknown when the declared versions are not a list (a hand-edited stamp), instead of throwing', () => {
+		for (const crafterCmsVersions of ['5.0.0', { major: 5 }, 5, null]) {
+			const stamped = build({ crafterCmsVersions } as never);
+			assert.equal(getPluginBuildStatus(stamped, '5.0.0'), 'unknown');
+		}
+	});
+
 	it('counts a missing minor as 0', () => {
 		assert.equal(getPluginBuildStatus(build({ crafterCmsVersions: [{ major: 5 }] }), '5.0.3'), 'compatible');
 		assert.equal(getPluginBuildStatus(build({ crafterCmsVersions: [{ major: 5 }] }), '5.1.0'), 'mismatch');

@@ -178,6 +178,24 @@ describe('the same id from the same plugin install (another file or entry of the
 		assert.ok(error.mock.calls.every((call) => call.arguments[0] instanceof InvalidPluginFileError));
 	});
 
+	it('folds only ASCII letters in attribute names, like setAttribute, so É and é stay two attributes (#9680, review)', () => {
+		const id = unique('org.example.folding');
+		const url = `https://cdn.example.com/${id}.css`;
+		registerPlugin(
+			{
+				id,
+				stylesheets: [
+					{ href: url, 'data-É': '1' },
+					{ href: url, 'data-é': '1' },
+					{ href: url, 'DATA-x': '1' },
+					{ href: url, 'data-x': '1' }
+				]
+			} as unknown as PluginDescriptor,
+			folder(id)
+		);
+		assert.equal(appended.length, 3);
+	});
+
 	it('adds one element for declarations that produce the same element, and one for each that differs', () => {
 		// The page keeps one asset per element it would make: a URL string and the same URL as an attributes object are one,
 		// whatever the order or case of the attributes, while an attribute that differs (async) or a different kind of

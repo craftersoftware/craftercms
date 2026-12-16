@@ -75,6 +75,16 @@ describe('fetchPluginStamp', () => {
 		);
 	});
 
+	it('asks for the same stamp whatever spelling of the file path the builder has (#9680, review)', async () => {
+		const fetchMock = respondWith(() => Response.json(stamp));
+		const source = { ...entry(), file: 'nested/index.js/' };
+		await fetchPluginStamp(source);
+		assert.equal(
+			fetchMock.mock.calls[0].arguments[0],
+			`http://studio.test${buildFileUrl({ ...source, file: 'nested/index.js' })}.stamp.json`
+		);
+	});
+
 	it('uses the default file name when the builder has none', async () => {
 		const fetchMock = respondWith(() => Response.json(stamp));
 		const source = { site: 'editorial', type: 'control', name: 'default-file' };
@@ -398,6 +408,23 @@ describe('importPlugin', () => {
 		assert.equal(importModule.mock.calls[0].arguments[0], links[0].href, 'the preloaded URL is the imported one');
 		assert.equal(loadLegacyGlobal.mock.callCount(), 0, 'a stamped plugin does not need the legacy global');
 		assert.ok(plugins.has(plugin.id));
+	});
+
+	it('imports the file it preloaded when the caller changes the builder meanwhile (#9680, review)', async () => {
+		const manifest = deferred<Response>();
+		const plugin = descriptor(build);
+		const { importModule } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: manifest.promise,
+			module: { default: plugin }
+		});
+		const source = entry();
+		const loading = importPlugin(source);
+		source.file = 'other.js';
+		manifest.resolve(Response.json(stamp));
+		await loading;
+		assert.equal(importModule.mock.calls[0].arguments[0], links[0].href);
+		assert.match(links[0].href as string, /index\.js$/);
 	});
 
 	describe('picks the descriptor Studio has always read: `plugin`, else the default export', () => {

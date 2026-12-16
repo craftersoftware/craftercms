@@ -44,7 +44,8 @@ export function getPluginBuildStatus(
 	studioVersion: string | null
 ): PluginBuildStatus {
 	const running = /^(\d+)\.(\d+)/.exec(studioVersion ?? '');
-	if (!build?.crafterCmsVersions?.length || !running) return 'unknown';
+	// A value that is not an array (a hand-edited or foreign stamp) is no build data, like a missing one (#9680, review).
+	if (!Array.isArray(build?.crafterCmsVersions) || !build.crafterCmsVersions.length || !running) return 'unknown';
 	const runningLine = `${Number(running[1])}.${Number(running[2])}`;
 	return build.crafterCmsVersions.some((version) => releaseLineOf(version) === runningLine) ? 'compatible' : 'mismatch';
 }

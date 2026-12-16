@@ -269,7 +269,9 @@ const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
 export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
 	let url: string;
 	try {
-		url = toRequestUrl(buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` }));
+		// The bundle's own normalized URL first (empty segments dropped, invalid ones refused), then the suffix, so
+		// `nested/index.js/` and `nested/index.js` ask for the same `nested/index.js.stamp.json` (#9680, review).
+		url = toRequestUrl(`${buildFileUrl(fileBuilder)}.stamp.json`);
 	} catch (error) {
 		// A locator buildFileUrl refuses (InvalidPluginFileError, a `.` or `..` segment; craftersoftware/craftercms#9656
 		// review L1) has no manifest Studio could serve, so it is unstamped like any other failure, and no request is made.
@@ -404,7 +406,9 @@ export function importPlugin(
 // `async` for the same reason as importFile: an InvalidPluginFileError from buildFileUrl rejects, it doesn't throw. The
 // bundle URL is built first, so a refused locator rejects before the manifest is requested or the bundle preloaded.
 export async function importPlugin(...args: PluginFileArgs): Promise<PluginDescriptor> {
-	const source = toFileBuilder(args);
+	// A copy: the caller may change its builder while the manifest is requested, and the preload, the legacy-global
+	// decision, the import and the registration must all be about the one file this call started with (#9680, review).
+	const source = { ...toFileBuilder(args) };
 	const url = buildFileUrl(source);
 	const requestUrl = toRequestUrl(url);
 	// Only a plugin that may need the legacy global waits for its manifest; the bundle downloads meanwhile.
@@ -573,7 +577,7 @@ function assetAttributes(type: AssetElement, asset: string | object): Record<str
 
 /**
  * Identifies an asset by the element it makes: its type and its attributes, with names lower-cased (HTML attribute names
- * are case-insensitive, and `setAttribute` lower-cases them), values as the strings `setAttribute` stores, and the
+ * are case-insensitive, and `setAttribute` lower-cases ASCII letters only), values as the strings `setAttribute` stores, and the
  * attributes in a fixed order. `'a.js'` and `{ src: 'a.js' }` are one asset; `{ src, async: true }` is another, because
  * an attribute that differs changes what the element does.
  */
@@ -581,7 +585,11 @@ function assetKey(type: AssetElement, attributes: object): string {
 	// No prototype: an attribute named `__proto__` (an own key, as JSON.parse makes it) must be stored like any other
 	// rather than call Object.prototype's setter, which would drop it and make two different elements one asset.
 	const normalized: Record<string, string> = Object.create(null);
-	for (const [name, value] of Object.entries(attributes)) normalized[name.toLowerCase()] = String(value);
+	// ASCII-only folding, like `setAttribute`: `toLowerCase()` would also fold `É` and `é` together, and they name two
+	// different attributes in the DOM (#9680, review).
+	for (const [name, value] of Object.entries(attributes)) {
+		normalized[name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())] = String(value);
+	}
 	const entries = Object.entries(normalized).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 	return `${type}:${JSON.stringify(entries)}`;
 }
