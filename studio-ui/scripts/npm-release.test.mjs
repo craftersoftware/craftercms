@@ -112,7 +112,8 @@ test('missingMainFile names a main entry the build did not produce, resolving it
 // Package names after `--` are never options (#9661, review): `--publish` there is an unknown package, so a caller that
 // splits untrusted input into arguments cannot turn a dry run into a publish. The arguments are chosen so that the script
 // stops at argument parsing, before any registry, build or npm call, whether or not the `--` handling works: with it,
-// `--publish` is an unknown package; without it, `--bogus` is an unknown option. No valid package name is used.
+// `--publish` is an unknown package; without it, `--` itself is an unknown option. No valid package name is used. The
+// second call checks that an unknown option (`--bogus`) is still refused.
 test('a package name after -- is never read as an option', () => {
 	const run = (...args) =>
 		spawnSync(process.execPath, [fileURLToPath(new URL('./npm-release.mjs', import.meta.url)), ...args], {
