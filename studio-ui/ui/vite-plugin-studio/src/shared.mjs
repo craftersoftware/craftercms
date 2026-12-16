@@ -112,21 +112,28 @@ const exportNames = new Map();
  * Used when the importers' names can't be known (index.mjs, `importedNames`; proof-run bug: a CommonJS dependency of
  * the plugin, `@mui/icons-material/SendRounded.js`, calls `require('react/jsx-runtime')` and got no `jsx`).
  *
+ * `@craftercms/studio-ui` is never loaded: its modules only run inside Studio (the published files use extensionless
+ * ES module imports that Node doesn't resolve, and loading them would run Studio code in the build). Its names are the
+ * contract map's job (src/contract.mjs); the caller keeps the default export and warns until a path has one.
+ *
+ * Only a success is cached. A failure is tried again on the next call, so installing the missing package (what the
+ * build error asks for) fixes the next build of a watch session without restarting it.
+ *
  * @param {string} specifier
  * @param {string} dir
- * @returns {string[] | null} `null` when the library isn't installed or can't be loaded.
+ * @returns {string[] | null} `null` for studio-ui, and when the library isn't installed or can't be loaded (the caller
+ *   reports it, as it knows the importer).
  */
 export function installedExportNames(specifier, dir) {
+	if (studioUiSpecifier.test(specifier)) return null;
 	const key = `${dir}\0${specifier}`;
-	if (!exportNames.has(key)) {
-		let names = null;
-		try {
-			const loaded = createRequire(join(dir, 'noop.js'))(specifier);
-			names = Object.keys(loaded).filter((name) => name !== 'default' && name !== '__esModule');
-		} catch {
-			// Reported by the caller, which knows the importer.
-		}
+	if (exportNames.has(key)) return exportNames.get(key);
+	try {
+		const loaded = createRequire(join(dir, 'noop.js'))(specifier);
+		const names = Object.keys(loaded).filter((name) => name !== 'default' && name !== '__esModule');
 		exportNames.set(key, names);
+		return names;
+	} catch {
+		return null;
 	}
-	return exportNames.get(key);
 }

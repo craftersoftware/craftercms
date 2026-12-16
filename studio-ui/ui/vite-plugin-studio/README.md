@@ -176,8 +176,10 @@ For an entry that uses `import()`, keep the code in the file with `inlineDynamic
   `export { a } from`, `ns.a`, `ns['a']`). A namespace that is passed around, `export *`, dynamic `import()` and
   CommonJS `require()` (a dependency such as `@mui/icons-material` requiring `react/jsx-runtime`) hide the names: the
   module then exports every name of the installed copy of the library (resolved from the build directory). If that copy
-  can't be read (any `@craftercms/studio-ui` path without a contract map, or a package that isn't installed) the build
-  fails, naming the module and the importer.
+  can't be read (the package isn't installed there, or `require()` can't load it) the build fails, naming the module and
+  the importer. `@craftercms/studio-ui` is never loaded in Node: until its contract map lists a path's names, a hidden
+  name gets a warning and only the default export, which is enough for
+  `React.lazy(() => import('@craftercms/studio-ui/...'))`.
 - **A build stamp is written** (craftersoftware/craftercms#9655). The plugin's `craftercms-plugin.yaml` (searched upwards from the build root; set
   `studio({ root })` for Rollup builds outside the plugin folder) and the installed `@craftercms/studio-ui` give
   `{ pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions }`.

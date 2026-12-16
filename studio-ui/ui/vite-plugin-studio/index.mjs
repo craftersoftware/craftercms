@@ -140,15 +140,28 @@ export default function studioPlugin(options = {}) {
 			// in the end-to-end proof run with chatgpt-plugin and @mui/icons-material 5.18, where Rollup only warned).
 			// So the stub exports everything the library provides, read from the installed copy (installedExportNames).
 			// Importers whose names are known (complete) keep the exact list: it keeps the stub small, and `@mui/material`
-			// alone has hundreds of names. An unreadable library (every `@craftercms/studio-ui` path without a contract map,
-			// or a package that isn't installed) fails the build here: a bundle without the names breaks only at runtime.
+			// alone has hundreds of names.
+			//
+			// `@craftercms/studio-ui` is the exception: it is never loaded in Node (see installedExportNames), and its names
+			// are to come from the contract map (src/contract.mjs). Until a path has one, a hidden name keeps the warning and
+			// the default export it always had, so a plugin that only reads the default
+			// (`React.lazy(() => import('@craftercms/studio-ui/components/...'))`) still builds instead of failing here.
+			// Every other shared library is a real npm package beside the plugin: one that can't be read (not installed
+			// where the build runs, or not loadable with `require()`) fails the build, because a bundle without its names
+			// breaks only at runtime.
 			const all = installedExportNames(specifier, buildDir ?? root ?? process.cwd());
-			if (!all) {
+			if (all) {
+				all.forEach((name) => names.add(name));
+			} else if (studioUiSpecifier.test(specifier)) {
+				warnOnce(
+					context,
+					`Cannot tell which named exports of "${specifier}" are used in ${importer} (dynamic import, "export *", a namespace used as a value or a CommonJS require). Only the default export is available.`
+				);
+			} else {
 				context.error(
-					`Cannot tell which named exports of "${specifier}" are used in ${importer} (dynamic import, "export *", a namespace used as a value or a CommonJS require), and its names can't be read from an installed copy beside the plugin, nor from the contract. List the names the plugin needs by importing them directly (\`import { name } from '${specifier}'\`), or install the package.`
+					`Cannot tell which named exports of "${specifier}" are used in ${importer} (dynamic import, "export *", a namespace used as a value or a CommonJS require), and its names can't be read from an installed copy beside the plugin. List the names the plugin needs by importing them directly (\`import { name } from '${specifier}'\`), or install the package.`
 				);
 			}
-			all.forEach((name) => names.add(name));
 		}
 		return names;
 	}

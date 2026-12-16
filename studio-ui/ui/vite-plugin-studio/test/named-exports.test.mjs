@@ -18,7 +18,10 @@
 // `syntheticNamedExports` and studio-ui cannot be introspected in Node, so the preset declares the names the
 // importing modules use. The generated entry is evaluated against a fake `craftercms.modules` registry to prove the
 // names resolve to the registry's values, on Rollup 4, Vite 6, Vite 7 and Vite 8 alike. A name that is also one of the
-// generated module's own bindings (`readShared`, `__module`) or a reserved word must resolve too.
+// generated module's own bindings (`readShared`, `__module`) or a reserved word must resolve too. When the importers
+// hide the names (a namespace used as a value), a library's names are read from its installed copy and one that isn't
+// installed fails the build, while a studio-ui path (never loaded in Node) keeps a warning and its default export, so a
+// default-only use such as `React.lazy(() => import(...))` still builds.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import studioPlugin from '../index.mjs';
@@ -48,6 +51,10 @@ const project = createProject({
 	'src/unreadable.js': `
 		import * as system from '@mui/system';
 		export default Object.keys(system);
+	`,
+	'src/hidden-library.js': `
+		import * as material from '@mui/material';
+		export default Object.keys(material);
 	`,
 	'src/dynamic.js': `
 		import * as content from '@craftercms/studio-ui/services/content';
@@ -108,9 +115,21 @@ for (const [name, build] of Object.entries(tools)) {
 		});
 
 		it('exports every name of the installed library when the importers hide them', async () => {
-			const output = await build(project.root, 'src/dynamic.js', [studioPlugin({ root: project.root })]);
+			const output = await build(project.root, 'src/hidden-library.js', [studioPlugin({ root: project.root })]);
 			const { default: names } = await evaluate(project, output, registry);
-			assert.deepEqual(names.sort(), ['default', 'fetchAll', 'other']);
+			assert.deepEqual(names.sort(), ['Button', 'default']);
+		});
+
+		it('warns and keeps the default export when a studio-ui path hides the names', async () => {
+			// studio-ui is never loaded in Node (the fake one installed here could be), so the names stay unknown: the build
+			// goes on with the default export, as before the installed-copy fallback.
+			const warnings = [];
+			const output = await build(project.root, 'src/dynamic.js', [studioPlugin({ root: project.root })], {
+				onwarn: (message) => warnings.push(message)
+			});
+			assert.equal(warnings.filter((message) => message.includes('Cannot tell which named exports')).length, 1);
+			const { default: names } = await evaluate(project, output, registry);
+			assert.deepEqual(names, ['default']);
 		});
 	});
 }
