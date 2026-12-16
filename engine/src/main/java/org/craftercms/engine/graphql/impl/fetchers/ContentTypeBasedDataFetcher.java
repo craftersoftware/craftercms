@@ -435,12 +435,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return Query.of(q -> q
-					.regexp(r -> r
-						.field(fieldPath)
-						.value(value.toString())
-					)
-				);
+				return RegexpFilterGuard.regexpQuery(fieldPath, value.toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
@@ -515,12 +510,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return Query.of(q -> q
-					.regexp(r -> r
-						.field(fieldPath)
-						.value(filter.getValue().toString())
-					)
-				);
+				return RegexpFilterGuard.regexpQuery(fieldPath, filter.getValue().toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
