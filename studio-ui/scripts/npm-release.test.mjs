@@ -22,6 +22,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { compareVersions, distTagFor, repositoryError } from './npm-release.mjs';
 
@@ -81,4 +82,17 @@ test('repositoryError accepts the monorepo as npm writes it, and nothing else', 
 		undefined
 	])
 		assert.match(repositoryError({ repository }), /expected https:\/\/github\.com\/craftersoftware\/craftercms/);
+});
+
+// Package names after `--` are never options (#9661, review): `--publish` there is an unknown package, so a caller that
+// splits untrusted input into arguments cannot turn a dry run into a publish. The script stops before any build or npm call.
+test('a package name after -- is never read as an option', () => {
+	const run = (...args) =>
+		spawnSync(process.execPath, [new URL('./npm-release.mjs', import.meta.url).pathname, ...args], {
+			encoding: 'utf8'
+		});
+	const result = run('--', 'studio-ui', '--publish');
+	assert.notEqual(result.status, 0);
+	assert.match(result.stderr + result.stdout, /Unknown package\(s\): --publish/);
+	assert.match(run('--publish', '--bogus').stderr + '', /Unknown option "--bogus"/);
 });
