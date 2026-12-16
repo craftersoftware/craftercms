@@ -17,7 +17,8 @@
 // craftersoftware/craftercms#9776: the legacy form-definition parser must map the `maxlength` property to
 // `field.validations.maxLength` for every control type, not only the ones in its type switch. Before the fix,
 // input-email/link/phone and plugin controls never got it, so Max Length was silently not enforced. These tests cover
-// a built-in control outside the switch, a plugin control type (including one with a non-JSON width property that
+// the three built-in controls the ticket reports (input-email, input-link, input-phone), one of them nested in a repeat
+// group (the parser's recursive call), a plugin control type (including one with a non-JSON width property that
 // must not be parsed), a control already covered (input, unchanged from #9333/#9390) and an unusable value (#9403:
 // kept as-is and warned about once at parse time).
 
@@ -27,7 +28,7 @@ import '../../test/registerTsLoader.mjs';
 
 const { parseLegacyFormDefinition } = await import('./contentTypes.ts');
 
-function parseField(type: string, value: string, extra: Record<string, unknown> = {}) {
+function parseFields(type: string, value: string, extra: Record<string, unknown> = {}) {
 	const parsed = parseLegacyFormDefinition({
 		'content-type': '/page/article',
 		title: 'Article',
@@ -51,15 +52,37 @@ function parseField(type: string, value: string, extra: Record<string, unknown> 
 			}
 		}
 	} as never);
-	return parsed.fields.f;
+	return parsed.fields;
+}
+
+function parseField(type: string, value: string, extra: Record<string, unknown> = {}) {
+	return parseFields(type, value, extra).f;
 }
 
 describe('maxlength mapping for every control type', () => {
-	it('maps maxlength on input-email', () => {
-		const v = parseField('input-email', '10').validations.maxLength;
-		assert.equal(v?.id, 'maxLength');
-		assert.equal(v?.value, 10);
-		assert.equal(v?.level, 'required');
+	for (const type of ['input-email', 'input-link', 'input-phone']) {
+		it(`maps maxlength on ${type}`, () => {
+			const v = parseField(type, '10').validations.maxLength;
+			assert.deepEqual(v, { id: 'maxLength', value: 10, level: 'required' });
+		});
+	}
+
+	it('maps maxlength on an input-email nested in a repeat group', () => {
+		// Repeat items are parsed by the recursive parseLegacyFormDefinitionFields call, which must normalize them too.
+		const fields = parseFields('repeat', '', {
+			id: 'r',
+			properties: undefined,
+			fields: {
+				field: {
+					id: 'f',
+					title: 'F',
+					description: '',
+					type: 'input-email',
+					properties: { property: { name: 'maxlength', value: '10', type: 'int' } }
+				}
+			}
+		});
+		assert.deepEqual(fields.r.fields.f.validations.maxLength, { id: 'maxLength', value: 10, level: 'required' });
 	});
 
 	it('maps maxlength on a plugin control type the type switch does not know', () => {
