@@ -61,7 +61,9 @@ async function createPackageFile() {
 	const { contract, unprovidedSubpaths, bundledSubpaths } = await import(
 		pathToFileURL(path.join(srcPath, 'env', 'pluginContract.mjs')).href
 	);
-	const { contractJsonOf, exportsMapOf } = await import(pathToFileURL(path.join(__dirname, 'packageExports.mjs')).href);
+	const { contractJsonOf, contractTableOf, exportsMapOf } = await import(
+		pathToFileURL(path.join(__dirname, 'packageExports.mjs')).href
+	);
 	const { legacyOf } = await import(pathToFileURL(path.join(__dirname, 'contractModules.mjs')).href);
 	const legacy = legacyOf(await fse.readFile(path.join(srcPath, 'env', 'studioUI.ts'), 'utf8'), contract);
 	const appPackageContent = await fse.readFile(path.resolve(packagePath, './package.json'), 'utf8');
@@ -119,6 +121,12 @@ async function createPackageFile() {
 	});
 	await fse.writeFile(path.resolve(buildPath, './contract.json'), JSON.stringify(contractJson, null, 2), 'utf8');
 	console.log(`Created contract.json`);
+	await fse.writeFile(
+		path.resolve(buildPath, './CONTRACT.md'),
+		contractTableOf({ contract, packageName: name }),
+		'utf8'
+	);
+	console.log(`Created CONTRACT.md`);
 }
 
 // TODO: This will likely screw up source maps

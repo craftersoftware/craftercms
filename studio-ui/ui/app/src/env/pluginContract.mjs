@@ -38,6 +38,23 @@
  *   so the preset declares these names on the module it stands in with. Adding a name here is adding public API; the
  *   test fails when a module exports a name that is not listed, or stops exporting one that is.
  *
+ * - `beta`: optional; the names in `exports` that are NOT yet stable (see "Stability" below). Every name not listed is
+ *   stable. Most entries have no such field, so adding an entry stays a one-file, one-object change.
+ *
+ * Stability (owner's decision, decided 15 Dec 2026 (#9655), from a comparison with Backstage, VS Code, WordPress,
+ * Directus and Contentful; D1 freezes the v1 contract until 6.0):
+ * - a stable export is frozen until 6.0: no breaking change in 5.x (precedent: VS Code's stable `vscode` API, and
+ *   WordPress's backward-compatibility promise for its public functions);
+ * - a `beta` export is provided by Studio, may change within 5.x with a note in the changelog, and graduates to stable
+ *   (the name leaves `beta`) by 6.0 (precedent: Backstage's `@alpha` and `@beta` release tags in API reports, and VS
+ *   Code's proposed APIs). The preset prints a build warning, once per export per build, when a plugin imports one, and
+ *   never fails the build (a plugin must be able to use a beta export knowingly);
+ * - a breaking change to anything in the contract is marked **BREAKING** in the changelog.
+ * The per-EXPORT granularity (and not a per-entry flag) is the point: `utils/dialogs` has eleven stable exports and two
+ * beta ones, and an entry-wide flag would either hide the beta ones or demote the stable ones. The source of each beta
+ * export carries a `@beta` JSDoc tag, and env/pluginContract.test.ts checks that every beta name is a real export of
+ * its entry. `contract.json` carries the list (scripts/packageExports.mjs), which the preset reads.
+ *
  * Adding or removing a path is a public API decision (spec D1): record it in the build spec's W4 item. Removing one is a
  * breaking change for plugins (npm major). What is not here (the rest of the package) still resolves through the
  * `./*` wildcard of the `exports` map for all of 5.x (ledger L114), but plugins built with the preset bundle it, with a
@@ -58,6 +75,8 @@ export const studioUiPackageName = '@craftercms/studio-ui';
  * @property {string} path Import path inside the package, without the package name and without an extension.
  * @property {string} since The `@craftercms/studio-ui` npm version that added it to the contract.
  * @property {ReadonlyArray<string>} exports Every name the module exports, `default` included.
+ * @property {ReadonlyArray<string>} [beta] The names in `exports` that are beta: provided, but they may change within 5.x
+ *   (decided 15 Dec 2026, #9655; see "Stability" above). Anything not listed is stable.
  * @property {boolean} [lazy] The module only exports React components, which Studio loads on first render instead of
  *   at startup (spec W4; owner's decision of 14 Dec 2026). `contractModules.generated.ts` then has no static import for
  *   it, but `React.lazy` wrappers that `import()` it. Only components can be lazy: a hook or a function is called while
@@ -93,6 +112,9 @@ export const contract = Object.freeze([
 	{
 		path: 'utils/dialogs',
 		since: '6.0.0',
+		// openContentForm and ContentFormError are new in 5.0 and their shape may still move (decided 15 Dec 2026, #9655);
+		// the other eleven helpers are stable.
+		beta: ['openContentForm', 'ContentFormError'],
 		exports: [
 			'ContentFormError',
 			'generateDialogId',

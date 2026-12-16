@@ -41,7 +41,7 @@ import '../../test/registerTsLoader.mjs';
 // The registry reaches the Redux store through the hooks, which reads `window` when it loads.
 import '../../test/stringListDomSetup.mjs';
 import { bundledSubpaths, contract, studioUiPackageName, unprovidedSubpaths } from './pluginContract.mjs';
-import { contractJsonOf } from '../../scripts/packageExports.mjs';
+import { contractJsonOf, contractTableOf } from '../../scripts/packageExports.mjs';
 import {
 	contractModulesSourceOf,
 	generateCommand,
@@ -64,6 +64,30 @@ describe('the plugin contract file', () => {
 			assert.match(since, /^\d+\.\d+\.\d+$/, path);
 			assert.ok(exports.length > 0, path);
 			assert.equal(new Set(exports).size, exports.length, path);
+		}
+	});
+
+	// Stability policy, decided 15 Dec 2026 (#9655): `beta` marks exports that may change in 5.x; the rest are stable.
+	it('lists beta names that are real exports of their entry, once each, and no others than the decided ones', () => {
+		for (const { path, exports, beta = [] } of contract) {
+			assert.equal(new Set(beta).size, beta.length, path);
+			for (const name of beta) assert.ok(exports.includes(name), `${path}: beta "${name}" is not in its exports`);
+			assert.ok(beta.length < exports.length || !beta.length, `${path}: an entry with no stable export is not beta`);
+		}
+		const betaOf = Object.fromEntries(
+			contract.filter(({ beta }) => beta?.length).map(({ path, beta }) => [path, beta])
+		);
+		assert.deepEqual(betaOf, { 'utils/dialogs': ['openContentForm', 'ContentFormError'] });
+		assert.ok(
+			contract.find(({ path }) => path === 'utils/dialogs')!.exports.length - 2 === 11,
+			'eleven stable exports'
+		);
+	});
+
+	it('tags the source of each beta entry with @beta, so editors show it on the export', () => {
+		for (const { path, beta } of contract.filter(({ beta }) => beta?.length)) {
+			const source = readFileSync(new URL(`${path}.ts`, srcDir), 'utf8');
+			assert.ok((source.match(/@beta/g) ?? []).length >= beta!.length, `${path} has fewer @beta tags than beta names`);
 		}
 	});
 
@@ -257,8 +281,30 @@ describe('contract.json', () => {
 		assert.equal(version, '6.0.0');
 		assert.deepEqual(
 			listed,
-			Object.fromEntries(contract.map(({ path, since, exports }) => [specifierOf(path), { since, exports }]))
+			Object.fromEntries(
+				contract.map(({ path, since, exports, beta }) => [
+					specifierOf(path),
+					{ since, exports, ...(beta?.length && { beta }) }
+				])
+			)
 		);
+	});
+
+	it('carries the beta exports of an entry, and only of an entry that has some', () => {
+		const { modules: listed } = contractJsonOf({
+			contract: [
+				{ path: 'a/stable', since: '6.0.0', exports: ['x'] },
+				{ path: 'a/empty', since: '6.0.0', exports: ['x'], beta: [] },
+				{ path: 'a/mixed', since: '6.0.0', exports: ['x', 'y'], beta: ['y'] }
+			],
+			unprovidedSubpaths,
+			bundledSubpaths,
+			packageName: studioUiPackageName,
+			version: '6.0.0'
+		});
+		assert.deepEqual(listed[specifierOf('a/stable')], { since: '6.0.0', exports: ['x'] });
+		assert.deepEqual(listed[specifierOf('a/empty')], { since: '6.0.0', exports: ['x'] });
+		assert.deepEqual(listed[specifierOf('a/mixed')], { since: '6.0.0', exports: ['x', 'y'], beta: ['y'] });
 	});
 
 	it('lists the subpaths the registry does not serve, which the preset rejects at build time', () => {
@@ -288,6 +334,34 @@ describe('contract.json', () => {
 			// One or the other: a path that is bundled can't also be an error to import.
 			assert.equal(notProvided.includes(specifier), false, `${specifier} is also listed as not provided`);
 		}
+	});
+});
+
+// Item 3 of the 15 Dec 2026 decision (#9655): the published typings declare the global from the type it is built from.
+// The emitted `.d.ts` is checked by hand in the PR (`yarn build:tsc`, then a consumer program); this guards the sources
+// that produce it, so a refactor cannot drop the declaration or turn it into a second, hand-kept type.
+describe('the typings of the craftercms global', () => {
+	const read = (file: string) => readFileSync(new URL(file, srcDir), 'utf8');
+
+	it('declares window.craftercms and craftercms as the type the global is built from, and ships it from the root', () => {
+		const source = read('env/craftercms.ts');
+		assert.match(source, /declare global \{[^}]*interface Window \{\s*craftercms: CrafterCMSGlobal;/s);
+		assert.match(source, /var craftercms: CrafterCMSGlobal;/);
+		assert.match(source, /export const craftercms: CrafterCMSGlobal = /);
+		assert.match(read('index.tsx'), /export type \{ CrafterCMSGlobal \} from '\.\/env\/craftercms';/);
+	});
+});
+
+describe('CONTRACT.md', () => {
+	it('has a row per entry with its since version, and marks only the beta exports', () => {
+		const table = contractTableOf({ contract, packageName: studioUiPackageName });
+		for (const { path, since } of contract) {
+			assert.match(table, new RegExp(`\\| \`${specifierOf(path)}\` \\| ${since.replace(/\./g, '\\.')} \\|`));
+		}
+		assert.equal(table.match(/\(beta\)/g)?.length, 2);
+		assert.match(table, /`openContentForm` \(beta\)/);
+		assert.match(table, /`ContentFormError` \(beta\)/);
+		assert.doesNotMatch(table, /`openErrorDialog` \(beta\)/);
 	});
 });
 
