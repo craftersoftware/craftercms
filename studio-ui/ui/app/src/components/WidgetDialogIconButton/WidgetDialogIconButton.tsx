@@ -20,10 +20,9 @@ import React from 'react';
 import TranslationOrText from '../../models/TranslationOrText';
 import SystemIcon, { SystemIconDescriptor } from '../SystemIcon';
 import { IconButton, Tooltip } from '@mui/material';
-import { useDispatch, useStore } from 'react-redux';
-import { pushDialog, updateDialogState } from '../../state/actions/dialogStack';
+import { useDispatch } from 'react-redux';
+import { pushDialog } from '../../state/actions/dialogStack';
 import { createComponentId } from '../../utils/system';
-import GlobalState from '../../models/GlobalState';
 
 interface WidgetDialogIconButtonProps {
 	title: TranslationOrText;
@@ -35,28 +34,18 @@ export function WidgetDialogIconButton(props: WidgetDialogIconButtonProps) {
 	const { widget } = props;
 	const title = usePossibleTranslation(props.title);
 	const dispatch = useDispatch();
-	const store = useStore<GlobalState>();
 	const widgetDialogId = widget.id;
 
 	const openEmbeddedApp = () => {
-		const existing = store.getState().dialogStack.byId[widgetDialogId];
-		if (existing) {
-			dispatch(
-				updateDialogState({
-					id: widgetDialogId,
-					props: { title, widget, open: true, isMinimized: false }
-				})
-			);
-		} else {
-			dispatch(
-				pushDialog({
-					id: widgetDialogId,
-					component: createComponentId('WidgetDialog'),
-					allowMinimize: true,
-					props: { title, widget }
-				})
-			);
-		}
+		dispatch(
+			pushDialog({
+				id: widgetDialogId,
+				singletonKey: widgetDialogId,
+				component: createComponentId('WidgetDialog'),
+				allowMinimize: true,
+				props: { title, widget }
+			})
+		);
 	};
 
 	return (

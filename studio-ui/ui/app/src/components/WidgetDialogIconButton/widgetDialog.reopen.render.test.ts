@@ -16,7 +16,7 @@
 
 /**
  * A closed widget stays on the stack with open: false until onTransitionExited pops it.
- * The toolbar button and the Tools panel button reopen that same item instead of leaving it closed.
+ * Both buttons push with singletonKey, so a second push restores that same item.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -95,6 +95,7 @@ async function reopenWhileFading(node: React.ReactElement) {
 	});
 	const [opened] = stackItems(store);
 	assert.equal(opened.id, widget.id);
+	assert.equal(opened.singletonKey, widget.id);
 	assert.equal(opened.props.open, true);
 	// closeDialog is the default close. The item stays until onTransitionExited, which this test does not run.
 	store.dispatch(closeDialog({ id: opened.id }));
