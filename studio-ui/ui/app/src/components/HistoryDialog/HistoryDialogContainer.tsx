@@ -300,8 +300,8 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 			next: () => {
 				dispatch(revertContentComplete({ path }));
 			},
-			error: ({ response }) => {
-				setFetchError(response);
+			error: (error) => {
+				setFetchError(extractErrorPayload(error));
 				setIsFetching(false);
 			}
 		});
