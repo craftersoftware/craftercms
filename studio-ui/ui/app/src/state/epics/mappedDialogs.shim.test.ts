@@ -194,6 +194,9 @@ describe('mapped dialog shims', () => {
 		const closed = stackItems(store);
 		assert.equal(closed[0].props.open, true);
 		assert.equal(closed[1].props.open, false);
+		assert.equal(selectLatestLegacyDialog(store.getState(), legacyKey)?.id, items[0].id);
+		store.dispatch(updateDeleteDialog({ isFetching: true }));
+		assert.equal(stackItems(store)[0].props.isFetching, true);
 		assert.deepEqual(
 			closed.map((item) => item.id),
 			items.map((item) => item.id)
