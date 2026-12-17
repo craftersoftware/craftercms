@@ -11,6 +11,8 @@
 - `minikube image pull craftercms/delivery_tomcat:4.7.3E`
 - `minikube image pull craftercms/deployer:4.7.3`
 - `minikube image pull craftercms/deployer:4.7.3E`
+- `minikube image pull craftercms/git_https_server:4.7.3`
+- `minikube image pull craftercms/git_https_server:4.7.3E`
 - `minikube image pull opensearchproject/opensearch:3.10.0`
 
 For the Authoring cluster example, you will need and AWS EKS cluster with the AWS Load Balancer Controller installed: https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html.
