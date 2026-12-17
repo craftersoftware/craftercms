@@ -46,22 +46,38 @@ export default [{
     'ui/guest/build',
     'ui/guest/build_tsc',
     'static-assets/libs/ace/*',
-    'static-assets/components/cstudio-common/amplify-core.js',
     'static-assets/libs/*',
     'static-assets/js/*',
-    'static-assets/modules/*',
-    'static-assets/scripts/craftercms-guest.umd.js',
     'static-assets/scripts/craftercms-xb.umd.js',
     'static-assets/scripts/preview-landing.umd.js',
-    'static-assets/yui/*',
     'ui/scss/scripts/*',
     'ui/uppy/types/*',
     'ui/uppy/lib/*',
     'ui/uppy/lib/**',
     '**/*.js',
     '**/*.mjs',
-    '**/*.d.ts'
+    '**/*.d.ts',
+    // The plugin preset is plain ESM that runs in Node (and src/runtime.mjs inside plugin bundles), so unlike the
+    // rest of the .mjs files it is linted, with the rules below (craftersoftware/craftercms#9655).
+    '!ui/vite-plugin-studio/**/*.mjs'
   ]
+}, {
+  files: ['ui/vite-plugin-studio/**/*.mjs'],
+  ...js.configs.recommended,
+  plugins: {
+    prettier
+  },
+  languageOptions: {
+    globals: {
+      ...globals.node
+    },
+    ecmaVersion: 'latest',
+    sourceType: 'module'
+  },
+  rules: {
+    ...js.configs.recommended.rules,
+    'prettier/prettier': ['error']
+  }
 }, ...compat.extends('plugin:prettier/recommended').map((config) => ({
   ...config,
   files: ['**/*.ts', '**/*.tsx']

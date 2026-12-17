@@ -4,10 +4,10 @@
 	"workspaces": [
 		"ui/npm-content",
 		"ui/uppy",
+		"ui/vite-plugin-studio",
 		"ui/app",
 		"ui/a11y",
 		"ui/guest",
-		"ui/legacy",
 		"ui/scss",
 		"ui/monaco"
 	],
@@ -65,10 +65,12 @@
 	},
 	"packageManager": "yarn@4.2.2",
 	"scripts": {
-		"build:all": "yarn workspace @craftercms/uppy build-if-changed && yarn workspaces foreach --include './ui/{npm-content,legacy,app}' -Ap run build-if-changed && yarn workspaces foreach --include './ui/{scss,guest}' -Ap run build-if-changed",
-		"build:all:ci": "NODE_OPTIONS=--max-old-space-size=3072 yarn workspaces foreach --include './ui/{uppy,npm-content,legacy,app,scss,guest}' -At run build",
+		"build:all": "yarn workspace @craftercms/uppy build-if-changed && yarn workspaces foreach --include './ui/{npm-content,app}' -Ap run build-if-changed && yarn workspaces foreach --include './ui/{scss,guest}' -Ap run build-if-changed",
+		"build:all:ci": "NODE_OPTIONS=--max-old-space-size=3072 yarn workspaces foreach --include './ui/{uppy,npm-content,app,scss,guest}' -At run build",
 		"build:editor-keyboard": "node scripts/build-editor-keyboard.mjs",
 		"check:editor-keyboard": "node scripts/build-editor-keyboard.mjs --check",
+		"check:startup-graph": "node --test scripts/checkStartupEntries.test.mjs && node scripts/checkStartupEntries.mjs && node scripts/checkStartupGraph.mjs",
+		"test:startup-entries": "node --test scripts/checkStartupEntries.test.mjs",
 		"format:all": "prettier '{scripts,static-assets,ui}/**/*.{tsx,ts,scss,css,json,js,html}' --write",
 		"format:xml": "prettier 'site/**/*.xml' --config prettier.config.js --xml-whitespace-sensitivity 'preserve' --write --plugin=@prettier/plugin-xml",
 		"format:next": "prettier 'ui/app/**/*.{tsx,ts,scss,css,json,js,html}' --write",
@@ -78,12 +80,16 @@
 		"format:css": "prettier 'static-assets/**/*.css' --config prettier.config.js --write",
 		"format:pom": "prettier './pom.xml' --config prettier.config.js --xml-whitespace-sensitivity 'preserve' --write --plugin=@prettier/plugin-xml",
 		"lint:ci": "eslint .",
+		"test:vite-plugin-studio": "yarn workspace @craftercms/vite-plugin-studio test",
 		"test:a11y": "yarn workspace @craftercms/studio-a11y test",
 		"upgrade:yarn": "yarn set version latest",
 		"upgrade:caniuse": "yarn up -R caniuse-lite",
 		"bom": "mkdir -p target && yarn cyclonedx --output-file target/bom.json",
 		"bom:generate": "yarn workspaces foreach -A run bom",
-		"bom:remove": "rimraf ./target/bom.json ./ui/**/target"
+		"bom:remove": "rimraf ./target/bom.json ./ui/**/target",
+		"release:npm": "node scripts/npm-release.mjs",
+		"test:npm-release": "node --test scripts/npm-release.test.mjs",
+		"check:plugin-preset": "yarn test:vite-plugin-studio && yarn test:npm-release && yarn workspace @craftercms/studio-ui test:plugin-shared-libraries"
 	},
 	"devDependencies": {
 		"@eslint/eslintrc": "^3.3.7",

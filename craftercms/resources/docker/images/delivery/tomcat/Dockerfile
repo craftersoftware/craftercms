@@ -11,7 +11,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS main
+FROM eclipse-temurin:25.0.5.1_2-jdk-alpine AS main
 
 ############# INSTALL NATIVE TOMCAT #############
 # Build-time only. Gradle passes these from the version catalog and gradle/tomcat.sha512; nothing in the image reads
@@ -57,6 +57,9 @@ RUN if [ -z "$TOMCAT_VERSION" ] || [ -z "$TOMCAT_SHA512" ]; then \
 RUN set -eux; \
     apk update; \
     apk upgrade; \
+    # binutils ships in the Temurin Alpine base and is only needed to compile
+    # Tomcat Native, which the previous step already finished.
+    apk del --no-cache binutils; \
     apk add --no-cache bash; \
     apk add --no-cache curl; \
     apk add --no-cache lsof; \

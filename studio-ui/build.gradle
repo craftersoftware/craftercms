@@ -37,8 +37,12 @@ tasks.register('yarnBuild', YarnTask) {
 	group = 'build'
 	description = 'Builds all studio UI workspaces'
 	dependsOn tasks.named('yarn')
+	// Runs first so a plugin preset regression fails the build (see checkPluginPreset).
+	dependsOn tasks.named('checkPluginPreset')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
+	// Runs once the build output exists, so a startup module that brings moment back fails the build (see checkStartupGraph).
+	finalizedBy 'checkStartupGraph'
 	if (getPropertySafelyWithDefaults('travis', 'false').toBoolean()) {
 		args.set(['build:all:ci'])
 	} else {
@@ -53,11 +57,38 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 	args.set(['check:editor-keyboard'])
 }
 
+// Fails when a Studio UI page entry imports a barrel (checkStartupEntries.mjs reads the sources), or when moment,
+// moment-timezone or chevrotain is part of the startup of a page (checkStartupGraph.mjs reads the build yarnBuild just
+// wrote, static-assets/app, since only the bundle shows when an import brings them back; moment and moment-timezone add
+// about 800 KB) (craftersoftware/craftercms#9658, W12; review L1 on craftersoftware/craftercms#9667). Both checks only
+// read files, and the entry check's unit tests run first; all of it is deterministic and takes about a second.
+// It finalizes yarnBuild so every build runs it, including CI's `build -x test`, and depends on it so it only runs
+// after a build that succeeded (a finalizer whose dependency failed is skipped).
+tasks.register('checkStartupGraph', YarnTask) {
+	group = 'verification'
+	description = 'Fails when a Studio UI page entry imports a barrel, or its startup loads moment or chevrotain'
+	dependsOn tasks.named('yarnBuild')
+	args.set(['check:startup-graph'])
+}
+
 tasks.register('bomGenerate', YarnTask) {
 	group = 'build'
 	description = 'Generates CycloneDX BOMs for UI workspaces'
 	dependsOn tasks.named('yarn')
 	args.set(['bom:generate'])
+}
+
+// Runs the tests of the plugin build preset and its release, which CI's `build -x test` would otherwise never run
+// (review L1 on craftersoftware/craftercms#9661): the @craftercms/vite-plugin-studio suite (what the preset bundles,
+// shares and stamps), the npm release script's tests, and pluginSharedLibraries.test.ts, which fails when the preset's
+// shared library list drifts from what Studio provides to plugins (a drift makes plugins bundle a second copy of a
+// library Studio provides, or fail to load one it doesn't). Node's own test runner over the sources only, no build
+// output needed, so it runs before yarnBuild; it takes a few seconds (craftersoftware/craftercms#9655).
+tasks.register('checkPluginPreset', YarnTask) {
+	group = 'verification'
+	description = 'Runs the plugin build preset, npm release and shared library list tests'
+	dependsOn tasks.named('yarn')
+	args.set(['check:plugin-preset'])
 }
 
 tasks.named('build') {
@@ -68,7 +99,6 @@ tasks.named('clean') {
 	delete 'node_modules'
 	delete 'ui/guest/node_modules'
 	delete 'ui/app/node_modules'
-	delete 'ui/legacy/node_modules'
 	delete 'ui/npm-content/node_modules'
 	delete 'ui/uppy/node_modules'
 	delete 'ui/scss/node_modules'

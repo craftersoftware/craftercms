@@ -146,6 +146,12 @@
 		height: 100%;
 	}
 
+	// Ace injects its search box CSS (ace-builds ext-searchbox) at the top of <head>, and TinyMCE's
+	// `.tox *:not(svg):not(rect)` reset (position: static; margin, padding, border, background and outline cleared)
+	// beats its single-class selectors. The box then rendered in the flow and pushed the code out of line
+	// with the gutter (ticket 7099). These rules restore Ace 1.45's search box CSS under .tox-dialog;
+	// re-sync them when ace-builds in ui/npm-content/package.json is upgraded. The line-heights are
+	// !important because the `.ace_editor *` font shorthand above forces line-height: normal !important.
 	.ace_search {
 		background-color: #ddd;
 		color: #666;
@@ -160,11 +166,26 @@
 		white-space: normal;
 	}
 
+	.ace_search.left {
+		border-left: 0 none;
+		border-radius: 0px 0px 5px 0px;
+		left: 0;
+	}
+	.ace_search.right {
+		border-radius: 0px 0px 0px 5px;
+		border-right: 0 none;
+		right: 0;
+	}
+
 	.ace_search_form,
 	.ace_replace_form {
 		margin: 0 20px 4px 0;
 		overflow: hidden;
-		line-height: 1.9;
+		line-height: 1.9 !important;
+	}
+
+	.ace_replace_form {
+		margin-right: 0;
 	}
 
 	.ace_search_field {
@@ -176,7 +197,7 @@
 		outline: 0;
 		font-size: inherit;
 		margin: 0;
-		line-height: inherit;
+		line-height: inherit !important;
 		padding: 0 6px;
 		min-width: 17em;
 		vertical-align: top;
@@ -184,12 +205,13 @@
 		box-sizing: content-box;
 
 		&:focus-visible {
-			@include focus-ring;
+			// Inset because .ace_search and both forms clip overflow; the field is always white, so keep the light colour.
+			@include focus-ring($inset: true, $dark: null);
 		}
 	}
 	.ace_searchbtn {
 		border: 1px solid #cbcbcb;
-		line-height: inherit;
+		line-height: inherit !important;
 		display: inline-block;
 		padding: 0 6px;
 		background: #fff;
@@ -229,6 +251,12 @@
 		top: 9px;
 		right: 7px;
 		position: absolute;
+	}
+
+	.ace_searchbtn_close:hover {
+		background-color: #656565;
+		background-position: 50% 100%;
+		color: white;
 	}
 
 	.ace_button {
@@ -275,6 +303,16 @@
 		float: left;
 		font-family: arial;
 		padding: 0 8px;
+	}
+
+	// Studio contrast overrides for the Ace search box above (kept separate so the copied block is easy to re-sync).
+	// On #ddd: #555 is 5.49:1 (WCAG 1.4.3 >= 4.5:1) and #0068da is 3.87:1 (WCAG 1.4.11 >= 3:1).
+	.ace_search {
+		color: #555;
+	}
+
+	.ace_button.checked {
+		border-color: $focus-ring-color-light;
 	}
 }
 

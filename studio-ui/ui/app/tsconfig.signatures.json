@@ -1,0 +1,5 @@
+{
+	"extends": "./tsconfig.json",
+	"include": ["src/**/*.d.ts", "src/**/*.signature.test.ts"],
+	"exclude": ["src/index.npm.tsx"]
+}
