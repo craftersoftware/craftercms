@@ -166,7 +166,7 @@ export const guestMessages = {
 		},
 		pattern: {
 			id: 'validations.pattern',
-			defaultMessage: '{field} does not match the required format'
+			defaultMessage: '{field} does not match the required format. Correct it or press Escape to discard your changes.'
 		},
 		maxLength: {
 			id: 'validations.maxLength',
