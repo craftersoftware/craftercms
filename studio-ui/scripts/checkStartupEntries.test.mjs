@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, test } from 'node:test';
-import { findBarrelImports, findEntries, relativeSpecifiers } from './checkStartupEntries.mjs';
+import { barrelThreshold, findBarrelImports, findEntries, relativeSpecifiers } from './checkStartupEntries.mjs';
 
 const dirs = [];
 afterEach(() => dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
@@ -42,8 +42,10 @@ function app(files) {
 }
 
 const page = (entry) => `<html><body><script type="module" src="/src/${entry}"></script></body></html>`;
-// What components/index.ts looks like: many modules re-exported through one file
-const barrel = "export * from './A';\nexport * from './B';\n";
+// What components/index.ts looks like: many modules (barrelThreshold of them here) re-exported through one file.
+// Its folders after A and B are plain modules, since only the number of re-exported modules matters.
+const others = Array.from({ length: barrelThreshold - 2 }, (_, i) => `M${i}`);
+const barrel = ['A', 'B', ...others].map((name) => `export * from './${name}';\n`).join('');
 // What components/A/index.ts looks like: one module re-exported twice, which is a direct import
 const componentIndex = "export { default } from './A';\nexport * from './A';\n";
 const baseFiles = {
@@ -51,7 +53,8 @@ const baseFiles = {
 	'src/components/A/index.ts': componentIndex,
 	'src/components/A/A.tsx': 'export default 1; export const a = 1;',
 	'src/components/B/index.ts': componentIndex.replaceAll('./A', './B'),
-	'src/components/B/B.tsx': 'export default 2;'
+	'src/components/B/B.tsx': 'export default 2;',
+	...Object.fromEntries(others.map((name) => [`src/components/${name}.ts`, `export const ${name} = 1;`]))
 };
 
 describe('findBarrelImports', () => {
@@ -65,7 +68,9 @@ describe('findBarrelImports', () => {
 		assert.equal(problems.length, 1);
 		assert.match(
 			problems[0],
-			/src[\\/]main\.settings\.tsx imports '\.\/components', a barrel that re-exports 2 modules/
+			new RegExp(
+				`src[\\\\/]main\\.settings\\.tsx imports '\\./components', a barrel that re-exports ${barrelThreshold} modules`
+			)
 		);
 	});
 
@@ -75,7 +80,9 @@ describe('findBarrelImports', () => {
 			'index.html': page('main.tsx'),
 			'pages/one.html': page('nested/main.one.tsx'),
 			'src/main.tsx': "import { x } from './utils';",
-			'src/utils.ts': "export * from './a';\nexport { b } from './b';",
+			'src/utils.ts':
+				others.map((name) => `export { ${name} } from './components/${name}';`).join('\n') +
+				"\nexport * from './a';\nexport { b } from './b';",
 			'src/a.ts': 'export const a = 1;',
 			'src/b.ts': 'export const b = 1;',
 			'src/nested/main.one.tsx': "import { A } from '../components';"
@@ -90,6 +97,55 @@ describe('findBarrelImports', () => {
 			'src/main.settings.tsx':
 				"import A from './components/A';\nimport { B } from './components/B/B';\nimport { util } from './util';",
 			'src/util.ts': "export const util = 1;\nexport { default as a } from './components/A';"
+		});
+		assert.deepEqual(findBarrelImports(dir), []);
+	});
+
+	test('accepts a component folder index that re-exports the component and its utils, like ConfirmDialog', () => {
+		const dir = app({
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import ConfirmDialog from './components/ConfirmDialog';",
+			'src/components/ConfirmDialog/index.ts':
+				"export { default } from './ConfirmDialog';\nexport * from './ConfirmDialog';\nexport * from './utils';",
+			'src/components/ConfirmDialog/ConfirmDialog.tsx': 'export default 1;',
+			'src/components/ConfirmDialog/utils.ts': 'export const u = 1;'
+		});
+		assert.deepEqual(findBarrelImports(dir), []);
+	});
+
+	test('accepts a component folder index that re-exports 8 sibling modules, like PathNavigator', () => {
+		const siblings = ['PathNavigator', 'Header', 'List', 'Item', 'Breadcrumbs', 'Skeleton', 'UI', 'utils'];
+		const dir = app({
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import PathNavigator from './components/PathNavigator';",
+			'src/components/PathNavigator/index.ts':
+				"export { default } from './PathNavigator';\n" +
+				siblings.map((name) => `export * from './${name}';`).join('\n'),
+			...Object.fromEntries(
+				siblings.map((name) => [`src/components/PathNavigator/${name}.tsx`, 'export default 1; export const x = 1;'])
+			)
+		});
+		assert.deepEqual(findBarrelImports(dir), []);
+	});
+
+	test('reports a small index that re-exports a barrel, saying why it is one', () => {
+		const dir = app({
+			...baseFiles,
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import { A } from './lib';",
+			'src/lib/index.ts': "export * from '../components';\nexport const version = 1;"
+		});
+		const problems = findBarrelImports(dir);
+		assert.equal(problems.length, 1);
+		assert.match(problems[0], /imports '\.\/lib', a barrel that re-exports another barrel/);
+	});
+
+	test('ends on indexes that re-export each other', () => {
+		const dir = app({
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import { a } from './a';",
+			'src/a/index.ts': "export * from '../b';\nexport const a = 1;",
+			'src/b/index.ts': "export * from '../a';\nexport const b = 1;"
 		});
 		assert.deepEqual(findBarrelImports(dir), []);
 	});

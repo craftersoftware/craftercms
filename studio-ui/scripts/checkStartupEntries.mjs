@@ -38,9 +38,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A module that re-exports from this many different modules is a barrel. A component's own index.ts re-exports its
-// single implementation file (`export { default } from './A'; export * from './A';`), which is a direct import.
-export const barrelThreshold = 2;
+// A module that re-exports from this many different modules is a barrel. Real barrels re-export dozens of modules
+// (components/index.ts about 280, models/index.ts about 65, icons/index.ts about 40). A component folder's index.ts
+// re-exports its implementation plus a few siblings (ConfirmDialog 2: the dialog and its utils; PathNavigator 8), and
+// importing the folder is a direct import, so the threshold sits well above those and well below the real barrels
+// (review on craftersoftware/craftercms#9802: a threshold of 2 flagged about 90 component folder indexes).
+export const barrelThreshold = 12;
 const extensions = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
 
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -71,12 +74,24 @@ export function resolveModule(fromFile, specifier) {
 	return candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
 }
 
-/** The modules a file re-exports, when it re-exports at least `barrelThreshold` different ones; otherwise undefined. */
-export function barrelTargets(file) {
-	const targets = new Set(
-		relativeSpecifiers(fs.readFileSync(file, 'utf8'), { reexportsOnly: true }).map((s) => resolveModule(file, s) ?? s)
-	);
-	return targets.size >= barrelThreshold ? [...targets] : undefined;
+/**
+ * The modules a file re-exports when it is a barrel, otherwise undefined. A file is a barrel when it re-exports at
+ * least `barrelThreshold` different modules, or when it re-exports another barrel: a small index such as
+ * `export * from './components'` loads the whole components barrel just the same (src/index.tsx does this).
+ * @param {string} file
+ * @param {Set<string>} [seen] files already visited, so re-export cycles end
+ */
+export function barrelTargets(file, seen = new Set()) {
+	if (seen.has(file)) return undefined;
+	seen.add(file);
+	const targets = [
+		...new Set(
+			relativeSpecifiers(fs.readFileSync(file, 'utf8'), { reexportsOnly: true }).map((s) => resolveModule(file, s) ?? s)
+		)
+	];
+	// Specifiers that didn't resolve to a file stay relative, so only absolute ones can be followed
+	const reexportsBarrel = targets.some((target) => path.isAbsolute(target) && barrelTargets(target, seen));
+	return targets.length >= barrelThreshold || reexportsBarrel ? targets : undefined;
 }
 
 /** The entry modules of an app: the module scripts of its HTML pages. */
@@ -112,8 +127,11 @@ export function findBarrelImports(appDir) {
 			const file = resolveModule(entry, specifier);
 			const targets = file && barrelTargets(file);
 			if (targets) {
+				// Below the threshold, the file is a barrel only because it re-exports another barrel
+				const why =
+					targets.length >= barrelThreshold ? `re-exports ${targets.length} modules` : 're-exports another barrel';
 				problems.push(
-					`${path.relative(appDir, entry)} imports '${specifier}', a barrel that re-exports ${targets.length} modules: ` +
+					`${path.relative(appDir, entry)} imports '${specifier}', a barrel that ${why}: ` +
 						`import the module you need directly, as in '${specifier}/Name'`
 				);
 			}
