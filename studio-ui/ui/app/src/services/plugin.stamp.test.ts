@@ -18,7 +18,8 @@
  * The build manifest (`<file>.stamp.json`) has one runtime purpose: before a plugin is imported, telling whether it is
  * an old plugin that needs the legacy `craftercms.libs` global. This covers how it is fetched (once per entry file per
  * session or until Plugin Management forgets them after an install, skipped entirely once the legacy global is loaded,
- * any failure or a request that never answers means unknown), and that `registerPlugin` takes the build info only from
+ * any failure or a request that never answers means unknown; a failure that says nothing about the file (network error,
+ * body that fails to arrive, timeout, 429/502/503/504) is not cached, so a later lookup asks again), and that `registerPlugin` takes the build info only from
  * the plugin's own descriptor: one console notice on a version mismatch, none when the plugin has no build info
  * (unknown), and the plugin is registered either way. `importPlugin` is covered end to end with its environment
  * (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is preloaded in parallel
@@ -81,6 +82,16 @@ describe('fetchPluginStamp', () => {
 		assert.equal(
 			fetchMock.mock.calls[0].arguments[0],
 			`http://studio.test${buildFileUrl({ ...source, file: 'index.js.stamp.json' })}`
+		);
+	});
+
+	it('asks for the same stamp whatever spelling of the file path the builder has (#9680, review)', async () => {
+		const fetchMock = respondWith(() => Response.json(stamp));
+		const source = { ...entry(), file: 'nested/index.js/' };
+		await fetchPluginStamp(source);
+		assert.equal(
+			fetchMock.mock.calls[0].arguments[0],
+			`http://studio.test${buildFileUrl({ ...source, file: 'nested/index.js' })}.stamp.json`
 		);
 	});
 
@@ -236,6 +247,62 @@ describe('fetchPluginStamp', () => {
 		assert.equal(fetchMock.mock.callCount(), 1);
 	});
 
+	// A failure that says nothing about the file must not leave the plugin unknown until the page reloads, while a
+	// manifest that does not exist stays cached (Studio answers 404 or 500 for it). A network error and a timeout are
+	// covered above (#9661 review L2).
+	it('asks again after a failure that is not about the file: a body that fails to arrive, or a 429, 502, 503 or 504', async () => {
+		for (const failure of [
+			// The answer arrives and its body fails on the way (#9680 review): the body read rejects with a TypeError.
+			() => new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) })),
+			...[429, 502, 503, 504].map((status) => () => new Response('', { status }))
+		]) {
+			let answer: () => Response | Promise<Response> = failure;
+			const fetchMock = respondWith(() => answer());
+			const source = entry();
+			assert.equal(await fetchPluginStamp(source), undefined);
+			answer = () => Response.json(stamp);
+			assert.deepEqual(await fetchPluginStamp(source), stamp);
+			assert.equal(fetchMock.mock.callCount(), 2);
+			mock.restoreAll();
+		}
+	});
+
+	it('keeps a body that arrived but is not JSON cached: the file answered', async () => {
+		const fetchMock = respondWith(() => new Response('<html>', { status: 200 }));
+		const source = entry();
+		assert.equal(await fetchPluginStamp(source), undefined);
+		assert.equal(await fetchPluginStamp(source), undefined);
+		assert.equal(fetchMock.mock.callCount(), 1);
+	});
+
+	it('keeps a manifest that is missing (404 or 500) cached, and shares one request between concurrent callers', async () => {
+		for (const status of [404, 500]) {
+			const fetchMock = respondWith(() => new Response('', { status }));
+			const source = entry();
+			await Promise.all([fetchPluginStamp(source), fetchPluginStamp(source)]);
+			await fetchPluginStamp(source);
+			assert.equal(fetchMock.mock.callCount(), 1, String(status));
+			mock.restoreAll();
+		}
+	});
+
+	it('does not let an older request that fails evict the lookup that replaced it', async () => {
+		let failOld: () => void = () => {};
+		let calls = 0;
+		const fetchMock = mock.method(globalThis, 'fetch', async () => {
+			if (calls++ > 0) return Response.json(stamp);
+			return new Promise<Response>((_resolve, reject) => (failOld = () => reject(new TypeError('Failed to fetch'))));
+		});
+		const source = entry();
+		const old = fetchPluginStamp(source);
+		forgetPluginStamps();
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		failOld();
+		assert.equal(await old, undefined);
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		assert.equal(fetchMock.mock.callCount(), 2, 'the newer answer is still cached');
+	});
+
 	// A reinstall serves a new build at the same entry path; Plugin Management forgets the manifests after it, so the
 	// new build's version is shown instead of the previous installation's.
 	it('asks again after forgetPluginStamps, returning the new manifest', async () => {
@@ -381,6 +448,23 @@ describe('importPlugin', () => {
 		assert.equal(importModule.mock.calls[0].arguments[0], links[0].href, 'the preloaded URL is the imported one');
 		assert.equal(loadLegacyGlobal.mock.callCount(), 0, 'a stamped plugin does not need the legacy global');
 		assert.ok(plugins.has(plugin.id));
+	});
+
+	it('imports the file it preloaded when the caller changes the builder meanwhile (#9680, review)', async () => {
+		const manifest = deferred<Response>();
+		const plugin = descriptor(build);
+		const { importModule } = setUp({
+			legacyGlobalLoaded: false,
+			manifest: manifest.promise,
+			module: { default: plugin }
+		});
+		const source = entry();
+		const loading = importPlugin(source);
+		source.file = 'other.js';
+		manifest.resolve(Response.json(stamp));
+		await loading;
+		assert.equal(importModule.mock.calls[0].arguments[0], links[0].href);
+		assert.match(links[0].href as string, /index\.js$/);
 	});
 
 	describe('picks the descriptor Studio has always read: `plugin`, else the default export', () => {

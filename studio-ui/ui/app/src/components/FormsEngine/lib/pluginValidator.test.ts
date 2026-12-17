@@ -16,7 +16,8 @@
 
 /**
  * Plugin validators are called as (value, ctx) and return { valid, messages }. They may be async.
- * The context has exactly field, signal, siteId and getValue, with no host internals. A result that is not
+ * The context has exactly field, signal, siteId, getValue and item (the form item's frozen path, pathInSite and mode,
+ * B16), with no host internals. A result that is not
  * { valid: true } is invalid, and a malformed one is reported. Required stays host-owned and runs first.
  * The validation atom supplies the signal, and getValue reads the open form's current values.
  */
@@ -63,6 +64,28 @@ function assertFallback(result: { isValid: boolean; messages: unknown[] }, label
 }
 
 describe('plugin validator', () => {
+	it('gets the form item as a frozen { path, pathInSite, mode }, not the host meta', async () => {
+		// B16: a validator checking that a URL isn't already used by another item skips the item's own path, and has
+		// none to skip in create mode. It can't call the useFormItemInfo() hook, so the host passes the same snapshot.
+		let item: Record<string, unknown> | undefined;
+		const field = plugin((_value, ctx) => {
+			item = { ...ctx.item };
+			assert.equal(Object.isFrozen(ctx.item), true);
+			return { valid: true };
+		});
+		const editMeta = {
+			siteId: 'editorial',
+			itemMeta: { path: '/site/website/articles/a.xml', pathInSite: '/', mode: 'edit', contentXml: '<page/>' }
+		};
+		await validateFieldValue(field, 'abc', editMeta as never);
+		assert.deepEqual(item, { path: '/site/website/articles/a.xml', pathInSite: '/articles/', mode: 'edit' });
+		await validateFieldValue(field, 'abc', {
+			siteId: 'editorial',
+			itemMeta: { path: null, pathInSite: '/site/website/articles', mode: 'create' }
+		} as never);
+		assert.deepEqual(item, { path: undefined, pathInSite: '/articles/', mode: 'create' });
+	});
+
 	it('is called with (value, ctx) and the context has only the public members', async () => {
 		const calls: unknown[][] = [];
 		const field = plugin((...args) => {
@@ -76,7 +99,7 @@ describe('plugin validator', () => {
 		assert.equal(calls[0].length, 2);
 		assert.equal(calls[0][0], 'abc');
 		const ctx = calls[0][1] as Record<string, unknown>;
-		assert.deepEqual(Object.keys(ctx).sort(), ['field', 'getValue', 'signal', 'siteId']);
+		assert.deepEqual(Object.keys(ctx).sort(), ['field', 'getValue', 'item', 'signal', 'siteId']);
 		assert.equal(ctx.field, field);
 		assert.equal(ctx.siteId, 'editorial');
 		assert.ok(ctx.signal instanceof AbortSignal);

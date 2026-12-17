@@ -68,6 +68,26 @@ function loadedCacheKey(url: string, controlType: string): string {
 	return `${url}::${controlType}`;
 }
 
+/**
+ * Control types whose render-time load failed, by plugin URL: the entries of {@link loadedControlPluginCache} that hold
+ * the load-error placeholder because the import failed (not because the plugin lacks the contribution, which a retry
+ * can't change). A failed result stays cached until the next form load asks for the plugin again, see
+ * {@link forgetFailedControlPluginLoads}.
+ */
+const failedLoadedControlTypes = new Map<string, Set<string>>();
+
+/**
+ * Drops the load-error results of a plugin so the next render of its controls imports it again. Forms Engine calls
+ * {@link preloadControlPluginsForFields} for every form it opens, so that is where a failed plugin is given another
+ * chance (a fixed or reinstalled file, a server that was down), instead of when React happens to render a control again.
+ */
+function forgetFailedControlPluginLoads(url: string): void {
+	failedLoadedControlTypes
+		.get(url)
+		?.forEach((controlType) => loadedControlPluginCache.delete(loadedCacheKey(url, controlType)));
+	failedLoadedControlTypes.delete(url);
+}
+
 function toFieldList(
 	fields: LookupTable<ContentTypeField> | ContentTypeField[] | undefined | null
 ): ContentTypeField[] {
@@ -252,6 +272,8 @@ export function preloadControlPluginsForFields(
 				id: plugin.pluginId
 			};
 			const url = pluginLocatorKey(siteId, plugin);
+			// A form is loading: a control that failed to load for an earlier form is tried again (see loadControlPluginModule).
+			forgetFailedControlPluginLoads(url);
 			let loading = controlPluginCache.get(url);
 			if (!loading) {
 				loading = importPlugin(builder).catch((reason) => {
@@ -410,7 +432,11 @@ export function toLoadedControlPlugin(
  * `descriptor.controls`), then looks up the contribution by control type.
  * Cached by plugin file URL so one bundle can contribute multiple controls.
  * The final {@link LoadedControlPlugin} promise is also cached by URL + control type
- * so Suspense/`use` sees a stable promise across renders.
+ * so Suspense/`use` sees a stable promise across renders. That includes a failed load, whose result is the load-error
+ * placeholder: it stays cached until the next form load (see {@link forgetFailedControlPluginLoads}). Evicting it as
+ * soon as the import fails, as this function used to, hands `use` a new promise on every render, and when each new
+ * attempt takes a network request (the plugin manifest, `fetchPluginStamp`, once the legacy global is lazy, #9656 W8,
+ * and a transient failure isn't cached, #9680) React suspends again and again and never settles (#9672, #9680).
  *
  * Ownership is checked against {@link PluginDescriptor.id} from the loaded bundle — never
  * against the form-definition locator `pluginId`, which is a separate identity.
@@ -441,8 +467,9 @@ export function loadControlPluginModule(
 	let loading = controlPluginCache.get(url);
 	if (!loading) {
 		loading = importPlugin(builder).catch((reason) => {
+			// The import cache drops the failure so that the next load (a form preload, a save) asks again. The
+			// loaded-result cache does not: see the doc of loadControlPluginModule.
 			controlPluginCache.delete(url);
-			loadedControlPluginCache.delete(cacheKey);
 			const kind = classifyControlPluginImportFailure(reason);
 			const pluginRef = `plugin "${plugin.name}"${plugin.pluginId ? ` (id "${plugin.pluginId}")` : ''}`;
 			// No link to a migration guide on purpose: there is no public page to point to yet (the docs are tracked
@@ -462,7 +489,10 @@ export function loadControlPluginModule(
 		.then((descriptor) =>
 			toLoadedControlPlugin(descriptor, getRegisteredControlContribution(controlType), controlType, url, errorComponent)
 		)
-		.catch((reason) => errorPlugin(errorComponent, url, classifyControlPluginImportFailure(reason)));
+		.catch((reason) => {
+			failedLoadedControlTypes.set(url, (failedLoadedControlTypes.get(url) ?? new Set()).add(controlType));
+			return errorPlugin(errorComponent, url, classifyControlPluginImportFailure(reason));
+		});
 
 	loadedControlPluginCache.set(cacheKey, result);
 	return result;

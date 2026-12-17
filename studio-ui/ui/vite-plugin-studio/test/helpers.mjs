@@ -36,7 +36,10 @@ export const markers = {
 	redux: 'FAKE_REDUX_SOURCE_MARKER',
 	rxjs: 'FAKE_RXJS_SOURCE_MARKER',
 	icons: 'FAKE_ICONS_SOURCE_MARKER',
-	studioUi: 'FAKE_STUDIO_UI_SOURCE_MARKER'
+	studioUi: 'FAKE_STUDIO_UI_SOURCE_MARKER',
+	// `@mui/material/locale`, which the contract has the preset bundle (D-58): one marker per translation.
+	localeEs: 'FAKE_LOCALE_ES_SOURCE_MARKER',
+	localeZh: 'FAKE_LOCALE_ZH_SOURCE_MARKER'
 };
 
 const fakePackages = {
@@ -46,6 +49,12 @@ const fakePackages = {
 	'@mui/material/package.json': { name: '@mui/material', main: 'index.js' },
 	'@mui/material/index.js': `export const Button = '${markers.mui}';`,
 	'@mui/material/Box/index.js': `export default '${markers.mui}';`,
+	// Shaped like MUI's: an index that re-exports one file per locale, which share a helper under `utils`. Plain data, so
+	// Rollup drops a locale nobody imports.
+	'@mui/material/locale/index.js': `export * from './esES.js'; export * from './zhCN.js';`,
+	'@mui/material/locale/esES.js': `import format from './utils/buildFormatNumber.js'; export const esES = { name: '${markers.localeEs}', format };`,
+	'@mui/material/locale/zhCN.js': `import format from './utils/buildFormatNumber.js'; export const zhCN = { name: '${markers.localeZh}', format };`,
+	'@mui/material/locale/utils/buildFormatNumber.js': `export default (value) => String(value);`,
 	'react-intl/package.json': { name: 'react-intl', main: 'index.js' },
 	'react-intl/index.js': `export const useIntl = () => '${markers.intl}';`,
 	'react-redux/package.json': { name: 'react-redux', main: 'index.js' },
@@ -66,6 +75,9 @@ const fakePackages = {
 		exports: { './*': './*.js' }
 	},
 	'@craftercms/studio-ui/services/content.js': `export const fetchAll = '${markers.studioUi}'; export const other = 1;`,
+	'@craftercms/studio-ui/services/contentApi.js': `export const fetchAll = '${markers.studioUi}';`,
+	'@craftercms/studio-ui/components/Panel.js': `export default '${markers.studioUi}'; export const Panel = '${markers.studioUi}'; export const PanelHelper = '${markers.studioUi}';`,
+	'@craftercms/studio-ui/components/Nested/Nested.js': `export default '${markers.studioUi}'; export const Nested = '${markers.studioUi}';`,
 	'@craftercms/studio-ui/hooks/useActiveSiteId.js': `export default '${markers.studioUi}';`,
 	'@craftercms/studio-ui/utils/definePlugin.js': `export const definePlugin = (descriptor) => descriptor;`,
 	'left-pad/package.json': { name: 'left-pad', main: 'index.js' },

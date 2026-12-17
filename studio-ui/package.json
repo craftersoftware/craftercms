@@ -89,6 +89,7 @@
 		"bom:remove": "rimraf ./target/bom.json ./ui/**/target",
 		"release:npm": "node scripts/npm-release.mjs",
 		"test:npm-release": "node --test scripts/npm-release.test.mjs",
+		"check:plugin-contract": "yarn workspace @craftercms/studio-ui test:plugin-contract",
 		"check:plugin-preset": "yarn test:vite-plugin-studio && yarn test:npm-release && yarn workspace @craftercms/studio-ui test:plugin-shared-libraries"
 	},
 	"devDependencies": {

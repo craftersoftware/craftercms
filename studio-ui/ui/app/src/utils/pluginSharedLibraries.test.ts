@@ -21,17 +21,19 @@
  * found when react-intl and react-redux, which Studio provides, were bundled into craftercms/authoring-ui-plugin-examples#7).
  * This test is what keeps the two from drifting apart.
  *
- * What Studio provides today is `craftercms.libs` (`env/craftercms.ts`), the 4.x plugin global. The `craftercms.modules`
- * registry that the preset's output reads is created by the contract and registry change of the same ticket (spec W4),
- * which is not part of this branch. Until it lands, the specifiers only that registry will provide are listed in
- * `registryOnly` below, and the change that adds the registry has to replace this file's source of truth with the
- * registry itself (`modules.has(specifier)` for every `sharedLibraries` entry) and empty `registryOnly`. The test fails
- * when an entry of `registryOnly` is already provided by `craftercms.libs`, so the list can't go stale quietly.
+ * What the preset's output reads is the `craftercms.modules` registry (`env/modules.ts`, spec W4), so that registry is
+ * the source of truth for "Studio provides it", for each library and for each runtime subpath of a library the preset
+ * shares with its subpaths (`@emotion/styled/base`). `craftercms.libs` (`env/craftercms.ts`) is the 4.x plugin global: every
+ * library it holds must also be shared by the preset, or be listed below as bundled on purpose.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import '../../test/registerTsLoader.mjs';
+// The registry's `utils/dialogs` reaches the Redux store, which reads `window` when it loads.
+import '../../test/stringListDomSetup.mjs';
 // @ts-expect-error: plain JavaScript of the preset package, without types.
 import { defaultShared, sharedLibraries } from '../../../vite-plugin-studio/src/shared.mjs';
 
@@ -48,19 +50,23 @@ function legacyLibSpecifiers(): Set<string> {
 	return specifiers;
 }
 
-// Provided only by the `craftercms.modules` registry (spec W4), not by `craftercms.libs`.
-const registryOnly = new Set([
-	'react/jsx-dev-runtime',
-	'@mui/system',
-	'@mui/utils',
-	'@emotion/react',
-	'@emotion/styled',
-	'@emotion/css',
-	'@emotion/cache'
-]);
 // In `craftercms.libs` for 4.x plugins, and deliberately not shared: Studio's global only has `createAction` of it,
 // so a plugin using `createSlice` has to bundle its own.
 const providedButBundled = new Set(['@reduxjs/toolkit']);
+
+// Subpaths of shared packages that are not runtime modules a plugin imports: Babel macros (replaced at build time),
+// Emotion's internal `_isolated-hnrs`, type-only entries, and `rxjs/testing`, test code kept out of Studio's startup
+// bundle (a plugin that imports it fails at load, naming it).
+const notRuntimeModules = new Set([
+	'@emotion/react/macro',
+	'@emotion/react/_isolated-hnrs',
+	'@emotion/react/types/css-prop',
+	'@emotion/styled/macro',
+	'@emotion/css/macro',
+	'rxjs/testing'
+]);
+
+const { modules } = await import('../env/modules.ts');
 
 const matchesPreset = (specifier: string) => defaultShared.some((matcher: RegExp) => matcher.test(specifier));
 
@@ -74,20 +80,24 @@ describe('the preset shared library list and what Studio provides', () => {
 		assert.ok(!legacy.has('React'), 'namespace names are not specifiers');
 	});
 
-	it('is provided by Studio: every shared library is in craftercms.libs or listed as registry-only', () => {
+	it('is provided by Studio: the registry has every shared library', () => {
 		for (const { specifier } of sharedLibraries as Array<{ specifier: string }>) {
-			assert.ok(
-				legacy.has(specifier) || registryOnly.has(specifier),
-				`${specifier} is on the preset's shared list but Studio provides it nowhere`
-			);
+			assert.ok(modules.has(specifier), `${specifier} is on the preset's shared list but craftercms.modules lacks it`);
 		}
 	});
 
-	it('keeps registryOnly honest: only shared libraries, and none that craftercms.libs already provides', () => {
-		const shared = new Set((sharedLibraries as Array<{ specifier: string }>).map(({ specifier }) => specifier));
-		for (const specifier of registryOnly) {
-			assert.ok(shared.has(specifier), `${specifier} is not on the preset's shared list`);
-			assert.ok(!legacy.has(specifier), `${specifier} is in craftercms.libs now: remove it from registryOnly`);
+	it('is provided by Studio: the registry has every runtime subpath the preset shares', () => {
+		// The subpaths in each shared package's `exports`. MUI's are answered from its barrel (env/modules.test.ts checks
+		// them file by file), so they are left out here.
+		const require = createRequire(import.meta.url);
+		for (const { specifier, subpaths } of sharedLibraries as Array<{ specifier: string; subpaths?: boolean }>) {
+			if (!subpaths || specifier.startsWith('@mui/')) continue;
+			const exportsMap = require(`${specifier}/package.json`).exports as Record<string, unknown>;
+			for (const key of Object.keys(exportsMap).filter((key) => /^\.\/[^*]+$/.test(key) && key !== './package.json')) {
+				const subpath = `${specifier}/${key.slice(2)}`;
+				if (notRuntimeModules.has(subpath)) continue;
+				assert.ok(modules.has(subpath), `the preset shares ${subpath} but craftercms.modules lacks it`);
+			}
 		}
 	});
 

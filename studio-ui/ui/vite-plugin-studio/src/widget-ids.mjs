@@ -31,14 +31,19 @@
  * the build on it could fail a correct plugin (or pass a wrong one) under `widgetIdPrefix: 'error'`.
  */
 
+import { lexicalNames, varNames } from './importers.mjs';
+
 const MAX_HOPS = 8;
 
 const nameOf = (node) => (node.type === 'Identifier' ? node.name : String(node.value));
 
 /**
- * `descriptorId` is the descriptor's `id` when it is a string the build can read (a literal not overridden by a later
- * spread or computed key), else `null`, and the caller checks against the YAML id alone.
- * @typedef {{ status: 'ids', ids: string[], descriptorId: string | null } | { status: 'unknown' } | { status: 'none' }} WidgetIdsResult
+ * `descriptorId` is the descriptor's `id` when it is a string the build can read (a literal, or a top-level `const`
+ * holding one, not overridden by a later spread or computed key), else `null`. `null` means two different things,
+ * told apart by `idUnreadable` (#9655, spec W15): the author left the id out (the runtime fills in the YAML id, so
+ * the widgets are checked against the YAML id alone), or wrote one the build can't read, which may well be the prefix
+ * the widgets carry, so the caller must not reject them for not matching the YAML id.
+ * @typedef {{ status: 'ids', ids: string[], descriptorId: string | null, idUnreadable: boolean } | { status: 'unknown' } | { status: 'none' }} WidgetIdsResult
  */
 const unknown = { status: 'unknown' };
 const none = { status: 'none' };
@@ -59,7 +64,7 @@ export async function findWidgetIds(context, moduleId, codeOf, exportName = 'def
 		let descriptor = await exportedValue(context, moduleId, exportName, codeOf, 0);
 		// Studio loads the default export when `plugin` is null or undefined (`export const plugin = null;`), and the
 		// runtime stamps that one, so the build checks it too. A default that is nullish has no descriptor at all.
-		if (descriptor === nullish && exportName === 'plugin') {
+		if ((descriptor === nullish || descriptor === ambiguous) && exportName === 'plugin') {
 			descriptor = await exportedValue(context, moduleId, 'default', codeOf, 0);
 		}
 		if (descriptor === nullish) return none;
@@ -102,10 +107,17 @@ async function moduleOf(context, moduleId, codeOf) {
 // lets the next `export *` supply it.
 const notExported = { status: 'not-exported' };
 
+// What `resolveExport` returns for a name that two `export *` declarations supply with different bindings. ES leaves
+// such a name out of the module's exports (it is ambiguous), so it is provably NOT exported, unlike `unknown`, where
+// the source just can't be read. The entry then has no `plugin`, and Studio loads the default export instead (#9680,
+// review): `findWidgetIds` checks that one.
+const ambiguous = { status: 'ambiguous' };
+
 // The expression a module exports as `name`, followed through re-exports and imports of other plugin modules. A name the
 // module doesn't export is `unknown`, like any value the build can't tell.
 async function exportedValue(context, moduleId, name, codeOf, hops) {
-	const binding = await resolveExport(context, moduleId, name, codeOf, hops);
+	const binding = await resolveExport(context, moduleId, name, codeOf, hops, new Set());
+	if (binding === ambiguous) return ambiguous;
 	if (binding === notExported || binding === unknown) return unknown;
 	const expression = binding.declaration ?? { type: 'Identifier', name: binding.local };
 	return valueOf(context, binding.module, expression, codeOf, binding.hops);
@@ -116,12 +128,21 @@ async function exportedValue(context, moduleId, name, codeOf, hops) {
  * declares or imports `a`, and through `export *` (see `resolveThroughStars`). Kept apart from the value the binding
  * holds so that two stars leading to one binding can be told from two stars leading to two (D-55 follows `export *` as
  * ES does, and ES only calls the second case ambiguous).
+ *
+ * `resolving` holds the `(module, name)` lookups that led here, as ES's ResolveExport does with its resolve set: asking
+ * again for one of them is a circular import request, which supplies no binding (`notExported`) instead of being
+ * followed until `MAX_HOPS`, so that the other `export *` of the module still gets its turn (an entry that stars
+ * both a barrel that stars it back and the module with the descriptor). It is the chain of one lookup, not a set
+ * shared by all of them: two barrels reaching one module by different routes are not a cycle.
  * @returns {Promise<{ module: object, hops: number, declaration: object } | { module: object, hops: number, local: string }
  * | typeof notExported | typeof unknown>} `declaration` for `export default <expression>`, `local` for a name the
  * module declares or imports
  */
-async function resolveExport(context, moduleId, name, codeOf, hops) {
+async function resolveExport(context, moduleId, name, codeOf, hops, resolving) {
 	if (hops > MAX_HOPS) return unknown;
+	const key = `${moduleId}\0${name}`;
+	if (resolving.has(key)) return notExported;
+	const chain = new Set(resolving).add(key);
 	const module = await moduleOf(context, moduleId, codeOf);
 	if (!module) return unknown;
 	for (const node of module.body) {
@@ -138,13 +159,14 @@ async function resolveExport(context, moduleId, name, codeOf, hops) {
 				await context.load({ id: resolved.id });
 				// A re-export of a name the other module doesn't export is an error ES reports at link time; the build
 				// can't tell more than `unknown` about it.
-				const binding = await resolveExport(context, resolved.id, local, codeOf, hops + 1);
-				return binding === notExported ? unknown : binding;
+				const binding = await resolveExport(context, resolved.id, local, codeOf, hops + 1, chain);
+				// A re-export of a missing or ambiguous name is a link error, which the build can't tell more about.
+				return binding === notExported || binding === ambiguous ? unknown : binding;
 			}
 			if (node.declaration?.declarations?.some((item) => item.id.name === name)) return { module, hops, local: name };
 		}
 	}
-	return resolveThroughStars(context, module, name, codeOf, hops);
+	return resolveThroughStars(context, module, name, codeOf, hops, chain);
 }
 
 // A name the module doesn't declare itself may come from one of its `export * from` declarations, as in ES: a module's
@@ -153,7 +175,7 @@ async function resolveExport(context, moduleId, name, codeOf, hops) {
 // re-exporting one `plugin`), which ES resolves to that binding. The entry the preset stamps is often only a barrel of
 // this kind (`export * from './plugin.js'`); without this, the widget ids of its `plugin` export would go unchecked, and
 // a `plugin` that is `null` there would not hand the check over to the default export Studio then loads.
-async function resolveThroughStars(context, module, name, codeOf, hops) {
+async function resolveThroughStars(context, module, name, codeOf, hops, resolving) {
 	if (name === 'default') return notExported;
 	let found = notExported;
 	for (const node of module.body) {
@@ -163,14 +185,59 @@ async function resolveThroughStars(context, module, name, codeOf, hops) {
 		// can read; counting it would also make every name look ambiguous.
 		if (!resolved || resolved.external || resolved.id.startsWith('\0')) continue;
 		await context.load({ id: resolved.id });
-		const binding = await resolveExport(context, resolved.id, name, codeOf, hops + 1);
+		const binding = await resolveExport(context, resolved.id, name, codeOf, hops + 1, resolving);
 		if (binding === notExported) continue;
 		// A star whose binding can't be told may or may not be the one the others lead to.
 		if (binding === unknown) return unknown;
+		if (binding === ambiguous) return ambiguous;
 		if (found === notExported) found = binding;
-		else if (bindingKey(found) !== bindingKey(binding)) return unknown;
+		else if (bindingKey(found) !== bindingKey(binding)) {
+			// The two keys may still be one binding: a barrel that imports `plugin` and exports it (`import { plugin }
+			// from './d.js'; export { plugin };`) names it by its own local, the other barrel by the module that
+			// declares it. Compare where each ends up, as ES does when it resolves an import to its binding.
+			const [first, second] = await Promise.all([
+				definingBinding(context, found, codeOf, hops + 1),
+				definingBinding(context, binding, codeOf, hops + 1)
+			]);
+			if (bindingKey(first) !== bindingKey(second)) return ambiguous;
+		}
 	}
 	return found;
+}
+
+/**
+ * The binding a local name of a module stands for once its imports are followed: `binding` itself when it is declared
+ * there (or is an import the build can't follow: external, a namespace), else what the imported module exports under the
+ * imported name, as far as the chain of imports goes.
+ */
+async function definingBinding(context, binding, codeOf, hops) {
+	if (hops > MAX_HOPS || !binding.local) return binding;
+	const imported = importBinding(binding.module, binding.local);
+	if (!imported) return binding;
+	const resolved = await context.resolve(imported.source, binding.module.id);
+	if (!resolved || resolved.external) return binding;
+	await context.load({ id: resolved.id });
+	const target = await resolveExport(context, resolved.id, imported.imported, codeOf, hops + 1, new Set());
+	if (target === notExported || target === unknown || target === ambiguous) return binding;
+	return definingBinding(context, target, codeOf, hops + 1);
+}
+
+/**
+ * How a module imports a local name: `{ source, imported }` (the imported name is `default` for a default import), or
+ * `null` for a namespace import, which is not one binding of the other module, and `undefined` when the name is not
+ * imported.
+ */
+function importBinding(module, name) {
+	for (const statement of module.body) {
+		if (statement.type !== 'ImportDeclaration') continue;
+		const specifier = statement.specifiers.find((item) => item.local.name === name);
+		if (specifier?.type === 'ImportDefaultSpecifier') return { source: statement.source.value, imported: 'default' };
+		if (specifier?.type === 'ImportSpecifier') {
+			return { source: statement.source.value, imported: nameOf(specifier.imported) };
+		}
+		if (specifier) return null;
+	}
+	return undefined;
 }
 
 // Which binding `resolveExport` found: its module and local name, or the position of an `export default` expression
@@ -218,19 +285,14 @@ async function valueOf(context, module, node, codeOf, hops) {
 					const declarator = declaration.declarations.find((item) => item.id.name === node.name);
 					if (declarator) return bindingValue(context, module, declarator, codeOf, hops);
 				}
-				if (statement.type === 'ImportDeclaration') {
-					const specifier = statement.specifiers.find((item) => item.local.name === node.name);
-					if (specifier?.type === 'ImportDefaultSpecifier') {
-						return followImport(context, module.id, statement.source.value, 'default', codeOf, hops);
-					}
-					if (specifier?.type === 'ImportSpecifier') {
-						return followImport(context, module.id, statement.source.value, nameOf(specifier.imported), codeOf, hops);
-					}
-					if (specifier) return unknown;
-				}
+			}
+			{
+				const imported = importBinding(module, node.name);
+				if (imported) return followImport(context, module.id, imported.source, imported.imported, codeOf, hops);
+				if (imported === null) return unknown;
 			}
 			// `undefined` is a global, so a module that declares or imports its own `undefined` has returned above.
-			return node.name === 'undefined' ? nullish : unknown;
+			return node.name === 'undefined' && !declaresName(module, 'undefined') ? nullish : unknown;
 		default:
 			return unknown;
 	}
@@ -238,7 +300,9 @@ async function valueOf(context, module, node, codeOf, hops) {
 
 // The root object of a member chain: `a` for `a.b[c].d`, the node itself when it is not a member expression.
 function rootOf(node) {
-	while (node?.type === 'MemberExpression') node = node.object;
+	// `widgets?.Panel` is a ChainExpression around the member: a write through it (`delete widgets?.Panel`) is a write
+	// to `widgets` too (#9680, review).
+	while (node?.type === 'MemberExpression' || node?.type === 'ChainExpression') node = node.object ?? node.expression;
 	return node;
 }
 
@@ -302,8 +366,32 @@ const DEFINE_PLUGIN = /^@craftercms\/studio-ui\/utils\/definePlugin(\.js)?$/;
 const OBJECT_IDENTITIES = new Set(['freeze', 'seal', 'preventExtensions']);
 
 /**
+ * Whether the module itself declares `name` at its top level: an import, or a `var`, `let`, `const`, function or class,
+ * exported or not. What the module calls `Object` or `undefined` is then its own, not the global one. Only the top level
+ * is looked at: the descriptor is read from top-level declarations and the arguments of calls made there, and a function
+ * is never read into (see `valueOf`), so a local of one cannot be what such a name refers to.
+ */
+function declaresName(module, name) {
+	const statements = module.body.map((statement) =>
+		/^Export(Named|Default)Declaration$/.test(statement.type) && statement.declaration
+			? statement.declaration
+			: statement
+	);
+	return (
+		module.body.some(
+			(statement) =>
+				statement.type === 'ImportDeclaration' && statement.specifiers.some((item) => item.local.name === name)
+		) ||
+		lexicalNames(statements).includes(name) ||
+		statements.reduce((names, statement) => varNames(statement, names), []).includes(name)
+	);
+}
+
+/**
  * Whether a callee returns the object it is given: `definePlugin` imported from `@craftercms/studio-ui` (named or
- * default, under any local name), or `Object.freeze`, `Object.seal` and `Object.preventExtensions` (D-43).
+ * default, under any local name), or `Object.freeze`, `Object.seal` and `Object.preventExtensions` (D-43) of the
+ * built-in `Object`: a module that declares or imports its own `Object` has a `freeze` of its own, which may return
+ * another object, so the call can't be read (the same rule as for any other factory of the plugin's).
  */
 function returnsItsArgument(module, callee) {
 	if (callee.type === 'MemberExpression') {
@@ -311,7 +399,8 @@ function returnsItsArgument(module, callee) {
 			!callee.computed &&
 			callee.object.type === 'Identifier' &&
 			callee.object.name === 'Object' &&
-			OBJECT_IDENTITIES.has(callee.property.name)
+			OBJECT_IDENTITIES.has(callee.property.name) &&
+			!declaresName(module, 'Object')
 		);
 	}
 	if (callee.type !== 'Identifier') return false;
@@ -347,25 +436,51 @@ const isIdKey = (property) => property.type === 'Property' && !property.computed
 // one anywhere) can't be told.
 const mayOverride = (property) => property.type !== 'Property' || property.computed;
 
-// The descriptor's `id` as written: a string literal, or a template without expressions; `null` when it is anything
-// else (a constant, a call), when a later spread or computed key may replace it, or when the author left it out.
-function descriptorIdOf(properties) {
+// A string the module writes down: a string literal, a template without expressions, or a top-level `const` holding
+// one (a `const` is never written to, so its initializer is its value; `let` and `var` are not followed). `undefined`
+// for anything else (a call, an import, a computed value).
+function stringOf(module, node, depth = 0) {
+	if (!node || depth > MAX_HOPS) return undefined;
+	if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : undefined;
+	if (node.type === 'TemplateLiteral')
+		return node.expressions.length ? undefined : (node.quasis[0].value.cooked ?? undefined);
+	if (node.type !== 'Identifier') return undefined;
+	for (const statement of module.body) {
+		const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+		if (declaration?.type !== 'VariableDeclaration') continue;
+		const declarator = declaration.declarations.find((item) => item.id.name === node.name);
+		if (declarator) return declaration.kind === 'const' ? stringOf(module, declarator.init, depth + 1) : undefined;
+	}
+	return undefined;
+}
+
+// The descriptor's `id` as written, see `WidgetIdsResult`: `id` is a string the build can read (not an empty one, which
+// the runtime fills in like a missing one), `readable` is false when the author wrote something else (a call, an import,
+// a value a spread or computed key may supply or replace). An id the author left out, or set to `null`, with no spread or
+// computed key that could supply one, is readable and `null`: the runtime fills in the YAML id, which is what the
+// widgets are then checked against.
+function descriptorIdOf(module, properties) {
 	const index = properties.findLastIndex(isIdKey);
-	if (index === -1 || properties.slice(index + 1).some(mayOverride)) return null;
+	// A spread or a computed key (`...{ id: 'x' }`, `['id']: 'x'`) may supply the `id` the descriptor doesn't write as a
+	// key, or replace the one it does, so with one in the way the id can't be told. Widgets with the YAML prefix are still
+	// accepted then (checkWidgetIds), and ones without it are reported as unchecked, not as foreign (#9680, review).
+	if (properties.slice(Math.max(index, 0)).some(mayOverride)) return { id: null, readable: false };
+	if (index === -1) return { id: null, readable: true };
 	const value = properties[index].value;
-	if (value.type === 'Literal' && typeof value.value === 'string') return value.value || null;
-	if (value.type === 'TemplateLiteral' && !value.expressions.length) return value.quasis[0].value.cooked || null;
-	return null;
+	const id = stringOf(module, value);
+	if (id !== undefined) return { id: id || null, readable: true };
+	return { id: null, readable: value.type === 'Literal' && value.value === null };
 }
 
 async function widgetIdsOf(descriptor) {
 	const properties = descriptor.node.properties;
-	const descriptorId = descriptorIdOf(properties);
+	const { id: descriptorId, readable } = descriptorIdOf(descriptor.module, properties);
+	const idUnreadable = !readable;
 	// The last `widgets` wins, as at runtime. A spread or a computed key after it (or anywhere, when there is none) may
 	// set `widgets` itself, so the ids are unknown then.
 	const index = properties.findLastIndex(isWidgetsKey);
 	if (properties.slice(index + 1).some(mayOverride)) return unknown;
-	if (index === -1) return { status: 'ids', ids: [], descriptorId };
+	if (index === -1) return { status: 'ids', ids: [], descriptorId, idUnreadable };
 	const map = await descriptor.resolve(properties[index].value);
 	if (map === none || map === unknown || map === nullish) return unknown;
 	const ids = [];
@@ -374,5 +489,5 @@ async function widgetIdsOf(descriptor) {
 		if (!setsPrototype(property)) ids.push(nameOf(property.key));
 	}
 	// A key written twice is one widget.
-	return { status: 'ids', ids: [...new Set(ids)], descriptorId };
+	return { status: 'ids', ids: [...new Set(ids)], descriptorId, idUnreadable };
 }

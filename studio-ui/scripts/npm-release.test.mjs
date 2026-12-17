@@ -15,17 +15,20 @@
  */
 
 /**
- * Tests for the pure parts of `npm-release.mjs`: semver precedence, the dist-tag rule (D-46) and the repository check
- * that npm provenance needs. The first two decide
+ * Tests for the pure parts of `npm-release.mjs`: semver precedence, the dist-tag rule (D-46), the repository check
+ * that npm provenance needs and the check that a built manifest's `main` file exists. The first two decide
  * whether a release moves `latest`, so a wrong answer publishes under the wrong tag; the rest of the script (npm,
  * git, Yarn calls) is exercised by its dry run. Run with `node --test scripts/npm-release.test.mjs` from `studio-ui/`.
  */
 
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compareVersions, distTagFor, repositoryError } from './npm-release.mjs';
+import { compareVersions, distTagFor, missingMainFile, repositoryError } from './npm-release.mjs';
 
 test('compareVersions orders by semver precedence, prereleases before their release', () => {
 	const ordered = [
@@ -83,6 +86,27 @@ test('repositoryError accepts the monorepo as npm writes it, and nothing else', 
 		undefined
 	])
 		assert.match(repositoryError({ repository }), /expected https:\/\/github\.com\/craftersoftware\/craftercms/);
+});
+
+// `--skip-build` reuses what is on disk: uppy's `lib/index.js` is generated and git-ignored, so a package.json beside no
+// build output must not pass (#9655).
+test('missingMainFile names a main entry the build did not produce, resolving it as Node does', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'npm-release-main-'));
+	try {
+		assert.equal(missingMainFile({ main: 'lib/index.js' }, dir), 'lib/index.js');
+		mkdirSync(join(dir, 'lib'));
+		// A folder is not the entry; its index.js is.
+		assert.equal(missingMainFile({ main: 'lib' }, dir), 'lib');
+		writeFileSync(join(dir, 'lib', 'index.js'), '');
+		assert.equal(missingMainFile({ main: 'lib/index.js' }, dir), null);
+		assert.equal(missingMainFile({ main: './lib/index' }, dir), null, 'without the extension');
+		assert.equal(missingMainFile({ main: 'lib' }, dir), null, 'a folder with an index.js');
+		assert.equal(missingMainFile({ main: 'lib/other.js' }, dir), 'lib/other.js');
+		// No `main`: nothing declared to check.
+		assert.equal(missingMainFile({}, dir), null);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 // Package names after `--` are never options: `--publish` there is an unknown package, so a caller that

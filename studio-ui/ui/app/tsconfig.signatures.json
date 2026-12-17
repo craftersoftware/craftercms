@@ -1,5 +1,7 @@
 {
 	"extends": "./tsconfig.json",
-	"include": ["src/**/*.d.ts", "src/**/*.signature.test.ts"],
+	// env/craftercmsGlobal.ts holds the `window.craftercms` global declaration (#9655, W21); env/craftercms.ts, which these
+	// files reach, assigns it, and only a program that includes the declaration knows the global.
+	"include": ["src/**/*.d.ts", "src/**/*.signature.test.ts", "src/env/craftercmsGlobal.ts"],
 	"exclude": ["src/index.npm.tsx"]
 }

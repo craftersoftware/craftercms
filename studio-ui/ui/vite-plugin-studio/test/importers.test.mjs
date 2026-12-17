@@ -100,5 +100,18 @@ describe('collectImportedNames', () => {
 	it('is incomplete when the namespace itself is passed around', () => {
 		assert.equal(namesIn(header + `export default Object.keys(content);`).complete, false);
 		assert.equal(namesIn(header + `function f(content) { return content; }\nf(1);`).complete, true);
+		// A shorthand property is a reference to the namespace, not a name.
+		assert.equal(namesIn(header + `export default { content };`).complete, false);
+	});
+
+	// `config.content` and `{ content: 1 }` are names that happen to read like the namespace, not uses of it.
+	it('does not count a property name equal to the namespace as the namespace escaping', () => {
+		const code =
+			header +
+			`const config = { content: 1, other() {} };\nclass C { content = 1; content() {} }\n` +
+			`export default [content.fetchAll, config.content, config.other];`;
+		assert.deepEqual(namesIn(code), { names: ['fetchAll'], complete: true });
+		// Together with a real escape it is still incomplete.
+		assert.equal(namesIn(code + `\nObject.keys(content);`).complete, false);
 	});
 });

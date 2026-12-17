@@ -58,11 +58,13 @@ import {
 import { evaluateRteConstraints, measureRteValue } from './rtePlainText';
 import { asArray } from '../../../utils/array';
 import { freezeForPlugin } from './pluginHooks';
+import { formItemInfoOf, type FormItemInfo } from './formItemInfo';
 import { checkFieldNamePostfix, formatPostfixList } from '../../ContentTypeManagement/fieldNamePostfix';
 
 /**
  * Everything the host knows when it validates a field. Internal: built-in validators read it through
- * {@link BuiltInValidatorContext.meta}. Plugin validators never see it, only {@link ValidatorContext}.
+ * {@link BuiltInValidatorContext.meta}. Plugin validators never see it, only {@link ValidatorContext}, whose `item` is
+ * a frozen `{ path, pathInSite, mode }` derived from `itemMeta` (lib/formItemInfo.ts, B16), not the meta itself.
  */
 export interface ValidatorMetaData {
 	siteId: string;
@@ -182,6 +184,17 @@ export interface ValidatorContext {
 	 * Reading a field makes this field validate again when that field changes.
 	 */
 	getValue(fieldId: string): unknown;
+	/**
+	 * The item the field belongs to: `path` (`undefined` while it is being created), `pathInSite` (its folder, as
+	 * `/articles/2020/6/` in both modes) and `mode` (`'create'` or `'edit'`). Read only and frozen. Inside a repeat
+	 * item or an embedded component it is the item that contains them. When the parent form validates a repeat item or
+	 * an embedded component in place (the nested runs below spread the parent's meta), that includes the parent's
+	 * `mode`; only a component opened in its own form gets that form's `mode` (`prepareEmbeddedItemForm` sets
+	 * `'edit'`). The plugin guide says so. A validator can't call `craftercms.formsEngine.controls.useFormItemInfo()`
+	 * (it is not a component), so the host passes the same snapshot here (B16; e.g. "this URL is already used by
+	 * another item" skips `item.path`, and has nothing to skip in create mode). See {@link FormItemInfo}.
+	 */
+	readonly item: FormItemInfo;
 }
 
 /**
@@ -348,7 +361,9 @@ function adaptPluginValidator(validator: Validator): BuiltInValidator {
 			field: freezeForPlugin(ctx.field),
 			signal: ctx.signal,
 			siteId: ctx.siteId,
-			getValue: ctx.getValue
+			getValue: ctx.getValue,
+			// Rebuilt from the host's meta, not copied from `ctx`: a plugin gets only the frozen public snapshot (B16).
+			item: formItemInfoOf(ctx.meta.itemMeta)
 		};
 		const pluginId = () => getRegisteredControlContribution(ctx.field.type)?.pluginId;
 		let result: ValidatorResult;
@@ -433,6 +448,7 @@ function createBuiltInContext(field: ContentTypeField, meta: ValidatorMetaData):
 		signal: meta.signal ?? new AbortController().signal,
 		siteId: meta.siteId,
 		getValue: (fieldId) => meta.getValue?.(fieldId),
+		item: formItemInfoOf(meta.itemMeta),
 		meta
 	};
 }

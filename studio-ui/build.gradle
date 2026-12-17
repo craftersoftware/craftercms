@@ -41,6 +41,9 @@ tasks.register('yarnBuild', YarnTask) {
 	dependsOn tasks.named('checkPluginPreset')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
+	// Same for the plugin contract (craftersoftware/craftercms#9655): CI runs `./gradlew build -x test`, so the contract
+	// checks must hang off the build to run there at all.
+	dependsOn tasks.named('checkPluginContract')
 	// Runs once the build output exists, so a startup module that brings moment back fails the build (see checkStartupGraph).
 	finalizedBy 'checkStartupGraph'
 	if (getPropertySafelyWithDefaults('travis', 'false').toBoolean()) {
@@ -55,6 +58,21 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 	description = 'Fails when the generated editor keyboard assets are stale against their sources'
 	dependsOn tasks.named('yarn')
 	args.set(['check:editor-keyboard'])
+}
+
+// The plugin contract checks of craftersoftware/craftercms#9655 (`yarn check:plugin-contract`), which the issue requires
+// CI to run. Plain `node --test` suites that read sources only, so they need the install but no build, and take a few
+// seconds:
+// - ui/app src/env/pluginContract.test.ts: `contractModules.generated.ts` and `contract.json` drift from the contract
+//   file (`env/pluginContract.mjs`), and each contract module exports exactly the names the contract lists;
+// - ui/app src/env/packageExports.test.ts: the npm `exports` map, resolved by Node, TypeScript, webpack, Rollup and Vite.
+// The plugin preset's own suite (ui/vite-plugin-studio test/, which covers its contract reads too) and the npm release
+// script's tests run in checkPluginPreset, so a build runs each suite once.
+tasks.register('checkPluginContract', YarnTask) {
+	group = 'verification'
+	description = 'Fails when the plugin contract, its generated outputs or the npm exports map break'
+	dependsOn tasks.named('yarn')
+	args.set(['check:plugin-contract'])
 }
 
 // Fails when a Studio UI page entry imports a barrel (checkStartupEntries.mjs reads the sources), or when moment,

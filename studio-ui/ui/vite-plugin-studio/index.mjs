@@ -44,11 +44,12 @@
  * - Nothing depends on a banner comment in the bundle: Vite 7 drops a leading comment added by `renderChunk` or
  *   `output.banner`, so the stamp can't live there.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
-import { getContractExports } from './src/contract.mjs';
-import { createBuildInfo, findPluginYaml } from './src/build-info.mjs';
+import { contractOf } from './src/contract.mjs';
+import { createBuildInfo, findPluginYaml, findStudioUi } from './src/build-info.mjs';
 import { comparePluginExports, findWidgetIds } from './src/widget-ids.mjs';
 import { defaultShared, installedExportNames, specifierOfInstalledModule, studioUiSpecifier } from './src/shared.mjs';
 
@@ -70,8 +71,11 @@ const registrySource = runtimeSourceOf('./src/registry.mjs');
 // Only script modules can be wrapped. Other entries (an `index.html` in a Vite app build, another plugin's virtual
 // entry) are left to their own plugins: Vite's HTML plugin, for one, finds its chunk by the HTML file's id.
 const scriptEntry = /^[^\0].*\.[cm]?[jt]sx?(\?.*)?$/;
-// Separates the specifier from the names in a shared module's id; `#` is not part of any specifier.
-const SEPARATOR = '#';
+// A shared module's id is the specifier and the names it must export, as JSON, so that a name with any character
+// (`format-label`, or one with `,` or `#`, which ES allows as a string export name) cannot be confused with a separator
+// (#9680, review). `sharedModuleIdOf` and `parseSharedModuleId` are the only two places that know the format.
+const sharedModuleIdOf = (specifier, names) => PREFIX + JSON.stringify([specifier, names]);
+const parseSharedModuleId = (id) => JSON.parse(id.slice(PREFIX.length));
 const identifier = /^[A-Za-z_$][\w$]*$/;
 
 const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1).join('/');
@@ -95,12 +99,37 @@ export default function studioPlugin(options = {}) {
 	if (widgetIdPrefix !== 'warn' && widgetIdPrefix !== 'error') {
 		throw new Error(`[studio] widgetIdPrefix must be 'warn' or 'error', not ${JSON.stringify(widgetIdPrefix)}.`);
 	}
-	const contractExports = options.contractExports ?? getContractExports;
-	// Outside the contract, a studio-ui import is bundled like any other dependency.
+	// Read from the installed studio-ui's contract.json at buildStart (src/contract.mjs); before that, no map.
+	let contractExports = options.contractExports ?? (() => undefined);
+	// What Studio's registry serves for a studio-ui path outside the contract, from its legacy global (`contract.json`'s
+	// `legacy`, src/contract.mjs): 'module' (services, utils) or 'component' (components); owner's decision of 14 Dec 2026.
+	let contractLegacy = options.contractLegacy ?? (() => undefined);
+	// The beta exports of a contract module (decided 15 Dec 2026, #9655; src/contract.mjs): importing one is allowed and
+	// warned about, once per export per build.
+	let contractBeta = options.contractBeta ?? (() => []);
+	// Shared-library subpaths Studio does not serve, from the same contract.json (D-56); importing one fails the build.
+	let notProvided = new Set();
+	// Shared-library subpaths that are pure data and so are bundled into the plugin instead of being read from Studio
+	// (D-58), from the same contract.json. Studio owns the list: there is no option for an author to add to it, because
+	// whether a subpath is safe to bundle depends on the library version Studio ships, and the check in generateBundle
+	// for a bundled copy of a shared library is what catches a stateful one.
+	let bundled = new Set();
+	const isBundledSubpath = (specifier) =>
+		[...bundled].some((subpath) => specifier === subpath || specifier.startsWith(`${subpath}/`));
+	// Outside the contract, a studio-ui import is bundled like any other dependency, unless Studio serves it from its
+	// legacy global. For a legacy component whether it is read from Studio depends on the names the importer uses, which
+	// `resolveId` decides (it bundles the module otherwise), so here it counts as shared.
 	const isShared = (specifier) =>
 		defaultShared.some((matcher) => matcher.test(specifier)) &&
-		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null);
+		!(studioUiSpecifier.test(specifier) && contractExports(specifier) === null && !contractLegacy(specifier));
 	const warned = new Set();
+	// A hash of the installed `contract.json` this build read. Rollup keeps each module's resolved imports in its cache and
+	// does not resolve an unchanged importer again, so after a change to the contract (a legacy path no longer listed, a
+	// beta export added) a cached importer would keep its old virtual module ids. Every module the preset transforms is
+	// stamped with the hash in its `meta`, which the cache keeps, and `shouldTransformCachedModule` makes Rollup transform
+	// and resolve again the modules stamped with another one. The state lives in the cache, not in this plugin
+	// instance, so a rebuild that reuses `cache` with a NEW instance (Rollup's JS API) notices too (#9680, review).
+	let contractHash = '';
 	let root = options.root;
 	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
 	// searched from; the installed @craftercms/studio-ui is looked up from here (see createBuildInfo).
@@ -122,7 +151,9 @@ export default function studioPlugin(options = {}) {
 		context.warn(message);
 	}
 
-	function importedNames(context, importer, specifier) {
+	// The names `importer` takes from `specifier` and whether that list is complete (not when a namespace is used as a
+	// value, or the import is dynamic or `export *`), with the contract's own names added.
+	function collectNames(context, importer, specifier) {
 		let result = { names: new Set(), complete: false };
 		try {
 			const code = importer && transformed.get(importer);
@@ -130,9 +161,29 @@ export default function studioPlugin(options = {}) {
 		} catch {
 			// Not plain JavaScript (no TypeScript or JSX plugin ran before this one): treated as incomplete below.
 		}
-		const { names, complete } = result;
+		const imported = new Set(result.names);
 		const contractNames = contractExports(specifier);
-		contractNames?.forEach((name) => names.add(name));
+		contractNames?.forEach((name) => result.names.add(name));
+		return { ...result, imported, contractNames };
+	}
+
+	// Warns, once per export per build, about each beta export of a contract module that the importer names. Only the
+	// names the plugin's code uses count: collectNames adds all of the contract's names to its result, which would warn
+	// about a beta export nobody imports. A namespace passed around hides its names, so nothing is said about it. It
+	// never fails the build: a plugin may use a beta export knowingly.
+	function warnBeta(context, importer, specifier, imported) {
+		const beta = new Set(contractBeta(specifier));
+		for (const name of [...imported].filter((name) => beta.has(name)).sort()) {
+			warnOnce(
+				context,
+				`"${name}" from "${specifier}" is beta: it is provided by Studio but may change within CrafterCMS 5.x. Check the changelog when you update Studio.`
+			);
+		}
+	}
+
+	function importedNames(context, importer, specifier) {
+		const { names, complete, imported, contractNames } = collectNames(context, importer, specifier);
+		warnBeta(context, importer, specifier, imported);
 		if (!complete && !contractNames) {
 			// The importers' names can't be told: a CommonJS module (`require('react/jsx-runtime')` becomes a namespace
 			// import used as a value), `export *`, a dynamic import or an indexed namespace. Exporting only the names found
@@ -142,9 +193,10 @@ export default function studioPlugin(options = {}) {
 			// Importers whose names are known (complete) keep the exact list: it keeps the stub small, and `@mui/material`
 			// alone has hundreds of names.
 			//
-			// `@craftercms/studio-ui` is the exception: it is never loaded in Node (see installedExportNames), and its names
-			// are to come from the contract map (src/contract.mjs). Until a path has one, a hidden name keeps the warning and
-			// the default export it always had, so a plugin that only reads the default
+			// `@craftercms/studio-ui` is the exception: it is never loaded in Node (see installedExportNames). A contract
+			// module's names come from `contract.json` (`contractNames`, so it never gets here); a shared path without them
+			// (a legacy path, or every path when the installed package has no `contract.json`) keeps the warning and the
+			// default export it always had, so a plugin that only reads the default
 			// (`React.lazy(() => import('@craftercms/studio-ui/components/...'))`) still builds instead of failing here.
 			// Every other shared library is a real npm package beside the plugin: one that can't be read (not installed
 			// where the build runs, or not loadable with `require()`) fails the build, because a bundle without its names
@@ -164,6 +216,39 @@ export default function studioPlugin(options = {}) {
 			}
 		}
 		return names;
+	}
+
+	// Whether a legacy import (a studio-ui path outside the contract that the registry serves from Studio's legacy global)
+	// is read from Studio, with the warning for either answer. A `module` (services, utils) is served whole, so it is
+	// always read from Studio: a bundled copy of a service would call a second `utils/ajax`, which has none of the auth
+	// headers Studio sets on its own, and answer 401s. A `component` is served only as `{ default, [Name] }`, `Name`
+	// being the file's name, so it is read from Studio only when the plugin takes no other name; otherwise the whole
+	// module is bundled, because a name the registry lacks would be `undefined` at runtime.
+	function legacyIsRead(context, importer, specifier, kind) {
+		// Wording of the 14 Dec 2026 decision that legacy paths are "provided but not promised" (Studio serves them from its
+		// legacy namespaces, outside the stable contract), as the README says in "Imports outside the contract". The
+		// real-plugin round-2 test (14 Dec) found this warning saying "may change or go away" while the docs said "provided
+		// but not promised"; keep the build output, the README and the migration docs on the same words.
+		const provided = `"${specifier}" is a legacy path, provided by Studio but not promised: it is not part of the stable plugin contract and may change in any release`;
+		if (kind === 'module') {
+			warnOnce(context, `${provided}; it is read from Studio, not bundled.`);
+			return true;
+		}
+		const own = specifier.split('/').pop();
+		const { names, complete } = collectNames(context, importer, specifier);
+		const others = [...names].filter((name) => name !== 'default' && name !== own);
+		if (complete && !others.length) {
+			warnOnce(context, `${provided}; it is read from Studio, not bundled.`);
+			return true;
+		}
+		const why = complete
+			? `${importer ? relative(root ?? process.cwd(), importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
+			: `the names imported from it cannot be told (a namespace used as a value, a dynamic import or "export *")`;
+		warnOnce(
+			context,
+			`${provided}, and as a component it only has its default export and "${own}"; ${why}, so the whole module is bundled into the plugin, with its own copy of what it imports. Import only the default or "${own}" to read Studio's component instead.`
+		);
+		return false;
 	}
 
 	// The module that stands in for the plugin's entry file: everything the entry exports, with the build info added to
@@ -236,16 +321,22 @@ export default function studioPlugin(options = {}) {
 	async function checkWidgetIds(context, entryId, exportName) {
 		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id), exportName);
 		const name = relative(root ?? process.cwd(), entryId);
-		if (result.status === 'unknown') {
+		const cannotCheck = (what) =>
 			warnOnce(
 				context,
-				`Cannot check the widget ids of ${name}: its descriptor or its widgets aren't written as an object literal the build can read. Make sure they start with the descriptor id or "${build.pluginId}.".`
+				`Cannot check the widget ids of ${name}: ${what} Make sure they start with the descriptor id or "${build.pluginId}.".`
 			);
+		if (result.status === 'unknown') {
+			cannotCheck(`its descriptor or its widgets aren't written as an object literal the build can read.`);
 		} else if (result.status === 'ids') {
 			// The descriptor id when the build can read it, and always the package's YAML id.
 			const prefixes = [result.descriptorId, build.pluginId].filter(Boolean).map((id) => `${id}.`);
 			const foreign = result.ids.filter((id) => !prefixes.some((prefix) => id.startsWith(prefix)));
-			if (foreign.length) foreignWidgetIds.set(name, foreign);
+			if (!foreign.length) return;
+			// An id the build can't read may be the very prefix these widgets carry, so they can't be called foreign (and
+			// `widgetIdPrefix: 'error'` must not fail the build for them): same as any other descriptor it can't read.
+			if (result.idUnreadable) cannotCheck(`its descriptor id isn't a string the build can read.`);
+			else foreignWidgetIds.set(name, foreign);
 		}
 	}
 
@@ -255,11 +346,17 @@ export default function studioPlugin(options = {}) {
 	function externalsOf(chunk) {
 		return Object.keys(chunk.modules)
 			.filter((id) => id.startsWith(PREFIX))
-			.map((id) => id.slice(PREFIX.length).split(SEPARATOR)[0]);
+			.map((id) => parseSharedModuleId(id)[0]);
 	}
 
+	// Also the entry facade Rollup writes for a second entry name that resolves to the same file (`{ a: 'src/index.js',
+	// b: 'src/index.js' }`): it re-exports from the other chunk, has no modules of its own, and is told by its facade id,
+	// so it is checked and stamped like any entry (#9680, review).
 	const isWrappedEntry = (chunk) =>
-		chunk.type === 'chunk' && chunk.isEntry && Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX));
+		chunk.type === 'chunk' &&
+		chunk.isEntry &&
+		(chunk.facadeModuleId?.startsWith(ENTRY_PREFIX) ||
+			Object.keys(chunk.modules).some((id) => id.startsWith(ENTRY_PREFIX)));
 
 	// With several entries, Rollup writes the code they share (a helper, this preset's runtime) once to a shared chunk that
 	// each entry imports by relative path (`../../_studio-runtime-<hash>.mjs`); a lazy `import()` becomes a chunk of its
@@ -335,13 +432,31 @@ export default function studioPlugin(options = {}) {
 			if (log.code === 'MODULE_LEVEL_DIRECTIVE' && /[\\/]@mui[\\/]icons-material[\\/]/.test(log.id ?? '')) return false;
 		},
 		buildStart() {
-			build = createBuildInfo(root ?? process.cwd(), (message) => this.warn(message), buildDir ?? process.cwd());
+			const warn = (message) => this.warn(message);
+			build = createBuildInfo(root ?? process.cwd(), warn, buildDir ?? process.cwd());
 			// The stamp is derived from the YAML, which no module imports: without this a watch build wouldn't notice a
 			// change to it. An unreadable one is still watched, so fixing it rebuilds (the warning above says what's wrong).
 			const yamlFile = findPluginYaml(root ?? process.cwd());
 			if (yamlFile) this.addWatchFile(yamlFile);
+			// The same studio-ui the build info describes (#9655, spec W4).
+			const contract = contractOf(findStudioUi(root ?? process.cwd(), buildDir ?? process.cwd()), warn);
+			// One read: the map, the hash and the watched file all come from the same text.
+			contractHash = createHash('sha1')
+				.update(contract.text ?? '')
+				.digest('hex');
+			// Rollup's watch mode rebuilds when the file changes. Vite's build watch ignores node_modules, so under Vite a
+			// contract change takes effect on the next rebuild (for any other reason) or a restart (#9680, review).
+			if (contract.file && contract.text !== null) this.addWatchFile(contract.file);
+			if (!options.contractExports) contractExports = contract.exportsOf;
+			if (!options.contractLegacy) contractLegacy = contract.legacyOf;
+			if (!options.contractBeta) contractBeta = contract.betaOf;
+			notProvided = contract.notProvided;
+			bundled = contract.bundled;
 			warned.clear();
 			foreignWidgetIds.clear();
+		},
+		shouldTransformCachedModule({ meta }) {
+			return meta?.studioContract !== contractHash;
 		},
 		watchChange(id, change) {
 			if (change.event === 'delete') transformed.delete(id);
@@ -353,7 +468,8 @@ export default function studioPlugin(options = {}) {
 			order: 'post',
 			handler(code, id) {
 				transformed.set(id, code);
-				return null;
+				// Same code (`map: null` keeps the source maps), stamped with the contract it was resolved against.
+				return { code, map: null, meta: { studioContract: contractHash } };
 			}
 		},
 		async resolveId(source, importer, resolveOptions) {
@@ -379,28 +495,43 @@ export default function studioPlugin(options = {}) {
 				}
 				return null;
 			}
+			// Left to the other resolvers: the plugin carries it, and Rollup keeps only the names that are used.
+			if (bundled.has(source)) return null;
+			if (notProvided.has(source)) {
+				// It can't be read from Studio (the registry would throw when the plugin loads) nor bundled (a second copy
+				// of the library's internals, which generateBundle rejects), so the build stops here, at the import.
+				this.error(
+					`Studio does not provide "${source}" to plugins (craftercms.modules), so a plugin that imports it fails to load. Import what you need from "${packageName(source)}" itself if it exports it, or write it in the plugin.`
+				);
+			}
 			if (!importer) return null;
+			// A path outside the contract that Studio serves from its legacy global (decision of 14 Dec 2026).
+			const legacyKind = contractExports(source) === null ? contractLegacy(source) : undefined;
+			if (legacyKind && !legacyIsRead(this, importer, source, legacyKind)) return null;
 			const names = [...importedNames(this, importer, source)].filter((name) => name !== 'default').sort();
-			return PREFIX + source + SEPARATOR + names.join(',');
+			return sharedModuleIdOf(source, names);
 		},
 		async load(id) {
 			if (id.startsWith(ENTRY_PREFIX)) return loadEntry(this, id.slice(ENTRY_PREFIX.length));
 			if (id === RUNTIME_ID) return runtimeSource;
 			if (id === REGISTRY_ID) return registrySource;
 			if (!id.startsWith(PREFIX)) return null;
-			const [specifier, names] = id.slice(PREFIX.length).split(SEPARATOR);
+			const [specifier, names] = parseSharedModuleId(id);
 			// Runs when the plugin file evaluates (src/registry.mjs: one registry check and error text per plugin file).
 			// Each name is read into a private binding and exported under its own name in one `export { ... as name }`:
 			// an export name never declares a local, so a name the plugin imports can't collide with the module's own
 			// bindings (`readShared`, `__module`), and a reserved word that is a legal export name (`delete`) still works.
-			const exported = names.split(',').filter((name) => identifier.test(name));
+			// A name that is not an identifier is exported as a string (`export { x as "format-label" }`, ES2022), which a
+			// plugin may import with `import { "format-label" as formatLabel }`; one that is not well-formed text can't be.
+			const exported = names.filter((name) => name.isWellFormed());
+			const exportName = (name) => (identifier.test(name) ? name : JSON.stringify(name));
 			return [
 				`import { readShared as __readShared } from ${JSON.stringify(REGISTRY_ID)};`,
 				`const __module = __readShared(${JSON.stringify(specifier)});`,
 				`export default 'default' in __module ? __module.default : __module;`,
 				...exported.map((name, index) => `const __export${index} = __module[${JSON.stringify(name)}];`),
 				...(exported.length
-					? [`export { ${exported.map((name, index) => `__export${index} as ${name}`).join(', ')} };`]
+					? [`export { ${exported.map((name, index) => `__export${index} as ${exportName(name)}`).join(', ')} };`]
 					: [])
 			].join('\n');
 		},
@@ -417,9 +548,12 @@ export default function studioPlugin(options = {}) {
 				for (const id of Object.keys(chunk.modules)) {
 					const specifier = specifierOfInstalledModule(id);
 					// Which studio-ui paths may be bundled is for the contract to say (#9655, spec W4), not this check.
+					// A subpath the contract has Studio's plugins bundle (D-58) is the one exception: its files are in the
+					// shared library's package, and only those are let through.
 					if (
 						specifier &&
 						!studioUiSpecifier.test(specifier) &&
+						!isBundledSubpath(specifier) &&
 						(isShared(specifier) || isShared(packageName(specifier)))
 					) {
 						bundled.push(`${chunk.fileName} bundles ${id}.`);

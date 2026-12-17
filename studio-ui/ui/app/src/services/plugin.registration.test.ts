@@ -25,9 +25,11 @@
  *   craftercms/authoring-ui-plugin-examples#7 (widget library, form control and data source in three `{type}/{name}`
  *   folders) and the same plugin loaded again from another site after a site switch;
  * - two plugin installs that share a descriptor id: merged the same way, with one console warning per id naming both
- *   folders. `importPlugin` resolves, so the loaders carry on;
+ *   folders, also when a file without a plugin install registered the id first (the first install that names one is
+ *   the one compared). `importPlugin` resolves, so the loaders carry on;
  * - no install identity (no source, or no plugin id in it): merges as in 4.x, silently.
- * - an asset whose request fails is dropped from the page's dedupe record, so a later registration asks for it again.
+ * - an asset whose request fails is dropped from the page's dedupe record, so a later registration asks for it again;
+ *   an attributes object is read once, so the dedupe key and the element come from the same values.
  * It also covers how the loaders' ids compare: the ui.xml `id` and the form definition's `pluginId` name the same
  * install when they differ only in surrounding spaces or in `/` versus `.`. Expected asset URLs come from
  * `buildFileUrl`, so the tests don't depend on the plugin file URL form. An asset `buildFileUrl` refuses (a `.` or `..`
@@ -176,6 +178,24 @@ describe('the same id from the same plugin install (another file or entry of the
 		assert.ok(error.mock.calls.every((call) => call.arguments[0] instanceof InvalidPluginFileError));
 	});
 
+	it('folds only ASCII letters in attribute names, like setAttribute, so É and é stay two attributes (#9680, review)', () => {
+		const id = unique('org.example.folding');
+		const url = `https://cdn.example.com/${id}.css`;
+		registerPlugin(
+			{
+				id,
+				stylesheets: [
+					{ href: url, 'data-É': '1' },
+					{ href: url, 'data-é': '1' },
+					{ href: url, 'DATA-x': '1' },
+					{ href: url, 'data-x': '1' }
+				]
+			} as unknown as PluginDescriptor,
+			folder(id)
+		);
+		assert.equal(appended.length, 3);
+	});
+
 	it('adds one element for declarations that produce the same element, and one for each that differs', () => {
 		// The page keeps one asset per element it would make: a URL string and the same URL as an attributes object are one,
 		// whatever the order or case of the attributes, while an attribute that differs (async) or a different kind of
@@ -202,17 +222,43 @@ describe('the same id from the same plugin install (another file or entry of the
 			} as PluginDescriptor,
 			folder(b)
 		);
-		// Stylesheets are appended before scripts within a descriptor.
+		// Stylesheets are appended before scripts within a descriptor. Values are the strings `setAttribute` stores.
 		assert.deepEqual(
 			appended.map(({ tag, attributes }) => [tag, attributes]),
 			[
 				['link', { rel: 'stylesheet', href: `${url}.css` }],
 				['script', { src: url }],
 				['link', { rel: 'stylesheet', href: `${url}.css`, media: 'print' }],
-				['script', { src: url, async: true }],
-				['script', { src: url, defer: true }]
+				['script', { src: url, async: 'true' }],
+				['script', { src: url, defer: 'true' }]
 			]
 		);
+	});
+
+	it('keys and adds an asset from one read of its attributes', () => {
+		// An attributes object with a getter that answers differently each time: the element is made from the same values
+		// the key is, so a later declaration of the first answer is deduplicated against a file that was really added.
+		const id = unique('org.example.getter');
+		const [first, second] = [`https://cdn.example.com/${id}-a.js`, `https://cdn.example.com/${id}-b.js`];
+		let reads = 0;
+		registerPlugin(
+			{
+				id,
+				scripts: [
+					{
+						get src() {
+							return reads++ === 0 ? first : second;
+						}
+					}
+				]
+			} as PluginDescriptor,
+			folder(id)
+		);
+		assert.equal(reads, 1);
+		assert.deepEqual(hrefs(), [first]);
+		const other = unique('org.example.getter-other');
+		registerPlugin({ id: other, scripts: [first, second] } as PluginDescriptor, folder(other));
+		assert.deepEqual(hrefs(), [first, second], 'the first is already on the page, the second never was');
 	});
 
 	it('tells apart declarations that differ only in an attribute named __proto__', () => {
@@ -337,6 +383,25 @@ describe('the same id from two plugin installs (two plugins share a descriptor i
 		assert.ok(getRegisteredControlContribution(controlType));
 		assert.deepEqual(hrefs(), [buildFileUrl({ ...secondSource, file: 'b.css' })]);
 		assert.equal(plugins.get(id).source, firstSource, 'the record keeps the first source');
+	});
+
+	it('warns when a file without a plugin install registered first and two installs follow', () => {
+		// The record keeps the legacy source of the first registration; the two installs that come after it are compared
+		// with each other, so the clash is not hidden by the file that had no install to compare.
+		const warn = mock.method(console, 'warn', () => {});
+		const id = unique('org.example.legacy-first');
+		const [firstInstall, secondInstall] = [unique('org.example.first'), unique('org.example.second')];
+		const legacy = { site: 'editorial', type: 'apps', name: 'legacy', file: 'index.js' };
+		registerPlugin({ id } as PluginDescriptor, legacy);
+		registerPlugin({ id } as PluginDescriptor, folder(firstInstall, 'one'));
+		assert.equal(warn.mock.callCount(), 0, 'one install is no clash');
+		registerPlugin({ id } as PluginDescriptor, folder(secondInstall, 'two'));
+		registerPlugin({ id } as PluginDescriptor, folder(secondInstall, 'two'));
+		assert.equal(warn.mock.callCount(), 1);
+		const message = String(warn.mock.calls[0].arguments[0]);
+		assert.ok(message.includes(`plugins/${firstInstall.replace(/\./g, '/')}/apps/one`), message);
+		assert.ok(message.includes(`plugins/${secondInstall.replace(/\./g, '/')}/apps/two`), message);
+		assert.equal(plugins.get(id).source, legacy, 'the record keeps the first source');
 	});
 
 	it('lets importPlugin resolve, so the loader that asked carries on', async () => {

@@ -19,7 +19,11 @@
 // craftercms-plugin.yaml, and `build.pluginId` always names the package. Widget ids are never renamed: the ones that
 // start with neither `<descriptor id>.` nor `<pluginId>.` give one build warning listing them, or fail the build with
 // `widgetIdPrefix: 'error'`. A descriptor the build can't read statically (returned by a call other than `definePlugin`
-// or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead. Studio-side
+// or `Object.freeze`, or with a spread that may replace `widgets`) gives a "cannot check" warning instead, and so does
+// a descriptor id the build can't read (a call, or a spread or computed key that may supply it: it may be the prefix of
+// the widgets, so none is called foreign). A
+// `const` holding the id string is read. `export *` follows ES: a star back to the entry is skipped, and two stars
+// that reach one binding through an import of it are not ambiguous. Studio-side
 // notices about foreign or duplicated ids belong to #9656. Runs on Rollup 4, Vite 6, Vite 7 and Vite 8; a rebuild from
 // Rollup's cache, as in watch mode, is checked like a cold build.
 import { after, describe, it } from 'node:test';
@@ -188,10 +192,20 @@ const project = createProject({
 			widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared', 'com.foreign.Panel': 'foreign' }
 		};
 	`,
-	// An id the build can't read as a string: only the YAML id counts.
-	'src/unread-id.js': `
+	// An id that is a top-level const holding a string is read like a literal one.
+	'src/const-id.js': `
 		const id = 'org.example.other';
 		export default { id, widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared' } };
+	`,
+	// An id the build can't read (a call): it may be the prefix of the widgets, so none of them is called foreign. The
+	// widgets that start with the YAML id are fine either way.
+	'src/unread-id.js': `
+		const id = ['org.example', 'other'].join('.');
+		export default { id, widgets: { 'org.example.other.Panel': 'panel', 'org.example.plugin.Shared': 'shared' } };
+	`,
+	'src/unread-id-matching.js': `
+		const id = ['org.example', 'other'].join('.');
+		export default { id, widgets: { 'org.example.plugin.Panel': 'panel' } };
 	`,
 	'src/no-id.js': `export default { widgets: { 'org.example.plugin.Panel': 'panel' } };`,
 	// A \`plugin\` that reaches the entry only through \`export *\` (Rollup lists the entry's exports as \`*\`), directly and
@@ -228,6 +242,35 @@ const project = createProject({
 	`,
 	'src/star-left.js': `export { plugin } from './star-foreign-descriptor.js';`,
 	'src/star-right.js': `export * from './star-foreign-descriptor.js';`,
+	// The same binding when a barrel imports it and exports the import (it names it by its own local, not by the module
+	// that declares it); two imports of separately declared bindings stay ambiguous.
+	'src/star-same-import.js': `
+		export * from './star-left-import.js';
+		export * from './star-right.js';
+	`,
+	'src/star-left-import.js': `
+		import { plugin } from './star-foreign-descriptor.js';
+		export { plugin };
+	`,
+	'src/star-ambiguous-import.js': `
+		export * from './star-left-import.js';
+		export * from './star-other-import.js';
+	`,
+	'src/star-other-import.js': `
+		import { plugin } from './star-other-descriptor.js';
+		export { plugin };
+	`,
+	// A star back to the entry is a cycle ES skips; the other star still brings the descriptor.
+	'src/star-cycle.js': `
+		export * from './star-cycle-loop.js';
+		export * from './star-foreign-descriptor.js';
+	`,
+	'src/star-cycle-loop.js': `export * from './star-cycle.js';`,
+	// A module's own \`Object\` is not the built-in one: its \`freeze\` may return another object.
+	'src/object-shadowed.js': `
+		const Object = { freeze: (descriptor) => ({ ...descriptor, widgets: { 'org.example.plugin.Panel': 'panel' } }) };
+		export default Object.freeze({ id: 'org.example.plugin', widgets: { Panel: 'panel' } });
+	`,
 	// \`__proto__: value\` sets the widgets map's prototype and creates no key (ES B.3.1), so it is no widget; a shorthand or
 	// a method named \`__proto__\` does create one.
 	'src/proto-setter.js': `
@@ -296,6 +339,26 @@ const project = createProject({
 		Object.assign(widgets, { Other: 'other' });
 		export default { id: 'org.example.plugin', widgets };
 	`,
+	// \`delete widgets?.Panel\` writes to the map through an optional chain (#9680, review).
+	'src/deleted-optional.js': `
+		const widgets = { Panel: 'panel', 'org.example.plugin.Other': 'other' };
+		delete widgets?.Panel;
+		export default { id: 'org.example.plugin', widgets };
+	`,
+	// A destructured local named \`undefined\` is not the global: the named export holds a descriptor, so the default
+	// (whose Panel is foreign) is not what Studio loads (#9680, review).
+	'src/local-undefined.js': `
+		const { undefined } = { undefined: { id: 'org.example.plugin', widgets: { 'org.example.plugin.Panel': 'panel' } } };
+		export { undefined as plugin };
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
+	// Two stars that supply different \`plugin\` bindings leave the name ambiguous, so the entry has none and Studio loads
+	// the default export: that is the one to check (#9680, review).
+	'src/star-ambiguous-default.js': `
+		export * from './star-foreign-descriptor.js';
+		export * from './star-other-descriptor.js';
+		export default { id: 'org.example.plugin', widgets: { Panel: 'panel' } };
+	`,
 	// A \`let\` nothing writes to keeps its literal reading.
 	'src/unchanged-let.js': `
 		let widgets = { Panel: 'panel' };
@@ -303,7 +366,17 @@ const project = createProject({
 	`,
 	'src/last-wins.js': `
 		const base = { id: 'org.example.plugin' };
-		export default { ...base, widgets: { Early: 'early' }, widgets: { Late: 'late', Late: 'again' } };
+		export default { ...base, id: 'org.example.plugin', widgets: { Early: 'early' }, widgets: { Late: 'late', Late: 'again' } };
+	`,
+	// A spread or a computed key may supply the id the descriptor doesn't write as a key (#9680, review): it can't be told.
+	'src/spread-id.js': `
+		export default { ...{ id: 'org.example.other' }, widgets: { 'org.example.other.Panel': 'panel' } };
+	`,
+	'src/computed-id.js': `
+		export default { ['id']: 'org.example.other', widgets: { 'org.example.other.Panel': 'panel' } };
+	`,
+	'src/spread-id-prefixed.js': `
+		export default { ...{ id: 'org.example.other' }, widgets: { 'org.example.plugin.Panel': 'panel' } };
 	`
 });
 after(() => project.dispose());
@@ -391,6 +464,19 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous\.js/);
 		});
 
+		it('checks the default descriptor when two export * declarations make the plugin export ambiguous', async () => {
+			const { warnings } = await build('src/star-ambiguous-default.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-ambiguous-default\.js: Panel\n/);
+		});
+
+		it('does not take a local binding named undefined for the global', async () => {
+			// It can't be read through the destructuring, so it is "cannot check", not the foreign Panel of the unused default.
+			const { warnings } = await build('src/local-undefined.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]local-undefined\.js/);
+		});
+
 		it('checks a plugin export that two export * declarations lead to through one binding', async () => {
 			const { warnings } = await build('src/star-same-binding.js');
 			assert.equal(warnings.length, 1);
@@ -399,6 +485,35 @@ for (const [name, run] of Object.entries(tools)) {
 				build('src/star-same-binding.js', { widgetIdPrefix: 'error' }),
 				/src[\\/]star-same-binding\.js: Panel/
 			);
+		});
+
+		it('follows an imported binding to where it is declared when two stars lead to it', async () => {
+			const { warnings } = await build('src/star-same-import.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-same-import\.js: Panel\n/);
+			await assert.rejects(
+				build('src/star-same-import.js', { widgetIdPrefix: 'error' }),
+				/src[\\/]star-same-import\.js: Panel/
+			);
+		});
+
+		it('still cannot tell a name that two stars import from separately declared bindings', async () => {
+			const { warnings } = await build('src/star-ambiguous-import.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]star-ambiguous-import\.js/);
+		});
+
+		it('skips a star that leads back to the entry, and reads the descriptor of the other', async () => {
+			const { warnings } = await build('src/star-cycle.js');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /src[\\/]star-cycle\.js: Panel\n/);
+			await assert.rejects(build('src/star-cycle.js', { widgetIdPrefix: 'error' }), /src[\\/]star-cycle\.js: Panel/);
+		});
+
+		it('does not read through the freeze of a module’s own Object', async () => {
+			const { warnings } = await build('src/object-shadowed.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]object-shadowed\.js/);
 		});
 
 		it('does not count a __proto__ prototype setter as a widget, but counts a shorthand or method of that name', async () => {
@@ -430,10 +545,21 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.equal(descriptor.build.pluginId, 'org.example.plugin');
 		});
 
-		it('checks against the plugin id alone when the descriptor id is not written as a string', async () => {
-			const { warnings } = await build('src/unread-id.js');
-			assert.equal(warnings.length, 1);
-			assert.match(warnings[0], /src[\\/]unread-id\.js: org\.example\.other\.Panel\n/);
+		it('reads a descriptor id held by a top-level const', async () => {
+			const { warnings } = await build('src/const-id.js', { widgetIdPrefix: 'error' });
+			assert.deepEqual(warnings, []);
+		});
+
+		it('says it cannot check, and does not fail the build, when the descriptor id is one the build cannot read', async () => {
+			// The id may be the very prefix of the widgets, so none of them can be called foreign.
+			for (const widgetIdPrefix of ['warn', 'error']) {
+				const { warnings } = await build('src/unread-id.js', { widgetIdPrefix });
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], /Cannot check the widget ids of src[\\/]unread-id\.js: its descriptor id/);
+			}
+			// Widgets that start with the YAML id are fine whatever the id is.
+			const { warnings } = await build('src/unread-id-matching.js', { widgetIdPrefix: 'error' });
+			assert.deepEqual(warnings, []);
 		});
 
 		it('says nothing when every widget id starts with the plugin id', async () => {
@@ -489,7 +615,7 @@ for (const [name, run] of Object.entries(tools)) {
 			assert.match(warnings[0], /Cannot check the widget ids of src[\\/]assigned-later\.js/);
 		});
 
-		for (const file of ['reassigned', 'mutated', 'assigned']) {
+		for (const file of ['reassigned', 'mutated', 'assigned', 'deleted-optional']) {
 			it(`cannot check widgets whose map the module writes to after declaring it (${file})`, async () => {
 				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
 				assert.equal(warnings.length, 1);
@@ -501,6 +627,19 @@ for (const [name, run] of Object.entries(tools)) {
 			const { warnings } = await build('src/unchanged-let.js');
 			assert.equal(warnings.length, 1);
 			assert.match(warnings[0], /src[\\/]unchanged-let\.js: Panel\n/);
+		});
+
+		for (const file of ['spread-id', 'computed-id']) {
+			it(`cannot tell a descriptor id that a spread or a computed key may supply, so it fails no build (${file})`, async () => {
+				const { warnings } = await build(`src/${file}.js`, { widgetIdPrefix: 'error' });
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], new RegExp(`Cannot check the widget ids of src[\\\\/]${file}\\.js`));
+			});
+		}
+
+		it('still accepts widgets with the plugin id prefix when a spread may supply the descriptor id', async () => {
+			const { warnings } = await build('src/spread-id-prefixed.js', { widgetIdPrefix: 'error' });
+			assert.equal(warnings.length, 0);
 		});
 
 		it('reads the last widgets written, each id once', async () => {

@@ -47,6 +47,17 @@ describe('definePlugin', () => {
 	});
 });
 
+describe('describePluginBuild with a list that is not one', () => {
+	it('leaves the CrafterCMS part out instead of throwing', () => {
+		for (const crafterCmsVersions of ['5.0.0', { major: 5 }, 5, null]) {
+			assert.equal(
+				describePluginBuild({ crafterCmsVersions, studioUi: '6.0.0' } as never),
+				'@craftercms/studio-ui 6.0.0'
+			);
+		}
+	});
+});
+
 describe('getPluginBuildStatus', () => {
 	it('is compatible on any patch release of a listed line', () => {
 		assert.equal(getPluginBuildStatus(build(), '5.0.0'), 'compatible');
@@ -74,6 +85,13 @@ describe('getPluginBuildStatus', () => {
 		assert.equal(getPluginBuildStatus(versions, '4.4.9'), 'compatible');
 		assert.equal(getPluginBuildStatus(versions, '5.1.0'), 'compatible');
 		assert.equal(getPluginBuildStatus(versions, '5.0.0'), 'mismatch');
+	});
+
+	it('is unknown when the declared versions are not a list (a hand-edited stamp), instead of throwing', () => {
+		for (const crafterCmsVersions of ['5.0.0', { major: 5 }, 5, null]) {
+			const stamped = build({ crafterCmsVersions } as never);
+			assert.equal(getPluginBuildStatus(stamped, '5.0.0'), 'unknown');
+		}
 	});
 
 	it('counts a missing minor as 0', () => {

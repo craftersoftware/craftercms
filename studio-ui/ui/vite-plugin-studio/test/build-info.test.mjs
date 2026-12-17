@@ -142,6 +142,40 @@ describe('createBuildInfo', () => {
 	});
 });
 
+describe('plugin.version', () => {
+	const yamlWith = (version) => `plugin:\n    id: x\n    version: ${version}\n`;
+
+	it('is stamped as major.minor.patch, with omitted components as 0', () => {
+		for (const [version, stamped] of [
+			['{ major: 1, minor: 2, patch: 3 }', '1.2.3'],
+			['{ major: 2 }', '2.0.0'],
+			['{ major: 2, minor: 1 }', '2.1.0']
+		]) {
+			const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': yamlWith(version) }));
+			assert.equal(build.pluginVersion, stamped);
+			assert.deepEqual(warnings, []);
+		}
+	});
+
+	// A bad version used to be stamped as is. A missing major and a string are covered in createBuildInfo above
+	// (#9661 review N3); these are the components that are not whole numbers.
+	for (const version of ['{ major: 1, minor: nope }', '{ major: 1, patch: 1.5 }']) {
+		it(`warns and stamps no version for ${version}, and still reads the rest`, () => {
+			const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': yamlWith(version) }));
+			assert.equal(build.pluginVersion, null);
+			assert.equal(build.pluginId, 'x');
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /plugin\.version must be \{ major, minor, patch \}/);
+		});
+	}
+
+	it('stamps nothing, and says nothing, when the YAML has no version', () => {
+		const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': 'plugin:\n    id: x\n' }));
+		assert.equal(build.pluginVersion, null);
+		assert.deepEqual(warnings, []);
+	});
+});
+
 describe('the version components of crafterCmsVersions', () => {
 	const yamlWith = (entry) => `plugin:\n    id: x\n    crafterCmsVersions:\n        - ${entry}\n`;
 

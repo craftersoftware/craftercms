@@ -28,7 +28,6 @@
 
 import type { PluginBuildInfo } from '../models/PluginDescriptor';
 import type PluginFileBuilder from '../models/PluginFileBuilder';
-import { DEFAULT_PLUGIN_FILE_NAME as DEFAULT_FILE_NAME } from '../utils/constants';
 import { toPluginFileUrl, toRequestUrl } from '../utils/pluginFileUrl';
 import { pluginLoaderEnv } from './pluginLoaderEnv';
 
@@ -91,10 +90,11 @@ function toPluginStamp(value: unknown): PluginStamp | undefined {
 
 // One manifest per entry file, kept for the session when the server answered (also when it answered that the manifest
 // is missing, 404 or the 500 Studio answers for a missing file), so a plugin without a manifest doesn't cost a failed
-// request per import. A read that got no answer (a network error, or the timeout below) is not kept: the next read asks
-// again, so one dropped request doesn't show a plugin as Unknown in Plugin Management for the rest of the session
-// (#9661 review L2). Installing or uninstalling a plugin keeps its entry paths but changes what is served there, so
-// Plugin Management empties it then (see forgetPluginStamps).
+// request per import. A read that got no answer (a network error, the timeout below, a body that failed to arrive, or a
+// 429, 502, 503 or 504; see TRANSIENT_STATUSES) is not kept: the next read asks again, so one dropped request doesn't
+// show a plugin as Unknown in Plugin Management for the rest of the session (#9661 review L2, #9680 review).
+// Installing or uninstalling a plugin keeps its entry paths but changes what is served there, so Plugin Management
+// empties it then (see forgetPluginStamps).
 const stamps = new Map<string, Promise<PluginStamp | undefined>>();
 
 /**
@@ -107,6 +107,13 @@ const stamps = new Map<string, Promise<PluginStamp | undefined>>();
 const PLUGIN_STAMP_TIMEOUT_MS = 10_000;
 
 /**
+ * Statuses that say the server could not answer right now (it is overloaded, restarting or behind a gateway that could
+ * not reach it), as opposed to 404 or 500, which is how Studio answers for a manifest that does not exist. Only the
+ * first kind is worth asking again, so only it is dropped from the cache (see {@link fetchPluginStamp}; #9680, review).
+ */
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+
+/**
  * Reads the stamp of a plugin file. Any failure (404 or 500, which is what Studio answers for a file that does not
  * exist; a network error; a body that is not JSON; no answer within {@link PLUGIN_STAMP_TIMEOUT_MS}; a locator whose
  * URL can't be built, such as one `buildFileUrl` refuses) means unstamped, which the callers treat as unknown, never as
@@ -117,9 +124,9 @@ const PLUGIN_STAMP_TIMEOUT_MS = 10_000;
 export async function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
 	let url: string;
 	try {
-		url = toRequestUrl(
-			toPluginFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` })
-		);
+		// The bundle's own normalized URL first (empty segments dropped, invalid ones refused), then the suffix, so
+		// `nested/index.js/` and `nested/index.js` ask for the same `nested/index.js.stamp.json` (#9680, review).
+		url = toRequestUrl(`${toPluginFileUrl(fileBuilder)}.stamp.json`);
 	} catch {
 		// A locator the URL builder refuses (InvalidPluginFileError, a `.` or `..` segment; craftersoftware/craftercms#9656
 		// review L1) has no manifest Studio could serve, so it is unstamped like any other failure, and no request is made.
@@ -141,12 +148,14 @@ export async function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<
 		};
 		request = fetch(url, { signal: controller.signal })
 			.then(async (response) => {
-				if (!response.ok) return undefined;
+				// A status that says the server couldn't answer right now is no answer about the file (#9680, review).
+				if (!response.ok) return TRANSIENT_STATUSES.has(response.status) ? forgetUnanswered() : undefined;
 				try {
 					return toPluginStamp(await response.json());
-				} catch {
-					// A body that is not JSON is an answer (unstamped, kept); a body the timeout cut short is not.
-					return controller.signal.aborted ? forgetUnanswered() : undefined;
+				} catch (error) {
+					// A body that arrived but is not JSON (a SyntaxError) is the file's own answer: unstamped, kept. A body the
+					// timeout cut short, or whose connection failed while it was read (a TypeError), is not (#9680, review).
+					return error instanceof SyntaxError && !controller.signal.aborted ? undefined : forgetUnanswered();
 				}
 			}, forgetUnanswered)
 			.finally(() => clearTimeout(timer));

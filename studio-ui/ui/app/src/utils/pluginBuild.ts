@@ -34,6 +34,10 @@ export type PluginBuildStatus = 'unknown' | 'compatible' | 'mismatch';
 /** The release line (`major.minor`) of a `crafterCmsVersions` entry; a missing minor counts as 0. */
 export const releaseLineOf = ({ major, minor }: { major: number; minor?: number }): string => `${major}.${minor ?? 0}`;
 
+/** The versions a build declares, or none when it has no list of them (a hand-edited or foreign stamp, #9680, review). */
+const declaredVersionsOf = (build: PluginBuildInfo | undefined): PluginBuildInfo['crafterCmsVersions'] =>
+	Array.isArray(build?.crafterCmsVersions) ? build.crafterCmsVersions : [];
+
 /**
  * Compares what a plugin was built for with the running Studio's version (`x.y.z`, a qualifier such as `-SNAPSHOT`
  * ignored), by release line: see the module comment. Without build info, without declared versions, or without a
@@ -44,16 +48,18 @@ export function getPluginBuildStatus(
 	studioVersion: string | null
 ): PluginBuildStatus {
 	const running = /^(\d+)\.(\d+)/.exec(studioVersion ?? '');
-	if (!build?.crafterCmsVersions?.length || !running) return 'unknown';
+	const versions = declaredVersionsOf(build);
+	if (!versions.length || !running) return 'unknown';
 	const runningLine = `${Number(running[1])}.${Number(running[2])}`;
-	return build.crafterCmsVersions.some((version) => releaseLineOf(version) === runningLine) ? 'compatible' : 'mismatch';
+	return versions.some((version) => releaseLineOf(version) === runningLine) ? 'compatible' : 'mismatch';
 }
 
 /** The versions a build declares, for notices: `CrafterCMS 4.4.0, 5.0.0 / @craftercms/studio-ui 6.0.0`. */
 export function describePluginBuild(build: PluginBuildInfo): string {
+	const versions = declaredVersionsOf(build);
 	return [
-		build.crafterCmsVersions?.length &&
-			`CrafterCMS ${build.crafterCmsVersions.map(({ major, minor, patch }) => `${major}.${minor ?? 0}.${patch ?? 0}`).join(', ')}`,
+		versions.length &&
+			`CrafterCMS ${versions.map(({ major, minor, patch }) => `${major}.${minor ?? 0}.${patch ?? 0}`).join(', ')}`,
 		build.studioUi && `@craftercms/studio-ui ${build.studioUi}`
 	]
 		.filter(Boolean)

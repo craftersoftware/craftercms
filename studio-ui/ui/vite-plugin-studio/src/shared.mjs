@@ -23,8 +23,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 /**
- * `@craftercms/studio-ui` paths. The contract and legacy ones are read from Studio; once the contract map exists (see
- * src/contract.mjs) the others are bundled.
+ * `@craftercms/studio-ui` paths. With a contract map (the installed studio-ui's `contract.json`, see src/contract.mjs)
+ * the contract ones are read from Studio and the others are bundled; without one, all of them are read from Studio.
  */
 export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
 
@@ -48,9 +48,8 @@ export const studioUiSpecifier = /^@craftercms\/studio-ui(\/.*)?$/;
  * Not here on purpose: `@mui/icons-material` (Studio holds no icons synchronously, so icons stay bundled) and
  * `@reduxjs/toolkit` (Studio's legacy global only has `createAction` of it, so sharing it would break `createSlice`).
  *
- * Studio's side: the registry that implements these specifiers is created by the contract and registry change of
- * craftersoftware/craftercms#9655 (W4); `app/src/utils/pluginSharedLibraries.test.ts` fails when this list and what
- * Studio provides drift apart.
+ * Studio's side: the registry that implements these specifiers is `app/src/env/modules.ts` (craftersoftware/craftercms#9655,
+ * W4); `app/src/utils/pluginSharedLibraries.test.ts` fails when this list and what Studio provides drift apart.
  */
 export const sharedLibraries = [
 	{ specifier: 'react' },

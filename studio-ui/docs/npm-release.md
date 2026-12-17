@@ -29,16 +29,34 @@ GitHub Actions job can run later, so moving to CI is adding the workflow below, 
   repository (`repository.url` is `https://github.com/craftersoftware/craftercms`, with `directory` the package's folder; npm
   provenance compares it case-sensitively with the repository that publishes), and must not use
   `workspace:`/`file:` specifiers; a pinned `@craftercms/*` dependency must already be on npm or be released in the
-  same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder).
+  same run (the script publishes in dependency order: uppy, the preset, studio-ui, experience-builder). The file its
+  `main` names must exist too: uppy's `lib/index.js` is generated and git-ignored, so `--skip-build` over a checkout
+  that was never built is refused instead of publishing a package without its entry.
 - **Stops at the first problem.** A package refused by the version or dist-tag checks stops the run before anything
   is built; a failed build or a refused built package (including a missing required file, such as experience-builder's
-  `jquery/index.js`) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
+  `jquery/index.js`, or a missing `main` file) stops it before anything is published. A failed `npm publish` stops the run too, but the packages
   published before it stay on npm. Retry the way the release was started: a run started with `--all` is run again
   with `--all`, which skips versions already on npm; a run that named packages is run again naming only the ones that
   weren't published (naming a published one is refused). `--all` after a named release would also select packages
   that were not part of it, such as a `@craftercms/vite-plugin-studio` whose version is new.
 - **No secrets.** The script never reads a token. npm authenticates as usual: `npm login` by hand, or trusted
   publishing (OIDC) in CI.
+
+## Stability
+
+What a plugin may import from `@craftercms/studio-ui` is the plugin contract (`ui/app/src/env/pluginContract.mjs`,
+listed in the package's `contract.json` and `CONTRACT.md`). Its stability policy (decided 15 Dec 2026, #9655, from a
+comparison with Backstage, VS Code, WordPress, Directus and Contentful):
+
+- **Stable** contract exports are frozen until CrafterCMS 6.0 (decision D1): no breaking change in any CrafterCMS 5.x
+  release. (`@craftercms/studio-ui` npm 6.x ships in CrafterCMS 5.x; `since` in the contract is the npm version.)
+- **Beta** exports (the `beta` list of an entry, marked `@beta` in the source and `(beta)` in `CONTRACT.md`) may change
+  within CrafterCMS 5.x, with a note in the changelog. `@craftercms/vite-plugin-studio` prints a build warning, once per export,
+  when a plugin imports one; it never fails the build. Beta exports graduate to stable by CrafterCMS 6.0.
+- A breaking change to anything in the contract is marked **BREAKING** in the changelog.
+- An API scheduled for removal in CrafterCMS 6.0 logs one uniform console warning per page session
+  (`deprecated()` in `ui/app/src/utils/deprecated.ts`). The `craftercms` global and the legacy `services`, `utils` and
+  `components` paths do not warn at runtime (D17); the preset warns about legacy imports at build time.
 
 ## Before the first release
 
@@ -93,6 +111,10 @@ later; it adds provenance on its own, and `--provenance` makes that explicit.
 Provenance needs each package's `repository.url` to be the repository the workflow runs in, which is
 `craftersoftware/craftercms` (the packages no longer name the archived `craftercms/studio-ui`); the script refuses a
 built manifest that names another.
+
+Trusted publishers created after 3 September 2026 allow only `npm stage publish` by default. The script runs
+`npm publish`, so the publisher configured on npmjs.com must have the "npm publish" action enabled under Allowed
+actions; otherwise the workflow has to use `npm stage publish`, and a maintainer approves each staged version.
 
 ```yaml
 # .github/workflows/npm-release.yml (sketch; not added to the repository)

@@ -134,6 +134,28 @@ function studioUI() {
 	});
 }
 
+/**
+ * Writes `ui/app/src/env/contractModules.generated.ts`, the static imports and table `craftercms.modules` serves
+ * (craftersoftware/craftercms#9655), from the plugin contract and the legacy global. Run it with
+ * `yarn contract:generate` in ui/app (the same as `node scripts/generateCode.js contract`) after editing
+ * `src/env/pluginContract.mjs` or `studioUI.ts`. The legacy paths are read from what the committed `studioUI.ts`
+ * exports, not from a folder scan: the file has drifted from what `studioUI()` would write (tracked in #9731). See
+ * `ui/app/scripts/contractModules.mjs`. Not part of `all`: it reads the file `studioUI()` writes asynchronously.
+ */
+async function contractModules() {
+	const { pathToFileURL } = require('url');
+	const { contract } = await import(pathToFileURL(`${appSrcPath}/env/pluginContract.mjs`).href);
+	const { generatedFile, generatedOf } = await import(
+		pathToFileURL(`${rootPath}/ui/app/scripts/contractModules.mjs`).href
+	);
+	const { source, legacy } = generatedOf({
+		contract,
+		studioUISource: fs.readFileSync(`${appSrcPath}/env/studioUI.ts`, 'utf8')
+	});
+	fs.writeFileSync(`${rootPath}/ui/app/${generatedFile}`, source, 'utf8');
+	console.log(`Wrote ${generatedFile}: ${contract.length} contract modules, ${legacy.length} legacy paths.`);
+}
+
 function componentsIndex() {
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
@@ -303,6 +325,10 @@ function main(...args) {
 		}
 		case 'studio-ui': {
 			studioUI();
+			break;
+		}
+		case 'contract': {
+			contractModules();
 			break;
 		}
 		case 'components-index': {

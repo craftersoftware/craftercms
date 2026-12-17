@@ -27,10 +27,24 @@ export interface StudioPluginOptions {
 	/** Where the search for `craftercms-plugin.yaml` starts. Defaults to the Vite root, or the current directory. */
 	root?: string;
 	/**
-	 * The contract map (what Studio provides to plugins, from the contract in craftersoftware/craftercms#9655): see
-	 * `src/contract.mjs`. Defaults to `getContractExports` there, which has no map yet.
+	 * Replaces the contract map (which `@craftercms/studio-ui` imports are read from Studio, and their names; see
+	 * `src/contract.mjs`). Defaults to the `contract.json` of the installed `@craftercms/studio-ui`.
 	 */
 	contractExports?: (specifier: string) => string[] | null | undefined;
+	/**
+	 * Replaces what the contract map says Studio serves from its legacy `services`, `utils` and `components` global (the
+	 * `legacy` section of `contract.json`; see `src/contract.mjs`): `'module'` for a services or utils path, which is read
+	 * from Studio whole, `'component'` for a component, read from Studio only when the plugin imports just its default
+	 * and/or the export named like the file, and `undefined` for any other path. Only consulted for a path the contract
+	 * map lists as `null` (outside the contract).
+	 */
+	contractLegacy?: (specifier: string) => 'module' | 'component' | undefined;
+	/**
+	 * Replaces the beta exports of the contract map (the per-module `beta` of `contract.json`; see `src/contract.mjs`): given
+	 * a contract import specifier, the names it exports that may change within CrafterCMS 5.x (stability policy, decided 15 Dec 2026,
+	 * #9655). Importing one prints a build warning, once per export per build; it never fails the build.
+	 */
+	contractBeta?: (specifier: string) => ReadonlyArray<string>;
 	/**
 	 * What to do with widget ids that start with neither `<descriptor id>.` (when the build can read the descriptor's
 	 * `id`) nor `<pluginId>.` (the id in `craftercms-plugin.yaml`). Default
