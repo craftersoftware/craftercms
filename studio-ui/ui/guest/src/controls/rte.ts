@@ -348,7 +348,8 @@ export function initTinyMCE(
 									})
 								);
 							} else if (changed && !isRTE && violatesPattern(getContent(), validations?.pattern?.value as string)) {
-								// Same as `required`: tell the author and don't save the invalid value.
+								// Unlike `required` (where the original content comes back), keep the editor open with what the
+								// author typed so they can correct it instead of retyping it. Escape still exits without saving.
 								post(
 									snackGuestMessage({
 										id: 'pattern',
@@ -356,6 +357,14 @@ export function initTinyMCE(
 										values: { field: record.label }
 									})
 								);
+								e.stopImmediatePropagation();
+								// Moving focus from within its own focusout handler is unreliable, so wait for the blur to settle.
+								setTimeout(() => {
+									if (!editor.removed) {
+										editor.focus(false);
+									}
+								});
+								return;
 							} else if (changed) {
 								saved = true;
 								save();
