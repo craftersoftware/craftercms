@@ -1800,5 +1800,7 @@
 	"zFHoFZ": "Alternar sección",
 	"JNpzUr": "Más acciones de la parte izquierda de la barra de herramientas",
 	"ssyQFl": "Más acciones de la parte derecha de la barra de herramientas",
-	"fR05cC": "No tienes permiso para renombrar o mover este elemento a \"{path}\"."
+	"fR05cC": "No tienes permiso para renombrar o mover este elemento a \"{path}\".",
+	"nGvC9U": "Elemento no válido",
+	"Qv97pC": "Elemento no válido{br}{details}"
 }
