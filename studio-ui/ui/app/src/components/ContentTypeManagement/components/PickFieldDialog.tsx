@@ -18,7 +18,13 @@ import { EnhancedDialog, EnhancedDialogProps } from '../../EnhancedDialog';
 import { ContentType, ContentTypeField, DataSource } from '../../../models';
 import { FormattedMessage, IntlShape, useIntl } from 'react-intl';
 import React, { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { applyTranslations, DescriptorContentType, DescriptorField, PartialContentType } from '../utils';
+import {
+	applyTranslations,
+	DescriptorContentType,
+	DescriptorField,
+	PartialContentType,
+	reactNodeToText
+} from '../utils';
 import { DialogBody } from '../../DialogBody';
 import { SearchBar, SearchBarProps } from '../../SearchBar';
 import Box from '@mui/material/Box';
@@ -344,7 +350,7 @@ export function SelectField(props: {
 			.filter(
 				(type) =>
 					(type.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-						type.description.toLowerCase().includes(searchTerm.toLowerCase())) &&
+						reactNodeToText(type.description).toLowerCase().includes(searchTerm.toLowerCase())) &&
 					systemFieldsIds.includes(type.id) &&
 					// Type is not in 'currentTypeIds'
 					!currentFieldTypes.includes(type.id) &&
@@ -367,7 +373,7 @@ export function SelectField(props: {
 			.filter(
 				(type) =>
 					(type.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-						type.description.toLowerCase().includes(searchTerm.toLowerCase())) &&
+						reactNodeToText(type.description).toLowerCase().includes(searchTerm.toLowerCase())) &&
 					!systemFieldsIds.includes(type.id)
 			),
 		sortOrder,

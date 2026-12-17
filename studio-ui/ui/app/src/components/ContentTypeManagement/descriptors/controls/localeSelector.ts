@@ -14,14 +14,35 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { createElement, type ReactNode } from 'react';
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
 
+const localizationDocsUrl = 'https://craftercms.com/docs/current/by-role/developer/common/localization.html';
+
 export const localeSelectorDescriptor: DescriptorContentType = {
 	id: 'locale-selector',
 	name: defineMessage({ defaultMessage: 'Locale Selector' }),
-	description: defineMessage({ defaultMessage: 'Language/locale selection' }),
+	description: [
+		defineMessage({
+			defaultMessage:
+				'Requires locales to be configured for the project. See the <a>localization documentation</a> for details.'
+		}),
+		{
+			a: (chunks: ReactNode) =>
+				createElement(
+					'a',
+					{
+						href: localizationDocsUrl,
+						target: '_blank',
+						rel: 'noopener noreferrer',
+						onClick: (event: { stopPropagation(): void }) => event.stopPropagation()
+					},
+					chunks
+				)
+		}
+	],
 	sections: [
 		createVirtualSection({
 			id: 'properties',
