@@ -1466,7 +1466,7 @@
 	"validations.noPathSetInDataSource": "Für die Datenquelle wurde kein Pfad festgelegt",
 	"validations.outdatedExpBuilderVersion": "Die Version des Experience Builder-Pakets Ihrer Anwendung ist veraltet. Bitte benachrichtigen Sie das Entwicklungsteam, damit es die notwendigen Updates durchführt, um mögliche Probleme zu vermeiden.",
 	"validations.outOfSyncContent": "Es wurde ein automatischer Reload durchgeführt, da das Item im Hintergrund geändert wurde. Bitte versuche es erneut.",
-	"validations.pattern": "{field} entspricht nicht dem erforderlichen Format. Korrigiere den Wert oder drücke Esc, um deine Änderungen zu verwerfen.",
+	"validations.pattern": "{field} entspricht nicht dem erforderlichen Format. Korrigieren Sie den Wert oder drücken Sie Esc, um Ihre Änderungen zu verwerfen.",
 	"validations.required": " {field} ist erforderlich",
 	"Vg2Ozl": "(Alle Projekte)",
 	"viewVersionDialog.headerTitle": "Elementversion anzeigen",
