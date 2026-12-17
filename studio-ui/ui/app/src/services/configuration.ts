@@ -26,6 +26,7 @@ import LookupTable from '../models/LookupTable';
 import GlobalState from '../models/GlobalState';
 import { SiteConfigurationFile } from '../models/SiteConfigurationFile';
 import { asArray } from '../utils/array';
+import { accountMenuIconId, legacyToNextMenuIconMap } from '../utils/globalMenuIconIds';
 
 export type CrafterCMSModules = 'studio' | 'engine';
 
@@ -164,19 +165,6 @@ export function fetchSiteUiConfig(site: string, environment: string): Observable
 	return fetchConfigurationXML(site, '/ui.xml', 'studio', environment);
 }
 
-const legacyToNextMenuIconMap = {
-	'fa-sitemap': 'craftercms.icons.Sites',
-	'fa-user': '@mui/icons-material/PeopleRounded',
-	'fa-users': '@mui/icons-material/SupervisedUserCircleRounded',
-	'fa-database': '@mui/icons-material/StorageRounded',
-	'fa-bars': '@mui/icons-material/SubjectRounded',
-	'fa-level-down': '@mui/icons-material/SettingsApplicationsRounded',
-	'fa-align-left': '@mui/icons-material/FormatAlignCenterRounded',
-	'fa-globe': '@mui/icons-material/PublicRounded',
-	'fa-lock': '@mui/icons-material/LockRounded',
-	'fa-key': '@mui/icons-material/VpnKeyRounded'
-};
-
 export function fetchGlobalMenuItems(): Observable<GlobalState['globalNavigation']['items']> {
 	return get('/studio/api/2/ui/views/global_menu.json').pipe(
 		map((response) => {
@@ -189,7 +177,7 @@ export function fetchGlobalMenuItems(): Observable<GlobalState['globalNavigation
 						: { baseClass: item.icon.includes('fa') ? `fa ${item.icon}` : item.icon }
 				})),
 				{ id: 'home.globalMenu.about-us', icon: { id: 'craftercms.icons.About' }, label: 'About' },
-				{ id: 'home.globalMenu.settings', icon: { id: '@mui/icons-material/AccountCircleRounded' }, label: 'Account' }
+				{ id: 'home.globalMenu.settings', icon: { id: accountMenuIconId }, label: 'Account' }
 			];
 		})
 	);

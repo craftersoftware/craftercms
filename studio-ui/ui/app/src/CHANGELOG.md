@@ -2,6 +2,12 @@
 
 ## 5.0.0
 * [utils/resource] Removed `createFakeResource`, `createResource` and `createResourceBundle` utils.
+* [utils/constants] `components` (the component registry) no longer holds the ~4,250 MUI Rounded and Outlined icons as entries. `@mui/icons-material/<Name>` ids still resolve through `get()` and `has()`, from a generated table that loads on demand, and a component `set()` under such an id wins. Enumerating the registry (`keys()`, `entries()`, `forEach()`, `size`, spread) no longer lists icon ids. An unknown icon id warns once and renders the error icon with an "Icon <id> not found. Check config." tooltip. New `isRegistered(id)` (explicit entries only) and `resolves(id)`.
+* [env] Removed `env/registerRoundedIcons.ts` and `env/registerOutlinedIcons.ts`, which registered every MUI Rounded and Outlined icon at startup. Their ids now load on demand from the generated `env/iconLoaders.ts` table, which is internal. Plugins that imported either module should drop the import and look icons up by id through `components` (see `[utils/constants]` above).
+* [utils/datetime] No longer imports moment, so moment-timezone is no longer part of Studio's startup. The timezone functions are written with `Intl` rather than loading moment lazily, since the exports are synchronous and also exposed to plugins as `craftercms.utils.datetime`. All exports keep their names and signatures and stay synchronous. Changes plugin authors may notice:
+  * `getTimezones()` returns the IANA names the browser supports plus `UTC`. Legacy aliases such as `US/Eastern` are no longer listed, though still accepted as input.
+  * Offsets and daylight saving rules come from the browser's timezone data instead of a copy bundled with Studio.
+  * New `asRelativeTime(date, intl?, now?)`: relative times ("in 5 minutes", "2 hours ago") worded by the browser's locale data for Studio's locale. The activity dashlets and the login lockout message use it, so their wording changes (e.g. "in 1 minute" instead of "in a minute", "tomorrow" instead of "in a day").
 * [utils/content]:
   * Removed `parseLegacyItemToBaseItem`, `parseLegacyItemToSandBoxItem` and `parseLegacyItemToDetailedItem`. Replaced by `parseLegacyItemToContentItem`.
   * Moved `PathNavigator/utils.ts` `isVideo`, `isAudio` and `isPdfDocument` functions to `utils/content.ts`.
