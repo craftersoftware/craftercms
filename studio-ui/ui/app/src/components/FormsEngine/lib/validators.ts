@@ -218,6 +218,11 @@ const validatorsOwningRequired = new Set<BuiltInControlType | DescriptorControlT
 ]);
 
 /**
+ * Boolean control types whose value is considered empty until checked (`true`).
+ */
+const emptyUntilCheckedTypes = new Set<BuiltInControlType | DescriptorControlType>(['checkbox', 'forcehttps']);
+
+/**
  * Validators selected by a validation key on the field, not by its control type.
  * A key runs only when that validation is present. `required` is applied the same way in
  * {@link validateFieldValue}. `minValue`, `maxValue` and pattern/regex stay with the controls
@@ -528,12 +533,12 @@ export function isEmptyValue(field: ContentTypeField, currentValue: unknown): bo
 
 /**
  * Whether `value` is empty for this control, for the required marker and the host required check.
- * A checkbox is empty until it is checked (`false` is unchecked, not a filled value).
+ * A checkbox (and `forcehttps`) is empty until it is checked (`false` is unchecked, not a filled value).
  * An RTE is empty when {@link measureRteValue} finds no text, so markup such as `<p></p>` counts as empty.
  * Every other control uses {@link isEmptyValue}.
  */
 export function isFieldValueEmpty(field: ContentTypeField, value: unknown): boolean {
-	if (field.type === 'checkbox') return value !== true;
+	if (emptyUntilCheckedTypes.has(field.type as BuiltInControlType | DescriptorControlType)) return value !== true;
 	if (field.type === 'rte') return measureRteValue(value) === '';
 	return isEmptyValue(field, value);
 }
