@@ -17,6 +17,8 @@
 package org.craftercms.engine.graphql.impl.fetchers;
 
 import org.opensearch.client.opensearch._types.query_dsl.Query;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Builds the search clause for a caller-supplied GraphQL {@code regex} filter, rejecting patterns that would make
@@ -31,15 +33,21 @@ import org.opensearch.client.opensearch._types.query_dsl.Query;
  * a group by the upper bound of each repeat applied to it. Counting only the widest branch under-estimates patterns
  * such as {@code (a{1,50}|b{1,50}|c{1,50}){1,50}}, which are expensive to compile.
  * <p>
- * Patterns that the search node would accept can still be rejected here, as the guard parses a subset of the regexp
- * syntax enabled by {@link #REGEX_FLAGS}:
+ * The guard parses the same regexp syntax as the search node, with the flags in {@link #REGEX_FLAGS}, and rejects
+ * what it rejects:
  * <ul>
- *     <li>A stray <code>&#123;</code> that does not start a valid <code>{n}</code>, <code>{n,}</code> or
- *     <code>{n,m}</code> repeat is rejected, escape it with a backslash or quote it with double quotes.</li>
- *     <li>A leading {@code *} (or {@code +} or {@code ?}) with nothing to repeat is rejected.</li>
- *     <li>Unbalanced parentheses, unterminated character classes, intervals or quoted strings, and a trailing
- *     backslash are rejected.</li>
+ *     <li>A <code>&#123;</code> after an atom must start a valid <code>{n}</code>, <code>{n,}</code> or
+ *     <code>{n,m}</code> repeat, any other use is rejected (for example <code>a&#123;</code> and
+ *     <code>a&#123;b</code>). Escape the brace with a backslash or quote it with double quotes to match it after an
+ *     atom. At the start of an expression (the start of the pattern, of a group or of an alternative, for example
+ *     <code>&#123;</code>, <code>a|&#123;</code> and <code>(&#123;)</code>) it is a literal character, as in the
+ *     search node.</li>
+ *     <li>Unbalanced parentheses, unterminated character classes, intervals or quoted strings, a trailing backslash
+ *     and a trailing {@code |} are rejected.</li>
  * </ul>
+ * The guard is stricter than the search node in two ways: a leading {@code *}, {@code +} or {@code ?} with nothing to
+ * repeat is rejected, where the search node would match it as a literal character, and groups nested deeper than
+ * {@link #MAX_NESTING_DEPTH} are rejected.
  * Complement ({@code ~}) and intersection ({@code &}) are not regexp operators in a filter, they match the
  * literal characters.
  *
@@ -68,6 +76,26 @@ public class RegexpFilterGuard {
 	 */
 	public static final String REGEX_FLAGS = "INTERVAL|EMPTY|ANYSTRING";
 
+	/**
+	 * The highest {@code max_determinized_states} the search node accepts (OpenSearch 3.9 and later reject a larger
+	 * value). Larger configured values are lowered to it.
+	 */
+	public static final int OPENSEARCH_MAX_DETERMINIZED_STATES = 1_000_000;
+
+	/**
+	 * The default of the {@code index.max_regex_length} index setting of the search node, which rejects longer regex
+	 * values. It can be changed per index, so a larger configured length is kept but needs the index setting to be
+	 * raised too.
+	 */
+	public static final int OPENSEARCH_DEFAULT_MAX_REGEX_LENGTH = 1000;
+
+	/**
+	 * Maximum nesting depth of groups, the estimate is recursive.
+	 */
+	public static final int MAX_NESTING_DEPTH = 100;
+
+	private static final Logger logger = LoggerFactory.getLogger(RegexpFilterGuard.class);
+
 	protected static final String INVALID_MESSAGE = "Invalid regex filter";
 
 	protected final int maxLength;
@@ -81,17 +109,35 @@ public class RegexpFilterGuard {
 	}
 
 	/**
+	 * Creates a guard. A limit below one is a configuration error and is rejected. A
+	 * {@code maxDeterminizedStates} above {@link #OPENSEARCH_MAX_DETERMINIZED_STATES} is lowered to it, with a
+	 * warning, because the search node rejects larger values. A {@code maxLength} above
+	 * {@link #OPENSEARCH_DEFAULT_MAX_REGEX_LENGTH} is kept, with a warning, because the search node limit is the
+	 * {@code index.max_regex_length} index setting, which can be raised for the index.
+	 *
 	 * @param maxLength             the maximum length of a regex filter value
 	 * @param maxExpandedSize       the maximum estimated number of automaton states
 	 * @param maxDeterminizedStates the work limit sent to the search node with every regex filter
+	 * @throws IllegalArgumentException if a limit is below one
 	 */
 	public RegexpFilterGuard(final int maxLength, final long maxExpandedSize, final int maxDeterminizedStates) {
 		if (maxLength < 1 || maxExpandedSize < 1 || maxDeterminizedStates < 1) {
 			throw new IllegalArgumentException("The regex filter limits must be greater than zero");
 		}
+		if (maxLength > OPENSEARCH_DEFAULT_MAX_REGEX_LENGTH) {
+			logger.warn("The regex filter maximum length {} is above the default of the index.max_regex_length " +
+				"setting of the search node ({}), longer regex filters are rejected by the search node unless " +
+				"the index setting is raised too", maxLength, OPENSEARCH_DEFAULT_MAX_REGEX_LENGTH);
+		}
+		if (maxDeterminizedStates > OPENSEARCH_MAX_DETERMINIZED_STATES) {
+			logger.warn("The regex filter maximum determinized states {} is above the limit of the search node, " +
+				"using {} instead", maxDeterminizedStates, OPENSEARCH_MAX_DETERMINIZED_STATES);
+			this.maxDeterminizedStates = OPENSEARCH_MAX_DETERMINIZED_STATES;
+		} else {
+			this.maxDeterminizedStates = maxDeterminizedStates;
+		}
 		this.maxLength = maxLength;
 		this.maxExpandedSize = maxExpandedSize;
-		this.maxDeterminizedStates = maxDeterminizedStates;
 	}
 
 	public int getMaxLength() {
@@ -166,6 +212,7 @@ public class RegexpFilterGuard {
 		private final String pattern;
 		private final long cap;
 		private int pos;
+		private int depth;
 
 		Estimator(String pattern, long maxExpandedSize) {
 			this.pattern = pattern;
@@ -175,6 +222,10 @@ public class RegexpFilterGuard {
 		long union() {
 			long size = concat();
 			while (match('|')) {
+				if (!more()) {
+					// Nothing after the last alternative
+					throw invalid();
+				}
 				size = add(size, concat());
 			}
 			return size;
@@ -182,8 +233,12 @@ public class RegexpFilterGuard {
 
 		long concat() {
 			long size = 0;
-			while (more() && peek() != '|' && peek() != ')') {
+			// Like the search node, the first element of an expression is always read as an atom, so a `)` or `|`
+			// that starts it is a literal character
+			boolean first = true;
+			while (more() && (first || (peek() != '|' && peek() != ')'))) {
 				size = add(size, repeat());
+				first = false;
 			}
 			return size;
 		}
@@ -222,10 +277,18 @@ public class RegexpFilterGuard {
 			char c = pattern.charAt(pos++);
 			switch (c) {
 				case '(':
+					if (match(')')) {
+						// The empty string
+						return 1;
+					}
+					if (++depth > MAX_NESTING_DEPTH) {
+						throw tooComplex();
+					}
 					long inner = union();
 					if (!match(')')) {
 						throw invalid();
 					}
+					depth--;
 					return inner;
 				case '[':
 					skipUntil(']');
@@ -245,12 +308,17 @@ public class RegexpFilterGuard {
 					pos++;
 					return 1;
 				case ')':
+					// Only reachable at the start of an expression
+					return 1;
 				case '?':
 				case '*':
 				case '+':
-				case '{':
-					// Nothing to repeat, or a repeat bound that does not start a valid repeat
+					// Nothing to repeat, the search node would take them as literals but they are not useful here
 					throw invalid();
+				case '{':
+					// At the start of an expression the search node takes it as a literal character, a brace after
+					// an atom is handled by repeat()
+					return 1;
 				default:
 					return 1;
 			}

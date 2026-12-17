@@ -116,10 +116,8 @@ public class ContentTypeBasedDataFetcherRegexpTest {
 	}
 
 	@Test
-	public void limitsComeFromTheSetters() throws Exception {
-		dataFetcher.setMaxRegexLength(50);
-		dataFetcher.setMaxRegexExpandedSize(10);
-		dataFetcher.setMaxRegexDeterminizedStates(123);
+	public void limitsComeFromTheGuard() throws Exception {
+		dataFetcher.setRegexpFilterGuard(new RegexpFilterGuard(50, 10, 123));
 
 		ExecutionResult accepted = execute("{ contentItems { items { title_s(filter: { regex: \"a{1,10}\" }) } } }");
 		assertTrue(accepted.getErrors().toString(), accepted.getErrors().isEmpty());

@@ -128,27 +128,10 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 	}
 
 	/**
-	 * Sets the maximum length of a {@code regex} filter value
+	 * Sets the guard that validates the {@code regex} filters and holds their limits
 	 */
-	public void setMaxRegexLength(int maxRegexLength) {
-		regexpFilterGuard = new RegexpFilterGuard(maxRegexLength, regexpFilterGuard.getMaxExpandedSize(),
-			regexpFilterGuard.getMaxDeterminizedStates());
-	}
-
-	/**
-	 * Sets the maximum estimated number of automaton states a {@code regex} filter can expand to
-	 */
-	public void setMaxRegexExpandedSize(long maxRegexExpandedSize) {
-		regexpFilterGuard = new RegexpFilterGuard(regexpFilterGuard.getMaxLength(), maxRegexExpandedSize,
-			regexpFilterGuard.getMaxDeterminizedStates());
-	}
-
-	/**
-	 * Sets the {@code max_determinized_states} sent to the search node with every {@code regex} filter
-	 */
-	public void setMaxRegexDeterminizedStates(int maxRegexDeterminizedStates) {
-		regexpFilterGuard = new RegexpFilterGuard(regexpFilterGuard.getMaxLength(),
-			regexpFilterGuard.getMaxExpandedSize(), maxRegexDeterminizedStates);
+	public void setRegexpFilterGuard(RegexpFilterGuard regexpFilterGuard) {
+		this.regexpFilterGuard = Objects.requireNonNull(regexpFilterGuard);
 	}
 
 	/**

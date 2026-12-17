@@ -25,10 +25,10 @@ import graphql.language.SourceLocation;
 import java.util.List;
 
 /**
- * Thrown when a caller-supplied GraphQL {@code regex} filter is rejected. GraphQL reports it in the {@code errors} of
- * the response, as it does for any failure of a data fetcher, and the search is not sent. It is a
- * {@link GraphQLError} of type {@link ErrorType#ValidationError}, so a data fetcher exception handler can tell it
- * apart from a server failure. The message never includes the rejected pattern.
+ * Thrown when a caller-supplied GraphQL {@code regex} filter is rejected, and the search is not sent. GraphQL reports
+ * it in the {@code errors} of the response, as it does for any failure of a data fetcher: graphql-java wraps it, so
+ * clients see an error of type {@link ErrorType#DataFetchingException}, with the message prefixed by the path of the
+ * field. The message never includes the rejected pattern.
  *
  * @since 5.0.0
  */
@@ -40,12 +40,12 @@ public class RegexpFilterException extends GraphQLException implements GraphQLEr
 
 	@Override
 	public List<SourceLocation> getLocations() {
-		return null;
+		return List.of();
 	}
 
 	@Override
 	public ErrorClassification getErrorType() {
-		return ErrorType.ValidationError;
+		return ErrorType.DataFetchingException;
 	}
 
 }

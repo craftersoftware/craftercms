@@ -70,9 +70,35 @@ public class RegexpFilterGuardTest {
 
 	@Test
 	public void rejectsStrayBracesAndLeadingRepeatOperators() {
-		for (String pattern : new String[] { "{", "a{", "a{b", "{1}", "a{1", "*", "*a", "+a", "?a", "(*a)", "a|*b" }) {
+		for (String pattern : new String[] { "a{", "a{b", "a{1", "a{}", "a{1}{", "a*{", "*", "*a", "+a", "?a", "(*a)",
+				"a|*b" }) {
 			assertThrows(pattern, RegexpFilterException.class, () -> guard.validate(pattern));
 		}
+	}
+
+	@Test
+	public void bracesAtTheStartOfAnExpressionAreLiterals() {
+		for (String pattern : new String[] { "{", "{a", "{1}", "{1,2}", "a|{", "({)", "(a|{)", "a|{b" }) {
+			guard.validate(pattern);
+		}
+	}
+
+	@Test
+	public void trailingAlternationIsRejected() {
+		assertThrows(RegexpFilterException.class, () -> guard.validate("a|"));
+		assertThrows(RegexpFilterException.class, () -> guard.validate("(a|)"));
+	}
+
+	@Test
+	public void deeplyNestedGroupsAreRejected() {
+		RegexpFilterGuard lenient = new RegexpFilterGuard(1000, 5000, 10000);
+		int max = RegexpFilterGuard.MAX_NESTING_DEPTH;
+		lenient.validate("(".repeat(max) + "a" + ")".repeat(max));
+		String tooDeep = "(".repeat(max + 1) + "a" + ")".repeat(max + 1);
+		assertThrows(RegexpFilterException.class, () -> lenient.validate(tooDeep));
+		// Deep nesting is checked before the whole pattern is parsed, so it cannot overflow the stack
+		String huge = "(".repeat(100_000) + "a" + ")".repeat(100_000);
+		assertThrows(RegexpFilterException.class, () -> new RegexpFilterGuard(1_000_000, 5000, 10000).validate(huge));
 	}
 
 	@Test
@@ -101,10 +127,12 @@ public class RegexpFilterGuardTest {
 	}
 
 	@Test
-	public void rejectionsAreGraphQLValidationErrors() {
+	public void rejectionsAreGraphQLErrors() {
 		RegexpFilterException e = assertThrows(RegexpFilterException.class, () -> guard.validate("(abc"));
-		assertEquals(ErrorType.ValidationError, e.getErrorType());
+		// graphql-java reports data fetcher exceptions as DataFetchingException, so the exception says the same
+		assertEquals(ErrorType.DataFetchingException, e.getErrorType());
 		assertEquals("Invalid regex filter", e.toSpecification().get("message"));
+		assertTrue(e.getLocations().isEmpty());
 	}
 
 	@Test
@@ -135,6 +163,26 @@ public class RegexpFilterGuardTest {
 		lenient.validate("a".repeat(5000));
 		assertThrows(RegexpFilterException.class, () -> lenient.validate("a".repeat(5001)));
 		assertThrows(RegexpFilterException.class, () -> lenient.validate(".{1,30000}"));
+	}
+
+	@Test
+	public void determinizedStatesAreLoweredToTheSearchNodeLimit() {
+		assertEquals(1_000_000, RegexpFilterGuard.OPENSEARCH_MAX_DETERMINIZED_STATES);
+		RegexpFilterGuard atLimit = new RegexpFilterGuard(1000, 5000, 1_000_000);
+		assertEquals(1_000_000, atLimit.getMaxDeterminizedStates());
+
+		RegexpFilterGuard above = new RegexpFilterGuard(1000, 5000, 1_000_001);
+		assertEquals(1_000_000, above.getMaxDeterminizedStates());
+		assertEquals(Integer.valueOf(1_000_000), above.regexpQuery("title_s", "a").regexp().maxDeterminizedStates());
+		assertEquals(1_000_000, new RegexpFilterGuard(1000, 5000, Integer.MAX_VALUE).getMaxDeterminizedStates());
+	}
+
+	@Test
+	public void maxLengthAboveTheSearchNodeDefaultIsKept() {
+		// index.max_regex_length can be raised per index, so the guard cannot know the real limit
+		assertEquals(1000, RegexpFilterGuard.OPENSEARCH_DEFAULT_MAX_REGEX_LENGTH);
+		assertEquals(1000, new RegexpFilterGuard(1000, 5000, 10000).getMaxLength());
+		assertEquals(4000, new RegexpFilterGuard(4000, 5000, 10000).getMaxLength());
 	}
 
 	@Test
