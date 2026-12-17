@@ -215,7 +215,7 @@ function iconsIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(iconsPath).forEach((file) => {
-		if (!['index.ts', '.DS_Store'].includes(file) && !isTestFile(file)) {
+		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -243,11 +243,11 @@ function modelsIndex() {
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
 		if (file.isDirectory()) {
 			fs.readdirSync(`${modelsPath}/${file.name}`, { withFileTypes }).forEach((subFile) => {
-				if (!subFile.isDirectory() && !['index.ts', '.DS_Store'].includes(subFile.name) && !isTestFile(subFile.name)) {
+				if (!subFile.isDirectory() && isTypeScriptModule(subFile.name) && subFile.name !== 'index.ts' && !isTestFile(subFile.name)) {
 					builder.push(createExport(`${file.name}/${subFile.name.replace(/(\.ts|\.tsx)$/, '')}`));
 				}
 			});
-		} else if (!['index.ts', '.DS_Store'].includes(file.name) && !isTestFile(file.name)) {
+		} else if (isTypeScriptModule(file.name) && file.name !== 'index.ts' && !isTestFile(file.name)) {
 			builder.push(createExport(file.name.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -273,7 +273,7 @@ function xbReactIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
-		if (!['index.ts', '.DS_Store', 'package.json'].includes(file) && !isTestFile(file)) {
+		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});

@@ -55,6 +55,7 @@ import * as countLimitsUtil from '../utils/countLimits';
 import * as datetimeUtil from '../utils/datetime';
 import * as dialogsUtil from '../utils/dialogs';
 import * as domUtil from '../utils/dom';
+import * as globalMenuIconIdsUtil from '../utils/globalMenuIconIds';
 import * as i18nUtil from '../utils/i18n';
 import * as itemActionsUtil from '../utils/itemActions';
 import * as itemListUtil from '../utils/itemList';
@@ -63,6 +64,7 @@ import * as modelUtil from '../utils/model';
 import * as objectUtil from '../utils/object';
 import * as packageActionsUtil from '../utils/packageActions';
 import * as pathUtil from '../utils/path';
+import * as pluginErrorsUtil from '../utils/pluginErrors';
 import * as stateUtil from '../utils/state';
 import * as storageUtil from '../utils/storage';
 import * as stringUtil from '../utils/string';
@@ -71,6 +73,7 @@ import * as subjectsUtil from '../utils/subjects';
 import * as systemUtil from '../utils/system';
 import * as treeKeyboardUtil from '../utils/treeKeyboard';
 import * as uiUtil from '../utils/ui';
+import * as workerConstantsUtil from '../utils/workerConstants';
 export const components = {
 	AboutCrafterCMSView: lazy(() => import('../components/AboutCrafterCMSView')),
 	AccountManagement: lazy(() => import('../components/AccountManagement')),
@@ -453,6 +456,7 @@ export const utils = {
 	datetime: datetimeUtil,
 	dialogs: dialogsUtil,
 	dom: domUtil,
+	globalMenuIconIds: globalMenuIconIdsUtil,
 	i18n: i18nUtil,
 	itemActions: itemActionsUtil,
 	itemList: itemListUtil,
@@ -461,6 +465,7 @@ export const utils = {
 	object: objectUtil,
 	packageActions: packageActionsUtil,
 	path: pathUtil,
+	pluginErrors: pluginErrorsUtil,
 	state: stateUtil,
 	storage: storageUtil,
 	string: stringUtil,
@@ -468,5 +473,6 @@ export const utils = {
 	subjects: subjectsUtil,
 	system: systemUtil,
 	treeKeyboard: treeKeyboardUtil,
-	ui: uiUtil
+	ui: uiUtil,
+	workerConstants: workerConstantsUtil
 };
