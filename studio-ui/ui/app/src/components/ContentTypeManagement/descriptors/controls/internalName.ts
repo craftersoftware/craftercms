@@ -78,7 +78,8 @@ export const internalNameDescriptor: DescriptorContentType = {
 		}
 	},
 	metadata: {
-		rootOnly: true
+		rootOnly: true,
+		nativeUndo: true
 	}
 };
 
