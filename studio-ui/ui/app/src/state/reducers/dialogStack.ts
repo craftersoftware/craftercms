@@ -19,6 +19,7 @@ import { createReducer } from '@reduxjs/toolkit';
 import { nanoid } from 'nanoid';
 import { WidgetDialogProps } from '../../components/WidgetDialog/utils';
 import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialogState } from '../actions/dialogStack';
+import type { FormsEngineProps } from '../../components/FormsEngine/FormsEngine';
 
 /**
  * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
@@ -27,6 +28,15 @@ import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialo
  * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
  * take `isNewContent`) was swallowed by the form already open.
  */
+function formTargetOf(props: { formProps?: FormsEngineProps } | undefined): string | undefined {
+	const formProps = props?.formProps;
+	if (formProps && 'update' in formProps && formProps.update) return `update:${formProps.update.path}`;
+	if (formProps && 'create' in formProps && formProps.create) {
+		return `create:${formProps.create.path}:${formProps.create.contentTypeId}`;
+	}
+	return undefined;
+}
+
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
 		ids: [],
@@ -36,6 +46,27 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 		builder.addCase(pushDialog, (state, { payload }) => {
 			if (payload.singletonKey) {
 				const existing = Object.values(state.byId).find((dialog) => dialog.singletonKey === payload.singletonKey);
+				if (existing) {
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
+						isMinimized: false
+					};
+					return;
+				}
+			}
+
+			// A form pushed without singletonKey (showContentForm sets one only for an edit) still collapses onto the
+			// form already open for the same edit path, or the same creation folder and content type.
+			if (payload.component === 'craftercms.components.FormsEngineDialog') {
+				const target = formTargetOf(payload.props as { formProps?: FormsEngineProps });
+				const existing = target
+					? Object.values(state.byId).find(
+							(dialog) =>
+								dialog.component === payload.component &&
+								formTargetOf(dialog.props as { formProps?: FormsEngineProps }) === target
+						)
+					: undefined;
 				if (existing) {
 					state.byId[existing.id].props = {
 						...(state.byId[existing.id].props as object),

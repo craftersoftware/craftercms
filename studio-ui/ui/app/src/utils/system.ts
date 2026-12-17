@@ -32,7 +32,7 @@ import type { ConfirmDialogProps } from '../components/ConfirmDialog';
 import type { ErrorDialogProps } from '../components/ErrorDialog';
 import { getPathFromPreviewURL, getPreviewURLFromPath, isPagePath } from './path';
 import { formsEnginePropsFromLaunch, type ContentFormSaveAction } from './contentFormLaunch';
-import { getFormsEngineSingletonKey } from './dialogs';
+import { getFormsEngineSingletonKey } from './singletonKeys';
 
 export type SystemLinkId =
 	| 'preview'

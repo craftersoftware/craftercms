@@ -41,7 +41,7 @@ const {
 	updateDeleteDialog,
 	closeDeleteDialog
 } = await import('../actions/dialogs.ts');
-const { generateDialogId, selectLatestLegacyDialog } = await import('../../utils/dialogs.ts');
+const { generateDialogId, selectLatestLegacyDialog } = await import('../../utils/singletonKeys.ts');
 
 type HeaderClick = { type?: string } | ((output?: unknown) => void);
 type StackItem = {

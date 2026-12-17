@@ -29,7 +29,7 @@ const { default: dialogStack } = await import('../reducers/dialogStack.ts');
 const { default: mappedDialogs } = await import('./mappedDialogs.ts');
 const { showPublishingStatusDialog, closePublishingStatusDialog } = await import('../actions/dialogs.ts');
 const { updatePublishingStatus } = await import('../actions/publishingStatus.ts');
-const { generateDialogId } = await import('../../utils/dialogs.ts');
+const { generateDialogId } = await import('../../utils/singletonKeys.ts');
 
 const publishingStatusId = generateDialogId(showPublishingStatusDialog.type);
 
