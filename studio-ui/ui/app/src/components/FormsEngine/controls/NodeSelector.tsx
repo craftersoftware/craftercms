@@ -160,6 +160,7 @@ import { fetchContentItemsComplete } from '../../../state/actions/content';
 import { fetchContentItems } from '../../../services/content';
 import useUnmount from '../../../hooks/useUnmount';
 import ListItemValidity from '../components/ListItemValidity';
+import { getCurrentIntl } from '../../../utils/i18n';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -1789,7 +1790,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<SearchRounded fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Search" />} />
+				<ListItemText children={<FormattedMessage id="words.search" defaultMessage="Search" />} />
 			</MenuItem>
 		);
 	}
@@ -1803,7 +1804,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<TravelExploreOutlined fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Browse" />} />
+				<ListItemText children={<FormattedMessage id="words.browse" defaultMessage="Browse" />} />
 			</MenuItem>
 		);
 	}
@@ -1817,7 +1818,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<UploadFileOutlinedIcon fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Upload" />} />
+				<ListItemText children={<FormattedMessage id="words.upload" defaultMessage="Upload" />} />
 			</MenuItem>
 		);
 	}
@@ -1969,7 +1970,9 @@ function validateNewItems(
 function showDuplicatesWarning(dispatch: ReduxDispatch, duplicateItems: NodeSelectorItem[]) {
 	if (duplicateItems.length) {
 		showAlert({
-			message: 'The following items are duplicates and were not added:',
+			message: getCurrentIntl().formatMessage({
+				defaultMessage: 'The following items are duplicates and were not added:'
+			}),
 			children: (
 				<List>
 					{duplicateItems.map((item) => (
