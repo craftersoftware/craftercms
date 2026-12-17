@@ -393,6 +393,17 @@ describe('no-edit save of typed values', () => {
 			assert.equal(savedText(`${sample}&amp;amp;b=2`, true), `${sample}&amp;b=2`);
 			assert.equal(savedText('&amp;lt;p&amp;gt;', true), '&lt;p&gt;');
 		});
+		it('writes tokenized="true" for a field created in Type Builder with Tokenize for Indexing on', async () => {
+			const { controlDescriptors } = await import('../../ContentTypeManagement/descriptors/controls/index.ts');
+			const { getNewFieldFromDescriptor } = await import('../../ContentTypeManagement/utils.ts');
+			const created = getNewFieldFromDescriptor(controlType, controlDescriptors[controlType]);
+			assert.ok('tokenize' in created.properties);
+			assert.ok(!('tokenized' in created.properties));
+			const type = typedType(false);
+			type.fields[fieldId].properties.tokenize = { ...created.properties.tokenize, value: true };
+			const saved = saveWithoutChanges(typedXml(sample), { [type.id]: type }).querySelector(fieldId);
+			assert.equal(saved.getAttribute('tokenized'), 'true');
+		});
 	})
 );
 
