@@ -125,8 +125,10 @@ const REPEAT_ANNOUNCEMENT_DELAY = 40;
 /**
  * After a reorder, focus the control that belongs to the moved item. With a `name`, `remember` also sets
  * `announcement`, the text for a polite live region (see ReorderAnnouncement), since the new position is not read
- * otherwise. A sentence identical to the previous one (rows named by position, or an item listed twice) clears the
- * text first and sets it again, because a live region only speaks when its text changes.
+ * otherwise. `announce` writes that same region for a sentence that is not a reorder, such as a move to another
+ * field, and it does not move focus. A sentence identical to the previous one (rows named by position, an item
+ * listed twice, or the same move repeated) clears the text first and sets it again, because a live region only
+ * speaks when its text changes. An empty message clears the region and does not schedule that repeat.
  */
 export function useReorderFocus<T>(list: T[]) {
 	const { formatMessage } = useIntl();
@@ -161,13 +163,15 @@ export function useReorderFocus<T>(list: T[]) {
 	);
 	const announce = (message: string) => {
 		if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
-		if (message !== lastAnnouncedRef.current) {
-			lastAnnouncedRef.current = message;
-			setAnnouncement(message);
+		if (message === lastAnnouncedRef.current) {
+			// Empty is already silent. Scheduling the repeat would only set the same blank text.
+			if (message === '') return;
+			setAnnouncement('');
+			announceTimerRef.current = setTimeout(() => setAnnouncement(message), REPEAT_ANNOUNCEMENT_DELAY);
 			return;
 		}
-		setAnnouncement('');
-		announceTimerRef.current = setTimeout(() => setAnnouncement(message), REPEAT_ANNOUNCEMENT_DELAY);
+		lastAnnouncedRef.current = message;
+		setAnnouncement(message);
 	};
 	/** `name` is the moved item's label. Leave it out when nothing moved (a remove). A move keeps the list length. */
 	const remember = (index: number, control: string, name?: string) => {
@@ -176,7 +180,7 @@ export function useReorderFocus<T>(list: T[]) {
 			announce(formatMessage(movedMessage, { name, position: index + 1, total: list.length }));
 		}
 	};
-	return { rootRef, remember, announcement };
+	return { rootRef, remember, announcement, announce };
 }
 
 const occurrenceIds = new WeakMap<object, number>();

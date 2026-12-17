@@ -287,7 +287,20 @@ function NodeSelector(props: NodeSelectorProps) {
 	useFetchContentItems(value.flatMap((item) => item.include ?? []));
 	const [sortMode, setSortMode] = useState(false);
 	const useTouchSorting = useMemo(() => isTouchDevice(), []);
-	const { rootRef, remember, announcement } = useReorderFocus(value);
+	const { rootRef, remember, announcement, announce } = useReorderFocus(value);
+	// Held until the Move dialog finishes closing. That dialog keeps aria-hidden on the editor until its exit
+	// transition reports done, and it drops the hide before React paints this update, so the sentence is spoken.
+	const pendingMoveAnnouncementRef = useRef<string | null>(null);
+	const handleMoveDialogExited = () => {
+		const message = pendingMoveAnnouncementRef.current;
+		pendingMoveAnnouncementRef.current = null;
+		if (message) announce(message);
+	};
+	const clearMoveAnnouncement = () => {
+		pendingMoveAnnouncementRef.current = null;
+		// The confirmation is no longer true. Focus returns to the restored row, which is what gets read.
+		announce('');
+	};
 	const { addButtonRef, fallbackRef, rememberEmpty, focusEmptyField } = useRestoreFocusWhenEmpty(value);
 	const rowKeys = useOccurrenceKeys(value);
 	const { closeSnackbar, enqueueSnackbar } = useSnackbar();
@@ -1002,7 +1015,8 @@ function NodeSelector(props: NodeSelectorProps) {
 						applied: { ...undoSource, item: applied.item },
 						source: { ...undoTarget, index: undoTargetIndex }
 					});
-					// The item is back in its original field. Focus its row there.
+					// The item is back in its original field. Focus its row there and clear the move
+					// confirmation, which names the field the item just left. The restored row is what gets read.
 					if (undone) {
 						requestMovedRowFocus(
 							latestStore,
@@ -1010,6 +1024,7 @@ function NodeSelector(props: NodeSelectorProps) {
 							{ ...undoTarget, index: undone.insertedIndex },
 							undone.item.key
 						);
+						clearMoveAnnouncement();
 					}
 				});
 			}
@@ -1019,15 +1034,17 @@ function NodeSelector(props: NodeSelectorProps) {
 		moveSnackbarOwner.current = moveSnackbarOwnerToken;
 		// Only the latest move is reported: drop the previous message before showing a new one.
 		dismissMoveSnackbar();
-		enqueueSnackbar(
-			formatMessage(
-				{ defaultMessage: 'Moved {item} to {target}' },
-				{ item: getItemLabel(moveDialogItem), target: target.labelPath }
-			),
-			{
-				key: MOVE_TO_FIELD_SNACKBAR_KEY
-			}
+		// The snackbar renders under `#root[aria-hidden]` while the editor dialog is open, so a screen reader
+		// never hears it. The same sentence is spoken from this field's status region once the Move dialog
+		// has released the editor. This field stays mounted: only the item leaves.
+		const confirmation = formatMessage(
+			{ defaultMessage: 'Moved {item} to {target}' },
+			{ item: getItemLabel(moveDialogItem), target: target.labelPath }
 		);
+		pendingMoveAnnouncementRef.current = confirmation;
+		enqueueSnackbar(confirmation, {
+			key: MOVE_TO_FIELD_SNACKBAR_KEY
+		});
 	};
 	return (
 		<>
@@ -1122,6 +1139,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				itemLabel={moveDialogItem ? getItemLabel(moveDialogItem) : ''}
 				targets={moveDialogTargets}
 				onClose={closeMoveDialog}
+				onExited={handleMoveDialogExited}
 				onAccept={handleMoveToField}
 			/>
 			<Dialog
