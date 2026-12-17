@@ -80,7 +80,7 @@ export interface ContentTypeField {
 			| 'maxlength'
 			| 'readonly'
 			| 'allowEditWithoutWarning'
-			| 'tokenized'
+			| 'tokenize'
 			| 'escapeContent'
 			| 'minSize'
 			| 'maxSize'
