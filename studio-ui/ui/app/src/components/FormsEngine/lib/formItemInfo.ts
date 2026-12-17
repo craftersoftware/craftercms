@@ -33,9 +33,10 @@ import type { FormsEngineItemMetaContextProps } from './formsEngineContext';
  * - `path`: the item's path when it exists; `undefined` while it is being created. A repeat item opened as its own
  *   form and an embedded component report the path of the item that contains them.
  * - `pathInSite`: the folder in the site the item is (or will be) in, without the `/site/website` (`/site/components`,
- *   ...) root, with a leading and a trailing slash, `/` at the top: `/articles/2020/6/`. For an existing item it is
- *   what `createPathInProject` gives; for a new item, where the create was asked for. See `toPathInSite` for why it is
- *   normalized here.
+ *   ...) root, with a leading and a trailing slash, `/` at the top. It is the same folder in create and edit forms:
+ *   the folder a create was asked for is the one the saved item is in. A page `/site/website/articles/2020/6/my-post/`
+ *   `index.xml` and a component `/site/components/articles/2020/6/x.xml` both give `/articles/2020/6/`. See
+ *   `folderInSite` and `toPathInSite`.
  * - `mode`: `'create'` or `'edit'`, how the form was opened. An existing embedded component is `'edit'`, a repeat
  *   item opened as its own form has the mode of the form it belongs to. That is the mode in the component's or item's
  *   own form: when the parent validates them in place (validators.ts, the nested runs), the snapshot is the parent's,
@@ -60,12 +61,11 @@ const snapshots = new WeakMap<FormsEngineItemMetaContextProps, FormItemInfo>();
  * The item meta's `pathInSite` in the one shape the contract promises: no `/site/<root>`, a leading and a trailing
  * slash.
  *
- * Why here: the host fills `pathInSite` two ways. An edit form gets `createPathInProject(path)` (formUtils.tsx),
- * already `/articles/2020/6/`. A create form gets the macro-processed `create.path` (FormsEngine.tsx, the create
- * branch), the full `/site/website/articles/2020/6`. A repeat item or embedded component inherits its parent's.
- * Built-in code reads the create shape as it is (`createPath`, the create header, `FileName`'s base path in
- * validators.ts), so the meta keeps it, and only the plugin snapshot is normalized: a plugin then gets the same shape
- * in both modes. Idempotent, so an edit value passes through unchanged. Empty stays empty (no folder known).
+ * Why here: a create form's meta holds the macro-processed `create.path` (FormsEngine.tsx, the create branch), the
+ * full `/site/website/articles/2020/6`, and a repeat item inherits its parent's. Built-in code reads that shape as it
+ * is (`createPath`, the create header, `FileName`'s base path in validators.ts), so the meta keeps it, and only the
+ * plugin snapshot is normalized. Idempotent: `/articles/2020/6/` passes through unchanged. Empty stays empty (no folder
+ * known).
  */
 export function toPathInSite(pathInSite: string | null | undefined): string {
 	if (!pathInSite) return '';
@@ -73,6 +73,25 @@ export function toPathInSite(pathInSite: string | null | undefined): string {
 	// them.
 	const inSite = pathInSite.replace(/^\/site\/[^/]+(?=\/|$)/, '');
 	return `/${inSite}/`.replace(/\/+/g, '/');
+}
+
+/**
+ * The folder in the site that holds the item at `path`, in the `toPathInSite` shape, or null when `path` isn't under
+ * `/site/<root>/`. A page is `<folder>/<page-name>/index.xml` under `/site/website`: its folder is the one above its
+ * own (`/site/website/articles/my-post/index.xml` gives `/articles/`, `/site/website/index.xml` gives `/`). Anything
+ * else (components, taxonomy, ...) is a file in its folder (`/site/components/articles/x.xml` gives `/articles/`).
+ *
+ * Why not the edit meta's `pathInSite`: that is `createPathInProject(path)` (formUtils.tsx), which always drops the
+ * last two segments, as for a page, so a component at `/site/components/articles/2020/x.xml` reads `/articles/` in
+ * edit while its create form had `/articles/2020/`. `FileName` and `NodeSelector` read that value as it is, so it
+ * stays, and plugins get this one instead.
+ */
+export function folderInSite(path: string): string | null {
+	const [empty, site, root, ...rest] = path.split('/');
+	if (empty !== '' || site !== 'site' || !root || rest.length === 0) return null;
+	const fileName = rest.pop();
+	if (root === 'website' && fileName === 'index.xml') rest.pop();
+	return toPathInSite(`/${rest.join('/')}`);
 }
 
 /**
@@ -86,7 +105,9 @@ export function formItemInfoOf(itemMeta: FormsEngineItemMetaContextProps | null 
 		const path = itemMeta.path || undefined;
 		snapshot = Object.freeze({
 			path,
-			pathInSite: toPathInSite(itemMeta.pathInSite),
+			// An existing item's folder comes from its path, the same rule a create form's folder follows; a new item
+			// (no path yet) has only where the create was asked for.
+			pathInSite: (path && folderInSite(path)) ?? toPathInSite(itemMeta.pathInSite),
 			mode: itemMeta.mode ?? (path ? 'edit' : 'create')
 		});
 		snapshots.set(itemMeta, snapshot);

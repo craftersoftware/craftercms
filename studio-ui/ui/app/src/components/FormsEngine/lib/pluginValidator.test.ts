@@ -78,7 +78,7 @@ describe('plugin validator', () => {
 			itemMeta: { path: '/site/website/articles/a.xml', pathInSite: '/', mode: 'edit', contentXml: '<page/>' }
 		};
 		await validateFieldValue(field, 'abc', editMeta as never);
-		assert.deepEqual(item, { path: '/site/website/articles/a.xml', pathInSite: '/', mode: 'edit' });
+		assert.deepEqual(item, { path: '/site/website/articles/a.xml', pathInSite: '/articles/', mode: 'edit' });
 		await validateFieldValue(field, 'abc', {
 			siteId: 'editorial',
 			itemMeta: { path: null, pathInSite: '/site/website/articles', mode: 'create' }

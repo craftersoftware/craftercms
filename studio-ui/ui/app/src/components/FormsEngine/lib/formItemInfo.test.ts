@@ -26,7 +26,7 @@ import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
 import type { FormsEngineItemMetaContextProps } from './formsEngineContext.ts';
 
-const { formItemInfoOf, toPathInSite } = await import('./formItemInfo.ts');
+const { folderInSite, formItemInfoOf, toPathInSite } = await import('./formItemInfo.ts');
 
 const meta = (props: Partial<FormsEngineItemMetaContextProps>) =>
 	({
@@ -104,6 +104,83 @@ describe('formItemInfoOf', () => {
 			pathInSite: '/articles/2020/6/'
 		});
 		assert.equal(formItemInfoOf(repeatOfEdit).pathInSite, '/articles/2020/6/');
+	});
+
+	// What a create form is opened with (`create.path`, the folder asked for) and where the saved item ends up (a page
+	// as `<folder>/<name>/index.xml`, anything else as `<folder>/<name>.xml`, formUtils.tsx). The edit meta's own
+	// `pathInSite` is what `createPathInProject` gives, which drops two segments, so it is wrong for non-pages.
+	const sameFolderCases = [
+		{
+			name: 'a nested page',
+			createPath: '/site/website/articles/2020/6',
+			savedPath: '/site/website/articles/2020/6/my-post/index.xml',
+			editMetaPathInSite: '/articles/2020/6/',
+			folder: '/articles/2020/6/'
+		},
+		{
+			name: 'a page at the site root',
+			createPath: '/site/website',
+			savedPath: '/site/website/my-post/index.xml',
+			editMetaPathInSite: '/',
+			folder: '/'
+		},
+		{
+			name: 'the home page',
+			createPath: null,
+			savedPath: '/site/website/index.xml',
+			editMetaPathInSite: '/',
+			folder: '/'
+		},
+		{
+			name: 'a nested component',
+			createPath: '/site/components/articles/2020',
+			savedPath: '/site/components/articles/2020/x.xml',
+			editMetaPathInSite: '/articles/',
+			folder: '/articles/2020/'
+		},
+		{
+			name: 'a component at the root of components',
+			createPath: '/site/components',
+			savedPath: '/site/components/x.xml',
+			editMetaPathInSite: '/',
+			folder: '/'
+		},
+		{
+			name: 'a component named index.xml (only pages have the page folder)',
+			createPath: '/site/components/headers',
+			savedPath: '/site/components/headers/index.xml',
+			editMetaPathInSite: '/',
+			folder: '/headers/'
+		},
+		{
+			name: 'a taxonomy',
+			createPath: '/site/taxonomy',
+			savedPath: '/site/taxonomy/categories.xml',
+			editMetaPathInSite: '/',
+			folder: '/'
+		}
+	];
+
+	for (const { name, createPath, savedPath, editMetaPathInSite, folder } of sameFolderCases) {
+		it(`gives the same pathInSite for ${name} in create and edit forms`, () => {
+			const edit = formItemInfoOf(meta({ path: savedPath, pathInSite: editMetaPathInSite, mode: 'edit' }));
+			assert.equal(edit.pathInSite, folder);
+			assert.equal(folderInSite(savedPath), folder);
+			if (createPath !== null) {
+				const create = formItemInfoOf(meta({ path: null, pathInSite: createPath, mode: 'create' }));
+				assert.equal(create.pathInSite, edit.pathInSite);
+			}
+		});
+	}
+
+	it('falls back to the meta pathInSite for a path outside /site/<root>/', () => {
+		assert.equal(folderInSite('/config/studio/site-config.xml'), null);
+		assert.equal(folderInSite('/site/website'), null);
+		assert.equal(folderInSite('relative/x.xml'), null);
+		assert.equal(
+			formItemInfoOf(meta({ path: '/static-assets/x.xml', pathInSite: '/static-assets/' })).pathInSite,
+			'/static-assets/'
+		);
 	});
 
 	it('normalizes pathInSite the way createPathInProject does, for any root', () => {

@@ -97,7 +97,7 @@ describe('controls host useFormItemInfo', () => {
 				h(ItemMetaContext.Provider, { value: itemMeta('/site/website/articles/b.xml', '/', 'edit') }, h(PluginControl))
 			);
 		});
-		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/b.xml /');
+		assert.equal(container.querySelector('#item')?.textContent, 'edit /site/website/articles/b.xml /articles/');
 	});
 
 	it('throws outside a form', async () => {
