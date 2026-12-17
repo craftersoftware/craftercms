@@ -27,6 +27,7 @@ import Skeleton from '@mui/material/Skeleton';
 import { ApiResponse } from '../../../models';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
 import { FormattedMessage } from 'react-intl';
 import { isFieldReadOnly } from '../lib/formUtils';
 import { fieldDescribedById, useFieldControlA11y } from '../lib/fieldA11y';
@@ -94,8 +95,6 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 		};
 	}, [fetchLocales]);
 
-	if (!isFetching && !localeData && !error) return null;
-
 	return (
 		<FormsEngineField field={field} controlId={controlId} labelId={labelId}>
 			{isFetching ? (
@@ -113,6 +112,24 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 				>
 					{error.message || <FormattedMessage defaultMessage="Unable to load locales." />}
 					{error.remedialAction ? `${error.message ? '. ' : ' '}${error.remedialAction}` : ''}
+				</Alert>
+			) : !localeData ? (
+				<Alert variant="outlined" severity="info" sx={{ border: 'none' }}>
+					<FormattedMessage
+						defaultMessage="No locales are configured for this project. See the <a>localization documentation</a> for details."
+						values={{
+							a: (msg) => (
+								<Link
+									href="https://craftercms.com/docs/current/by-role/developer/common/localization.html"
+									underline="hover"
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{msg}
+								</Link>
+							)
+						}}
+					/>
 				</Alert>
 			) : (
 				<Select
