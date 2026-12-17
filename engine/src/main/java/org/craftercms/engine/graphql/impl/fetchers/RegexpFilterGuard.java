@@ -26,233 +26,298 @@ import org.opensearch.client.opensearch._types.query_dsl.Query;
  * {@code max_determinized_states} limit is only checked while determinizing, so nested or large bounded repeats
  * (e.g. {@code ((a{1,40}){1,40}){1,40}}) are expensive even when they are eventually rejected. Patterns are
  * therefore checked here, before any request is sent, by estimating the size of the automaton they expand to.
+ * <p>
+ * The estimate counts every alternation branch, because the automaton keeps all of them, and multiplies the size of
+ * a group by the upper bound of each repeat applied to it. Counting only the widest branch under-estimates patterns
+ * such as {@code (a{1,50}|b{1,50}|c{1,50}){1,50}}, which are expensive to compile.
+ * <p>
+ * Patterns that the search node would accept can still be rejected here, as the guard parses a subset of the regexp
+ * syntax enabled by {@link #REGEX_FLAGS}:
+ * <ul>
+ *     <li>A stray <code>&#123;</code> that does not start a valid <code>{n}</code>, <code>{n,}</code> or
+ *     <code>{n,m}</code> repeat is rejected, escape it with a backslash or quote it with double quotes.</li>
+ *     <li>A leading {@code *} (or {@code +} or {@code ?}) with nothing to repeat is rejected.</li>
+ *     <li>Unbalanced parentheses, unterminated character classes, intervals or quoted strings, and a trailing
+ *     backslash are rejected.</li>
+ * </ul>
+ * Complement ({@code ~}) and intersection ({@code &}) are not regexp operators in a filter, they match the
+ * literal characters.
  *
- * @since 4.5
+ * @since 5.0.0
  */
-public final class RegexpFilterGuard {
+public class RegexpFilterGuard {
 
-    /**
-     * Maximum length of a regex filter value.
-     */
-    public static final int MAX_REGEX_LENGTH = 1000;
+	/**
+	 * Default maximum length of a regex filter value.
+	 */
+	public static final int DEFAULT_MAX_LENGTH = 1000;
 
-    /**
-     * Maximum estimated number of automaton states a regex filter can expand to, counting every repetition.
-     */
-    public static final long MAX_EXPANDED_SIZE = 1000;
+	/**
+	 * Default maximum estimated number of automaton states a regex filter can expand to, counting every repetition.
+	 */
+	public static final long DEFAULT_MAX_EXPANDED_SIZE = 5000;
 
-    /**
-     * Work limit sent with every regex filter so determinization is cut short by the search node.
-     */
-    public static final int MAX_DETERMINIZED_STATES = 10000;
+	/**
+	 * Default work limit sent with every regex filter so determinization is cut short by the search node.
+	 */
+	public static final int DEFAULT_MAX_DETERMINIZED_STATES = 10000;
 
-    /**
-     * Regexp syntax enabled for regex filters. Complement ({@code ~}) and intersection ({@code &}) are left out
-     * because they force determinization while the automaton is built, so those characters are literals.
-     */
-    public static final String REGEX_FLAGS = "INTERVAL|EMPTY|ANYSTRING";
+	/**
+	 * Regexp syntax enabled for regex filters. Complement ({@code ~}) and intersection ({@code &}) are left out
+	 * because they force determinization while the automaton is built, so those characters are literals.
+	 */
+	public static final String REGEX_FLAGS = "INTERVAL|EMPTY|ANYSTRING";
 
-    private RegexpFilterGuard() {
-    }
+	protected static final String INVALID_MESSAGE = "Invalid regex filter";
 
-    /**
-     * Returns a regexp query on the given field for a caller-supplied pattern.
-     *
-     * @throws IllegalArgumentException if the pattern is too long, too complex or invalid
-     */
-    public static Query regexpQuery(String field, String pattern) {
-        validate(pattern);
-        return Query.of(q -> q
-            .regexp(r -> r
-                .field(field)
-                .value(pattern)
-                .flags(REGEX_FLAGS)
-                .maxDeterminizedStates(MAX_DETERMINIZED_STATES)
-            )
-        );
-    }
+	protected final int maxLength;
 
-    /**
-     * Checks that a caller-supplied pattern is short and expands to a small automaton.
-     *
-     * @throws IllegalArgumentException if the pattern is too long, too complex or invalid
-     */
-    public static void validate(String pattern) {
-        if (pattern == null) {
-            throw new IllegalArgumentException("Regex filter value is required");
-        }
-        if (pattern.length() > MAX_REGEX_LENGTH) {
-            throw new IllegalArgumentException("Regex filter is longer than " + MAX_REGEX_LENGTH + " characters");
-        }
-        Estimator estimator = new Estimator(pattern);
-        long size = estimator.union();
-        if (estimator.pos < pattern.length()) {
-            throw invalid(pattern);
-        }
-        if (size > MAX_EXPANDED_SIZE) {
-            throw tooComplex();
-        }
-    }
+	protected final long maxExpandedSize;
 
-    private static IllegalArgumentException invalid(String pattern) {
-        return new IllegalArgumentException("Invalid regex filter: " + pattern);
-    }
+	protected final int maxDeterminizedStates;
 
-    private static IllegalArgumentException tooComplex() {
-        return new IllegalArgumentException("Regex filter is too complex, reduce its repetitions or length");
-    }
+	public RegexpFilterGuard() {
+		this(DEFAULT_MAX_LENGTH, DEFAULT_MAX_EXPANDED_SIZE, DEFAULT_MAX_DETERMINIZED_STATES);
+	}
 
-    /**
-     * Recursive descent over the Lucene regexp syntax enabled by {@link #REGEX_FLAGS}, returning an upper bound of
-     * the number of states the pattern expands to. Sizes are capped above {@link #MAX_EXPANDED_SIZE} as soon as
-     * they exceed it so nested repetitions cannot overflow.
-     */
-    private static final class Estimator {
+	/**
+	 * @param maxLength             the maximum length of a regex filter value
+	 * @param maxExpandedSize       the maximum estimated number of automaton states
+	 * @param maxDeterminizedStates the work limit sent to the search node with every regex filter
+	 */
+	public RegexpFilterGuard(final int maxLength, final long maxExpandedSize, final int maxDeterminizedStates) {
+		if (maxLength < 1 || maxExpandedSize < 1 || maxDeterminizedStates < 1) {
+			throw new IllegalArgumentException("The regex filter limits must be greater than zero");
+		}
+		this.maxLength = maxLength;
+		this.maxExpandedSize = maxExpandedSize;
+		this.maxDeterminizedStates = maxDeterminizedStates;
+	}
 
-        private final String pattern;
-        private int pos;
+	public int getMaxLength() {
+		return maxLength;
+	}
 
-        Estimator(String pattern) {
-            this.pattern = pattern;
-        }
+	public long getMaxExpandedSize() {
+		return maxExpandedSize;
+	}
 
-        long union() {
-            long size = concat();
-            while (match('|')) {
-                size = add(size, concat());
-            }
-            return size;
-        }
+	public int getMaxDeterminizedStates() {
+		return maxDeterminizedStates;
+	}
 
-        long concat() {
-            long size = 0;
-            while (more() && peek() != '|' && peek() != ')') {
-                size = add(size, repeat());
-            }
-            return size;
-        }
+	/**
+	 * Returns a regexp query on the given field for a caller-supplied pattern.
+	 *
+	 * @throws RegexpFilterException if the pattern is too long, too complex or invalid
+	 */
+	public Query regexpQuery(String field, String pattern) {
+		validate(pattern);
+		return Query.of(q -> q
+			.regexp(r -> r
+				.field(field)
+				.value(pattern)
+				.flags(REGEX_FLAGS)
+				.maxDeterminizedStates(maxDeterminizedStates)
+			)
+		);
+	}
 
-        long repeat() {
-            long size = Math.max(1, atom());
-            while (more()) {
-                char c = peek();
-                if (c == '?' || c == '*') {
-                    pos++;
-                } else if (c == '+') {
-                    pos++;
-                    size = multiply(size, 2);
-                } else if (c == '{') {
-                    pos++;
-                    long min = number();
-                    long max = min;
-                    if (match(',')) {
-                        max = more() && Character.isDigit(peek()) ? number() : min + 1;
-                    }
-                    if (!match('}') || max < min) {
-                        throw invalid(pattern);
-                    }
-                    size = multiply(size, Math.max(1, max));
-                } else {
-                    break;
-                }
-            }
-            return size;
-        }
+	/**
+	 * Checks that a caller-supplied pattern is short and expands to a small automaton.
+	 *
+	 * @throws RegexpFilterException if the pattern is too long, too complex or invalid
+	 */
+	public void validate(String pattern) {
+		if (pattern == null) {
+			throw new RegexpFilterException("Regex filter value is required");
+		}
+		if (pattern.length() > maxLength) {
+			throw new RegexpFilterException("Regex filter is longer than " + maxLength + " characters");
+		}
+		Estimator estimator = new Estimator(pattern, maxExpandedSize);
+		long size = estimator.union();
+		if (estimator.pos < pattern.length()) {
+			throw invalid();
+		}
+		if (size > maxExpandedSize) {
+			throw tooComplex();
+		}
+	}
 
-        long atom() {
-            if (!more()) {
-                throw invalid(pattern);
-            }
-            char c = pattern.charAt(pos++);
-            switch (c) {
-                case '(':
-                    long inner = union();
-                    if (!match(')')) {
-                        throw invalid(pattern);
-                    }
-                    return inner;
-                case '[':
-                    skipUntil(']');
-                    return 1;
-                case '"':
-                    int start = pos;
-                    skipUntil('"');
-                    return Math.max(1, pos - start - 1);
-                case '<':
-                    int intervalStart = pos;
-                    skipUntil('>');
-                    return Math.max(1, pos - intervalStart);
-                case '\\':
-                    if (!more()) {
-                        throw invalid(pattern);
-                    }
-                    pos++;
-                    return 1;
-                case ')':
-                case '?':
-                case '*':
-                case '+':
-                case '{':
-                    throw invalid(pattern);
-                default:
-                    return 1;
-            }
-        }
+	/**
+	 * The error never includes the caller's pattern.
+	 */
+	private static RegexpFilterException invalid() {
+		return new RegexpFilterException(INVALID_MESSAGE);
+	}
 
-        private long number() {
-            int start = pos;
-            while (more() && Character.isDigit(peek())) {
-                pos++;
-            }
-            if (start == pos) {
-                throw invalid(pattern);
-            }
-            // Longer values cannot be valid bounds and would overflow
-            if (pos - start > 6) {
-                throw tooComplex();
-            }
-            return Long.parseLong(pattern.substring(start, pos));
-        }
+	private static RegexpFilterException tooComplex() {
+		return new RegexpFilterException("Regex filter is too complex, reduce its repetitions or length");
+	}
 
-        private void skipUntil(char end) {
-            while (more()) {
-                char c = pattern.charAt(pos++);
-                if (c == '\\' && end != '"') {
-                    if (!more()) {
-                        break;
-                    }
-                    pos++;
-                } else if (c == end) {
-                    return;
-                }
-            }
-            throw invalid(pattern);
-        }
+	/**
+	 * Recursive descent over the Lucene regexp syntax enabled by {@link #REGEX_FLAGS}, returning an upper bound of
+	 * the number of states the pattern expands to. Sizes are capped above the maximum as soon as they exceed it so
+	 * nested repetitions cannot overflow.
+	 */
+	private static final class Estimator {
 
-        private boolean more() {
-            return pos < pattern.length();
-        }
+		private final String pattern;
+		private final long cap;
+		private int pos;
 
-        private char peek() {
-            return pattern.charAt(pos);
-        }
+		Estimator(String pattern, long maxExpandedSize) {
+			this.pattern = pattern;
+			this.cap = maxExpandedSize == Long.MAX_VALUE ? Long.MAX_VALUE : maxExpandedSize + 1;
+		}
 
-        private boolean match(char c) {
-            if (more() && peek() == c) {
-                pos++;
-                return true;
-            }
-            return false;
-        }
+		long union() {
+			long size = concat();
+			while (match('|')) {
+				size = add(size, concat());
+			}
+			return size;
+		}
 
-        private static long add(long a, long b) {
-            return Math.min(a + b, MAX_EXPANDED_SIZE + 1);
-        }
+		long concat() {
+			long size = 0;
+			while (more() && peek() != '|' && peek() != ')') {
+				size = add(size, repeat());
+			}
+			return size;
+		}
 
-        private static long multiply(long a, long b) {
-            return Math.min(a * b, MAX_EXPANDED_SIZE + 1);
-        }
+		long repeat() {
+			long size = Math.max(1, atom());
+			while (more()) {
+				char c = peek();
+				if (c == '?' || c == '*') {
+					pos++;
+				} else if (c == '+') {
+					pos++;
+					size = multiply(size, 2);
+				} else if (c == '{') {
+					pos++;
+					long min = number();
+					long max = min;
+					if (match(',')) {
+						max = more() && Character.isDigit(peek()) ? number() : min + 1;
+					}
+					if (!match('}') || max < min) {
+						throw invalid();
+					}
+					size = multiply(size, Math.max(1, max));
+				} else {
+					break;
+				}
+			}
+			return size;
+		}
 
-    }
+		long atom() {
+			if (!more()) {
+				throw invalid();
+			}
+			char c = pattern.charAt(pos++);
+			switch (c) {
+				case '(':
+					long inner = union();
+					if (!match(')')) {
+						throw invalid();
+					}
+					return inner;
+				case '[':
+					skipUntil(']');
+					return 1;
+				case '"':
+					int start = pos;
+					skipUntil('"');
+					return Math.max(1, pos - start - 1);
+				case '<':
+					int intervalStart = pos;
+					skipUntil('>');
+					return Math.max(1, pos - intervalStart);
+				case '\\':
+					if (!more()) {
+						throw invalid();
+					}
+					pos++;
+					return 1;
+				case ')':
+				case '?':
+				case '*':
+				case '+':
+				case '{':
+					// Nothing to repeat, or a repeat bound that does not start a valid repeat
+					throw invalid();
+				default:
+					return 1;
+			}
+		}
+
+		private long number() {
+			int start = pos;
+			while (more() && Character.isDigit(peek())) {
+				pos++;
+			}
+			if (start == pos) {
+				throw invalid();
+			}
+			// Longer values cannot be valid bounds and would overflow
+			if (pos - start > 6) {
+				throw tooComplex();
+			}
+			return Long.parseLong(pattern.substring(start, pos));
+		}
+
+		private void skipUntil(char end) {
+			while (more()) {
+				char c = pattern.charAt(pos++);
+				if (c == '\\' && end != '"') {
+					if (!more()) {
+						break;
+					}
+					pos++;
+				} else if (c == end) {
+					return;
+				}
+			}
+			throw invalid();
+		}
+
+		private boolean more() {
+			return pos < pattern.length();
+		}
+
+		private char peek() {
+			return pattern.charAt(pos);
+		}
+
+		private boolean match(char c) {
+			if (more() && peek() == c) {
+				pos++;
+				return true;
+			}
+			return false;
+		}
+
+		private long add(long a, long b) {
+			try {
+				return Math.min(Math.addExact(a, b), cap);
+			} catch (ArithmeticException e) {
+				return cap;
+			}
+		}
+
+		private long multiply(long a, long b) {
+			try {
+				return Math.min(Math.multiplyExact(a, b), cap);
+			} catch (ArithmeticException e) {
+				return cap;
+			}
+		}
+
+	}
 
 }

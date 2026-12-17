@@ -1018,6 +1018,10 @@
 		<property name="maxLimit"
 			  value="${crafter.engine.graphql.query.maxLimit:${crafter.engine.graphql.query.limit}}"/>
 		<property name="maxResultWindow" value="${crafter.engine.graphql.query.maxResultWindow:10000}"/>
+		<property name="maxRegexLength" value="${crafter.engine.graphql.query.regex.maxLength:1000}"/>
+		<property name="maxRegexExpandedSize" value="${crafter.engine.graphql.query.regex.maxExpandedSize:5000}"/>
+		<property name="maxRegexDeterminizedStates"
+			  value="${crafter.engine.graphql.query.regex.maxDeterminizedStates:10000}"/>
 	</bean>
 
 	<bean id="crafter.urlTransformDataFetcher" class="org.craftercms.engine.graphql.impl.fetchers.UrlTransformDataFetcher">

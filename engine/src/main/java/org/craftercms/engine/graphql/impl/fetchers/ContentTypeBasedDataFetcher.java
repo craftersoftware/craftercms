@@ -76,6 +76,11 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 	public static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
 
 	/**
+	 * Validates the caller-supplied {@code regex} filters and builds their search clauses
+	 */
+	protected RegexpFilterGuard regexpFilterGuard = new RegexpFilterGuard();
+
+	/**
 	 * The default value for the 'sortBy' argument
 	 */
 	protected String defaultSortField;
@@ -120,6 +125,30 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 
 	public void setMaxResultWindow(int maxResultWindow) {
 		this.maxResultWindow = maxResultWindow;
+	}
+
+	/**
+	 * Sets the maximum length of a {@code regex} filter value
+	 */
+	public void setMaxRegexLength(int maxRegexLength) {
+		regexpFilterGuard = new RegexpFilterGuard(maxRegexLength, regexpFilterGuard.getMaxExpandedSize(),
+			regexpFilterGuard.getMaxDeterminizedStates());
+	}
+
+	/**
+	 * Sets the maximum estimated number of automaton states a {@code regex} filter can expand to
+	 */
+	public void setMaxRegexExpandedSize(long maxRegexExpandedSize) {
+		regexpFilterGuard = new RegexpFilterGuard(regexpFilterGuard.getMaxLength(), maxRegexExpandedSize,
+			regexpFilterGuard.getMaxDeterminizedStates());
+	}
+
+	/**
+	 * Sets the {@code max_determinized_states} sent to the search node with every {@code regex} filter
+	 */
+	public void setMaxRegexDeterminizedStates(int maxRegexDeterminizedStates) {
+		regexpFilterGuard = new RegexpFilterGuard(regexpFilterGuard.getMaxLength(),
+			regexpFilterGuard.getMaxExpandedSize(), maxRegexDeterminizedStates);
 	}
 
 	/**
@@ -464,7 +493,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return RegexpFilterGuard.regexpQuery(fieldPath, value.toString());
+				return regexpFilterGuard.regexpQuery(fieldPath, value.toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
@@ -539,7 +568,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return RegexpFilterGuard.regexpQuery(fieldPath, filter.getValue().toString());
+				return regexpFilterGuard.regexpQuery(fieldPath, filter.getValue().toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
