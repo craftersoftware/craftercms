@@ -281,7 +281,7 @@
                         </constraint>
                         <constraint>
                            <name>pattern</name>
-                           <value>^(#\S*|(https?://)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}([/#]\S*)?)$</value>
+                           <value>^(#\S*|https?://([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#]\S*)?)$</value>
                            <type>string</type>
                         </constraint>
                      </constraints>
