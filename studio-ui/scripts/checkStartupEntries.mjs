@@ -25,9 +25,12 @@
  * directly (`./components/A`), as the entries that work do (craftersoftware/craftercms#9658).
  *
  * Entries are found the way the build finds them: every <script type="module" src="/src/..."> of ui/app/index.html and
- * ui/app/pages/**\/*.html. Only an entry's own static imports are checked (type-only imports are erased, dynamic
- * imports are lazy, and imports that don't start with a dot are packages or aliases). Imports deeper in the graph are
- * left to checkStartupGraph.mjs, since plenty of lazy code imports barrels legitimately.
+ * ui/app/pages/**\/*.html. The check is one level deep by design: it inspects each page entry's own static imports
+ * only, so a barrel imported by a module the entry imports is not reported here. checkStartupGraph.mjs catches the
+ * forbidden packages at any depth of the built startup graph, and plenty of lazy code imports barrels legitimately.
+ * Dynamic imports are lazy and imports that don't start with a dot are packages or aliases, so neither is checked.
+ * Only a leading `import type` is skipped (the compiler erases it): an inline `import { type A }`, or a plain named
+ * import used only as a type, is still reported, so import types with `import type`.
  *
  * Usage (from studio-ui, `yarn check:startup-graph` runs it before checkStartupGraph.mjs):
  *   node scripts/checkStartupEntries.mjs            checks ui/app
@@ -41,8 +44,7 @@ import { fileURLToPath } from 'node:url';
 // A module that re-exports from this many different modules is a barrel. Real barrels re-export dozens of modules
 // (components/index.ts about 280, models/index.ts about 65, icons/index.ts about 40). A component folder's index.ts
 // re-exports its implementation plus a few siblings (ConfirmDialog 2: the dialog and its utils; PathNavigator 8), and
-// importing the folder is a direct import, so the threshold sits well above those and well below the real barrels
-// (review on craftersoftware/craftercms#9802: a threshold of 2 flagged about 90 component folder indexes).
+// importing the folder is a direct import, so the threshold sits well above those and well below the real barrels.
 export const barrelThreshold = 12;
 const extensions = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
 
@@ -130,9 +132,13 @@ export function findBarrelImports(appDir) {
 				// Below the threshold, the file is a barrel only because it re-exports another barrel
 				const why =
 					targets.length >= barrelThreshold ? `re-exports ${targets.length} modules` : 're-exports another barrel';
+				// '<specifier>/Name' only exists when the import names a folder (resolved to its index), not a file
+				// barrel such as './utils' or an explicit './index'
+				const folderImport = /^index\./.test(path.basename(file)) && !/(?:^|\/)index(?:\.[^/]+)?$/.test(specifier);
+				const hint = folderImport ? `, as in '${specifier}/Name'` : '';
 				problems.push(
 					`${path.relative(appDir, entry)} imports '${specifier}', a barrel that ${why}: ` +
-						`import the module you need directly, as in '${specifier}/Name'`
+						`import the module you need directly${hint}`
 				);
 			}
 		}

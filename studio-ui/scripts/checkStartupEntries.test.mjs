@@ -72,6 +72,37 @@ describe('findBarrelImports', () => {
 				`src[\\\\/]main\\.settings\\.tsx imports '\\./components', a barrel that re-exports ${barrelThreshold} modules`
 			)
 		);
+		assert.match(problems[0], /import the module you need directly, as in '\.\/components\/Name'$/);
+	});
+
+	test('suggests a <specifier>/Name path only for a folder import, not for a file barrel or an explicit index', () => {
+		const dir = app({
+			...baseFiles,
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import { x } from './utils';\nimport * as all from './index';",
+			'src/utils.ts': "export * from './components';",
+			'src/index.ts': "export * from './components';"
+		});
+		const problems = findBarrelImports(dir);
+		assert.equal(problems.length, 2);
+		problems.forEach((problem) =>
+			assert.match(problem, /a barrel that re-exports another barrel: import the module you need directly$/)
+		);
+		assert.ok(!problems.some((problem) => problem.includes("'./index/Name'") || problem.includes("'./utils/Name'")));
+	});
+
+	test('reports a barrel of 39 modules, the size of the smallest real one (icons), whatever barrelThreshold is', () => {
+		// A literal count, not one derived from barrelThreshold, so raising the threshold past the real barrels fails here
+		const icons = Array.from({ length: 39 }, (_, i) => `Icon${i}`);
+		const dir = app({
+			'pages/settings.html': page('main.settings.tsx'),
+			'src/main.settings.tsx': "import { Icon0 } from './icons';",
+			'src/icons/index.ts': icons.map((name) => `export { default as ${name} } from './${name}';`).join('\n'),
+			...Object.fromEntries(icons.map((name) => [`src/icons/${name}.tsx`, 'export default 1;']))
+		});
+		const problems = findBarrelImports(dir);
+		assert.equal(problems.length, 1);
+		assert.match(problems[0], /imports '\.\/icons', a barrel that re-exports 39 modules/);
 	});
 
 	test('reports a barrel file next to the entry, a parent folder barrel and the index.html entry', () => {
