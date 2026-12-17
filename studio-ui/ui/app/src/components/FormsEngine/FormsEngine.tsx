@@ -510,7 +510,8 @@ function FormBootstrap(props: FormsEngineProps) {
 			id: parentId,
 			contentType: parentContentType,
 			pathInSite: parentPathInSite,
-			path: parentPath
+			path: parentPath,
+			mode: parentMode
 		} = parentStackData?.itemMeta ?? {};
 		const initializeState = (
 			atoms: FormsEngineAtoms,
@@ -657,7 +658,9 @@ function FormBootstrap(props: FormsEngineProps) {
 						pathInSite: parentPathInSite,
 						contentType: parentContentType,
 						contentObject,
-						contentXml: ''
+						contentXml: '',
+						// A repeat item belongs to its parent's document, so it is created or edited with it (B16).
+						mode: parentMode
 					},
 					failures
 				);
@@ -804,7 +807,8 @@ function FormBootstrap(props: FormsEngineProps) {
 						}),
 						contentType,
 						contentObject,
-						contentXml: buildContentXml(valuesWithoutFileName, contentTypesById)
+						contentXml: buildContentXml(valuesWithoutFileName, contentTypesById),
+						mode: 'create'
 					},
 					failures
 				);
@@ -904,7 +908,8 @@ function FormBootstrap(props: FormsEngineProps) {
 								pathInSite: requirements.pathInSite,
 								contentType: requirements.contentType,
 								contentXml: requirements.contentXml,
-								contentObject: requirements.contentObject
+								contentObject: requirements.contentObject,
+								mode: 'edit'
 							},
 							failures
 						);

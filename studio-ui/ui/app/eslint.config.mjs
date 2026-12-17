@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
 import { FlatCompat } from '@eslint/eslintrc';
+import formatjs from 'eslint-plugin-formatjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,7 +57,7 @@ export default [
 	})),
 	{
 		files: ['**/*.ts', '**/*.tsx'],
-		plugins: { 'react-refresh': reactRefresh, 'jsx-a11y': jsxA11y },
+		plugins: { 'react-refresh': reactRefresh, 'jsx-a11y': jsxA11y, formatjs },
 		languageOptions: {
 			globals: { ...globals.browser },
 			parser: tsParser,
@@ -73,6 +74,20 @@ export default [
 			'jsx-a11y/no-static-element-interactions': warnRecommended('jsx-a11y/no-static-element-interactions'),
 			'jsx-a11y/role-supports-aria-props': warnRecommended('jsx-a11y/role-supports-aria-props'),
 			'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+			// rxjs internals are not part of what Studio serves to plugins (it serves rxjs and a few public subpaths), so a plugin
+			// bundling a studio-ui module that imports one fails to load (craftersoftware/craftercms#9655). Import the public API.
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['rxjs/internal/*'],
+							message:
+								"Import from the public 'rxjs' API (e.g. 'from' instead of the internal 'fromPromise'), not rxjs/internal."
+						}
+					]
+				}
+			],
 			'prettier/prettier': ['error'],
 			'spaced-comment': [
 				'error',
@@ -87,7 +102,8 @@ export default [
 				}
 			],
 			// Enable the TypeScript-specific rule with allowShortCircuit option
-			'@typescript-eslint/no-unused-expressions': ['error', { allowShortCircuit: true }]
+			'@typescript-eslint/no-unused-expressions': ['error', { allowShortCircuit: true }],
+			'formatjs/no-literal-string-in-jsx': ['warn']
 		}
 	}
 ];

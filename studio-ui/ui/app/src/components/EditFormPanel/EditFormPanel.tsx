@@ -33,7 +33,7 @@ import { usePreviewState } from '../../hooks/usePreviewState';
 import ContentInstance from '../../models/ContentInstance';
 import { pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { createComponentId, showContentFormAction } from '../../utils/system';
+import { createComponentId, showContentForm } from '../../utils/system';
 import { popCodeEditorDialog } from '../../state/actions/dialogs';
 
 interface EditFormPanelProps {
@@ -203,7 +203,7 @@ function EditFormPanelBody(props: EditFormPanelBodyProps) {
 			const selection = selected[0];
 			const selectedFields = selection?.fieldId.length ? selection.fieldId : null;
 			dispatch(
-				showContentFormAction(
+				showContentForm(
 					getEditDialogProps({
 						authoringBase,
 						hierarchyMap,
