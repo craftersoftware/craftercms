@@ -63,7 +63,7 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 // after a build that succeeded (a finalizer whose dependency failed is skipped).
 tasks.register('checkStartupGraph', YarnTask) {
 	group = 'verification'
-	description = 'Fails when moment, moment-timezone or chevrotain is part of the startup of a Studio UI page'
+	description = 'Fails when a Studio UI page entry imports a barrel, or its startup loads moment or chevrotain'
 	dependsOn tasks.named('yarnBuild')
 	args.set(['check:startup-graph'])
 }
