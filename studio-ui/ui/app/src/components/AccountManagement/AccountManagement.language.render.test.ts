@@ -98,7 +98,6 @@ const user = {
 	permissionsBySite: {},
 	preferences: {}
 };
-const english = 'Language preference changed';
 const messageId = 'accountManagement.languageUpdated';
 
 function catalogMessage(locale: 'es' | 'de' | 'ko'): string {
@@ -231,15 +230,18 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 
 	it('notifies once, in the latest locale, when two catalogs are in flight', async () => {
 		const { host, notifications } = await render();
+		// de is requested again after ko. Without unsubscribe() at the start of the change, the first de
+		// subscription is still listening when de is published and confirms a second time.
 		act(() => {
 			selectLocale(host, 'de');
 			selectLocale(host, 'ko');
+			selectLocale(host, 'de');
 			assert.deepEqual(notifications, []);
 		});
 		await flush();
-		assert.deepEqual(notifications, [catalogMessage('ko')]);
-		assert.equal(document.documentElement.getAttribute('lang'), 'ko');
-		assert.equal(getCurrentIntl().locale, 'ko');
+		assert.deepEqual(notifications, [catalogMessage('de')]);
+		assert.equal(document.documentElement.getAttribute('lang'), 'de');
+		assert.equal(getCurrentIntl().locale, 'de');
 	});
 
 	it('does not notify if the page is gone before the catalog loads', async () => {
