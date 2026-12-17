@@ -313,3 +313,16 @@ describe('parseElementByContentType plugin fallthrough', () => {
 		}
 	});
 });
+
+describe('parseElementByContentType text controls', () => {
+	// Preview models read these as text. A phone or link must not be coerced to a number, which drops a leading +.
+	['input', 'input-link', 'input-email', 'input-phone'].forEach((type) =>
+		it(`keeps ${type} values as text`, () => {
+			const element = contentDoc('<x_s>+15550100</x_s>').documentElement.querySelector('x_s');
+			assert.equal(
+				parseElementByContentType(element, { id: 'x_s', type, properties: {} } as never, {}, {}),
+				'+15550100'
+			);
+		})
+	);
+});
