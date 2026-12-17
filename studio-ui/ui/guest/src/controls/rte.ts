@@ -360,7 +360,9 @@ export function initTinyMCE(
 								e.stopImmediatePropagation();
 								// Moving focus from within its own focusout handler is unreliable, so wait for the blur to settle.
 								setTimeout(() => {
-									if (!editor.removed) {
+									// Only take focus back while it is still in the preview. If the author moved to the Studio UI or
+									// another window, leave the editor open with the typed value instead of pulling focus back.
+									if (!editor.removed && document.hasFocus()) {
 										editor.focus(false);
 									}
 								});
