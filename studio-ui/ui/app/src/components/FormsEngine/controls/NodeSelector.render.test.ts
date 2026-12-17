@@ -977,6 +977,8 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 			const before = moveCloses();
 			await act(async () => undo.click());
 			assert.equal(moveCloses(), before + 1);
+			// The menu restores focus to its Options button as it closes. The row focus timer runs after that.
+			await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 		};
 
 		await moveViaDialog(host, 'Hero B', 'Nodes');
@@ -985,11 +987,13 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		await undoFrom('nodes_o');
 		assert.deepEqual(keysOf(jotaiStore, embedded, 'children_o'), ['hero-a', 'hero-b', 'hero-c']);
 		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero B'), 'undo focuses the restored row');
 
 		await moveViaDialog(host, 'Hero B', 'Nodes');
 		await undoFrom('children_o');
 		assert.deepEqual(keysOf(jotaiStore, embedded, 'children_o'), ['hero-a', 'hero-b', 'hero-c']);
 		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero B'), 'undo focuses the restored row');
 	});
 
 	it('focuses the field body when the move empties the field', async () => {
