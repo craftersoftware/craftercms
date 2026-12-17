@@ -62,8 +62,8 @@ export function loadedBuildOfInstall(
 /**
  * Reads the manifests of the listed plugins whose code hasn't registered build info. No request is made for a plugin
  * whose installed files have no manifest (built without the preset): it shows as Unknown. `fetchStamp` is
- * `fetchPluginStamp`, which keeps every manifest until Plugin Management installs or uninstalls a plugin
- * (`forgetPluginStamps`), and which never rejects (any failure, including its timeout, resolves `undefined`).
+ * `fetchPluginStamp`, which keeps every answered manifest until Plugin Management installs or uninstalls a plugin
+ * (`forgetPluginStamps`; a read that got no answer is asked again next time), and which never rejects (any failure, including its timeout, resolves `undefined`).
  *
  * `onBuilds` always gets the whole table for this list, starting with an empty one: the builds of an earlier list are
  * dropped, so a plugin that was uninstalled and reinstalled without a manifest shows as Unknown again instead of

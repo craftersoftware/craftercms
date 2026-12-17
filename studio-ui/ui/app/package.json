@@ -45,6 +45,7 @@
 		"build:worker:npm": "rollup -c rollup.config.mjs --environment NPM",
 		"watch:worker": "rollup -w -c rollup.config.mjs --environment PRODUCTION:false",
 		"compile": "tsc -p tsconfig.json",
+		"test:plugin-shared-libraries": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/utils/pluginSharedLibraries.test.ts",
 		"build:tsc": "tsc -p tsconfig.build.json",
 		"build:node": "tsc -p tsconfig.node.json",
 		"format:npm": "prettier --config ../../prettier.config.js ./build_tsc/**/*.{js,ts} --write",

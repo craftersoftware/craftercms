@@ -28,7 +28,7 @@ export const pluginLoaderEnv = {
 	/**
 	 * Whether the legacy global (`craftercms.libs`, `craftercms.components` and the rest of what plugins built before
 	 * `@craftercms/vite-plugin-studio` read from `window.craftercms`) is there. Studio publishes it at startup today, so
-	 * this is always true until #9656 makes it lazy; the manifest check in `ensureLegacyGlobalFor` (services/plugin.ts) is dormant
+	 * this is always true until #9656 makes it lazy; the manifest check in `ensureLegacyGlobalFor` (services/pluginStamp.ts) is dormant
 	 * until then.
 	 */
 	isLegacyGlobalLoaded: (): boolean => Boolean((globalThis as { craftercms?: { libs?: unknown } }).craftercms?.libs),

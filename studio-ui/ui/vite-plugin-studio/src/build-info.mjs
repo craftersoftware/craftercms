@@ -72,12 +72,22 @@ export function findStudioUi(root, studioUiFrom = root) {
 
 const formatVersion = (version) => [version.major, version.minor ?? 0, version.patch ?? 0].join('.');
 
-// The shape Studio accepts when it reads the manifest (`toPluginStamp` in services/plugin.ts): an integer `major`, and
-// `minor` / `patch` either omitted or integers. A bad one stamped as is would make Studio report a mismatch with every
-// release, or drop the manifest, for a typo in the YAML: `version: { minor: 2 }` would be stamped `.2.0`.
 const isOptionalInteger = (value) => value === undefined || Number.isInteger(value);
+
+/**
+ * A `{ major, minor, patch }` version as the YAML declares them: an integer `major`, and `minor` / `patch` either
+ * omitted or integers. The same shape Studio accepts when it reads the manifest (`toPluginStamp` in
+ * services/pluginStamp.ts).
+ */
 const isVersion = (version) =>
-	Number.isInteger(version?.major) && isOptionalInteger(version.minor) && isOptionalInteger(version.patch);
+	version !== null &&
+	typeof version === 'object' &&
+	Number.isInteger(version.major) &&
+	isOptionalInteger(version.minor) &&
+	isOptionalInteger(version.patch);
+
+/** The shape of `craftercms-plugin.yaml` the build reads, quoted by the warnings that point at a malformed one. */
+const EXPECTED_YAML = 'plugin: { id, version: { major, minor, patch }, crafterCmsVersions: [{ major, minor, patch }] }';
 
 /**
  * Build-owned info about what a plugin was built for: `pluginId`, `pluginVersion` and `crafterCmsVersions` come
@@ -103,7 +113,12 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 		);
 	} else {
 		try {
-			const { plugin } = load(readFileSync(yamlFile, 'utf8'));
+			// A YAML without a `plugin:` mapping has nothing to read (an empty one is already refused by the YAML parser):
+			// reported with the shape the build expects, rather than as "Cannot read properties of undefined" (#9661 review N3).
+			const plugin = load(readFileSync(yamlFile, 'utf8'))?.plugin;
+			if (plugin === null || typeof plugin !== 'object' || Array.isArray(plugin)) {
+				throw new Error(`it has no plugin: section; expected ${EXPECTED_YAML}`);
+			}
 			// The id links each bundle to its package and becomes the descriptor `id` of a bundle that has none (D12 as
 			// revised), and Studio registers only a string `id`. YAML reads an unquoted `id: 1` as a number: reported, and
 			// left out of the stamp (so it fills no descriptor id) rather than stamped as a number. The rest is still read.
@@ -111,17 +126,20 @@ export function createBuildInfo(root, warn, studioUiFrom = root) {
 				warn(`${yamlFile}: plugin.id must be a string, not ${JSON.stringify(plugin.id)}; quote it in the YAML.`);
 			}
 			build.pluginId = typeof plugin.id === 'string' ? plugin.id : null;
-			// Reported and left out of the stamp, like a bad id; the rest is still read.
-			if (plugin.version && !isVersion(plugin.version)) {
+			// Checked like crafterCmsVersions (#9661 review N3): a quoted `version: "1.0.0"` would otherwise be formatted
+			// from a string's properties and stamped as ".0.0". Reported and left out (unknown), like a non-string id; the
+			// rest is still read.
+			if (plugin.version != null && !isVersion(plugin.version)) {
 				warn(
-					`${yamlFile}: plugin.version must be { major, minor, patch } with whole numbers (minor and patch may be left out), not ${JSON.stringify(plugin.version)}.`
+					`${yamlFile}: plugin.version must be { major, minor, patch }, each a whole number, not ${JSON.stringify(plugin.version)}; the plugin version is left unknown.`
 				);
 			}
 			build.pluginVersion = isVersion(plugin.version) ? formatVersion(plugin.version) : null;
 			const versions = plugin.crafterCmsVersions ?? [];
 			// The list feeds the coverage check below and Studio's compatibility check; a malformed one is reported
 			// and left empty rather than stamped as is.
-			// The same shape as `plugin.version` (see `isVersion`).
+			// Each one an {@link isVersion}. A bad one stamped as is would make Studio report a mismatch with every release,
+			// or drop the manifest, for a typo in the YAML.
 			if (!Array.isArray(versions) || !versions.every(isVersion)) {
 				throw new Error('crafterCmsVersions must be a list of { major, minor, patch } versions, each a whole number');
 			}
