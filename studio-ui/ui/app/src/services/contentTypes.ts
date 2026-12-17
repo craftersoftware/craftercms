@@ -470,6 +470,9 @@ function parseLegacyFormDefinitionFields(
 				break;
 			}
 			case 'input':
+			case 'input-email':
+			case 'input-link':
+			case 'input-phone':
 			case 'textarea':
 			case 'numeric-input':
 			case 'image-picker':
