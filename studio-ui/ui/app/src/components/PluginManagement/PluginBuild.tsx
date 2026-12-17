@@ -21,6 +21,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Stack from '@mui/material/Stack';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
+import visuallyHidden from '@mui/utils/visuallyHidden';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { describePluginBuild, getPluginBuildStatus } from '../../utils/pluginBuild';
@@ -45,8 +46,18 @@ export function PluginBuild({ build, studioVersion, loading = false }: PluginBui
 	const { formatMessage } = useIntl();
 	const description = build && describePluginBuild(build);
 	if (!description && loading) {
-		// A text line's height, like the versions it stands in for; the Skeleton takes its colour from the theme.
-		return <Skeleton variant="text" width={80} />;
+		// A text line's height, like the versions it stands in for; the Skeleton takes its colour from the theme. The
+		// Skeleton is only a picture, so it is hidden from assistive tech, and a visually hidden "Loading" says what the
+		// cell holds meanwhile; without it a screen reader would read an empty "Built for" cell (#9661 review N2,
+		// WCAG 4.1.3).
+		return (
+			<>
+				<Skeleton variant="text" width={80} aria-hidden />
+				<Box component="span" sx={visuallyHidden}>
+					<FormattedMessage id="words.loading" defaultMessage="Loading" />
+				</Box>
+			</>
+		);
 	}
 	if (!description) {
 		return (

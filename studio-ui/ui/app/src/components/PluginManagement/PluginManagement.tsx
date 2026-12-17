@@ -69,7 +69,7 @@ import { pushErrorDialog } from '../../utils/system';
 import { plugins as loadedPlugins } from '../../utils/constants';
 import { PluginBuild } from './PluginBuild';
 import { loadedBuildOfInstall, loadManifestBuilds } from './utils';
-import { fetchPluginStamp, forgetPluginStamps } from '../../services/plugin';
+import { fetchPluginStamp, forgetPluginStamps } from '../../services/pluginStamp';
 import type { PluginBuildInfo } from '../../models/PluginDescriptor';
 import { useSystemVersion } from '../../hooks/useSystemVersion';
 

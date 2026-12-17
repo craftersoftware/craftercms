@@ -22,7 +22,6 @@ import { augmentTranslations } from '../utils/i18n';
 import { hasConflictingPluginExports, pluginExportOf } from '../utils/pluginExport';
 import { components, DEFAULT_PLUGIN_FILE_NAME as DEFAULT_FILE_NAME, plugins } from '../utils/constants';
 import type PluginDescriptor from '../models/PluginDescriptor';
-import type { PluginBuildInfo } from '../models/PluginDescriptor';
 import PluginFileBuilder from '../models/PluginFileBuilder';
 import { WidgetRecord } from '../models/WidgetRecord';
 import type PluginDescriptorWithSource from '../models/PluginDescriptorWithSource';
@@ -39,25 +38,14 @@ import {
 import { describePluginBuild, getPluginBuildStatus } from '../utils/pluginBuild';
 
 import { pluginLoaderEnv } from './pluginLoaderEnv';
+import { ensureLegacyGlobalFor } from './pluginStamp';
 import { controlMap } from '../components/FormsEngine/lib/controlMap';
 import { controlMap as descriptorControlMap } from '../components/ContentTypeManagement/controlMap';
 import type { ValueRetriever, ValueSerializer } from '../components/FormsEngine/lib/controlValueTypes';
 import { CONTROL_API_VERSION, type AnyValue, type ControlProps } from '../components/FormsEngine/types';
 import type { Validator } from '../components/FormsEngine/lib/validators';
-import { InvalidPluginDescriptorError, InvalidPluginFileError } from '../utils/pluginErrors';
-
-/** Value of the plugin id URL segment for plugins that don't have an id (the segment can't be left out). */
-const NO_PLUGIN_ID = '_';
-
-/**
- * Returns `value`, or throws {@link InvalidPluginFileError} when it is exactly `.` or `..`, which the browser would
- * treat as path navigation in the plugin file URL (see {@link buildFileUrl}). `whole` is what the error reports, the
- * whole file path when `value` is one of its segments.
- */
-function rejectDotSegment(value: string, part: string, whole: string = value): string {
-	if (value === '.' || value === '..') throw new InvalidPluginFileError(part, whole);
-	return value;
-}
+import { InvalidPluginDescriptorError } from '../utils/pluginErrors';
+import { hasProtocol, toPluginFileUrl, toRequestUrl } from '../utils/pluginFileUrl';
 
 type ControlContributionCommit = {
 	typeKey: string;
@@ -117,21 +105,7 @@ export function buildFileUrl(site: string, type: string, name: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string): string;
 export function buildFileUrl(site: string, type: string, name: string, file: string, id: string): string;
 export function buildFileUrl(...args: PluginFileArgs): string {
-	const { site, type, name, file, id } = toFileBuilder(args);
-	const filePath = (file ?? DEFAULT_FILE_NAME)
-		.split('/')
-		.filter((segment) => segment !== '')
-		.map((segment) => encodeURIComponent(rejectDotSegment(segment, 'file', file)))
-		.join('/');
-	return [
-		'/studio/1/plugin',
-		encodeURIComponent(rejectDotSegment(site, 'site')),
-		'file',
-		id ? encodeURIComponent(rejectDotSegment(id, 'id')) : NO_PLUGIN_ID,
-		encodeURIComponent(rejectDotSegment(type, 'type')),
-		encodeURIComponent(rejectDotSegment(name, 'name')),
-		filePath
-	].join('/');
+	return toPluginFileUrl(toFileBuilder(args));
 }
 
 export function createFileBuilder(
@@ -167,144 +141,6 @@ export function importFile(site: string, type: string, name: string, file: strin
 // The import goes through `pluginLoaderEnv` so that the tests can replace it (craftersoftware/craftercms#9655).
 export async function importFile(...args: PluginFileArgs): Promise<PluginModule> {
 	return pluginLoaderEnv.importModule(toRequestUrl(buildFileUrl(toFileBuilder(args)))) as Promise<PluginModule>;
-}
-
-function toRequestUrl(url: string): string {
-	return import.meta.env.DEV && !hasProtocol(url) ? `${origin}${url}` : url;
-}
-
-/**
- * What `@craftercms/vite-plugin-studio` writes beside each plugin entry file as `<file>.stamp.json` (#9655): the build
- * info plus the shared libraries the entry reads from Studio.
- *
- * The manifest has one runtime purpose: telling, before the file is imported, whether the plugin is old and needs the
- * legacy `craftercms.libs` global (see {@link ensureLegacyGlobalFor}). It sits beside the bundle, rather than being
- * read out of the bundle's text, because reading the text and then `import()`-ing the same URL would download the
- * bundle twice (plugin files are served with `Cache-Control: no-store`). The build info that registered plugins show
- * comes from the plugin's own code (`descriptor.build`), not from here; Plugin Management only falls back to the
- * manifest for plugins whose code wasn't loaded (craftersoftware/craftercms#9655, spec W2).
- * @internal Studio's own type; every export of this module also reaches plugins as `craftercms.services.plugin`.
- */
-export interface PluginStamp extends PluginBuildInfo {
-	externals: string[];
-}
-
-const isString = (value: unknown): value is string => typeof value === 'string';
-const isStringOrNull = (value: unknown): value is string | null => value === null || isString(value);
-const isOptionalNumber = (value: unknown) => value === undefined || Number.isInteger(value);
-
-/**
- * The manifest as Studio uses it, or undefined (unstamped, shown as Unknown) when its shape is wrong. The file is
- * plugin content, so it isn't trusted: `{ "crafterCmsVersions": [null] }` would otherwise reach `describePluginBuild`
- * and break Plugin Management. Each field is checked when present; a missing one is filled with its empty value, so a
- * partial stamp (a build without a YAML has no plugin id or versions) is still read.
- */
-function toPluginStamp(value: unknown): PluginStamp | undefined {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-	const {
-		pluginId = null,
-		pluginVersion = null,
-		crafterCmsVersions = [],
-		studioUi = null,
-		productVersions = [],
-		externals = []
-	} = value as Record<string, unknown>;
-	const valid =
-		isStringOrNull(pluginId) &&
-		isStringOrNull(pluginVersion) &&
-		isStringOrNull(studioUi) &&
-		Array.isArray(crafterCmsVersions) &&
-		crafterCmsVersions.every(
-			(version) =>
-				version !== null &&
-				typeof version === 'object' &&
-				Number.isInteger(version.major) &&
-				isOptionalNumber(version.minor) &&
-				isOptionalNumber(version.patch)
-		) &&
-		Array.isArray(productVersions) &&
-		productVersions.every(isString) &&
-		Array.isArray(externals) &&
-		externals.every(isString);
-	return valid
-		? { ...value, pluginId, pluginVersion, crafterCmsVersions, studioUi, productVersions, externals }
-		: undefined;
-}
-
-// One manifest per entry file, kept for the session (also when it is missing), so a plugin without a manifest doesn't
-// cost a failed request per import. Installing or uninstalling a plugin keeps its entry paths but changes what is
-// served there, so Plugin Management empties it then (see forgetPluginStamps).
-const stamps = new Map<string, Promise<PluginStamp | undefined>>();
-
-/**
- * How long a manifest request may take before it counts as missing. `importPlugin` waits for the manifest of a plugin
- * that may need the legacy global (#9656, W8), so a request that never settles would otherwise hold the plugin, and
- * the widget, form control or data source waiting on it, forever. Unstamped is the safe answer: the plugin gets the
- * legacy global and loads as plugins always have. The manifest is a small JSON file served by the same endpoint as
- * the bundle, so a healthy request takes a fraction of this.
- */
-const PLUGIN_STAMP_TIMEOUT_MS = 10_000;
-
-/**
- * Reads the stamp of a plugin file. Any failure (404 or 500, which is what Studio answers for a file that does not
- * exist; a network error; a body that is not JSON; no answer within {@link PLUGIN_STAMP_TIMEOUT_MS}; a locator
- * {@link buildFileUrl} refuses) means unstamped, which the callers treat as unknown, never as an error.
- * @internal Studio's plugin loader and Plugin Management use it; it is not part of the plugin API.
- */
-export function fetchPluginStamp(fileBuilder: PluginFileBuilder): Promise<PluginStamp | undefined> {
-	let url: string;
-	try {
-		url = toRequestUrl(buildFileUrl({ ...fileBuilder, file: `${fileBuilder.file ?? DEFAULT_FILE_NAME}.stamp.json` }));
-	} catch (error) {
-		// A locator buildFileUrl refuses (InvalidPluginFileError, a `.` or `..` segment; craftersoftware/craftercms#9656
-		// review L1) has no manifest Studio could serve, so it is unstamped like any other failure, and no request is made.
-		// This keeps the never-an-error contract that Plugin Management's `loadManifestBuilds` relies on (it handles no
-		// rejection). `importPlugin` builds the bundle URL before it asks for the manifest, so a refused locator still
-		// rejects the import with InvalidPluginFileError, as #9656 specifies (craftersoftware/craftercms#9655).
-		if (error instanceof InvalidPluginFileError) return Promise.resolve(undefined);
-		throw error;
-	}
-	if (!stamps.has(url)) {
-		// The timer covers the body too: a response whose body stalls is aborted the same way.
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), PLUGIN_STAMP_TIMEOUT_MS);
-		stamps.set(
-			url,
-			fetch(url, { signal: controller.signal })
-				.then(
-					async (response) => {
-						if (!response.ok) return undefined;
-						return toPluginStamp(await response.json().catch(() => undefined));
-					},
-					() => undefined
-				)
-				.finally(() => clearTimeout(timer))
-		);
-	}
-	return stamps.get(url);
-}
-
-/**
- * Forgets every manifest read so far, so the next {@link fetchPluginStamp} asks the server again. A reinstall serves a
- * new build at the same entry path, and Plugin Management, which can install and uninstall without a page reload,
- * would otherwise show the previous build's version and compatibility. Plugin code already imported keeps running as
- * it is (the browser keeps an imported module for the page), so only manifests are affected (#9655, spec W2; D-42).
- * @internal Plugin Management calls it after an install or uninstall; it is not part of the plugin API.
- */
-export function forgetPluginStamps(): void {
-	stamps.clear();
-}
-
-/**
- * Makes sure a plugin that needs the legacy global finds it. A plugin built with the preset has a manifest and reads
- * what it needs through `craftercms.modules`; one without (old, or the manifest is missing: unknown) is assumed to need
- * the global and gets it before it evaluates, which is how every plugin has worked so far. Once the global is loaded
- * nobody needs to ask, so the manifest isn't fetched at all (#9655, spec W2 and W8).
- * @internal Used by `importPlugin`; it is not part of the plugin API.
- */
-export async function ensureLegacyGlobalFor(fileBuilder: PluginFileBuilder): Promise<void> {
-	if (pluginLoaderEnv.isLegacyGlobalLoaded()) return;
-	if (!(await fetchPluginStamp(fileBuilder))) await pluginLoaderEnv.loadLegacyGlobal();
 }
 
 // Plugins whose mismatch notice was given, so a plugin imported for widgets and again for the forms engine is told once.
@@ -761,8 +597,4 @@ function appendLoadable(type: AssetElement, attributes: object): Promise<Event> 
 		element.onerror = reject;
 		document.head.appendChild(element);
 	});
-}
-
-function hasProtocol(url: string): boolean {
-	return /^(http)(s?):\/\//.test(url);
 }

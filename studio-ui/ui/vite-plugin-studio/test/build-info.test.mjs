@@ -19,8 +19,9 @@
 // filled stay empty. Also covers the two checks of the preset's inputs: a YAML that lists CrafterCMS releases before 5.0
 // (the output needs Studio 5's craftercms.modules) is a warning, and `root` (where the YAML is searched from) never
 // hides an installed studio-ui. A version component that isn't a whole number is rejected as Studio's manifest reader
-// would (`minor` and `patch` may be omitted), a plugin id that isn't a string is reported and not stamped, and the YAML
-// is registered as a watch file so a change to it alone rebuilds the stamp.
+// would (`minor` and `patch` may be omitted), a plugin id that isn't a string and a plugin version that isn't
+// `{ major, minor, patch }` are reported and not stamped, a YAML with no `plugin:` section is reported with the shape
+// the build expects, and the YAML is registered as a watch file so a change to it alone rebuilds the stamp.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,6 +91,46 @@ describe('createBuildInfo', () => {
 		assert.equal(warnings.length, 1);
 		assert.match(warnings[0], /plugin\.id must be a string, not 1/);
 	});
+
+	// #9661 review N3: a quoted version was stamped as ".0.0" with no warning.
+	for (const version of ['"1.0.0"', '1', '{ minor: 2 }', '{ major: "1" }']) {
+		it(`warns and stamps no plugin version when plugin.version is ${version}, and still reads the rest`, () => {
+			const { build, warnings } = read(
+				projectWith({
+					'craftercms-plugin.yaml': yaml.replace('version: { major: 1, minor: 0, patch: 0 }', `version: ${version}`)
+				})
+			);
+			assert.equal(build.pluginVersion, null);
+			assert.equal(build.pluginId, 'org.example.plugin');
+			assert.deepEqual(build.crafterCmsVersions, [{ major: 5, minor: 0, patch: 0 }]);
+			assert.equal(warnings.length, 1);
+			assert.match(warnings[0], /plugin\.version must be \{ major, minor, patch \}/);
+		});
+	}
+
+	it('stamps the plugin version from { major, minor, patch }', () => {
+		assert.equal(read(projectWith({ 'craftercms-plugin.yaml': yaml })).build.pluginVersion, '1.0.0');
+	});
+
+	// #9661 review N3: these failed with "Cannot read properties of undefined (reading 'id')".
+	for (const [problem, content] of Object.entries({
+		'has no plugin: key': 'name: example\n',
+		'has a plugin: key that is not a mapping': 'plugin: org.example.plugin\n'
+	})) {
+		it(`warns with the expected shape, and stamps nothing from it, when the YAML ${problem}`, () => {
+			const { build, warnings } = read(projectWith({ 'craftercms-plugin.yaml': content }));
+			assert.equal(build.pluginId, null);
+			assert.equal(build.pluginVersion, null);
+			assert.deepEqual(build.crafterCmsVersions, []);
+			assert.equal(build.studioUi, '6.0.0', 'studio-ui is still read');
+			assert.equal(warnings.length, 1);
+			assert.match(
+				warnings[0],
+				/it has no plugin: section; expected plugin: \{ id, version: \{ major, minor, patch \}/
+			);
+			assert.doesNotMatch(warnings[0], /Cannot read properties/);
+		});
+	}
 
 	it('warns and leaves the versions empty when crafterCmsVersions is malformed', () => {
 		const { build, warnings } = read(

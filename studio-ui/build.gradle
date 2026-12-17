@@ -37,6 +37,8 @@ tasks.register('yarnBuild', YarnTask) {
 	group = 'build'
 	description = 'Builds all studio UI workspaces'
 	dependsOn tasks.named('yarn')
+	// Runs first so a plugin preset regression fails the build (see checkPluginPreset).
+	dependsOn tasks.named('checkPluginPreset')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
 	if (getPropertySafelyWithDefaults('travis', 'false').toBoolean()) {
@@ -58,6 +60,19 @@ tasks.register('bomGenerate', YarnTask) {
 	description = 'Generates CycloneDX BOMs for UI workspaces'
 	dependsOn tasks.named('yarn')
 	args.set(['bom:generate'])
+}
+
+// Runs the tests of the plugin build preset and its release, which CI's `build -x test` would otherwise never run
+// (review L1 on craftersoftware/craftercms#9661): the @craftercms/vite-plugin-studio suite (what the preset bundles,
+// shares and stamps), the npm release script's tests, and pluginSharedLibraries.test.ts, which fails when the preset's
+// shared library list drifts from what Studio provides to plugins (a drift makes plugins bundle a second copy of a
+// library Studio provides, or fail to load one it doesn't). Node's own test runner over the sources only, no build
+// output needed, so it runs before yarnBuild; it takes a few seconds (craftersoftware/craftercms#9655).
+tasks.register('checkPluginPreset', YarnTask) {
+	group = 'verification'
+	description = 'Runs the plugin build preset, npm release and shared library list tests'
+	dependsOn tasks.named('yarn')
+	args.set(['check:plugin-preset'])
 }
 
 tasks.named('build') {

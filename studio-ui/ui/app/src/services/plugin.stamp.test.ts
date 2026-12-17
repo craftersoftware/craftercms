@@ -23,7 +23,9 @@
  * (unknown), and the plugin is registered either way. `importPlugin` is covered end to end with its environment
  * (`pluginLoaderEnv`) and a fake `document`: while the legacy global isn't loaded the bundle is preloaded in parallel
  * with the manifest fetch and imported only after it, and the registration never waits for the running Studio's version
- * (craftersoftware/craftercms#9655).
+ * (craftersoftware/craftercms#9655). The manifest helpers live in services/pluginStamp.ts, out of services/plugin.ts,
+ * whose every export plugins can reach as `craftercms.services.plugin` (#9661 review L3); a read that got no answer is
+ * not kept, so the next one asks again (L2); and reading never throws, not even synchronously (N4).
  */
 
 import assert from 'node:assert/strict';
@@ -31,8 +33,9 @@ import { afterEach, describe, it, mock } from 'node:test';
 import '../../test/registerTsLoader.mjs';
 import type PluginDescriptor from '../models/PluginDescriptor';
 
-const { buildFileUrl, ensureLegacyGlobalFor, fetchPluginStamp, forgetPluginStamps, importPlugin, registerPlugin } =
-	await import('./plugin.ts');
+const pluginService = await import('./plugin.ts');
+const { buildFileUrl, importPlugin, registerPlugin } = pluginService;
+const { ensureLegacyGlobalFor, fetchPluginStamp, forgetPluginStamps } = await import('./pluginStamp.ts');
 const { pluginLoaderEnv } = await import('./pluginLoaderEnv.ts');
 const { InvalidPluginDescriptorError, InvalidPluginFileError } = await import('../utils/pluginErrors.ts');
 const { plugins } = await import('../utils/constants.ts');
@@ -62,6 +65,13 @@ afterEach(() => {
 function respondWith(response: () => Response | Promise<Response>) {
 	return mock.method(globalThis, 'fetch', async () => response());
 }
+
+// #9661 review L3: every export of services/plugin.ts reaches plugins as `craftercms.services.plugin`.
+it('keeps the manifest helpers out of services/plugin, so plugins cannot reach them', () => {
+	for (const name of ['fetchPluginStamp', 'forgetPluginStamps', 'ensureLegacyGlobalFor']) {
+		assert.equal(name in pluginService, false, name);
+	}
+});
 
 describe('fetchPluginStamp', () => {
 	it('reads <file>.stamp.json beside the plugin file', async () => {
@@ -100,7 +110,7 @@ describe('fetchPluginStamp', () => {
 		);
 		try {
 			const pending = fetchPluginStamp(entry());
-			// Well past the timeout in services/plugin.ts (PLUGIN_STAMP_TIMEOUT_MS, 10 s).
+			// Well past the timeout in services/pluginStamp.ts (PLUGIN_STAMP_TIMEOUT_MS, 10 s).
 			mock.timers.tick(60_000);
 			assert.equal(await pending, undefined);
 			assert.equal(fetchMock.mock.callCount(), 1);
@@ -157,6 +167,57 @@ describe('fetchPluginStamp', () => {
 	it('is unstamped when the request fails', async () => {
 		respondWith(() => Promise.reject(new TypeError('Failed to fetch')));
 		assert.equal(await fetchPluginStamp(entry()), undefined);
+	});
+
+	// #9661 review L2: one dropped request must not leave the plugin Unknown in Plugin Management for the session.
+	it('asks again after a request that failed, returning the manifest', async () => {
+		let fail = true;
+		const fetchMock = respondWith(() =>
+			fail ? Promise.reject(new TypeError('Failed to fetch')) : Response.json(stamp)
+		);
+		const source = entry();
+		assert.equal(await fetchPluginStamp(source), undefined);
+		fail = false;
+		assert.deepEqual(await fetchPluginStamp(source), stamp);
+		assert.equal(fetchMock.mock.callCount(), 2);
+	});
+
+	it('asks again after a request that timed out, returning the manifest', async () => {
+		mock.timers.enable({ apis: ['setTimeout'] });
+		let stall = true;
+		const fetchMock = mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) =>
+			stall
+				? new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+				: Promise.resolve(Response.json(stamp))
+		);
+		try {
+			const source = entry();
+			const pending = fetchPluginStamp(source);
+			mock.timers.tick(60_000);
+			assert.equal(await pending, undefined);
+			stall = false;
+			assert.deepEqual(await fetchPluginStamp(source), stamp);
+			assert.equal(fetchMock.mock.callCount(), 2);
+		} finally {
+			mock.timers.reset();
+		}
+	});
+
+	// #9661 review N4: callers handle no rejection (loadManifestBuilds) and no synchronous throw.
+	it('never throws or rejects, also when building the URL fails unexpectedly', async () => {
+		const fetchMock = respondWith(() => Response.json(stamp));
+		const source = {
+			...entry(),
+			get file(): string {
+				throw new Error('unexpected');
+			}
+		};
+		let pending: Promise<unknown> | undefined;
+		assert.doesNotThrow(() => {
+			pending = fetchPluginStamp(source);
+		});
+		assert.equal(await pending, undefined);
+		assert.equal(fetchMock.mock.callCount(), 0);
 	});
 
 	// A locator with a . or .. segment is refused by buildFileUrl (craftersoftware/craftercms#9656 review L1). Plugin
