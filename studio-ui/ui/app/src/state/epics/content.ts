@@ -90,7 +90,7 @@ import SocketEvent, { MoveContentEventPayload } from '../../models/SocketEvent';
 import { popDialog, pushDialog } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { createComponentId, showContentForm, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
-import { getCodeEditorSingletonKey } from '../../utils/dialogs';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import type { ContentItem } from '../../models';
 import { popCodeEditorDialog, showItemMegaMenu } from '../actions/dialogs';
 

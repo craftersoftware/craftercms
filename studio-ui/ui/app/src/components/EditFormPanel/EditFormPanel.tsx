@@ -34,7 +34,7 @@ import ContentInstance from '../../models/ContentInstance';
 import { pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { createComponentId, showContentForm } from '../../utils/system';
-import { getCodeEditorSingletonKey } from '../../utils/dialogs';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import { popCodeEditorDialog } from '../../state/actions/dialogs';
 
 interface EditFormPanelProps {

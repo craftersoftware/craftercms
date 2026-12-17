@@ -37,7 +37,7 @@ import { popPiece } from '../../utils/string';
 import { associateTemplate } from '../actions/preview';
 import { pushDialog } from '../actions/dialogStack';
 import { createComponentId, showContentForm, pushErrorDialog } from '../../utils/system';
-import { getCodeEditorSingletonKey } from '../../utils/dialogs';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import { nanoid } from 'nanoid';
 import { popCodeEditorDialog } from '../actions/dialogs';
 

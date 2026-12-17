@@ -39,7 +39,7 @@ import palette from '../../styles/palette';
 import { pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { createComponentId } from '../../utils/system';
-import { getCodeEditorSingletonKey } from '../../utils/dialogs';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 
 export function PreviewDialogContainer(props: PreviewDialogContainerProps) {
 	const { title, content, mode, url, path, onClose, type, mimeType, backgroundModeIndex, showEdit = true } = props;

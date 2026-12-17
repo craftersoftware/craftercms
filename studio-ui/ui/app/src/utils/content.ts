@@ -85,7 +85,7 @@ import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
 import { pushDialog } from '../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { createComponentId, showContentForm } from './system';
-import { getCodeEditorSingletonKey } from './dialogs';
+import { getCodeEditorSingletonKey } from './singletonKeys';
 import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { ImageRestrictions } from '../components/ImageEditorDialog/types';
 import { isCompanionFieldTag } from './additionalFields';

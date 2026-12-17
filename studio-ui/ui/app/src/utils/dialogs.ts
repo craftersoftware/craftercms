@@ -66,9 +66,8 @@ export type {
 	BrowseFilesDialogResult
 };
 
-// These live beside the singleton keys, not in this module: this module reads the store, and the store loads the dialog
-// epics, which call them.
-export { generateDialogId, selectLatestLegacyDialog, getCodeEditorSingletonKey, getFormsEngineSingletonKey } from './singletonKeys';
+// `generateDialogId` lives in `utils/singletonKeys.ts`. This module reads the store, and the store loads the dialog epics.
+export { generateDialogId } from './singletonKeys';
 
 // region Dialog helpers
 // Promise-returning dialog helpers for plugins (#9655, spec W5; ledger L75, L84, L87, L135, L136, L137). A plugin opens

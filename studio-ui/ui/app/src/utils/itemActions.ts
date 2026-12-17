@@ -97,7 +97,7 @@ import { NewContentDialogProps } from '../components/NewContentDialog/utils';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog, updateDialogState } from '../state/actions/dialogStack';
 import { createComponentId, showContentForm, pushConfirmDialog, pushErrorDialog } from './system';
-import { getCodeEditorSingletonKey } from './dialogs';
+import { getCodeEditorSingletonKey } from './singletonKeys';
 import { checkAndCancelAffectedPackages } from '../components/ViewPackagesDialog/utils';
 import { fetchAllowedTypes } from '../services/contentTypes';
 import { getNormalizedFolderPathForApi1GetTypes } from './contentType';

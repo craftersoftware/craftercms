@@ -20,7 +20,6 @@ import * as awsService from '../services/aws';
 import * as configurationService from '../services/configuration';
 import * as contentApiService from '../services/contentApi';
 import * as contentTypesService from '../services/contentTypes';
-import * as contentUploadService from '../services/contentUpload';
 import * as dashboardService from '../services/dashboard';
 import * as dependenciesService from '../services/dependencies';
 import * as environmentService from '../services/environment';
@@ -53,7 +52,9 @@ import * as contentFormLaunchUtil from '../utils/contentFormLaunch';
 import * as contentTypeUtil from '../utils/contentType';
 import * as countLimitsUtil from '../utils/countLimits';
 import * as datetimeUtil from '../utils/datetime';
-import * as dialogsUtil from '../utils/dialogs';
+import * as definePluginUtil from '../utils/definePlugin';
+import * as deprecatedUtil from '../utils/deprecated';
+import * as dialogSessionsUtil from '../utils/dialogSessions';
 import * as domUtil from '../utils/dom';
 import * as globalMenuIconIdsUtil from '../utils/globalMenuIconIds';
 import * as i18nUtil from '../utils/i18n';
@@ -64,7 +65,11 @@ import * as modelUtil from '../utils/model';
 import * as objectUtil from '../utils/object';
 import * as packageActionsUtil from '../utils/packageActions';
 import * as pathUtil from '../utils/path';
+import * as pluginBuildUtil from '../utils/pluginBuild';
 import * as pluginErrorsUtil from '../utils/pluginErrors';
+import * as pluginExportUtil from '../utils/pluginExport';
+import * as pluginFileUrlUtil from '../utils/pluginFileUrl';
+import * as singletonKeysUtil from '../utils/singletonKeys';
 import * as stateUtil from '../utils/state';
 import * as storageUtil from '../utils/storage';
 import * as stringUtil from '../utils/string';
@@ -93,7 +98,6 @@ export const components = {
 	BasePathSelector: lazy(() => import('../components/BasePathSelector')),
 	BrokenReferencesDialog: lazy(() => import('../components/BrokenReferencesDialog')),
 	BrowseFilesDialog: lazy(() => import('../components/BrowseFilesDialog')),
-	BrowseS3Dialog: lazy(() => import('../components/BrowseS3Dialog')),
 	BulkCancelPackageDialog: lazy(() => import('../components/BulkCancelPackageDialog')),
 	CancelPackageDialog: lazy(() => import('../components/CancelPackageDialog')),
 	ChangeContentTypeDialog: lazy(() => import('../components/ChangeContentTypeDialog')),
@@ -417,9 +421,7 @@ export const services = {
 	aws: awsService,
 	configuration: configurationService,
 	content: contentApiService,
-	contentApi: contentApiService,
 	contentTypes: contentTypesService,
-	contentUpload: contentUploadService,
 	dashboard: dashboardService,
 	dependencies: dependenciesService,
 	environment: environmentService,
@@ -454,7 +456,9 @@ export const utils = {
 	contentType: contentTypeUtil,
 	countLimits: countLimitsUtil,
 	datetime: datetimeUtil,
-	dialogs: dialogsUtil,
+	definePlugin: definePluginUtil,
+	deprecated: deprecatedUtil,
+	dialogSessions: dialogSessionsUtil,
 	dom: domUtil,
 	globalMenuIconIds: globalMenuIconIdsUtil,
 	i18n: i18nUtil,
@@ -465,7 +469,11 @@ export const utils = {
 	object: objectUtil,
 	packageActions: packageActionsUtil,
 	path: pathUtil,
+	pluginBuild: pluginBuildUtil,
 	pluginErrors: pluginErrorsUtil,
+	pluginExport: pluginExportUtil,
+	pluginFileUrl: pluginFileUrlUtil,
+	singletonKeys: singletonKeysUtil,
 	state: stateUtil,
 	storage: storageUtil,
 	string: stringUtil,

@@ -73,14 +73,18 @@ function studioUI() {
 
 	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
-	const serviceAliases = { content: 'contentApi' };
+	const serviceAliases = { content: 'contentApi', contentUpload: 'contentApi' };
+	// Split out of services/plugin.ts so they are not published on craftercms.services. pluginLoaderEnv exports an
+	// object, which CodebaseBridge.services rejects.
+	const unpublishedServices = new Set(['pluginLoaderEnv.ts', 'pluginStamp.ts']);
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
 		if (
 			!file.isDirectory() &&
 			isTypeScriptModule(file.name) &&
 			file.name !== 'index.ts' &&
 			file.name !== '.DS_Store' &&
-			!isTestFile(file.name)
+			!isTestFile(file.name) &&
+			!unpublishedServices.has(file.name)
 		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			services.push(name);
@@ -108,7 +112,9 @@ function studioUI() {
 				'mui.ts',
 				'xml.ts',
 				'resource.ts',
-				'lazyWithRetry.ts'
+				'lazyWithRetry.ts',
+				// Imports the store. The contract module table imports it directly.
+				'dialogs.ts'
 			].includes(file.name)
 		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
@@ -116,27 +122,29 @@ function studioUI() {
 			builder.push(`import * as ${name}Util from '../utils/${name}';`);
 		}
 	});
-	builder.push(`export const components = {`);
-	fs.readdirSync(componentsPath, { withFileTypes })
-		.filter(isDirectoryFilter)
-		.forEach((directory) => {
-			const path = directory.name;
-			if (isComponentDir(`${componentsPath}/${path}`, directory.name)) {
-				builder.push(createComponentEntry({ path, name: directory.name }));
-			}
-			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
-				.filter(isDirectoryFilter)
-				.forEach((subdirectory) => {
-					if (isComponentDir(`${componentsPath}/${path}/${subdirectory.name}`, subdirectory.name)) {
-						builder.push(createComponentEntry({ path: `${path}/${subdirectory.name}`, name: subdirectory.name }));
-					}
-				});
-		});
 	const extraComponents = [
 		{ name: 'BrowseExternalAssetDialog', path: 'BrowseS3Dialog' },
 		{ name: 'FormsEngineDialog', path: 'FormsEngine/FormsEngineDialog' },
 		{ name: 'StudioMainContent', path: 'SkipToMainContent/StudioMainContent' }
 	];
+	const extraComponentPaths = new Set(extraComponents.map((entry) => entry.path));
+	builder.push(`export const components = {`);
+	fs.readdirSync(componentsPath, { withFileTypes })
+		.filter(isDirectoryFilter)
+		.forEach((directory) => {
+			const path = directory.name;
+			if (isComponentDir(`${componentsPath}/${path}`, directory.name) && !extraComponentPaths.has(path)) {
+				builder.push(createComponentEntry({ path, name: directory.name }));
+			}
+			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
+				.filter(isDirectoryFilter)
+				.forEach((subdirectory) => {
+					const subPath = `${path}/${subdirectory.name}`;
+					if (isComponentDir(`${componentsPath}/${subPath}`, subdirectory.name) && !extraComponentPaths.has(subPath)) {
+						builder.push(createComponentEntry({ path: subPath, name: subdirectory.name }));
+					}
+				});
+		});
 	extraComponents.forEach((entry) => {
 		builder.push(createComponentEntry(entry));
 	});
@@ -156,8 +164,19 @@ function studioUI() {
 		}
 	});
 	builder.push('};');
+	const aliasTargets = new Set(Object.values(serviceAliases));
+	const representedTargets = new Set();
+	const publishedServices = services.filter((name) => {
+		const target = serviceAliases[name];
+		if (target) {
+			if (representedTargets.has(target)) return false;
+			representedTargets.add(target);
+			return true;
+		}
+		return !aliasTargets.has(name);
+	});
 	builder.push(
-		`export const services = { ${services.map((name) => `${name}: ${serviceAliases[name] ?? name}Service`).join(',')} };`
+		`export const services = { ${publishedServices.map((name) => `${name}: ${serviceAliases[name] ?? name}Service`).join(',')} };`
 	);
 	builder.push(`export const utils = { ${utils.map((name) => `${name}: ${name}Util`).join(',')} };`);
 	const outFile = `${rootPath}/ui/app/src/env/studioUI.ts`;
