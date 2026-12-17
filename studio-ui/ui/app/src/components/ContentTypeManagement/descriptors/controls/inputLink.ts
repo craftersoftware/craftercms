@@ -57,7 +57,7 @@ export const inputLinkDescriptor: DescriptorContentType = {
 			id: 'pattern',
 			type: 'string',
 			name: defineMessage({ defaultMessage: 'Match Pattern' }),
-			defaultValue: '^(https?://)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(/\\S*)?$',
+			defaultValue: '^(#\\S*|https?://([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#]\\S*)?)$',
 			validations: immutableEmptyObject
 		}
 	},
