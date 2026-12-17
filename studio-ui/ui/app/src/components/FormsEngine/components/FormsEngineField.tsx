@@ -340,9 +340,12 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
 	const handleCloseMenu = () => setOpenMenu(false);
-	const handleRollback = () => formApi.rollbackField(field.id);
+	const handleRollback = () => {
+		if (stackSubmitting) return;
+		formApi.rollbackField(field.id);
+	};
 	const handleUndo = () => {
-		if (!visibleUndo) return;
+		if (stackSubmitting || !visibleUndo) return;
 		endBurst();
 		if (visibleUndo.type === 'move') {
 			setUndoEntry(null);
@@ -512,14 +515,14 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 									)}
 									{(visibleUndo || hasChanges) && <Divider />}
 									{visibleUndo && (
-										<MenuItem onClick={handleUndo}>
+										<MenuItem disabled={stackSubmitting} onClick={handleUndo}>
 											<ListItemText>
 												<FormattedMessage defaultMessage="Undo last change" />
 											</ListItemText>
 										</MenuItem>
 									)}
 									{hasChanges && (
-										<MenuItem onClick={handleRollback}>
+										<MenuItem disabled={stackSubmitting} onClick={handleRollback}>
 											<ListItemText>
 												<FormattedMessage defaultMessage="Reset changes" />
 											</ListItemText>

@@ -31,6 +31,7 @@ const { Provider: JotaiProvider, createStore } = await import('jotai');
 const { createFieldAtoms } = await import('../lib/formUtils');
 const { FormsEngineField } = await import('./FormsEngineField.tsx');
 const { clearFieldUndo, registerMoveUndo } = await import('../lib/fieldUndo');
+const { stackEntryFlagsAtom } = await import('../lib/formVisibility');
 
 afterEach(() => {
 	unmountAll();
@@ -99,6 +100,27 @@ describe('FormsEngineField Undo', () => {
 		assert.equal(store.get(valueAtom), 'a');
 		await openMenu(host, id);
 		assert.equal(menuItems().includes('Undo last change'), false);
+	});
+
+	it('disables Undo and Reset while a save is in progress', async () => {
+		const { host, id, store, valueAtom } = await renderField('dropdown', 'a');
+		await act(async () => {
+			store.set(valueAtom, 'b');
+			store.set(stackEntryFlagsAtom, { '0': { pending: true, submitting: true, selected: false } });
+		});
+		await openMenu(host, id);
+		for (const label of ['Undo last change', 'Reset changes']) {
+			const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+				(entry) => entry.textContent === label
+			);
+			assert.ok(item, label);
+			assert.equal(item.getAttribute('aria-disabled'), 'true', label);
+		}
+		const undo = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+			(entry) => entry.textContent === 'Undo last change'
+		);
+		await act(async () => undo!.click());
+		assert.equal(store.get(valueAtom), 'b');
 	});
 
 	it('drops Undo when a rollback writes the previous value', async () => {
