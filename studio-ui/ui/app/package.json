@@ -1,12 +1,17 @@
 {
 	"name": "@craftercms/studio-ui",
 	"description": "Services, components, models & utils to build CrafterCMS authoring extensions.",
-	"version": "6.0.0-alpha.0",
+	"version": "6.0.0-alpha.1",
+	"craftercms": {
+		"productVersions": [
+			"5.0"
+		]
+	},
 	"private": true,
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/app/src"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/app/src"
 	},
 	"keywords": [
 		"content management",
@@ -40,6 +45,7 @@
 		"build:worker:npm": "rollup -c rollup.config.mjs --environment NPM",
 		"watch:worker": "rollup -w -c rollup.config.mjs --environment PRODUCTION:false",
 		"compile": "tsc -p tsconfig.json",
+		"test:plugin-shared-libraries": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/utils/pluginSharedLibraries.test.ts",
 		"build:tsc": "tsc -p tsconfig.build.json",
 		"build:node": "tsc -p tsconfig.node.json",
 		"format:npm": "prettier --config ../../prettier.config.js ./build_tsc/**/*.{js,ts} --write",

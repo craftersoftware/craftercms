@@ -41,6 +41,8 @@
 	"9QXm1E": "Empezar",
 	"25ZYR5": "No se proporcionaron elementos como entrada",
 	"47FYwb": "Cancelar",
+	"a0WyJ7": "Compilado para",
+	"FCPTLH": "Este plugin no incluye CrafterCMS {studioLine} entre las versiones que admite, y este Studio ejecuta {studioVersion}. Studio no impide que se cargue, pero puede que no funcione.",
 	"Rm4O65": "Filtros activos: {count}",
 	"62nsdy": "Reintentar",
 	"64r1U1": "Opciones (a)",
