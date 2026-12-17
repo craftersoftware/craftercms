@@ -57,7 +57,7 @@ export const inputPhoneDescriptor: DescriptorContentType = {
 			id: 'pattern',
 			type: 'string',
 			name: defineMessage({ defaultMessage: 'Match Pattern' }),
-			defaultValue: '^\\+?[0-9\\s\\-()]{7,20}$',
+			defaultValue: '^\\+?[\\s\\-()]*([0-9][\\s\\-()]*){7,15}$',
 			validations: immutableEmptyObject
 		}
 	},

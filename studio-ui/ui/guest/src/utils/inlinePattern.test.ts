@@ -19,12 +19,13 @@ import { describe, it } from 'node:test';
 import { violatesPattern } from './inlinePattern.ts';
 
 describe('violatesPattern', () => {
-	const phone = '^\\+?[0-9\\s\\-()]{7,20}$';
+	const phone = '^\\+?[\\s\\-()]*([0-9][\\s\\-()]*){7,15}$';
 	it('accepts values that match', () => {
 		assert.equal(violatesPattern('+1 (555) 0100', phone), false);
 	});
 	it('rejects values that do not match', () => {
 		assert.equal(violatesPattern('call me', phone), true);
+		assert.equal(violatesPattern('-------', phone), true);
 	});
 	it('matches unanchored, like the form validation', () => {
 		assert.equal(violatesPattern('a@b.co', '@'), false);

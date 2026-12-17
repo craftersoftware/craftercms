@@ -315,7 +315,7 @@
                   </constraint>
                   <constraint>
                      <name>pattern</name>
-                     <value>^\+?[0-9\s\-()]{7,20}$</value>
+                     <value>^\+?[\s\-()]*([0-9][\s\-()]*){7,15}$</value>
                      <type>string</type>
                   </constraint>
                </constraints>
