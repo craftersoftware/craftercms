@@ -27,6 +27,7 @@ import { nou } from '@craftercms/studio-ui/utils/object';
 import { snackGuestMessage } from '@craftercms/studio-ui/state/actions/preview';
 import { editComponentInline, exitComponentInlineEdit } from '../store/actions';
 import { emptyFieldClass } from '../constants';
+import { violatesPattern } from '../utils/inlinePattern';
 import { unlockItem } from '@craftercms/studio-ui/state/actions/content';
 import { Editor as EditorReact } from '@tinymce/tinymce-react';
 import type { ComponentProps } from 'react';
@@ -342,6 +343,15 @@ export function initTinyMCE(
 								post(
 									snackGuestMessage({
 										id: 'required',
+										level: 'required',
+										values: { field: record.label }
+									})
+								);
+							} else if (changed && !isRTE && violatesPattern(getContent(), validations?.pattern?.value as string)) {
+								// Same as `required`: tell the author and don't save the invalid value.
+								post(
+									snackGuestMessage({
+										id: 'pattern',
 										level: 'required',
 										values: { field: record.label }
 									})

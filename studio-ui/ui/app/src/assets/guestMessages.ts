@@ -141,6 +141,7 @@ export const guestMessages = {
 		maxCount: { maxCount: MessageValue };
 		minCount: { minCount: MessageValue };
 		required: { field: MessageValue };
+		pattern: { field: MessageValue };
 		maxLength: { maxLength: MessageValue };
 		registerNotFound: { name: MessageValue };
 		dropTargetsNotFound: { contentType: MessageValue };
@@ -162,6 +163,10 @@ export const guestMessages = {
 		required: {
 			id: 'validations.required',
 			defaultMessage: '{field} is required'
+		},
+		pattern: {
+			id: 'validations.pattern',
+			defaultMessage: '{field} does not match the required format'
 		},
 		maxLength: {
 			id: 'validations.maxLength',

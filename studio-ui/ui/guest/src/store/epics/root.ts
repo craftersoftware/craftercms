@@ -761,7 +761,7 @@ const epic = combineEpics<GuestStandardAction, GuestStandardAction, GuestState>(
 							!isLocked &&
 							// FE2 TODO: types changed to be what they are on xml. Test/review thoroughly.
 							// ['html', 'text', 'textarea'].includes(type)
-							['rte', 'input', 'textarea'].includes(type)
+							['rte', 'input', 'input-email', 'input-link', 'input-phone', 'textarea'].includes(type)
 						) {
 							if (!window.tinymce) {
 								alert(
