@@ -32,7 +32,7 @@ VOLUME [ "/opt/crafter/data" ]
 # - Make git-shell the default shell of the crafter user
 # - Remove root default shell access
 # - Enable public key auth and disable other type of auth. Also set the host key algorithms to just RSA to avoid issues
-#   with JGit/JSch
+#   with JGit/JSch. Key exchange is only mlkem768x25519-sha256.
 RUN addgroup -S -g 1000 crafter && adduser -S -D -u 1000 -G crafter crafter; \
     usermod -p '*' crafter; \
     chown -R crafter:crafter /opt/crafter/data; \
@@ -46,6 +46,7 @@ RUN addgroup -S -g 1000 crafter && adduser -S -D -u 1000 -G crafter crafter; \
     sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin no/g' /etc/ssh/sshd_config; \
     echo '' >> /etc/ssh/sshd_config; \
     echo 'HostKeyAlgorithms ssh-rsa' >> /etc/ssh/sshd_config; \
+    echo 'KexAlgorithms mlkem768x25519-sha256' >> /etc/ssh/sshd_config; \
     echo '' >> /etc/ssh/sshd_config; \
     echo "HostKey $SSHD_HOME/ssh_host_rsa_key" >> /etc/ssh/sshd_config; \
     echo "HostKey $SSHD_HOME/ssh_host_dsa_key" >> /etc/ssh/sshd_config; \

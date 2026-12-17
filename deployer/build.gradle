@@ -89,6 +89,7 @@ dependencies {
 	implementation libs.handlebars.springmvc
 	implementation libs.aws.s3
 	implementation libs.aws.s3.transfer.manager
+	implementation libs.aws.netty.nio.client
 	implementation libs.aws.sts
 	implementation libs.aws.cloudfront
 	implementation libs.aws.cloudformation

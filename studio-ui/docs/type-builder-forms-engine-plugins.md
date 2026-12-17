@@ -2,7 +2,7 @@
 
 > Companion to [`type-builder-forms-engine.md`](type-builder-forms-engine.md). Read this before designing or changing dynamic controls, data sources, FE form controllers, plugin loading, or TB plugin discovery.
 
-Last updated: 2026-11-18
+Last updated: 2026-12-16
 
 ## 1. Why plugins are part of the core design
 
@@ -142,9 +142,11 @@ Legacy FE plugins (FE1, removed in [#9197](https://github.com/craftersoftware/cr
 </plugin>
 ```
 
-That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file`.
+That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id). A locator whose `siteId`, `pluginId`, `type` or `name` is `.` or `..`, or whose file path has such a segment, is refused (`InvalidPluginFileError`): the browser would resolve those as path navigation before sending the request. Loaders treat it as a failed load (generic load error, save blocked).
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
+
+`pluginId` is optional in the locator (`type`, `name` and `filename` are enough, as in FE1 and the backend). FE2 does not render FE1 controls: a control module that rejects on import, or has no `PluginDescriptor` export, shows an in-place error in its field saying it was built for the previous forms engine and must be migrated. The rest of the form renders and saving stays blocked while the control is unavailable.
 
 ## 3. Plugin identities are not one thing
 
@@ -375,6 +377,8 @@ import type { ControlProps, Validator } from '@craftercms/studio-ui/models';
 
 `ControlProps<V = unknown>`: `value: V`, `setValue(newValue: V)`, `field`, `contentType`, `readonly`, `autoFocus`, `inputId`, `labelId`, and optional `dataSources`. Type a control with its value type, for example `ControlProps<string>`. Built-in props follow the same pattern, such as `NodeSelectorProps` for `ControlProps<NodeSelectorItem[]>`.
 
+When the content type sets Max Length on the field (its `maxlength` property), `field.validations.maxLength` holds `{ id: 'maxLength', value, level: 'required' }`, whatever the control type. Without it, the key is absent. The host does not enforce it for plugin controls: apply it in your `Component` and `validator`. A hand-edited form definition can leave an unusable value there (non-numeric, `0`, negative or fractional, such as `'abc'`). Studio logs a console warning for it once when it parses the content type, not on every render, and treats it as no limit, so do the same: use the value only when it is a positive whole number.
+
 `ControlPluginContribution<V>` is the typed shape of one `controls` entry: `apiVersion?: 1` (`CONTROL_API_VERSION`, see [§10](#10-plugin-api-versioning)), `Component`, `fieldChrome`, `fieldSx`, `dataSourceBindings`, `valueRetriever`, `valueSerializer` and `validator`. `apiVersion` is typed as `typeof CONTROL_API_VERSION`, so a literal other than the current contract is a compile error for authors who type their entries.
 
 The descriptor's `controls` map holds contributions of different value types, so it does not check an entry's `V` on its own. To have the compiler tie an entry's component, hooks and `V` together, check the entry with `satisfies ControlPluginContribution<V>` (TypeScript), or `/** @satisfies {import('@craftercms/studio-ui/models/PluginDescriptor').ControlPluginContribution<string>} */` on the entry (JavaScript with type checking):
@@ -402,7 +406,9 @@ A validator returns `{ valid: boolean, messages?: FieldValidityMessage[] }` and 
 
 A string is shown as is. A descriptor is formatted with `react-intl`, and `values` fills its placeholders. Studio's build adds the `id` to descriptors written in its own source, but a plugin bundle may not use that transform, and `react-intl` refuses to format a descriptor with no `id`. So the host accepts a descriptor with a missing or empty `id` as long as it has a `defaultMessage`. It gives the descriptor an `id` derived from the `defaultMessage`, and the user sees the default message with its values filled in. Give the descriptor an `id` of your own to let it be translated. A descriptor with neither a non-empty `id` nor a `defaultMessage`, with a non-string `id` or `defaultMessage`, or a tuple whose `values` is not an object, is malformed. A malformed message never reaches the field. The whole result is treated as a failed validator, described below.
 
+- `ctx.field` is the same field definition the `Component` receives, including `field.validations.maxLength` when Max Length is set (see `ControlProps` above).
 - `ctx.signal` is an `AbortSignal` that aborts when this validation run is superseded before it settles. This can happen when the value changes, when a value read through `getValue` changes, or when the form's relevance changes. So `signal.aborted` can be `true` while your own value is unchanged. Pass it to `fetch` or any abortable call. The result of a superseded run is discarded: the field shows, and a save waits for, the result of the latest run, so a validator that stops when aborted never leaves the field invalid.
+- The validator runs again on every value change, with no debounce from the host. A validator that calls the server should wait for a pause in typing (for example a short timer that `ctx.signal` cancels) before it sends the request, and pass `ctx.signal` to that request.
 - `ctx.getValue(fieldId)` returns the current value of a field that lives next to the one being validated, or `undefined` for an id that level does not have. For a top-level field that is the open form's fields. For a field inside a repeat item it is that item's fields, and for a field inside an embedded component it is that component's fields. A nested field never sees the page's values, so the same data gets the same verdict whether the item is validated from its parent or in its own form. Reading a field makes this field validate again when that field changes. The file name is the `file-name` field, so `ctx.getValue('file-name')` returns it in a top-level form, and editing it validates only the validators that read it this way.
 - A validator that throws, rejects, or returns a malformed result is treated as invalid, so a failed request does not break form validation. The detail goes to the console and the user sees a generic message under the field: "This value couldn't be validated. Try again or contact your administrator." An intentional `{ valid: false }` is not a failure and shows only the messages you return. A validator that fails with an `AbortError` while `ctx.signal` is aborted is neither logged nor shown: that run was superseded and its outcome is discarded. In every other case the host logs the failure and shows the message, including a validator that aborts its own controller, and an `AbortError` while `ctx.signal` is not aborted.
 - A `valueRetriever` that throws is reported in the console, naming the plugin and the field, and that field alone gets its raw value, so the rest of the form still loads. A `valueSerializer` that throws is not recovered from, because a fallback would write XML that does not hold what the author entered: the save stops with an error that names the field and the plugin.
