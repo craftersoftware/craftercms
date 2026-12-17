@@ -20,6 +20,13 @@ import { nanoid } from 'nanoid';
 import { WidgetDialogProps } from '../../components/WidgetDialog/utils';
 import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialogState } from '../actions/dialogStack';
 
+/**
+ * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
+ * in and the content type. Opening a form for the target of one that is already open brings that one up instead of
+ * stacking a second. A creation has no `update`, so comparing `update?.path` alone read every creation as the same
+ * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
+ * take `isNewContent`) was swallowed by the form already open.
+ */
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
 		ids: [],

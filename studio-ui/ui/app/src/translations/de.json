@@ -42,6 +42,8 @@
 	"9QXm1E": "Loslegen",
 	"25ZYR5": "Es wurden keine Elemente als Eingabe bereitgestellt",
 	"47FYwb": "Abbrechen",
+	"a0WyJ7": "Erstellt für",
+	"FCPTLH": "Dieses Plugin führt CrafterCMS {studioLine} nicht unter den unterstützten Versionen auf, und dieses Studio läuft mit {studioVersion}. Studio verhindert nicht, dass es geladen wird, aber es funktioniert möglicherweise nicht.",
 	"Rm4O65": "Aktive Filter: {count}",
 	"62nsdy": "Erneut versuchen",
 	"64r1U1": "Optionen (a)",
@@ -1503,7 +1505,7 @@
 	"words.author": "Autor",
 	"words.back": "Zurück",
 	"words.branch": "Ast",
-	"words.browse": "Durchsuche",
+	"words.browse": "Durchsuchen",
 	"words.by": "von",
 	"words.cancel": "Abbrechen",
 	"words.clear": "Löschen",
@@ -1799,5 +1801,7 @@
 	"zFHoFZ": "Abschnitt umschalten",
 	"JNpzUr": "Weitere Aktionen links in der Werkzeugleiste",
 	"ssyQFl": "Weitere Aktionen rechts in der Werkzeugleiste",
-	"fR05cC": "Sie haben keine Berechtigung, dieses Element nach \"{path}\" umzubenennen oder zu verschieben."
+	"fR05cC": "Sie haben keine Berechtigung, dieses Element nach \"{path}\" umzubenennen oder zu verschieben.",
+	"nGvC9U": "Ungültiges Element",
+	"Qv97pC": "Ungültiges Element{br}{details}"
 }

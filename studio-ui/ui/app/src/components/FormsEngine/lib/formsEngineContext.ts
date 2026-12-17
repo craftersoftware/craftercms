@@ -30,6 +30,7 @@ import type { FormControllerState } from '../formControllers/types';
 import type { FormVisibilityState } from './formVisibility';
 import type { FormLockReleaseSession } from './unlockOnClose';
 import type { DataSourceServices } from '../dataSources/types';
+import { formItemInfoOf, type FormItemInfo } from './formItemInfo';
 
 export type FormsEngineSourceMap = LookupTable<string>;
 export type { AffectedPluginControlField };
@@ -71,6 +72,13 @@ export interface FormsEngineItemMetaContextProps {
 	contentType: ContentType;
 	contentObject: LookupTable<unknown>; // The raw deserialised XML content document.
 	contentXml: string; // The raw XML content document.
+	/**
+	 * How the form was opened, by the rule form controllers get (`resolveFormControllerMode`): `'create'` for a create
+	 * form (embedded or not), `'edit'` otherwise. A repeat item opened as its own form takes its parent's. Set where the
+	 * meta is built (FormsEngine.tsx, `prepareEmbeddedItemForm`); read through `formItemInfoOf` (lib/formItemInfo.ts),
+	 * which plugins see (B16). Optional so a meta built elsewhere (tests) still type-checks; the path decides then.
+	 */
+	mode?: 'create' | 'edit';
 }
 
 // Contains information related to lock status and whether packages are affected by editing the content item
@@ -344,6 +352,16 @@ export function useFieldValue<T = unknown>(fieldId: string): [T | undefined, (va
 }
 
 export const useItemMetaContext = /*#__PURE__*/ createUseContextHook('useItemMetaContext', ItemMetaContext);
+
+/**
+ * The form item's `{ path, pathInSite, mode }` for plugin controls
+ * (`craftercms.formsEngine.controls.useFormItemInfo()`, B16): what built-ins read from `useItemMetaContext`, without
+ * handing plugins the whole meta (source map, raw XML, content type). Same object across renders while the item stays
+ * the same (see lib/formItemInfo.ts). Throws outside a form, like the other form hooks.
+ */
+export function useFormItemInfo(): FormItemInfo {
+	return formItemInfoOf(useItemMetaContext());
+}
 
 export const RenamedPathContext = createContext<{
 	renamedPath: string | null;

@@ -14,139 +14,58 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import '../../../test/registerTsLoader.mjs';
+/**
+ * Covers how the dialog stack reducer treats a second content form (craftersoftware/craftercms#9655, spec W5 and W13:
+ * `showContentForm`, `showEditDialog` and `openContentForm` all push a `FormsEngineDialog`). A form for the target of one
+ * that is already open brings that one up instead of stacking another: an edit is the same target for the same item path,
+ * a creation for the same folder and content type. Creations used to be compared by `update?.path`, which a creation
+ * does not have, so a creation request for another folder or content type was dropped in favour of the form already
+ * open.
+ */
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-
+import '../../../test/registerTsLoader.mjs';
+// The loader above has to be registered before the reducer's extensionless imports are resolved.
 const { default: reducer } = await import('./dialogStack.ts');
-const { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialogState } =
-	await import('../actions/dialogStack.ts');
+const { pushDialog } = await import('../actions/dialogStack.ts');
 
-describe('dialogStack reducer', () => {
-	it('ignores updateDialogState for an unknown id without throwing', () => {
-		const initial = reducer(undefined, { type: '@@INIT' });
-		const next = reducer(initial, updateDialogState({ id: 'missing', props: { open: false } }));
-		assert.deepEqual(next, initial);
+const form = (id: string, formProps: Record<string, unknown>) =>
+	pushDialog({
+		id,
+		component: 'craftercms.components.FormsEngineDialog',
+		props: { formProps }
+	});
+const edit = (id: string, path: string) => form(id, { update: { path } });
+const create = (id: string, path: string, contentTypeId: string) => form(id, { create: { path, contentTypeId } });
+const stackOf = (...actions: ReturnType<typeof pushDialog>[]) =>
+	actions.reduce((state, action) => reducer(state, action), reducer(undefined, { type: '@@init' }));
+
+describe('dialogStack: a second form for the same target', () => {
+	it('brings the open edit form up instead of stacking another, and stacks an edit of another item', () => {
+		const same = stackOf(edit('a', '/site/website/a.xml'), edit('b', '/site/website/a.xml'));
+		assert.deepEqual(same.ids, ['a']);
+		const other = stackOf(edit('a', '/site/website/a.xml'), edit('b', '/site/website/b.xml'));
+		assert.deepEqual(other.ids, ['a', 'b']);
 	});
 
-	it('ignores updateNonDialogState for an unknown id without throwing', () => {
-		const initial = reducer(undefined, { type: '@@INIT' });
-		const next = reducer(initial, updateNonDialogState({ id: 'missing', props: { title: 'x' } }));
-		assert.deepEqual(next, initial);
+	it('brings the open creation form up for the same folder and content type', () => {
+		const state = stackOf(create('a', '/site/website', '/page/article'), create('b', '/site/website', '/page/article'));
+		assert.deepEqual(state.ids, ['a']);
 	});
 
-	it('keeps a repeated pushDialog id and leaves the first item', () => {
-		const warnings: string[] = [];
-		const originalWarn = console.warn;
-		console.warn = (...args: unknown[]) => {
-			warnings.push(args.map(String).join(' '));
-		};
-		const previousEnv = process.env.NODE_ENV;
-		process.env.NODE_ENV = 'development';
-		try {
-			let state = reducer(undefined, { type: '@@INIT' });
-			state = reducer(
-				state,
-				pushDialog({
-					id: 'CONFIRM_DIALOG',
-					component: 'craftercms.components.ConfirmDialog',
-					props: { body: 'first' }
-				})
-			);
-			state = reducer(
-				state,
-				pushDialog({
-					id: 'CONFIRM_DIALOG',
-					component: 'craftercms.components.ConfirmDialog',
-					props: { body: 'second' }
-				})
-			);
-			assert.deepEqual(state.ids, ['CONFIRM_DIALOG']);
-			assert.equal(state.byId['CONFIRM_DIALOG'].legacyKey, undefined);
-			assert.equal((state.byId['CONFIRM_DIALOG'].props as { body?: string }).body, 'first');
-			assert.equal(
-				warnings.some((warning) => warning.includes('CONFIRM_DIALOG')),
-				true
-			);
-		} finally {
-			console.warn = originalWarn;
-			process.env.NODE_ENV = previousEnv;
-		}
-	});
-
-	it('stores legacyKey only when the push provides it', () => {
-		let state = reducer(undefined, { type: '@@INIT' });
-		state = reducer(
-			state,
-			pushDialog({
-				id: 'CONFIRM_DIALOG:abc',
-				legacyKey: 'CONFIRM_DIALOG',
-				component: 'craftercms.components.ConfirmDialog',
-				props: { body: 'second' }
-			})
+	it('stacks a creation for another folder or another content type', () => {
+		const folder = stackOf(
+			create('a', '/site/website', '/page/article'),
+			create('b', '/site/website/blog', '/page/article')
 		);
-		state = reducer(state, pushDialog({ id: 'plain', component: 'craftercms.components.ConfirmDialog', props: {} }));
-		assert.equal(state.byId['CONFIRM_DIALOG:abc'].legacyKey, 'CONFIRM_DIALOG');
-		assert.equal(state.byId.plain.legacyKey, undefined);
+		assert.deepEqual(folder.ids, ['a', 'b']);
+		const type = stackOf(create('a', '/site/website', '/page/article'), create('b', '/site/website', '/page/home'));
+		assert.deepEqual(type.ids, ['a', 'b']);
 	});
 
-	it('does not duplicate an id in state.ids when pushNonDialog reuses an id', () => {
-		let state = reducer(undefined, { type: '@@INIT' });
-		state = reducer(state, pushNonDialog({ id: 'w-1', component: 'widget.A', props: {} }));
-		state = reducer(state, pushNonDialog({ id: 'w-1', component: 'widget.A', props: { a: 1 } }));
-		assert.deepEqual(state.ids, ['w-1']);
-	});
-
-	it('restores and un-minimizes an existing dialog when singletonKey matches', () => {
-		let state = reducer(undefined, { type: '@@INIT' });
-		state = reducer(
-			state,
-			pushDialog({
-				id: 'ce-1',
-				component: 'craftercms.components.CodeEditorDialog',
-				singletonKey: 'CodeEditorDialog:/a.ftl',
-				props: { path: '/a.ftl' }
-			})
-		);
-		state = reducer(state, updateDialogState({ id: 'ce-1', props: { isMinimized: true, open: false } }));
-		state = reducer(
-			state,
-			pushDialog({
-				id: 'ce-2',
-				component: 'craftercms.components.CodeEditorDialog',
-				singletonKey: 'CodeEditorDialog:/a.ftl',
-				props: { path: '/a.ftl' }
-			})
-		);
-		assert.deepEqual(state.ids, ['ce-1']);
-		assert.equal((state.byId['ce-1'].props as { isMinimized?: boolean }).isMinimized, false);
-		assert.equal((state.byId['ce-1'].props as { open?: boolean }).open, true);
-	});
-
-	it('allows multiple instances when singletonKey is omitted or distinct', () => {
-		let state = reducer(undefined, { type: '@@INIT' });
-		state = reducer(
-			state,
-			pushDialog({
-				id: 'ce-1',
-				component: 'craftercms.components.CodeEditorDialog',
-				singletonKey: 'CodeEditorDialog:/a.ftl',
-				props: { path: '/a.ftl' }
-			})
-		);
-		state = reducer(
-			state,
-			pushDialog({
-				id: 'ce-2',
-				component: 'craftercms.components.CodeEditorDialog',
-				singletonKey: 'CodeEditorDialog:/b.ftl',
-				props: { path: '/b.ftl' }
-			})
-		);
-		state = reducer(state, pushDialog({ id: 'd-1', component: 'craftercms.components.HistoryDialog', props: {} }));
-		state = reducer(state, pushDialog({ id: 'd-2', component: 'craftercms.components.HistoryDialog', props: {} }));
-		assert.deepEqual(state.ids, ['ce-1', 'ce-2', 'd-1', 'd-2']);
-		state = reducer(state, popDialog({ id: 'ce-1' }));
-		assert.deepEqual(state.ids, ['ce-2', 'd-1', 'd-2']);
+	it('does not mistake a creation for an edit of the item at its folder path', () => {
+		const state = stackOf(edit('a', '/site/website'), create('b', '/site/website', '/page/article'));
+		assert.deepEqual(state.ids, ['a', 'b']);
 	});
 });

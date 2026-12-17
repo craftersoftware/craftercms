@@ -32,6 +32,7 @@ import type {
 	ValidatorResult
 } from '../components/FormsEngine/lib/validators';
 import type { FormsEngineFieldPublicProps } from '../components/FormsEngine/components/FormsEngineField';
+import type { FormItemInfo } from '../components/FormsEngine/lib/formItemInfo';
 
 /**
  * The types a FE2 control plugin is written against, importable from `@craftercms/studio-ui/models`.
@@ -40,6 +41,7 @@ import type { FormsEngineFieldPublicProps } from '../components/FormsEngine/comp
 export type {
 	ControlProps,
 	FieldValidityMessage,
+	FormItemInfo,
 	FormsEngineFieldPublicProps,
 	Validator,
 	ValidatorContext,
@@ -91,8 +93,34 @@ export interface ControlPluginContribution<V = unknown> {
 	validator?: Validator<V>;
 }
 
+/**
+ * What a plugin was built for (craftersoftware/craftercms#9655, spec W2). `@craftercms/vite-plugin-studio` attaches it to the descriptor the
+ * plugin's entry file exports (`plugin`, else the default export; see utils/pluginExport.ts) at build time, from `craftercms-plugin.yaml` and the installed `@craftercms/studio-ui`; the same
+ * object is written to `<file>.stamp.json`. Authors never write it. Fields the build could not find are `null` or empty.
+ */
+export interface PluginBuildInfo {
+	pluginId: string | null;
+	pluginVersion: string | null;
+	/**
+	 * The CrafterCMS releases the plugin declares in `craftercms-plugin.yaml`, the single source for compatibility: Studio
+	 * compares their release lines (`major.minor`) with its own (utils/pluginBuild.ts). A missing minor or patch counts as 0.
+	 */
+	crafterCmsVersions: Array<{ major: number; minor?: number; patch?: number }>;
+	/** Version of the `@craftercms/studio-ui` npm package the plugin was built against. */
+	studioUi: string | null;
+	/**
+	 * The CrafterCMS release lines (`major.minor`) that `studioUi` belongs to, as its package.json declares them.
+	 * Informational: checked against `crafterCmsVersions` at build time, never shown in Studio or compared with the
+	 * running Studio.
+	 */
+	productVersions: string[];
+}
+
 export interface PluginDescriptor {
-	/** Stable plugin identity; used for registry keys and duplicate detection — must be a non-empty string. */
+	/**
+	 * Stable plugin identity, a non-empty string; the registry key. Files whose descriptors share an id merge into one
+	 * record (`registerPlugin` in services/plugin.ts).
+	 */
 	id: string;
 	// name: string;
 	// version: string;
@@ -121,6 +149,8 @@ export interface PluginDescriptor {
 	 * and hooks. Check an entry with `satisfies ControlPluginContribution<V>`.
 	 */
 	controls?: Record<string, ControlPluginContribution<AnyValue>>;
+	/** Build-owned; see {@link PluginBuildInfo}. Absent on plugins built without the preset (unknown, never "compatible"). */
+	build?: PluginBuildInfo;
 	// themes: Array<{ id: string; name: string; themeOptions: ThemeOptions[] }>;
 }
 

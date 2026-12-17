@@ -130,9 +130,20 @@ export interface ShowContentFormProps {
 		/** Set on repository writes. From the close/minimize checkboxes. */
 		action?: ContentFormSaveAction;
 	}): any;
+	/**
+	 * Called once, when the form dialog leaves the dialog stack (closed by the user, by the form after a save, or by
+	 * anything else that pops it). Not called while the dialog is minimized. `showEditDialog`'s `onClose` maps here
+	 * (#9655, spec W13).
+	 */
+	onClosed?(): void;
 }
 
-export function showContentFormAction(props: ShowContentFormProps) {
+/**
+ * The action that opens the content form (`craftercms.components.FormsEngineDialog`) on the dialog stack. Dispatch it on
+ * Studio's store. Plugins that copied 4.x code dispatch `showEditDialog` instead, which the dialogs epic maps to this
+ * (#9655, spec W13); plugins that want the result use `openContentForm` from `utils/dialogs` (spec W5).
+ */
+export function showContentForm(props: ShowContentFormProps) {
 	const formProps = formsEnginePropsFromLaunch(props);
 	return pushDialog({
 		component: createComponentId('FormsEngineDialog'),
@@ -140,6 +151,9 @@ export function showContentFormAction(props: ShowContentFormProps) {
 		allowFullScreen: true,
 		allowMinimize: true,
 		props: {
+			// EnhancedDialog calls onClosed when its content unmounts, which is when the stack pops the dialog. A minimized
+			// dialog stays mounted (keepMounted), so minimizing does not call it.
+			onClosed: props.onClosed,
 			formProps: {
 				...formProps,
 				onSave(result) {

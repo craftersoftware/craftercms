@@ -98,7 +98,8 @@ import {
 } from '../actions/dialogs';
 import { map, withLatestFrom } from 'rxjs/operators';
 import { popDialog, pushDialog, updateDialogState, closeDialog } from '../actions/dialogStack';
-import { generateDialogId, selectLatestLegacyDialog } from '../../utils/dialogs';
+import { selectLatestLegacyDialog } from '../../utils/dialogs';
+import { generateDialogId } from '../../utils/dialogSessions';
 import { updatePublishingStatus } from '../actions/publishingStatus';
 import { DialogStackItem, GlobalState, StandardAction } from '../../models';
 import { createCallback } from '../../components/GlobalDialogManager/createCallback';

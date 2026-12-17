@@ -35,7 +35,6 @@ import { ControlProps, type JotaiStore } from '../types';
 import type { ContentItem, MediaItem, Primitive } from '../../../models';
 import List from '@mui/material/List';
 import ListItemText from '@mui/material/ListItemText';
-import ListItemButton from '@mui/material/ListItemButton';
 import { FormattedMessage, useIntl } from 'react-intl';
 import Tooltip from '@mui/material/Tooltip';
 import Divider from '@mui/material/Divider';
@@ -115,7 +114,7 @@ import type { FileUploadResult } from '../../SingleFileUpload';
 import type { SingleFileUploadDialogProps } from '../../SingleFileUploadDialog';
 import { showCodeEditorDialog } from '../../../state/actions/dialogs';
 import { getEditorMode, isAudio, isEditableAsset, isPdfDocument, isVideo } from '../../../utils/content';
-import { createComponentId, showContentFormAction } from '../../../utils/system';
+import { createComponentId, showContentForm } from '../../../utils/system';
 import {
 	getEditorMode as getItemEditorMode,
 	isEditableViaFormEditor,
@@ -160,6 +159,8 @@ import { showSystemNotification } from '../../../state/actions/system';
 import { fetchContentItemsComplete } from '../../../state/actions/content';
 import { fetchContentItems } from '../../../services/content';
 import useUnmount from '../../../hooks/useUnmount';
+import ListItemValidity from '../components/ListItemValidity';
+import { getCurrentIntl } from '../../../utils/i18n';
 
 const SortableList = lazy(() => import('../components/SortableList'));
 const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
@@ -422,7 +423,7 @@ function NodeSelector(props: NodeSelectorProps) {
 	const openItem = (item: ContentItem) => {
 		if (isEditableViaFormEditor(item)) {
 			// If the item is editable via form editor (page, component or taxonomy), open the form editor in read-only mode
-			dispatch(showContentFormAction({ path: item.path, authoringBase, site: siteId, readonly: true }));
+			dispatch(showContentForm({ path: item.path, authoringBase, site: siteId, readonly: true }));
 		} else {
 			// Otherwise, open the preview dialog, it may be a preview of media (image, video, audio) or document (pdf) or code editor for other text-based files
 			const dialogProps =
@@ -1266,6 +1267,9 @@ function NodeSelector(props: NodeSelectorProps) {
 								const canBeEdited = canEditItem(item);
 								const itemLabel = getItemLabel(item);
 								const optionsLabel = formatMessage({ defaultMessage: 'Options for {item}' }, { item: itemLabel });
+								const validityKey = isEmbedded
+									? (item.component?.[XmlKeys.modelId] as string)
+									: (item.key ?? String(index));
 								return (
 									<Box
 										component="li"
@@ -1277,39 +1281,38 @@ function NodeSelector(props: NodeSelectorProps) {
 											borderColor: 'divider'
 										}}
 									>
-										<ListItemButton
-											component="div"
-											data-reorder-index={index}
-											data-reorder-control="row"
-											sx={{ flex: 1, minWidth: 0 }}
-											onClick={(e) =>
-												// Row opens for edit when the item is editable and the field is not read-only;
-												// otherwise it opens read-only (View). Matches Repeat.
-												canBeEdited ? handleEditItem(e, index, !readonly) : handleViewItem(e, index)
+										<ListItemValidity
+											fieldId={field.id}
+											itemKey={validityKey}
+											buttonProps={{
+												'data-reorder-index': index,
+												'data-reorder-control': 'row',
+												sx: { flex: 1, minWidth: 0 },
+												onClick: (e) =>
+													// Row opens for edit when the item is editable and the field is not read-only;
+													// otherwise it opens read-only (View). Matches Repeat.
+													canBeEdited ? handleEditItem(e, index, !readonly) : handleViewItem(e, index),
+												onKeyDown: (e) => handleItemKeyDown(e, index, itemLabel, canBeEdited)
+											}}
+											primary={
+												isEmbedded ? (
+													<EmbeddedItemDisplay label={item.value} showWorkflowState={!isEmbedded} />
+												) : itemsByPath[item.include] ? (
+													<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
+												) : (
+													item.value
+												)
 											}
-											onKeyDown={(e) => handleItemKeyDown(e, index, itemLabel, canBeEdited)}
-										>
-											<ListItemText
-												primary={
-													isEmbedded ? (
-														<EmbeddedItemDisplay label={item.value} showWorkflowState={!isEmbedded} />
-													) : itemsByPath[item.include] ? (
-														<ItemDisplay item={itemsByPath[item.include]} showNavigableAsLinks={false} />
-													) : (
-														item.value
-													)
-												}
-												secondary={
-													isEmbedded ? (
-														<em>
-															<FormattedMessage defaultMessage="Embedded" />
-														</em>
-													) : (
-														(item.include ?? item.key)
-													)
-												}
-											/>
-										</ListItemButton>
+											secondary={
+												isEmbedded ? (
+													<em>
+														<FormattedMessage defaultMessage="Embedded" />
+													</em>
+												) : (
+													(item.include ?? item.key)
+												)
+											}
+										/>
 										<Box sx={{ display: 'flex', flexShrink: 0 }}>
 											{!readonly && value.length > 1 && (
 												<>
@@ -1787,7 +1790,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<SearchRounded fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Search" />} />
+				<ListItemText children={<FormattedMessage id="words.search" defaultMessage="Search" />} />
 			</MenuItem>
 		);
 	}
@@ -1801,7 +1804,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<TravelExploreOutlined fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Browse" />} />
+				<ListItemText children={<FormattedMessage id="words.browse" defaultMessage="Browse" />} />
 			</MenuItem>
 		);
 	}
@@ -1815,7 +1818,7 @@ function createAddMenuOptions({
 				<ListItemIcon sx={{ mr: 0 }}>
 					<UploadFileOutlinedIcon fontSize="small" />
 				</ListItemIcon>
-				<ListItemText children={<FormattedMessage defaultMessage="Upload" />} />
+				<ListItemText children={<FormattedMessage id="words.upload" defaultMessage="Upload" />} />
 			</MenuItem>
 		);
 	}
@@ -1967,7 +1970,9 @@ function validateNewItems(
 function showDuplicatesWarning(dispatch: ReduxDispatch, duplicateItems: NodeSelectorItem[]) {
 	if (duplicateItems.length) {
 		showAlert({
-			message: 'The following items are duplicates and were not added:',
+			message: getCurrentIntl().formatMessage({
+				defaultMessage: 'The following items are duplicates and were not added:'
+			}),
 			children: (
 				<List>
 					{duplicateItems.map((item) => (

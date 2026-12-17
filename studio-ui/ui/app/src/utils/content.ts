@@ -84,7 +84,7 @@ import { findParentModelId, getModelIdFromInheritedField, isInheritedField } fro
 import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
 import { pushDialog } from '../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { createComponentId, showContentFormAction } from './system';
+import { createComponentId, showContentForm } from './system';
 import { getCodeEditorSingletonKey } from './dialogs';
 import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { ImageRestrictions } from '../components/ImageEditorDialog/types';
@@ -971,7 +971,7 @@ export const openItemEditor = (
 
 	if (type === 'form') {
 		dispatch(
-			showContentFormAction({
+			showContentForm({
 				path: item.path,
 				authoringBase,
 				site: siteId,
