@@ -1466,6 +1466,7 @@
 	"validations.noPathSetInDataSource": "No se estableció ninguna ruta para la fuente de datos",
 	"validations.outdatedExpBuilderVersion": "La versión del paquete Experience Builder de su aplicación no está actualizada. Notifique al equipo de desarrollo para realizar las actualizaciones necesarias para evitar posibles problemas.",
 	"validations.outOfSyncContent": "Se realizó una recarga automática porque el elemento se cambió en segundo plano. Inténtalo de nuevo.",
+	"validations.pattern": "{field} no coincide con el formato requerido",
 	"validations.required": " {field} es obligatorio",
 	"Vg2Ozl": "(Todos los proyectos)",
 	"viewVersionDialog.headerTitle": "Ver la versión del artículo",

@@ -1466,6 +1466,7 @@
 	"validations.noPathSetInDataSource": "데이터 소스에 대한 경로가 설정되지 않았습니다.",
 	"validations.outdatedExpBuilderVersion": "애플리케이션의 익스피리언스 빌더 패키지 버전이 오래되었습니다. 가능한 문제를 방지하기 위해 필요한 업데이트를 수행하도록 개발 팀에 알리십시오.",
 	"validations.outOfSyncContent": "항목이 백그라운드에서 변경되었기 때문에 자동 새로고침이 수행되었습니다. 다시 시도해 주세요.",
+	"validations.pattern": "{field} 이 (가) 필요한 형식과 일치하지 않습니다.",
 	"validations.required": "{field} 은 (는) 필수입니다.",
 	"Vg2Ozl": "(모든 프로젝트)",
 	"viewVersionDialog.headerTitle": "항목 버전 보기",
