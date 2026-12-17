@@ -39,6 +39,9 @@ tasks.register('yarnBuild', YarnTask) {
 	dependsOn tasks.named('yarn')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
+	// Same for the plugin contract (craftersoftware/craftercms#9655): CI runs `./gradlew build -x test`, so the contract
+	// checks must hang off the build to run there at all.
+	dependsOn tasks.named('checkPluginContract')
 	if (getPropertySafelyWithDefaults('travis', 'false').toBoolean()) {
 		args.set(['build:all:ci'])
 	} else {
@@ -51,6 +54,21 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 	description = 'Fails when the generated editor keyboard assets are stale against their sources'
 	dependsOn tasks.named('yarn')
 	args.set(['check:editor-keyboard'])
+}
+
+// The plugin contract checks of craftersoftware/craftercms#9655 (`yarn check:plugin-contract`), which the issue requires CI
+// to run. Plain `node --test` suites that read sources only, so they need the install but no build, and take well
+// under a minute:
+// - ui/app src/env/pluginContract.test.ts: `contractModules.generated.ts` and `contract.json` drift from the contract
+//   file (`env/pluginContract.mjs`), and each contract module exports exactly the names the contract lists;
+// - ui/app src/env/packageExports.test.ts: the npm `exports` map, resolved by Node, TypeScript, webpack, Rollup and Vite;
+// - ui/vite-plugin-studio test/: the plugin build preset (manifest, stamp, contract) on Rollup 4 and Vite 6/7/8;
+// - scripts/npm-release.test.mjs: the npm release script.
+tasks.register('checkPluginContract', YarnTask) {
+	group = 'verification'
+	description = 'Fails when the plugin contract, its generated outputs, the exports map or the plugin preset break'
+	dependsOn tasks.named('yarn')
+	args.set(['check:plugin-contract'])
 }
 
 tasks.register('bomGenerate', YarnTask) {

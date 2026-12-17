@@ -69,8 +69,9 @@ export function Host() {
 	useEffect(() => {
 		const g2h = fromEvent<MessageEvent>(window, 'message')
 			.pipe(
-				// Only the preview's messages reach the guest bus (see previewOrigins.ts).
-				filter((e) => isPreviewMessage(e, refs.current.previewOrigins)),
+				// Only the preview's messages reach the guest bus (D-44, see previewOrigins.ts). The iframe's window is read
+				// per message, as the iframe is replaced when its key changes (reloadRequest below).
+				filter((e) => isPreviewMessage(e, refs.current.previewOrigins, iframeRef.current?.contentWindow)),
 				map(({ data }) =>
 					data.type
 						? data
