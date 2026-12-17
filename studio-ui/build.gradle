@@ -55,15 +55,16 @@ tasks.register('checkEditorKeyboard', YarnTask) {
 	args.set(['check:editor-keyboard'])
 }
 
-// Fails when moment, moment-timezone or chevrotain is part of the startup of a Studio UI page
-// (craftersoftware/craftercms#9658, W12; review L1 on craftersoftware/craftercms#9667). Moment and moment-timezone add
-// about 800 KB, and only the bundle shows when an import brings them back, so the check reads the build yarnBuild just
-// wrote (static-assets/app) rather than the sources. It only reads files, so it is deterministic and takes under a second.
+// Fails when a Studio UI page entry imports a barrel (checkStartupEntries.mjs reads the sources), or when moment,
+// moment-timezone or chevrotain is part of the startup of a page (checkStartupGraph.mjs reads the build yarnBuild just
+// wrote, static-assets/app, since only the bundle shows when an import brings them back; moment and moment-timezone add
+// about 800 KB) (craftersoftware/craftercms#9658, W12; review L1 on craftersoftware/craftercms#9667). Both checks only
+// read files, and the entry check's unit tests run first; all of it is deterministic and takes about a second.
 // It finalizes yarnBuild so every build runs it, including CI's `build -x test`, and depends on it so it only runs
 // after a build that succeeded (a finalizer whose dependency failed is skipped).
 tasks.register('checkStartupGraph', YarnTask) {
 	group = 'verification'
-	description = 'Fails when moment, moment-timezone or chevrotain is part of the startup of a Studio UI page'
+	description = 'Fails when a Studio UI page entry imports a barrel, or its startup loads moment or chevrotain'
 	dependsOn tasks.named('yarnBuild')
 	args.set(['check:startup-graph'])
 }
