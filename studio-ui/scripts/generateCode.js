@@ -27,6 +27,7 @@ const isDirectoryFilter = (directory) => directory.isDirectory();
 const isComponentDir = (dirPath, name) =>
 	/^[A-Z]/.test(name) && (fs.existsSync(`${dirPath}/index.ts`) || fs.existsSync(`${dirPath}/index.tsx`));
 const isTestFile = (fileName) => /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(fileName);
+const isTypeScriptModule = (fileName) => /\.tsx?$/.test(fileName);
 const withFileTypes = true;
 const args = process.argv.slice(2);
 
@@ -74,7 +75,13 @@ function studioUI() {
 	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
 	const serviceAliases = { content: 'contentApi' };
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
-		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
+		if (
+			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
+			file.name !== 'index.ts' &&
+			file.name !== '.DS_Store' &&
+			!isTestFile(file.name)
+		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			services.push(name);
 			if (!serviceAliases[name]) {
@@ -85,6 +92,7 @@ function studioUI() {
 	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
 		if (
 			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
 			!isTestFile(file.name) &&
 			![
 				'index.ts',
@@ -135,7 +143,13 @@ function studioUI() {
 	builder.push('};');
 	builder.push(`export const icons = {`);
 	fs.readdirSync(`${appSrcPath}/icons`, { withFileTypes }).forEach((file) => {
-		if (!file.isDirectory() && file.name !== 'index.ts' && file.name !== '.DS_Store' && !isTestFile(file.name)) {
+		if (
+			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
+			file.name !== 'index.ts' &&
+			file.name !== '.DS_Store' &&
+			!isTestFile(file.name)
+		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			const path = name;
 			builder.push(createComponentEntry({ path, name, type: 'icon' }));
