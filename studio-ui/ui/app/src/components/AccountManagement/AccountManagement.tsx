@@ -15,14 +15,22 @@
  */
 
 import Box, { BoxProps } from '@mui/material/Box';
-import React, { forwardRef, useEffect, useId, useState } from 'react';
+import React, { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { Subscription } from 'rxjs';
 import GlobalAppToolbar from '../GlobalAppToolbar';
 import { FormControlLabel, Switch, Typography } from '@mui/material';
 import Paper, { paperClasses } from '@mui/material/Paper';
 import Avatar from '@mui/material/Avatar';
 import Container from '@mui/material/Container';
-import { dispatchLanguageChange, getCurrentLocale, setStoredLanguage } from '../../utils/i18n';
+import {
+	dispatchLanguageChange,
+	getCurrentIntl,
+	getCurrentLocale,
+	intl$,
+	setStoredLanguage,
+	toLanguageTag
+} from '../../utils/i18n';
 import { SystemLang } from '../LoginView/LoginView';
 import { fetchProductLanguages } from '../../services/configuration';
 import TextField from '@mui/material/TextField';
@@ -135,15 +143,47 @@ export function AccountManagement(props: AccountManagementProps) {
 		fetchProductLanguages().subscribe(setLanguages);
 	}, []);
 
+	const languageNotificationRef = useRef<Subscription | null>(null);
+	useEffect(
+		() => () => {
+			languageNotificationRef.current?.unsubscribe();
+			languageNotificationRef.current = null;
+		},
+		[]
+	);
+
 	const onLanguageChanged = (language: string) => {
 		setLanguage(language);
 		setStoredLanguage(language, user.username);
+		languageNotificationRef.current?.unsubscribe();
+		languageNotificationRef.current = null;
 		dispatchLanguageChange(language);
-		dispatch(
-			showSystemNotification({
-				message: formatMessage(translations.languageUpdated)
-			})
-		);
+		const requestedLocale = toLanguageTag(language);
+		const notify = (activeIntl: ReturnType<typeof getCurrentIntl>) => {
+			dispatch(
+				showSystemNotification({
+					message: activeIntl.formatMessage(translations.languageUpdated)
+				})
+			);
+		};
+		const activeIntl = getCurrentIntl();
+		// Returning to the locale that is already active does not emit intl$ again.
+		if (activeIntl.locale === requestedLocale) {
+			notify(activeIntl);
+			return;
+		}
+		// `<html lang>` and the catalog update only after this locale's module loads.
+		const subscription = intl$.subscribe((nextIntl) => {
+			if (nextIntl.locale !== requestedLocale) {
+				return;
+			}
+			subscription.unsubscribe();
+			if (languageNotificationRef.current === subscription) {
+				languageNotificationRef.current = null;
+			}
+			notify(nextIntl);
+		});
+		languageNotificationRef.current = subscription;
 	};
 
 	const onSave = () => {
