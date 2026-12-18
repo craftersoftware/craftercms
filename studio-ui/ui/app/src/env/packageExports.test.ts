@@ -36,6 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, describe, it } from 'node:test';
 // @ts-expect-error: plain JavaScript test harness of the preset package, without types.
 import { codeOf, createProject, tools } from '../../../vite-plugin-studio/test/helpers.mjs';
@@ -196,7 +197,7 @@ describe('resolving the published package through its exports map', () => {
 		);
 		assert.equal(result.status, 0, result.stderr);
 		const resolved: string[] = JSON.parse(result.stdout);
-		everyImport.forEach((path, i) => assert.equal(resolved[i], `file://${expectedFileOf(path)}`, path));
+		everyImport.forEach((path, i) => assert.equal(resolved[i], pathToFileURL(expectedFileOf(path)).href, path));
 	});
 
 	it("on webpack's resolver (enhanced-resolve)", () => {

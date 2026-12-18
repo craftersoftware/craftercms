@@ -153,7 +153,7 @@ async function viteBuildTool(build, root, entry, plugins, { external, onwarn, ou
 export function createProject(files) {
 	// realpath: on macOS os.tmpdir() is under /var/folders, a symlink to /private/var/folders, while Node's resolvers
 	// and bundlers report real paths; comparing them with paths built from the unresolved root would fail there.
-	const root = realpathSync(mkdtempSync(join(tmpdir(), 'vite-plugin-studio-')));
+	const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'vite-plugin-studio-')));
 	const write = (name, content) => {
 		const file = join(root, name);
 		mkdirSync(dirname(file), { recursive: true });
