@@ -71,7 +71,10 @@ const field = {
 
 const OriginalXHR = window.XMLHttpRequest;
 
-function installLocaleResponse() {
+function installLocaleResponse(options?: { localeCodes?: string[]; defaultLocaleCode?: string; defer?: boolean }) {
+	const { localeCodes = ['en', 'es'], defaultLocaleCode = 'en', defer = false } = options ?? {};
+	let flush: (() => void) | null = null;
+
 	function FakeXHR(this: {
 		status: number;
 		readyState: number;
@@ -98,18 +101,23 @@ function installLocaleResponse() {
 	};
 	FakeXHR.prototype.removeEventListener = function () {};
 	FakeXHR.prototype.send = function () {
-		const body = { config: { localeCodes: ['en', 'es'], defaultLocaleCode: 'en' } };
-		this.status = 200;
-		this.readyState = 4;
-		this.response = this.responseType === 'json' ? body : JSON.stringify(body);
-		const listeners = this.listeners.load ?? [];
-		queueMicrotask(() => {
-			for (const fn of listeners) fn({ type: 'load' });
-		});
+		const body = { config: { localeCodes, defaultLocaleCode } };
+		const deliver = () => {
+			this.status = 200;
+			this.readyState = 4;
+			this.response = this.responseType === 'json' ? body : JSON.stringify(body);
+			for (const fn of this.listeners.load ?? []) fn({ type: 'load' });
+		};
+		if (defer) {
+			flush = deliver;
+		} else {
+			queueMicrotask(deliver);
+		}
 	};
 	const xhr = FakeXHR as unknown as typeof XMLHttpRequest;
 	globalThis.XMLHttpRequest = xhr;
 	window.XMLHttpRequest = xhr;
+	return () => flush?.();
 }
 
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
@@ -122,8 +130,8 @@ afterEach(async () => {
 	}
 });
 
-async function render() {
-	installLocaleResponse();
+async function render(options?: { localeCodes?: string[]; defaultLocaleCode?: string; defer?: boolean }) {
+	const flush = installLocaleResponse(options);
 	const validationAtom = atom({ isValid: true, messages: [] });
 	const stable = {
 		atoms: {
@@ -188,12 +196,12 @@ async function render() {
 		await new Promise((resolve) => setTimeout(resolve, 30));
 	});
 	mounted.push({ unmount: () => root.unmount(), host });
-	return host;
+	return { host, flush };
 }
 
 describe('forms engine locale selector names', () => {
 	it('names the combobox and the open listbox from the field label', async () => {
-		const host = await render();
+		const { host } = await render();
 		const combobox = host.querySelector<HTMLElement>('[role="combobox"]');
 		assert.ok(combobox, 'the locale combobox is missing');
 		assert.equal(combobox.getAttribute('aria-labelledby'), 'locale_s-label');
@@ -205,5 +213,39 @@ describe('forms engine locale selector names', () => {
 		assert.ok(listbox, 'the locale listbox did not open');
 		assert.equal(listbox.getAttribute('aria-labelledby'), 'locale_s-label');
 		assert.equal(accessibleName(listbox), 'Locale');
+	});
+
+	it('shows the skeleton while fetching and renders the info alert with docs link when no locales are configured', async () => {
+		const { host, flush } = await render({ localeCodes: [], defaultLocaleCode: '', defer: true });
+
+		assert.equal(
+			host.querySelector('[role="alert"]'),
+			null,
+			'must not flash the unconfigured-locales alert while fetching'
+		);
+		assert.ok(host.querySelector('.MuiSkeleton-root'), 'skeleton should render while fetching');
+
+		await act(async () => {
+			flush();
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		});
+
+		const alert = host.querySelector<HTMLElement>('[role="alert"]');
+		assert.ok(alert, 'info alert should render when localeCodes is empty');
+		assert.match(alert.textContent ?? '', /No locales are configured for this project\./);
+
+		const link = alert.querySelector<HTMLAnchorElement>('a');
+		assert.ok(link, 'localization docs link should render inside the alert');
+		assert.equal(
+			link.getAttribute('href'),
+			'https://craftercms.com/docs/current/by-role/developer/common/localization.html'
+		);
+		assert.equal(link.getAttribute('target'), '_blank');
+		assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+		assert.equal(
+			host.querySelector('[role="combobox"]'),
+			null,
+			'combobox should not render when no locales are configured'
+		);
 	});
 });
