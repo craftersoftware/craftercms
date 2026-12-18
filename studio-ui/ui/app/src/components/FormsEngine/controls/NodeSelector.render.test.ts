@@ -1009,6 +1009,104 @@ describe('NodeSelector focus after Move to field when the destination is not on 
 		assert.equal(document.activeElement?.getAttribute('tabindex'), '-1');
 		assert.match(document.activeElement?.textContent ?? '', /No options are available for this control/);
 	});
+
+	/** Text of the polite status regions inside the fields. The snackbar is portaled outside this host. */
+	const statusMessages = (root: ParentNode) =>
+		Array.from(root.querySelectorAll('[role="status"]')).map((node) => node.textContent ?? '');
+
+	it('announces a move in the dialog status region and undoes it from the field Options menu', async () => {
+		const type = { ...pageType, fields: { ...pageType.fields, other_o: nsField('other_o', 'Other') } };
+		const page = formEntry('page-1', type, 'nodes_o', [hero('hero-1', 'Hero One'), hero('hero-2', 'Hero Two')]);
+		page.atoms.valueByFieldId.other_o = atom([]) as never;
+		page.atoms.validationByFieldId.other_o = atom({ isValid: true }) as never;
+		const store = createStoreWithTypes();
+		const jotaiStore = createJotaiStore();
+		const confirmation = 'Moved Hero Two to Other';
+
+		function Selector(props: { fieldId: string }) {
+			const valueAtom = page.atoms.valueByFieldId[props.fieldId];
+			const [value, setValue] = useAtom(valueAtom as never) as [never[], (next: never) => void];
+			return React.createElement(
+				FormsEngineField,
+				{ field: fieldFor(props.fieldId, 'node-selector'), isValid: true },
+				React.createElement(NodeSelector as never, {
+					field: fieldFor(props.fieldId, 'node-selector'),
+					value,
+					setValue,
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} }
+				})
+			);
+		}
+
+		const host = await mountTree(
+			store as never,
+			React.createElement(
+				SnackbarProvider,
+				null,
+				React.createElement(
+					JotaiProvider,
+					{ store: jotaiStore },
+					React.createElement(
+						FormHost,
+						{ entry: page },
+						React.createElement(
+							WithFormsStack,
+							{ stack: [page] },
+							React.createElement(
+								React.Fragment,
+								null,
+								React.createElement(Selector, { fieldId: 'nodes_o' }),
+								React.createElement(Selector, { fieldId: 'other_o' })
+							)
+						)
+					)
+				)
+			)
+		);
+
+		await moveViaDialog(host, 'Hero Two', 'Other');
+
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'other_o'), ['hero-2']);
+		assert.ok(
+			statusMessages(host).includes(confirmation),
+			`expected the confirmation in the dialog, got ${JSON.stringify(statusMessages(host))}`
+		);
+		// The announcement must not take focus off the moved item.
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero Two'));
+		assert.equal(document.activeElement?.getAttribute('role'), 'button');
+
+		const undoFrom = async (fieldId: string) => {
+			const button = host.querySelector<HTMLButtonElement>(
+				`[data-field-id="${fieldId}"] button[aria-label="Options for Label of ${fieldId}"]`
+			);
+			assert.ok(button, `expected Options for ${fieldId}`);
+			await act(async () => button.click());
+			const undo = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+				(item) => item.textContent === 'Undo last change'
+			);
+			assert.ok(undo, `expected Undo on ${fieldId}`);
+			await act(async () => undo.click());
+			// The menu restores focus to its Options button as it closes. The row focus timer runs after that.
+			await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+		};
+
+		await undoFrom('other_o');
+		assert.deepEqual(keysOf(jotaiStore, page, 'nodes_o'), ['hero-1', 'hero-2']);
+		assert.deepEqual(keysOf(jotaiStore, page, 'other_o'), []);
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero Two'), 'undo focuses the restored row');
+		assert.ok(
+			!statusMessages(host).includes(confirmation),
+			`the undone move must leave the status region, got ${JSON.stringify(statusMessages(host))}`
+		);
+
+		// The same sentence again. The region was cleared, so the repeat is a change and is spoken.
+		await moveViaDialog(host, 'Hero Two', 'Other');
+		assert.ok(statusMessages(host).includes(confirmation));
+		assert.equal(document.activeElement, rowLabelled(host, 'Hero Two'));
+	});
 });
 
 describe('NodeSelector view item lookup', () => {
