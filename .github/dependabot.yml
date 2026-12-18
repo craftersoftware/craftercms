@@ -15,9 +15,6 @@ updates:
         ignore:
             -   dependency-name: "commons-codec:commons-codec"
                 versions: [ ">=1.22.1" ]
-            # JGit 8 requires Java 25 (we build on 21). Remove once #9644 lands.
-            -   dependency-name: "org.eclipse.jgit:*"
-                versions: [ ">=8" ]
 
     -   package-ecosystem: "gradle"
         directories:

@@ -149,7 +149,6 @@ import org.eclipse.jgit.diff.DiffConfig;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.StopWalkException;
-import org.eclipse.jgit.internal.storage.file.LockFile;
 import org.eclipse.jgit.lib.Constants;
 import static org.eclipse.jgit.lib.Constants.HEAD;
 import static org.eclipse.jgit.lib.Constants.OBJ_BLOB;
@@ -1122,57 +1121,12 @@ public class GitContentRepositoryImpl implements GitContentRepository, GitPublis
 
 	@Override
 	public void lockItem(String site, String path) throws RepositoryException {
-		String gitLockKey = helper.getSandboxRepoLockKey(site, true);
-		Repository repo = helper.getRepository(site, isEmpty(site) ? GLOBAL : SANDBOX);
-		generalLockService.lock(gitLockKey);
-		try (TreeWalk tw = new TreeWalk(repo)) {
-			RevTree tree = helper.getTreeForLastCommit(repo);
-			tw.addTree(tree); // tree ‘0’
-			tw.setRecursive(false);
-			tw.setFilter(PathFilter.create(path));
-
-			if (!tw.next()) {
-				return;
-			}
-
-			File repoRoot = repo.getWorkTree();
-			Paths.get(repoRoot.getPath(), tw.getPathString());
-			File file = new File(tw.getPathString());
-			LockFile lock = new LockFile(file);
-			lock.lock();
-		} catch (IOException e) {
-			logger.error("Failed to lock file at '{}' path '{}'", site, path, e);
-		} finally {
-			generalLockService.unlock(gitLockKey);
-		}
+		// Item locking is handled in the database
 	}
 
 	@Override
 	public void unlockItem(String site, String path) throws RepositoryException {
-		String gitLockKey = helper.getSandboxRepoLockKey(site, true);
-		Repository repo = helper.getRepository(site, isEmpty(site) ? GLOBAL : SANDBOX);
-		generalLockService.lock(gitLockKey);
-		try (TreeWalk tw = new TreeWalk(repo)) {
-			RevTree tree = helper.getTreeForLastCommit(repo);
-			tw.addTree(tree);
-			tw.setRecursive(false);
-			tw.setFilter(PathFilter.create(path));
-
-			if (!tw.next()) {
-				return;
-			}
-
-			File repoRoot = repo.getWorkTree();
-			Paths.get(repoRoot.getPath(), tw.getPathString());
-			File file = new File(tw.getPathString());
-			LockFile lock = new LockFile(file);
-			lock.unlock();
-
-		} catch (IOException e) {
-			logger.error("Failed to unlock file at site '{}' path '{}'", site, path, e);
-		} finally {
-			generalLockService.unlock(gitLockKey);
-		}
+		// Item locking is handled in the database
 	}
 
 	@Override
