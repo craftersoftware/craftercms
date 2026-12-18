@@ -172,6 +172,66 @@ describe('dialogStack reducer', () => {
 		assert.equal((state.byId['ce-1'].props as { open?: boolean }).open, true);
 	});
 
+	it('focuses the same code editor when a legacy push and a direct push open the same path', () => {
+		const path = '/a.ftl';
+		const legacy = (id: string) =>
+			pushDialog({
+				id,
+				legacyKey: 'CODE_EDITOR_DIALOG',
+				component: 'craftercms.components.CodeEditorDialog',
+				props: { path }
+			});
+		const direct = (id: string) =>
+			pushDialog({
+				id,
+				component: 'craftercms.components.CodeEditorDialog',
+				singletonKey: `CodeEditorDialog:${path}`,
+				props: { path }
+			});
+
+		let legacyThenDirect = reducer(undefined, { type: '@@INIT' });
+		legacyThenDirect = reducer(legacyThenDirect, legacy('legacy-editor'));
+		legacyThenDirect = reducer(legacyThenDirect, updateDialogState({ id: 'legacy-editor', props: { isMinimized: true } }));
+		legacyThenDirect = reducer(legacyThenDirect, direct('direct-editor'));
+		assert.deepEqual(legacyThenDirect.ids, ['legacy-editor']);
+		assert.equal((legacyThenDirect.byId['legacy-editor'].props as { open?: boolean }).open, true);
+		assert.equal((legacyThenDirect.byId['legacy-editor'].props as { isMinimized?: boolean }).isMinimized, false);
+
+		let directThenLegacy = reducer(undefined, { type: '@@INIT' });
+		directThenLegacy = reducer(directThenLegacy, direct('direct-editor'));
+		directThenLegacy = reducer(directThenLegacy, updateDialogState({ id: 'direct-editor', props: { isMinimized: true } }));
+		directThenLegacy = reducer(directThenLegacy, legacy('legacy-editor'));
+		assert.deepEqual(directThenLegacy.ids, ['direct-editor']);
+		assert.equal((directThenLegacy.byId['direct-editor'].props as { open?: boolean }).open, true);
+		assert.equal((directThenLegacy.byId['direct-editor'].props as { isMinimized?: boolean }).isMinimized, false);
+	});
+
+	it('pushes another code editor for the same path while the existing one is fading out', () => {
+		let state = reducer(undefined, { type: '@@INIT' });
+		state = reducer(
+			state,
+			pushDialog({
+				id: 'legacy-editor',
+				legacyKey: 'CODE_EDITOR_DIALOG',
+				component: 'craftercms.components.CodeEditorDialog',
+				props: { path: '/a.ftl' }
+			})
+		);
+		state = reducer(state, updateDialogState({ id: 'legacy-editor', props: { open: false } }));
+		state = reducer(
+			state,
+			pushDialog({
+				id: 'legacy-editor:again',
+				legacyKey: 'CODE_EDITOR_DIALOG',
+				component: 'craftercms.components.CodeEditorDialog',
+				props: { path: '/a.ftl' }
+			})
+		);
+		assert.deepEqual(state.ids, ['legacy-editor', 'legacy-editor:again']);
+		assert.equal((state.byId['legacy-editor'].props as { open?: boolean }).open, false);
+		assert.equal((state.byId['legacy-editor:again'].props as { open?: boolean }).open, true);
+	});
+
 	it('allows multiple instances when singletonKey is omitted or distinct', () => {
 		let state = reducer(undefined, { type: '@@INIT' });
 		state = reducer(
