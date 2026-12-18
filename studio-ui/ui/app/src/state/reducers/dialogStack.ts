@@ -90,6 +90,9 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 						)
 					: undefined;
 				if (existing) {
+					if (payload.legacyKey && !state.byId[existing.id].legacyKey) {
+						state.byId[existing.id].legacyKey = payload.legacyKey;
+					}
 					state.byId[existing.id].props = {
 						...(state.byId[existing.id].props as object),
 						open: true,
