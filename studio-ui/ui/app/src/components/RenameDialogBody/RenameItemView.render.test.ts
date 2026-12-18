@@ -108,6 +108,7 @@ describe('RenameItemView maxLength behavior', () => {
 		const input = el.querySelector('input');
 		assert.ok(input, 'expected a text input to render');
 		assert.equal(input.getAttribute('maxlength'), '12');
+		assert.equal(el.querySelector('.MuiFormControl-root')?.getAttribute('maxlength'), null);
 		assert.match(el.textContent ?? '', /Max 12 characters/);
 		assert.match(el.textContent ?? '', /5\/12/);
 	});
