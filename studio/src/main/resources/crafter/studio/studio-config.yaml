@@ -481,9 +481,9 @@ studio.security.token.previewCookie.domain: null
 studio.security.token.previewCookie.secure: false
 
 # The key used for encryption of preview tokens
-studio.security.preview.token.key: default_preview_token_key
+studio.security.preview.token.key: ${env:CRAFTER_PREVIEW_TOKEN_KEY}
 # The salt used for encryption of preview tokens
-studio.security.preview.token.salt: default_preview_token_salt
+studio.security.preview.token.salt: ${env:CRAFTER_PREVIEW_TOKEN_SALT}
 # Optional prefix added to preview-token ciphertext so it can be distinguished from legacy values.
 studio.security.preview.token.prefix: "CPT-V1#"
 
