@@ -146,9 +146,9 @@ deployer:
         security:
             encryption:
                 # The key used for encryption of configuration properties
-                key: zEtRii1jWUuUUB0W
+                key: ${CRAFTER_ENCRYPTION_KEY}
                 # The salt used for encryption of configuration properties
-                salt: DgGN9xhq3GOn6zxg
+                salt: ${CRAFTER_ENCRYPTION_SALT}
             ssh:
                 # The path of the folder used for the SSH configuration
                 config: ./ssh

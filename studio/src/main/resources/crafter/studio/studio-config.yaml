@@ -382,9 +382,9 @@ studio.security.publicUrls: >
     /api/2/users/validate_token.*,/api/2/users/forgot_password.*,
     /api/2/plugin/[^/?]+/script/reload(\.json)?(\?.*)?
 # Salt for encrypting
-studio.security.cipher.salt: DgGN9xhq3GOn6zxg
+studio.security.cipher.salt: ${env:CRAFTER_SYSTEM_ENCRYPTION_SALT}
 # Key for encrypting
-studio.security.cipher.key: zEtRii1jWUuUUB0W
+studio.security.cipher.key: ${env:CRAFTER_SYSTEM_ENCRYPTION_KEY}
 # Cipher type
 studio.security.cipher.type: AES
 # Cipher algorithm
@@ -413,9 +413,9 @@ studio.security.passwordRequirements.minimumComplexity: 3
 studio.security.setPasswordDelay: 1
 
 # The key used for encryption of configuration properties
-studio.security.encryption.key: default_encryption_key
+studio.security.encryption.key: ${env:CRAFTER_ENCRYPTION_KEY}
 # The salt used for encryption of configuration properties
-studio.security.encryption.salt: default_encryption_salt
+studio.security.encryption.salt: ${env:CRAFTER_ENCRYPTION_SALT}
 # Amount of time (in seconds) to delay encryption response
 studio.security.encryption.delay: 1
 # Amount of characters to limit the encryption input
@@ -481,9 +481,9 @@ studio.security.token.previewCookie.domain: null
 studio.security.token.previewCookie.secure: false
 
 # The key used for encryption of preview tokens
-studio.security.preview.token.key: default_preview_token_key
+studio.security.preview.token.key: ${env:CRAFTER_PREVIEW_TOKEN_KEY}
 # The salt used for encryption of preview tokens
-studio.security.preview.token.salt: default_preview_token_salt
+studio.security.preview.token.salt: ${env:CRAFTER_PREVIEW_TOKEN_SALT}
 # Optional prefix added to preview-token ciphertext so it can be distinguished from legacy values.
 studio.security.preview.token.prefix: "CPT-V1#"
 

@@ -1,7 +1,7 @@
 # The key used for encryption of configuration properties
-studio.security.encryption.key: zEtRii1jWUuUUB0W
+studio.security.encryption.key: test-encryption-key-placeholder
 # The salt used for encryption of configuration properties
-studio.security.encryption.salt: DgGN9xhq3GOn6zxg
+studio.security.encryption.salt: test-encryption-salt-placeholder
 
 ##################################################
 ##                   Database                   ##
