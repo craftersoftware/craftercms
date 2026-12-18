@@ -18,8 +18,7 @@ import { createElement, type ReactNode } from 'react';
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
-
-const localizationDocsUrl = 'https://craftercms.com/docs/current/by-role/developer/common/localization.html';
+import { localizationDocsUrl } from '../../../FormsEngine/controls/LocaleSelector';
 
 export const localeSelectorDescriptor: DescriptorContentType = {
 	id: 'locale-selector',

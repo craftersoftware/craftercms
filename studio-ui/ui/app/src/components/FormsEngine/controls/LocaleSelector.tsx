@@ -35,6 +35,8 @@ import { Subscription } from 'rxjs';
 
 export type LocaleSelectorProps = ControlProps<string>;
 
+export const localizationDocsUrl = 'https://craftercms.com/docs/current/by-role/developer/common/localization.html';
+
 export function LocaleSelector(props: LocaleSelectorProps) {
 	const { field, value, setValue, autoFocus, readonly: formReadonly, inputId, labelId } = props;
 	const [isFetching, setIsFetching] = useState(false);
@@ -119,12 +121,7 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 						defaultMessage="No locales are configured for this project. See the <a>localization documentation</a> for details."
 						values={{
 							a: (msg) => (
-								<Link
-									href="https://craftercms.com/docs/current/by-role/developer/common/localization.html"
-									underline="hover"
-									target="_blank"
-									rel="noopener noreferrer"
-								>
+								<Link href={localizationDocsUrl} underline="hover" target="_blank" rel="noopener noreferrer">
 									{msg}
 								</Link>
 							)
