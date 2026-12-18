@@ -30,6 +30,7 @@ import org.craftercms.commons.crypto.TextEncryptor;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.commons.lang3.Strings.CI;
+import static org.apache.commons.lang3.StringUtils.isAnyBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
 /**
@@ -63,6 +64,12 @@ public class PbkAesTextEncryptor implements TextEncryptor {
 
 	@ConstructorProperties({"password", "salt"})
 	public PbkAesTextEncryptor(String password, String salt) throws CryptoException {
+		// Without an installation-specific key and salt (a missing value, or a placeholder left unresolved because its
+		// variable is not set) there is nothing secret to protect values with, so the encryptor stays unconfigured and
+		// refuses every operation instead of falling back to a guessable key.
+		if (isAnyBlank(password, salt) || password.contains("${") || salt.contains("${")) {
+			return;
+		}
 		actualTextEncryptor = new AesTextEncryptor(generateKey(password, salt.getBytes(UTF_8)));
 		if (Base64.isBase64(salt)) {
 			legacyTextEncryptor = new AesTextEncryptor(generateKey(password, Base64.decodeBase64(salt)));
@@ -86,11 +93,13 @@ public class PbkAesTextEncryptor implements TextEncryptor {
 
 	@Override
 	public String encrypt(String clear) throws CryptoException {
+		checkConfigured();
 		return noEncodePrefix + actualTextEncryptor.encrypt(clear);
 	}
 
 	@Override
 	public String decrypt(String encrypted) throws CryptoException {
+		checkConfigured();
 		if (CI.startsWith(encrypted, noEncodePrefix)) {
 			return actualTextEncryptor.decrypt(CI.removeStart(encrypted, noEncodePrefix));
 		}
@@ -100,6 +109,12 @@ public class PbkAesTextEncryptor implements TextEncryptor {
 
 		throw new IllegalStateException("The current configuration doesn't support values encrypted " +
 				"with a base64 encoded salt");
+	}
+
+	private void checkConfigured() throws CryptoException {
+		if (actualTextEncryptor == null) {
+			throw new CryptoException("No encryption key and salt are configured for this installation");
+		}
 	}
 
 }
