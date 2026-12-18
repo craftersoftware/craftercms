@@ -17,11 +17,14 @@
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
+import { localizationDocsUrl } from '../../../FormsEngine/lib/formConsts';
 
 export const localeSelectorDescriptor: DescriptorContentType = {
 	id: 'locale-selector',
 	name: defineMessage({ defaultMessage: 'Locale Selector' }),
-	description: defineMessage({ defaultMessage: 'Language/locale selection' }),
+	description: defineMessage({
+		defaultMessage: 'Language/locale selection. Requires locales to be configured for the project.'
+	}),
 	sections: [
 		createVirtualSection({
 			id: 'properties',
@@ -39,7 +42,8 @@ export const localeSelectorDescriptor: DescriptorContentType = {
 		required: commonFieldPropertiesDescriptors['required']
 	},
 	metadata: {
-		rootOnly: true
+		rootOnly: true,
+		docsUrl: localizationDocsUrl
 	}
 };
 

@@ -1804,5 +1804,8 @@
 	"ssyQFl": "Weitere Aktionen rechts in der Werkzeugleiste",
 	"fR05cC": "Sie haben keine Berechtigung, dieses Element nach \"{path}\" umzubenennen oder zu verschieben.",
 	"nGvC9U": "Ungültiges Element",
-	"Qv97pC": "Ungültiges Element{br}{details}"
+	"Qv97pC": "Ungültiges Element{br}{details}",
+	"K2EVRA": "Für dieses Projekt sind keine Locales konfiguriert. Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
+	"n5NyaG": "Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
+	"SphKil": "Sprach-/Locale-Auswahl. Erfordert, dass Locales für das Projekt konfiguriert sind."
 }
