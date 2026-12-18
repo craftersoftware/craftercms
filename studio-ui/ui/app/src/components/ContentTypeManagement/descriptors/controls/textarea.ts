@@ -58,13 +58,7 @@ export const textareaDescriptor: DescriptorContentType = {
 			validations: immutableEmptyObject
 		},
 		readonly: commonFieldPropertiesDescriptors['readonly'],
-		escapeContent: {
-			id: 'escapeContent',
-			type: 'boolean',
-			name: defineMessage({ defaultMessage: 'Escape Content' }),
-			defaultValue: undefined,
-			validations: immutableEmptyObject
-		},
+		escapeContent: commonFieldPropertiesDescriptors['escapeContent'],
 		required: commonFieldPropertiesDescriptors['required']
 	},
 	metadata: {
