@@ -116,6 +116,8 @@ dependencies {
 	implementation libs.spring.security.web
 	implementation libs.spring.security.access
 
+	// Lucene used by OpenSearch 3.10.0 to compile regexp queries. Tests execute that compiler.
+	testImplementation "org.apache.lucene:lucene-core:10.6.0"
 	testImplementation libs.jakarta.servlet.api
 	testImplementation libs.tomcat.jasper.el
 	testImplementation libs.spring.test
