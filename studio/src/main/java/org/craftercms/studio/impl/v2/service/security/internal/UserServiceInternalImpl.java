@@ -19,6 +19,7 @@ package org.craftercms.studio.impl.v2.service.security.internal;
 import java.beans.ConstructorProperties;
 import static java.lang.String.format;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -33,12 +34,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.StringTokenizer;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import static java.util.stream.Collectors.toMap;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 import org.apache.commons.collections4.MapUtils;
@@ -99,7 +101,6 @@ import org.craftercms.studio.api.v2.service.site.SitesService;
 import org.craftercms.studio.api.v2.service.system.InstanceService;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.CONFIGURATION_GLOBAL_SYSTEM_SITE;
-import static org.craftercms.studio.api.v2.utils.StudioConfiguration.SECURITY_CIPHER_SALT;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.SECURITY_PASSWORD_REQUIREMENTS_MINIMUM_COMPLEXITY;
 import static org.craftercms.studio.impl.v1.repository.git.GitContentRepositoryConstants.GIT_REPO_USER_USERNAME;
@@ -130,6 +131,7 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 
 	private static final Logger logger = LoggerFactory.getLogger(UserServiceInternalImpl.class);
 	private static final String TOKEN_DELIMITER = "|";
+	private static final int TOKEN_NONCE_BYTES = 32;
 
 	private final UserDAO userDao;
 	private ConfigurationService configurationService;
@@ -147,6 +149,19 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 	private PermissionMappingsProvider permissionMappingsProvider;
 
 	private ApplicationEventPublisher eventPublisher;
+
+	private final SecureRandom secureRandom = new SecureRandom();
+	/**
+	 * Forgot password tokens issued by this server, keyed by the SHA-256 hash of the token. A token is only accepted
+	 * if it is present here, so a token built by anyone who knows the cipher key is rejected.
+	 */
+	private final Map<String, IssuedResetToken> issuedResetTokens = new ConcurrentHashMap<>();
+
+	private record IssuedResetToken(String username, long expiresAt) {
+		boolean isExpired() {
+			return expiresAt < System.currentTimeMillis();
+		}
+	}
 
 	@ConstructorProperties({"userDao", "studioConfiguration",
 			"retryingDatabaseOperationFacade", "userCache", "zxcvbn",
@@ -492,6 +507,7 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 			setPasswordParams.put(PASSWORD, hashedPassword);
 			retryingDatabaseOperationFacade.retry(() -> userDao.setUserPassword(setPasswordParams));
 			invalidateCache(username);
+			invalidateResetTokens(username);
 
 			user = getUserByIdOrUsername(-1, username);
 			return new UserResponse(user);
@@ -523,6 +539,7 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 				setPasswordParams.put(PASSWORD, hashedPassword);
 				retryingDatabaseOperationFacade.retry(() -> userDao.setUserPassword(setPasswordParams));
 				invalidateCache(username);
+				invalidateResetTokens(username);
 				return true;
 			}
 		} catch (Exception e) {
@@ -676,11 +693,42 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 	public String getForgotPasswordToken(final String username) throws ServiceLayerException {
 		long timestamp = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(
 				Long.parseLong(studioConfiguration.getProperty(SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT)));
-		String salt = studioConfiguration.getProperty(SECURITY_CIPHER_SALT);
+		byte[] nonce = new byte[TOKEN_NONCE_BYTES];
+		secureRandom.nextBytes(nonce);
 		String studioId = instanceService.getInstanceId();
-		String token = joinWith(TOKEN_DELIMITER, username, studioId, timestamp, salt);
+		String token = joinWith(TOKEN_DELIMITER, username, studioId, timestamp,
+				Base64.getUrlEncoder().withoutPadding().encodeToString(nonce));
 
-		return encryptToken(token);
+		String encryptedToken = encryptToken(token);
+		issuedResetTokens.values().removeIf(issued -> issued.isExpired() || CS.equals(issued.username(), username));
+		issuedResetTokens.put(hashToken(encryptedToken), new IssuedResetToken(username, timestamp));
+		return encryptedToken;
+	}
+
+	private static String hashToken(String token) {
+		return DigestUtils.sha256Hex(token);
+	}
+
+	private void invalidateResetTokens(String username) {
+		issuedResetTokens.values().removeIf(issued -> CS.equals(issued.username(), username));
+	}
+
+	private IssuedResetToken findIssuedResetToken(String token) {
+		if (StringUtils.isEmpty(token)) {
+			return null;
+		}
+		IssuedResetToken issued = issuedResetTokens.get(hashToken(token));
+		if (issued == null) {
+			logger.warn("Failed to validate forgot password token. The token was not issued by this server or " +
+					"has already been used.");
+			return null;
+		}
+		if (issued.isExpired()) {
+			logger.info("Failed to validate forgot password token. The token expired at '{}'.", issued.expiresAt());
+			issuedResetTokens.remove(hashToken(token), issued);
+			return null;
+		}
+		return issued;
 	}
 
 	@Override
@@ -790,66 +838,26 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 		}
 	}
 
-	/**
-	 * Decrypts the forgot password token.
-	 */
-	protected String decryptToken(String hashedToken) {
-		try {
-			byte[] hashedTokenBytes = Base64.getDecoder().decode(hashedToken.getBytes(StandardCharsets.UTF_8));
-			return encryptor.decrypt(new String(hashedTokenBytes, StandardCharsets.UTF_8));
-		} catch (CryptoException e) {
-			logger.error("Failed to decrypt the forgot password token", e);
-			return null;
-		}
-	}
-
-	protected boolean validateDecryptedToken(String decryptedToken)
-			throws UserNotFoundException, ServiceLayerException, UserExternallyManagedException {
-		StringTokenizer tokenElements = new StringTokenizer(decryptedToken, TOKEN_DELIMITER);
-		if (tokenElements.countTokens() != 4) {
-			logger.warn("Failed to validate forgot password token. Found '{}' elements when expecting 4.",
-					tokenElements.countTokens());
-			return false;
-		}
-
-		String username = tokenElements.nextToken();
-		User userProfile = getUserByIdOrUsername(-1, username);
-
-		if (userProfile.isExternallyManaged()) {
-			logger.warn("Failed to validate forgot password token. User '{}' is externally managed and therefore " +
-					"the password is not managed by us.", username);
-			throw new UserExternallyManagedException();
-		}
-
-		String studioId = tokenElements.nextToken();
-		if (!CS.equals(studioId, instanceService.getInstanceId())) {
-			logger.warn("Failed to validate forgot password token. Token's Studio instance ID is '{}' and " +
-							"does not match the current value '{}'",
-					studioId, instanceService.getInstanceId());
-			return false;
-		}
-
-		long tokenTimestamp = Long.parseLong(tokenElements.nextToken());
-		boolean isExpired = tokenTimestamp < System.currentTimeMillis();
-		if (isExpired) {
-			logger.info("Failed to validate forgot password token. The token timestamp '{}' is in the past.",
-					tokenTimestamp);
-		}
-
-		return !isExpired;
-	}
-
 	@Override
 	public UserResponse setPassword(String token, String newPassword) throws UserNotFoundException,
 			UserExternallyManagedException, ServiceLayerException {
-		if (!validateToken(token)) {
+		if (findIssuedResetToken(token) == null) {
 			return null;
 		}
-		String username = getUsernameFromToken(token);
-		if (!StringUtils.isNotEmpty(username)) {
-			throw new UserNotFoundException("User not found");
+		if (!verifyPasswordRequirements(newPassword)) {
+			throw new PasswordRequirementsFailedException("User password does not fulfill requirements");
 		}
+		IssuedResetToken issued = issuedResetTokens.remove(hashToken(token));
+		if (issued == null || issued.isExpired()) {
+			return null;
+		}
+		String username = issued.username();
 		User user = getUserByIdOrUsername(-1, username);
+		if (user.isExternallyManaged()) {
+			logger.warn("Failed to set password. User '{}' is externally managed and therefore " +
+					"the password is not managed by us.", username);
+			throw new UserExternallyManagedException();
+		}
 		if (!user.isEnabled()) {
 			return null;
 		}
@@ -860,28 +868,20 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 		return null;
 	}
 
-	private String getUsernameFromToken(String token) {
-		String toRet = StringUtils.EMPTY;
-		String decryptedToken = decryptToken(token);
-		if (StringUtils.isNotEmpty(decryptedToken)) {
-			StringTokenizer tokenElements = new StringTokenizer(decryptedToken, TOKEN_DELIMITER);
-			if (tokenElements.countTokens() == 4) {
-				toRet = tokenElements.nextToken();
-			}
-		}
-		return toRet;
-	}
-
 	@Override
 	public boolean validateToken(String token) throws UserNotFoundException,
 			UserExternallyManagedException, ServiceLayerException {
-		String decryptedToken = decryptToken(token);
-		if (StringUtils.isEmpty(decryptedToken)) {
-			logger.warn("Failed to validate forgot password token. The decrypted token is empty.");
+		IssuedResetToken issued = findIssuedResetToken(token);
+		if (issued == null) {
 			return false;
 		}
-
-		return validateDecryptedToken(decryptedToken);
+		User userProfile = getUserByIdOrUsername(-1, issued.username());
+		if (userProfile.isExternallyManaged()) {
+			logger.warn("Failed to validate forgot password token. User '{}' is externally managed and therefore " +
+					"the password is not managed by us.", issued.username());
+			throw new UserExternallyManagedException();
+		}
+		return true;
 	}
 
 	@Override
