@@ -1802,5 +1802,6 @@
 	"nGvC9U": "Elemento no válido",
 	"Qv97pC": "Elemento no válido{br}{details}",
 	"K2EVRA": "No hay locales configurados para este proyecto. Consulte la <a>documentación</a> para obtener más información.",
-	"n5NyaG": "Consulte la <a>documentación</a> para obtener más información."
+	"n5NyaG": "Consulte la <a>documentación</a> para obtener más información.",
+	"SphKil": "Selección de idioma/locale. Requiere que los locales estén configurados para el proyecto."
 }
