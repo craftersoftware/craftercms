@@ -210,6 +210,7 @@ describe('dialogStack reducer', () => {
 		assert.deepEqual(directThenLegacy.ids, ['direct-editor']);
 		assert.equal((directThenLegacy.byId['direct-editor'].props as { open?: boolean }).open, true);
 		assert.equal((directThenLegacy.byId['direct-editor'].props as { isMinimized?: boolean }).isMinimized, false);
+		assert.equal(directThenLegacy.byId['direct-editor'].legacyKey, 'CODE_EDITOR_DIALOG');
 	});
 
 	it('pushes another code editor for the same path while the existing one is fading out', () => {
