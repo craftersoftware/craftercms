@@ -120,6 +120,7 @@ dependencies {
 	testImplementation libs.tomcat.jasper.el
 	testImplementation libs.spring.test
 	testImplementation libs.junit
+	testImplementation libs.opensearch.runner
 	// Jupiter tests compile against the API. The engine is test runtime only.
 	testImplementation libs.junit.jupiter.api
 	testImplementation libs.mockito.core
@@ -129,6 +130,11 @@ dependencies {
 
 war {
 	archiveFileName = 'crafter-engine.war'
+}
+
+tasks.named('test') {
+	// SiteSearchCrossSiteIndexTest starts OpenSearch in this JVM.
+	maxHeapSize = '2560m'
 }
 
 configureFilteredWarResource(
