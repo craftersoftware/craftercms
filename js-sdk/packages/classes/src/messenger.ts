@@ -64,7 +64,7 @@ export abstract class Messenger {
 		observerOrNext: ObserverOrNext<R>,
 		...operators: OperatorFunction<T, R>[]
 	): Subscription {
-		const pipe = this.messages$.pipe as (...ops: OperatorFunction<any, any>[]) => Observable<R>;
+		const pipe = this.messages$.pipe.bind(this.messages$) as (...ops: OperatorFunction<any, any>[]) => Observable<R>;
 		return pipe(...operators).subscribe(observerOrNext);
 	}
 
@@ -75,12 +75,14 @@ export abstract class Messenger {
 		...operations: OperatorFunction<Message, Message>[]
 	): Subscription {
 		const ops: OperatorFunction<Message, Message>[] = [];
-		if (!notNullOrUndefined(scope)) {
+		if (notNullOrUndefined(scope)) {
 			ops.push(filter((message: Message) => message.scope === scope && message.topic === topic));
 		} else {
 			ops.push(filter((message: Message) => message.topic === topic));
 		}
-		const pipe = this.messages$.pipe as (...ops: OperatorFunction<any, any>[]) => Observable<Message>;
+		const pipe = this.messages$.pipe.bind(this.messages$) as (
+			...ops: OperatorFunction<any, any>[]
+		) => Observable<Message>;
 		return pipe(...ops, ...operations).subscribe(subscriber);
 	}
 
