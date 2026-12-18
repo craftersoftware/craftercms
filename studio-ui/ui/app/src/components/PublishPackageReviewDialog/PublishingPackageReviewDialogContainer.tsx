@@ -81,6 +81,8 @@ export function PublishingPackageReviewDialogContainer(props: PublishingPackageR
 	});
 	const [error, setError] = useState<ApiResponse>();
 	const siteId = useActiveSiteId();
+	const actionLabelId = useId();
+	const schedulingLabelId = useId();
 	const cannedCommentsLabelId = useId();
 	const submitLabel =
 		state.action === 'reject' ? (
@@ -262,11 +264,17 @@ export function PublishingPackageReviewDialogContainer(props: PublishingPackageR
 						packageId={packageId}
 						reviewActions={
 							<Box component="form" sx={{ my: 2 }}>
-								<Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+								<Typography id={actionLabelId} variant="body2" color="textSecondary" sx={{ mb: 1 }}>
 									<FormattedMessage defaultMessage="Action" />
 								</Typography>
 								{(hasApprovePermission || hasRejectPermission) && (
-									<RadioGroup sx={{ mb: 2 }} value={state.action} name="action" onChange={onArgumentChange}>
+									<RadioGroup
+										aria-labelledby={actionLabelId}
+										sx={{ mb: 2 }}
+										value={state.action}
+										name="action"
+										onChange={onArgumentChange}
+									>
 										{hasApprovePermission && (
 											<FormControlLabel
 												value="approve"
@@ -296,10 +304,16 @@ export function PublishingPackageReviewDialogContainer(props: PublishingPackageR
 
 								{state.action === 'approve' ? (
 									<>
-										<Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+										<Typography id={schedulingLabelId} variant="body2" color="textSecondary" sx={{ mb: 1 }}>
 											<FormattedMessage defaultMessage="Scheduling" />
 										</Typography>
-										<RadioGroup sx={{ mb: 1 }} onChange={onArgumentChange} name="scheduling" value={state.scheduling}>
+										<RadioGroup
+											aria-labelledby={schedulingLabelId}
+											sx={{ mb: 1 }}
+											onChange={onArgumentChange}
+											name="scheduling"
+											value={state.scheduling}
+										>
 											{publishingPackage?.schedule && (
 												<FormControlLabel
 													value="keep"
