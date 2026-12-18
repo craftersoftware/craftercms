@@ -18,24 +18,17 @@ import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import '../../../test/registerTsLoader.mjs';
 
-const { createElement, isValidElement } = await import('react');
-const { default: Link } = await import('@mui/material/Link');
-const { createIntl } = await import('react-intl');
 const { parseLegacyFormDefinition } = await import('../../services/contentTypes.ts');
 const {
-	applyTranslations,
 	buildContentTypeXml,
 	createTypeFieldValuesObject,
 	createVirtualTypeForField,
 	createVirtualTypeFormContext,
 	prepareSerializeToXmlTypeObject,
-	reactNodeToText,
-	reverseTypeFieldValuesObject,
-	toContentTypeMixin
+	reverseTypeFieldValuesObject
 } = await import('./utils.ts');
 const { deserialize, entityEncodingTagValueProcessor } = await import('../../utils/xml.ts');
 const { inputDescriptor } = await import('./descriptors/controls/input.ts');
-const { localeSelectorDescriptor } = await import('./descriptors/controls/localeSelector.ts');
 const { extractAtomValues } = await import('../FormsEngine/lib/formUtils.tsx');
 const { createStore } = await import('jotai');
 const { Subject } = await import('rxjs');
@@ -147,101 +140,5 @@ describe('createVirtualTypeFormContext', () => {
 		const virtualType = createVirtualTypeForField(inputDescriptor, ({ defaultMessage }) => String(defaultMessage));
 		const context = createVirtualTypeFormContext(virtualType, {}, {});
 		assert.ok(context.fieldUpdates$ instanceof Subject);
-	});
-});
-
-describe('applyTranslations with descriptor description tuples', () => {
-	const intl = createIntl({ locale: 'en', messages: {}, onError: () => undefined });
-
-	it('formats [descriptor, values] tuples into rich ReactNodes', () => {
-		const translated = applyTranslations(localeSelectorDescriptor, intl.formatMessage);
-		assert.ok(Array.isArray(translated.description), 'tuple description with tag values should format to a node array');
-		const findAnchor = (node: unknown): ReturnType<typeof createElement> | undefined => {
-			if (Array.isArray(node)) {
-				for (const item of node) {
-					const found = findAnchor(item);
-					if (found) return found;
-				}
-				return undefined;
-			}
-			if (isValidElement<{ children?: unknown }>(node)) {
-				if (node.type === Link) return node;
-				return findAnchor(node.props.children);
-			}
-			return undefined;
-		};
-		const anchor = findAnchor(translated.description);
-		assert.ok(
-			anchor && isValidElement<{ href: string }>(anchor),
-			'formatted description should include the anchor element'
-		);
-		assert.equal(
-			anchor.props.href,
-			'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration'
-		);
-		assert.equal(
-			reactNodeToText(translated.description),
-			'Requires locales to be configured for the project. See the localization documentation for details.'
-		);
-	});
-
-	it('still formats plain string and MessageDescriptor descriptions', () => {
-		const fromDescriptor = applyTranslations(inputDescriptor, intl.formatMessage);
-		assert.equal(typeof fromDescriptor.description, 'string');
-		assert.ok((fromDescriptor.description as string).length > 0);
-
-		const fromString = applyTranslations({ ...inputDescriptor, description: 'Plain text' }, intl.formatMessage);
-		assert.equal(fromString.description, 'Plain text');
-	});
-});
-
-describe('reactNodeToText', () => {
-	it('extracts text from strings, numbers, arrays, nested React elements, and ignores null/boolean', () => {
-		assert.equal(reactNodeToText('hello'), 'hello');
-		assert.equal(reactNodeToText(0), '0');
-		assert.equal(reactNodeToText(42), '42');
-		assert.equal(reactNodeToText(null), '');
-		assert.equal(reactNodeToText(undefined), '');
-		assert.equal(reactNodeToText(true), '');
-		assert.equal(reactNodeToText(false), '');
-		assert.equal(reactNodeToText(['a', 1, null, false, 'b']), 'a1b');
-		assert.equal(
-			reactNodeToText(
-				createElement(
-					'span',
-					null,
-					'See ',
-					createElement('a', { href: 'https://example.com' }, createElement('strong', null, 'docs')),
-					'.'
-				)
-			),
-			'See docs.'
-		);
-	});
-});
-
-describe('toContentTypeMixin', () => {
-	const intl = createIntl({ locale: 'en', messages: {}, onError: () => undefined });
-	const base = applyTranslations(inputDescriptor, intl.formatMessage);
-
-	it('preserves string descriptions including empty string', () => {
-		assert.equal(toContentTypeMixin({ ...base, description: 'A control' }).description, 'A control');
-		assert.equal(toContentTypeMixin({ ...base, description: '' }).description, '');
-	});
-
-	it('flattens rich descriptions to plain text', () => {
-		const translated = applyTranslations(localeSelectorDescriptor, intl.formatMessage);
-		assert.equal(
-			toContentTypeMixin(translated).description,
-			'Requires locales to be configured for the project. See the localization documentation for details.'
-		);
-	});
-
-	it('returns null for null, undefined, boolean, and empty ReactNode descriptions', () => {
-		assert.equal(toContentTypeMixin({ ...base, description: null }).description, null);
-		assert.equal(toContentTypeMixin({ ...base, description: undefined }).description, null);
-		assert.equal(toContentTypeMixin({ ...base, description: false }).description, null);
-		assert.equal(toContentTypeMixin({ ...base, description: true }).description, null);
-		assert.equal(toContentTypeMixin({ ...base, description: createElement('span') }).description, null);
 	});
 });

@@ -48,7 +48,6 @@ import {
 	getFieldIdSet,
 	getNewFieldFromDescriptor,
 	getSiblingFieldIds,
-	toContentTypeMixin,
 	isComposedPath,
 	typeForNextArtefactForm,
 	NEW_DATASOURCE_ID,
@@ -600,9 +599,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		const postCloseType = await closeAndCleanup();
 		if (!postCloseType) return;
 		const typeForForm = typeForNextArtefactForm(overrideType, postCloseType);
-		const virtualType = createEmptyTypeStructure(
-			toContentTypeMixin(applyTranslations(typeBasicDetailsDescriptor, formatMessage))
-		);
+		const virtualType = createEmptyTypeStructure(applyTranslations(typeBasicDetailsDescriptor, formatMessage));
 		handleArtefactSelected(
 			virtualType,
 			createVirtualTypeFormContext(virtualType, createTypeFormValuesObject(typeForForm), contentTypesLookup, {

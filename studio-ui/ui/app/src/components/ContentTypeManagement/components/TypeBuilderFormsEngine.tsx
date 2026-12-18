@@ -28,6 +28,7 @@ import Box from '@mui/material/Box';
 import Container from '@mui/material/Container';
 import Typography from '@mui/material/Typography';
 import { FormattedList, FormattedMessage, useIntl } from 'react-intl';
+import Link from '@mui/material/Link';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
 import NavigateNextIcon from '@mui/icons-material/NavigateNextRounded';
 import Tooltip from '@mui/material/Tooltip';
@@ -404,7 +405,31 @@ function FieldSwapper(props: FieldFormViewProps): React.JSX.Element {
 				</ListItemIcon>
 				<ListItemText
 					primary={controlDescriptor.name}
-					secondary={controlDescriptor.description || controlDescriptor.id}
+					secondary={
+						<>
+							{controlDescriptor.description || controlDescriptor.id}
+							{controlDescriptor.metadata?.docsUrl && (
+								<>
+									{' '}
+									<FormattedMessage
+										defaultMessage="See the <a>documentation</a> for details."
+										values={{
+											a: (msg) => (
+												<Link
+													href={controlDescriptor.metadata.docsUrl}
+													underline="hover"
+													target="_blank"
+													rel="noopener noreferrer"
+												>
+													{msg}
+												</Link>
+											)
+										}}
+									/>
+								</>
+							)}
+						</>
+					}
 				/>
 			</ListItem>
 			<SwapFieldDialog

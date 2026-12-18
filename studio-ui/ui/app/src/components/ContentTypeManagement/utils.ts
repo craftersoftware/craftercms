@@ -46,7 +46,7 @@ import {
 	setFieldAtoms,
 	type ValidatorsData
 } from '../FormsEngine/lib/formUtils';
-import { isValidElement, ReactNode, RefObject } from 'react';
+import { RefObject } from 'react';
 import { Subject } from 'rxjs';
 import { atom } from 'jotai';
 import { createFormVisibilityAtoms } from '../FormsEngine/lib/formVisibility';
@@ -58,7 +58,7 @@ import { nanoid } from 'nanoid';
 import { commonDataSourceDescriptors } from './descriptors/dataSources';
 import { resolveDataSourceDescriptor } from './catalogDescriptorLookup';
 import type { ControlProps } from '../FormsEngine/types';
-import { defineMessage, IntlShape, type MessageDescriptor } from 'react-intl';
+import { defineMessage, IntlShape } from 'react-intl';
 import TranslationOrText from '../../models/TranslationOrText';
 import { getFileNameFromPath } from '../../utils/path';
 import type { Dispatch } from 'redux';
@@ -223,14 +223,14 @@ export const systemFieldsIdsMap: Partial<Record<BuiltInControlType, readOnlyFiel
 };
 
 /** True when the control may only live at the content-type root (`metadata.rootOnly`). */
-export function isRootOnlyControl(descriptor?: Pick<PartialContentType, 'metadata'> | null): boolean {
+export function isRootOnlyControl(descriptor?: DescriptorContentType | null): boolean {
 	return Boolean(descriptor?.metadata?.rootOnly);
 }
 
 /** True when an existing field may only live at the content-type root: its control is rootOnly, or it uses a reserved system field id (system fields can be stored as plain input/checkbox). */
 export function isFieldRootOnly(
 	field: Pick<ContentTypeField, 'id'>,
-	descriptor?: Pick<PartialContentType, 'metadata'> | null
+	descriptor?: DescriptorContentType | null
 ): boolean {
 	return isRootOnlyControl(descriptor) || (readOnlyFieldsIds as string[]).includes(field.id);
 }
@@ -430,29 +430,18 @@ export type DescriptorContentTypeMetadata = {
 	additionalFields?: string[];
 	/** When true, control may only be inserted at the content-type root (not inside repeats/nested fields). E.g. placeInNav / orderDefault_f should not be nested/ */
 	rootOnly?: boolean;
+	docsUrl?: string;
 };
 
-/**
- * A string, a message descriptor, or a `[descriptor, values]` tuple. Same shape as a field validity message:
- * the tuple's second entry is passed to `formatMessage`, so a tag such as `<a>` can render.
- */
-export type DescriptorMessage =
-	TranslationOrText | [MessageDescriptor, Record<string, PrimitiveType | FormatXMLElementFn<ReactNode, ReactNode>>?];
-
-export type PartialContentType = Omit<
-	Pick<ContentType, 'id' | 'name' | 'description' | 'sections' | 'fields'>,
-	'description'
-> & {
+export type PartialContentType = Pick<ContentType, 'id' | 'name' | 'description' | 'sections' | 'fields'> & {
 	dataSources?: DataSource[];
 	metadata?: DescriptorContentTypeMetadata;
-	/** Plain text, or rich text when `description` was a `[descriptor, values]` tuple. */
-	description: ReactNode;
 };
 
 export type DescriptorContentType = Pick<ContentType, 'id'> & {
 	dataSources?: DataSource[];
 	name: TranslationOrText;
-	description: DescriptorMessage;
+	description: TranslationOrText;
 	sections: DescriptorSection[];
 	fields: LookupTable<DescriptorField>;
 	type?: 'image' | 'item' | 'audio' | 'flash' | 'video' | 'transcoded-video';
@@ -512,23 +501,6 @@ export function createEmptyTypeStructure(mixin?: Partial<ContentType>): ContentT
 }
 
 /**
- * The plain-text form of a translated descriptor, for building a `ContentType` from it. `ContentType.description` is a
- * string, while a translated descriptor's may be rich text (e.g. with a link), so it's flattened to its text.
- */
-export function toContentTypeMixin(translated: PartialContentType): Partial<ContentType> {
-	const { description } = translated;
-	return {
-		...translated,
-		description:
-			typeof description === 'string'
-				? description
-				: description == null || typeof description === 'boolean'
-					? null
-					: reactNodeToText(description) || null
-	};
-}
-
-/**
  * Id of the "Basic Properties" section that field and data source panels prepend to the descriptor's own sections.
  * It must differ from the descriptors' `properties` section id, since section ids key the accordions and their
  * expanded state.
@@ -560,7 +532,7 @@ export function createVirtualTypeForField(
 		},
 		formatMessage
 	);
-	return createEmptyTypeStructure(toContentTypeMixin(translatedControlDescriptor));
+	return createEmptyTypeStructure(translatedControlDescriptor);
 }
 
 export function createVirtualTypeForSection(
@@ -575,7 +547,7 @@ export function createVirtualTypeForSection(
 		},
 		formatMessage
 	);
-	return createEmptyTypeStructure(toContentTypeMixin(translatedDescriptor));
+	return createEmptyTypeStructure(translatedDescriptor);
 }
 
 export function createVirtualTypeForDataSource(
@@ -603,7 +575,7 @@ export function createVirtualTypeForDataSource(
 		},
 		formatMessage
 	);
-	return createEmptyTypeStructure(toContentTypeMixin(translatedDataSourceDescriptor));
+	return createEmptyTypeStructure(translatedDataSourceDescriptor);
 }
 
 /** Builds a section, filling in the defaults. An id is generated when the given data has none. */
@@ -1132,26 +1104,10 @@ export function applyTranslations(
 	return {
 		...descriptor,
 		name: translateIfMessageDescriptor(descriptor['name'], formatMessage),
-		description: formatDescriptorMessage(descriptor.description, formatMessage),
+		description: translateIfMessageDescriptor(descriptor['description'], formatMessage),
 		sections: translatedSections,
 		fields: translatedFieldsLookup as unknown as LookupTable<ContentTypeField>
 	};
-}
-
-/** A string, a descriptor, or a `[descriptor, values]` tuple. Values are passed to `formatMessage`. */
-function formatDescriptorMessage(message: DescriptorMessage, formatMessage: IntlShape['formatMessage']): ReactNode {
-	if (Array.isArray(message)) {
-		const [descriptor, values] = message;
-		return formatMessage(descriptor, values);
-	}
-	return getPossibleTranslation(message, formatMessage) ?? '';
-}
-
-export function reactNodeToText(node: ReactNode): string {
-	if (typeof node === 'string' || typeof node === 'number') return String(node);
-	if (Array.isArray(node)) return node.map(reactNodeToText).join('');
-	if (isValidElement<{ children?: ReactNode }>(node)) return reactNodeToText(node.props.children);
-	return '';
 }
 
 export function translateIfMessageDescriptor(

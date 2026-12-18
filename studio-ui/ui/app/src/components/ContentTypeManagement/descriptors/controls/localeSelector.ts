@@ -14,8 +14,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { createElement, type ReactNode } from 'react';
-import Link from '@mui/material/Link';
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
@@ -24,25 +22,7 @@ import { localizationDocsUrl } from '../../../FormsEngine/lib/formConsts';
 export const localeSelectorDescriptor: DescriptorContentType = {
 	id: 'locale-selector',
 	name: defineMessage({ defaultMessage: 'Locale Selector' }),
-	description: [
-		defineMessage({
-			defaultMessage:
-				'Requires locales to be configured for the project. See the <a>localization documentation</a> for details.'
-		}),
-		{
-			a: (chunks: ReactNode) =>
-				createElement(
-					Link,
-					{
-						href: localizationDocsUrl,
-						underline: 'hover',
-						target: '_blank',
-						rel: 'noopener noreferrer'
-					},
-					chunks
-				)
-		}
-	],
+	description: defineMessage({ defaultMessage: 'Language/locale selection' }),
 	sections: [
 		createVirtualSection({
 			id: 'properties',
@@ -60,7 +40,8 @@ export const localeSelectorDescriptor: DescriptorContentType = {
 		required: commonFieldPropertiesDescriptors['required']
 	},
 	metadata: {
-		rootOnly: true
+		rootOnly: true,
+		docsUrl: localizationDocsUrl
 	}
 };
 
