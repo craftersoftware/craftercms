@@ -45,13 +45,7 @@ export const inputDescriptor: DescriptorContentType = {
 		},
 		readonly: commonFieldPropertiesDescriptors['readonly'],
 		tokenize: commonFieldPropertiesDescriptors['tokenize'],
-		escapeContent: {
-			id: 'escapeContent',
-			type: 'boolean',
-			name: defineMessage({ defaultMessage: 'Escape Content' }),
-			defaultValue: undefined,
-			validations: immutableEmptyObject
-		},
+		escapeContent: commonFieldPropertiesDescriptors['escapeContent'],
 		required: commonFieldPropertiesDescriptors['required'],
 		pattern: {
 			id: 'pattern',
