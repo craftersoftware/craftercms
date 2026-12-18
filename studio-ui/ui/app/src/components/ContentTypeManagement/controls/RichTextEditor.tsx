@@ -39,7 +39,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
 		convert_urls: false,
 		remove_trailing_brs: false,
 		media_live_embeds: true,
-		autoresize_on_init: false,
 		autoresize_bottom_margin: 0,
 		paste_data_images: true,
 		templates: [],
