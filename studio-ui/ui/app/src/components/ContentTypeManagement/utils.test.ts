@@ -175,7 +175,10 @@ describe('applyTranslations with descriptor description tuples', () => {
 			anchor && isValidElement<{ href: string }>(anchor),
 			'formatted description should include the anchor element'
 		);
-		assert.equal(anchor.props.href, 'https://craftercms.com/docs/current/by-role/developer/common/localization.html');
+		assert.equal(
+			anchor.props.href,
+			'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration'
+		);
 		assert.equal(
 			reactNodeToText(translated.description),
 			'Requires locales to be configured for the project. See the localization documentation for details.'

@@ -238,7 +238,7 @@ describe('forms engine locale selector names', () => {
 		assert.ok(link, 'localization docs link should render inside the alert');
 		assert.equal(
 			link.getAttribute('href'),
-			'https://craftercms.com/docs/current/by-role/developer/common/localization.html'
+			'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration'
 		);
 		assert.equal(link.getAttribute('target'), '_blank');
 		assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
