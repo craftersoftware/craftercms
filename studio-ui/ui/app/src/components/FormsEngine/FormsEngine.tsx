@@ -1826,7 +1826,8 @@ function FormOrchestrator(props: FormsEngineProps) {
 								)}
 							</StickyBox>
 						</Grid>
-						<Grid size={useCollapsedToC ? 8.3 : 7} className="space-y" data-area-id="formBody">
+						{/* Below sm the body grows beside the collapsed ToC so the actions column can take the next row. */}
+						<Grid size={{ xs: 'grow', sm: useCollapsedToC ? 8.3 : 7 }} className="space-y" data-area-id="formBody">
 							{useCollapsedToC && !openDrawerSidebar && <FieldScopeNotice countFieldIds={countFieldIds} />}
 							{affectedPackages && (
 								<Alert
@@ -1923,7 +1924,8 @@ function FormOrchestrator(props: FormsEngineProps) {
 							{/* Spacer & back to top */}
 							<FormBackToTop containerRef={containerRef} getScrollContainer={getScrollContainer} />
 						</Grid>
-						<Grid size="grow">
+						{/* Full width under the form below sm (320 CSS px / 400% zoom). Desktop keeps the side column. */}
+						<Grid size={{ xs: 12, sm: 'grow' }} data-area-id="formActions">
 							<StickyBox
 								className="space-y"
 								sx={{
