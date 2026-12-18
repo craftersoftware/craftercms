@@ -79,7 +79,6 @@ export interface ContentTypeField {
 			| 'size'
 			| 'maxlength'
 			| 'readonly'
-			| 'allowEditWithoutWarning'
 			| 'tokenized'
 			| 'escapeContent'
 			| 'minSize'
