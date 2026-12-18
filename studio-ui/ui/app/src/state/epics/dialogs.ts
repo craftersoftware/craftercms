@@ -24,9 +24,7 @@ import {
 	popCodeEditorDialog,
 	showCodeEditorDialog,
 	showEditDialog,
-	showPreviewDialog,
-	updateCodeEditorDialog,
-	updatePreviewDialog
+	showPreviewDialog
 } from '../actions/dialogs';
 import { fetchContentXML } from '../../services/content';
 import { batchActions } from '../actions/misc';
