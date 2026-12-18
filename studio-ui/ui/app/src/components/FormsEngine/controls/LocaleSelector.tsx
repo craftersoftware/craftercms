@@ -117,7 +117,7 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 			) : !localeData ? (
 				<Alert variant="outlined" severity="info" sx={{ border: 'none' }}>
 					<FormattedMessage
-						defaultMessage="No locales are configured for this project. See the <a>localization documentation</a> for details."
+						defaultMessage="No locales are configured for this project. See the <a>documentation</a> for details."
 						values={{
 							a: (msg) => (
 								<Link href={localizationDocsUrl} underline="hover" target="_blank" rel="noopener noreferrer">
