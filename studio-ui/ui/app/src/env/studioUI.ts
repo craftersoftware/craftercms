@@ -35,50 +35,29 @@ import * as securityService from '../services/security';
 import * as sitesService from '../services/sites';
 import * as tokensService from '../services/tokens';
 import * as translationService from '../services/translation';
-import * as uppyLoaderService from '../services/uppyLoader';
 import * as usersService from '../services/users';
 import * as webdavService from '../services/webdav';
 import * as workflowService from '../services/workflow';
-import * as additionalFieldsUtil from '../utils/additionalFields';
 import * as ajaxUtil from '../utils/ajax';
 import * as arrayUtil from '../utils/array';
 import * as authUtil from '../utils/auth';
-import * as authTokenQueueUtil from '../utils/authTokenQueue';
-import * as clientLocalExpiryUtil from '../utils/clientLocalExpiry';
-import * as colorUtil from '../utils/color';
 import * as constantsUtil from '../utils/constants';
 import * as contentUtil from '../utils/content';
-import * as contentFormLaunchUtil from '../utils/contentFormLaunch';
 import * as contentTypeUtil from '../utils/contentType';
-import * as countLimitsUtil from '../utils/countLimits';
 import * as datetimeUtil from '../utils/datetime';
-import * as definePluginUtil from '../utils/definePlugin';
-import * as deprecatedUtil from '../utils/deprecated';
-import * as dialogSessionsUtil from '../utils/dialogSessions';
 import * as domUtil from '../utils/dom';
-import * as globalMenuIconIdsUtil from '../utils/globalMenuIconIds';
 import * as i18nUtil from '../utils/i18n';
 import * as itemActionsUtil from '../utils/itemActions';
-import * as itemListUtil from '../utils/itemList';
 import * as mimeTypesUtil from '../utils/mimeTypes';
 import * as modelUtil from '../utils/model';
 import * as objectUtil from '../utils/object';
 import * as packageActionsUtil from '../utils/packageActions';
 import * as pathUtil from '../utils/path';
-import * as pluginBuildUtil from '../utils/pluginBuild';
-import * as pluginErrorsUtil from '../utils/pluginErrors';
-import * as pluginExportUtil from '../utils/pluginExport';
-import * as pluginFileUrlUtil from '../utils/pluginFileUrl';
-import * as singletonKeysUtil from '../utils/singletonKeys';
 import * as stateUtil from '../utils/state';
-import * as storageUtil from '../utils/storage';
 import * as stringUtil from '../utils/string';
-import * as studioDocumentTitleUtil from '../utils/studioDocumentTitle';
 import * as subjectsUtil from '../utils/subjects';
 import * as systemUtil from '../utils/system';
-import * as treeKeyboardUtil from '../utils/treeKeyboard';
 import * as uiUtil from '../utils/ui';
-import * as workerConstantsUtil from '../utils/workerConstants';
 export const components = {
 	AboutCrafterCMSView: lazy(() => import('../components/AboutCrafterCMSView')),
 	AccountManagement: lazy(() => import('../components/AccountManagement')),
@@ -437,50 +416,29 @@ export const services = {
 	sites: sitesService,
 	tokens: tokensService,
 	translation: translationService,
-	uppyLoader: uppyLoaderService,
 	users: usersService,
 	webdav: webdavService,
 	workflow: workflowService
 };
 export const utils = {
-	additionalFields: additionalFieldsUtil,
 	ajax: ajaxUtil,
 	array: arrayUtil,
 	auth: authUtil,
-	authTokenQueue: authTokenQueueUtil,
-	clientLocalExpiry: clientLocalExpiryUtil,
-	color: colorUtil,
 	constants: constantsUtil,
 	content: contentUtil,
-	contentFormLaunch: contentFormLaunchUtil,
 	contentType: contentTypeUtil,
-	countLimits: countLimitsUtil,
 	datetime: datetimeUtil,
-	definePlugin: definePluginUtil,
-	deprecated: deprecatedUtil,
-	dialogSessions: dialogSessionsUtil,
 	dom: domUtil,
-	globalMenuIconIds: globalMenuIconIdsUtil,
 	i18n: i18nUtil,
 	itemActions: itemActionsUtil,
-	itemList: itemListUtil,
 	mimeTypes: mimeTypesUtil,
 	model: modelUtil,
 	object: objectUtil,
 	packageActions: packageActionsUtil,
 	path: pathUtil,
-	pluginBuild: pluginBuildUtil,
-	pluginErrors: pluginErrorsUtil,
-	pluginExport: pluginExportUtil,
-	pluginFileUrl: pluginFileUrlUtil,
-	singletonKeys: singletonKeysUtil,
 	state: stateUtil,
-	storage: storageUtil,
 	string: stringUtil,
-	studioDocumentTitle: studioDocumentTitleUtil,
 	subjects: subjectsUtil,
 	system: systemUtil,
-	treeKeyboard: treeKeyboardUtil,
-	ui: uiUtil,
-	workerConstants: workerConstantsUtil
+	ui: uiUtil
 };
