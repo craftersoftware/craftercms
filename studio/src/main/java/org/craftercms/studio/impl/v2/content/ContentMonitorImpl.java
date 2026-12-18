@@ -25,6 +25,8 @@ import org.craftercms.studio.api.v2.content.ContentMonitor;
 import org.craftercms.studio.api.v2.dal.SiteDAO;
 import org.craftercms.studio.api.v2.service.notification.NotificationService;
 import org.craftercms.studio.api.v2.service.search.SearchService;
+import org.craftercms.studio.impl.v2.utils.BoundedRegexUtils;
+import org.craftercms.studio.impl.v2.utils.BoundedRegexUtils.RegexBudgetExceededException;
 import org.craftercms.studio.model.search.SearchParams;
 import org.craftercms.studio.model.search.SearchResultItem;
 import org.craftercms.studio.model.site.AllSitesMonitors;
@@ -33,6 +35,8 @@ import org.slf4j.Logger;
 
 import java.beans.ConstructorProperties;
 import java.util.*;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import static java.util.Collections.emptyList;
 import static org.craftercms.studio.api.v2.dal.Site.State.READY;
@@ -78,9 +82,14 @@ public class ContentMonitorImpl implements ContentMonitor {
 			Collection<SiteMonitor.SiteMonitorPath> monitorPaths = new ArrayList<>(monitor.paths().size());
 			List<SearchResultItem> items = searchService.search(siteId, searchParams).getItems();
 			for (ContentMonitorConfigTO.MonitorPathTO path : monitor.paths()) {
-				List<SearchResultItem> matchingItems = items.stream()
-						.filter(item -> StringUtils.isEmpty(path.pattern()) || item.getPath().matches(path.pattern()))
-						.toList();
+				List<SearchResultItem> matchingItems;
+				try {
+					matchingItems = getMatchingItems(items, path.pattern());
+				} catch (PatternSyntaxException | RegexBudgetExceededException e) {
+					logger.error("Skipping path pattern '{}' for monitor '{}' in site '{}': {}",
+							path.name(), monitor.name(), siteId, e.getMessage());
+					continue;
+				}
 				if (!matchingItems.isEmpty()) {
 					List<SiteMonitor.SiteMonitorItem> list = new ArrayList<>();
 					for (SearchResultItem item : matchingItems) {
@@ -109,7 +118,7 @@ public class ContentMonitorImpl implements ContentMonitor {
 			try {
 				Collection<SiteMonitor> siteMonitors = monitorSite(site.getSiteId());
 				sites.add(new AllSitesMonitors.SiteMonitors(site.getSiteId(), siteMonitors));
-			} catch (ServiceLayerException e) {
+			} catch (ServiceLayerException | RuntimeException e) {
 				logger.error("Failed to monitor site '{}'", site.getSiteId(), e);
 			}
 		});
@@ -143,6 +152,20 @@ public class ContentMonitorImpl implements ContentMonitor {
 						Pair.of("items", path.items()));
 			})));
 		}
+	}
+
+	/**
+	 * Path patterns come from site configuration, so matching is bounded to keep a backtracking
+	 * pattern from holding the shared monitor job.
+	 */
+	private List<SearchResultItem> getMatchingItems(List<SearchResultItem> items, String pathPattern) {
+		if (StringUtils.isEmpty(pathPattern)) {
+			return items;
+		}
+		Pattern pattern = Pattern.compile(pathPattern);
+		return items.stream()
+				.filter(item -> BoundedRegexUtils.matches(pattern, item.getPath()))
+				.toList();
 	}
 
 	/**
