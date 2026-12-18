@@ -91,11 +91,26 @@ export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 # Send these values in the X-Crafter-Management-Token header.
 # Engine and Deployer management APIs still accept ?token=.
 # Deployer /api/1/target/* accepts the header only.
-# Please update these per installation and provide them to the status monitors.
-export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToken"}
-export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
-# Token sent to Studio when listing sites. Must match STUDIO_SITE_MANAGEMENT_TOKEN on authoring.
-export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
+# When not set, a distinct random token is generated per installation; read it from
+# $CRAFTER_DATA_DIR/management-tokens/ and provide it to the status monitors.
+# Returns the management token stored in $CRAFTER_DATA_DIR/management-tokens/<name>, generating a random one
+# readable only by the current user the first time. Prints nothing if the file cannot be created, which leaves
+# the management APIs rejecting every request.
+crafterManagementToken() {
+  local tokensDir="$CRAFTER_DATA_DIR/management-tokens"
+  local tokenFile="$tokensDir/$1"
+  if [ ! -s "$tokenFile" ]; then
+    (
+      umask 077
+      mkdir -p "$tokensDir" && od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$tokenFile"
+    ) 2>/dev/null
+  fi
+  cat "$tokenFile" 2>/dev/null
+}
+export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:=$(crafterManagementToken engine)}
+export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:=$(crafterManagementToken deployer)}
+# Token sent to Studio when listing sites. Must be set to the STUDIO_SITE_MANAGEMENT_TOKEN of authoring.
+export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:=""}
 
 # -------------------- Encryption variables --------------------
 export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}

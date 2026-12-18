@@ -126,12 +126,27 @@ export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 # Send these values in the X-Crafter-Management-Token header.
 # Studio, Engine and Deployer management APIs still accept ?token=.
 # Deployer /api/1/target/* accepts the header only.
-# Please update these per installation and provide them to the status monitors.
-export STUDIO_MANAGEMENT_TOKEN=${STUDIO_MANAGEMENT_TOKEN:="defaultManagementToken"}
+# When not set, a distinct random token is generated per installation; read it from
+# $CRAFTER_DATA_DIR/management-tokens/ and provide it to the status monitors.
+# Returns the management token stored in $CRAFTER_DATA_DIR/management-tokens/<name>, generating a random one
+# readable only by the current user the first time. Prints nothing if the file cannot be created, which leaves
+# the management APIs rejecting every request.
+crafterManagementToken() {
+  local tokensDir="$CRAFTER_DATA_DIR/management-tokens"
+  local tokenFile="$tokensDir/$1"
+  if [ ! -s "$tokenFile" ]; then
+    (
+      umask 077
+      mkdir -p "$tokensDir" && od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$tokenFile"
+    ) 2>/dev/null
+  fi
+  cat "$tokenFile" 2>/dev/null
+}
+export STUDIO_MANAGEMENT_TOKEN=${STUDIO_MANAGEMENT_TOKEN:=$(crafterManagementToken studio)}
 # Token delivery sends when listing sites from Studio.
-export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
-export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToken"}
-export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
+export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:=$(crafterManagementToken studio-site)}
+export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:=$(crafterManagementToken engine)}
+export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:=$(crafterManagementToken deployer)}
 
 # -------------------- Encryption variables --------------------
 # These variables are used to encrypt and decrypt values inside the configuration files.
