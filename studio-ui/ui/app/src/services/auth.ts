@@ -22,7 +22,7 @@ import { AjaxError, AjaxResponse } from 'rxjs/ajax';
 import { Credentials } from '../models/Credentials';
 import { Api2ResponseFormat, ApiResponse } from '../models/ApiResponse';
 import { toQueryString } from '../utils/object';
-import { XSRF_TOKEN_HEADER_NAME } from '../utils/constants';
+import { XSRF_TOKEN_HEADER_NAME } from '../utils/workerConstants';
 
 interface FetchSSOLogoutUrlResponse {
 	logoutUrl: string;

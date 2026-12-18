@@ -59,11 +59,11 @@ export function baseItems(): ItemsByPath {
 	};
 }
 
-export function createItemsStore(initial: ItemsByPath) {
+export function createItemsStore(initial: ItemsByPath, controls?: Record<string, unknown>) {
 	return configureStore({
 		reducer: {
 			sites: (state = { active: siteId }) => state,
-			uiConfig: (state = { locale: { localeCode: 'en-US' } }) => state,
+			uiConfig: (state = { locale: { localeCode: 'en-US' }, ...(controls ? { controls } : {}) }) => state,
 			env: (state = { authoringBase: '/studio' }) => state,
 			user: (state = { username: 'ann' }) => state,
 			content: (

@@ -52,6 +52,7 @@ import type { PackageDetailsDialogProps } from '../../components/PackageDetailsD
 import { ViewPackagesDialogProps } from '../../components/ViewPackagesDialog';
 import type { FolderMoveAlertDialogStateProps } from '../../components/FolderMoveAlertDialog/FolderMoveAlertDialog';
 import { ImageEditorDialogBaseProps } from '../../components/ImageEditorDialog/types';
+import type { ShowContentFormProps } from '../../utils/system';
 
 // region History
 export const showHistoryDialog = /*#__PURE__*/ createAction<Partial<HistoryDialogStateProps>>('SHOW_HISTORY_DIALOG');
@@ -157,6 +158,41 @@ export const dependenciesDialogClosed = /*#__PURE__*/ createAction('DEPENDENCIES
 export const newContentCreationComplete = /*#__PURE__*/ createAction<{ item: ContentItem; redirectUrl: string }>(
 	'NEW_CONTENT_CREATION_COMPLETE'
 );
+
+// region Edit (content form)
+/**
+ * Payload of `showEditDialog`. The fields 4.x plugins pass, mapped by the dialogs epic (`state/epics/dialogs.ts`) to
+ * `showContentForm` (#9655, spec W13; ledger L57, L58, L62). `authoringBase` and `site` default to Studio's own.
+ * Callbacks may be functions or Redux actions; an action is dispatched through `createCallback`, so the save result is
+ * merged into its payload, as with the other dialogs.
+ */
+export interface ShowEditDialogPayload extends Omit<
+	ShowContentFormProps,
+	'authoringBase' | 'onSaveSuccess' | 'onClosed'
+> {
+	authoringBase?: string;
+	onSaveSuccess?: StandardAction | ShowContentFormProps['onSaveSuccess'];
+	/** Called once when the form dialog leaves the stack. */
+	onClose?: StandardAction | (() => void);
+	// The 4.x fields below described the FE1 dialog. The FE2 form manages them itself, so they are ignored.
+	isMinimized?: unknown;
+	inProgress?: unknown;
+	pendingChanges?: unknown;
+	isSubmitting?: unknown;
+	disableHeader?: unknown;
+	dialogId?: unknown;
+	open?: unknown;
+	isHidden?: unknown;
+}
+
+/**
+ * Opens the content form for `path`, like 4.x. Kept so 4.x plugins that dispatch it (or inline
+ * `createAction('SHOW_EDIT_DIALOG')`) open the form again (#9655, spec W13).
+ * @deprecated To be removed in 6.0. Use `openContentForm` from `utils/dialogs`, or dispatch `showContentForm` from
+ * `utils/system`.
+ */
+export const showEditDialog = /*#__PURE__*/ createAction<ShowEditDialogPayload>('SHOW_EDIT_DIALOG');
+// endregion
 
 // region Legacy Code Editor
 export const showCodeEditorDialog =

@@ -15,7 +15,7 @@
  */
 
 /**
- * The field's changed marker (the "Rollback changes" menu entry) is derived from the form's changed-ids atom.
+ * The field's changed marker (the "Reset changes" menu entry) is derived from the form's changed-ids atom.
  * It follows an edit and a rollback made through the field's own atom, and a change to the set that no value write
  * accompanies, such as the checkpoint after a save, and a field does not render for a sibling's edit.
  */
@@ -151,7 +151,7 @@ async function mount(fieldIds: string[] = ['title_s'], options: { changedFieldId
 			);
 		},
 		hasRollback: () =>
-			Array.from(document.body.querySelectorAll('li')).some((li) => li.textContent === 'Rollback changes'),
+			Array.from(document.body.querySelectorAll('li')).some((li) => li.textContent === 'Reset changes'),
 		async unmount() {
 			if (!host.isConnected) return;
 			await act(async () => root.unmount());

@@ -16,6 +16,7 @@
 package org.craftercms.commons.file.stores;
 
 import org.apache.commons.lang3.StringUtils;
+import org.craftercms.commons.aws.AwsUtils;
 import org.craftercms.commons.config.profiles.aws.AbstractAwsProfile;
 import org.craftercms.commons.config.profiles.aws.S3Profile;
 import software.amazon.awssdk.awscore.AwsClient;
@@ -69,7 +70,9 @@ public class S3Utils {
 	}
 
 	public static final S3AsyncClient createAsyncClient(AbstractAwsProfile profile) {
-		return createClient(profile, true, S3AsyncClient.builder(), S3AsyncClientBuilder::build);
+		return createClient(profile, true,
+			S3AsyncClient.builder().httpClientBuilder(AwsUtils.nettyHttpClientBuilder()),
+			S3AsyncClientBuilder::build);
 	}
 
 }

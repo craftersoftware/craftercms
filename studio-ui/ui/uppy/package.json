@@ -19,8 +19,8 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/craftercms/studio-ui.git",
-		"directory": "ui/uppy"
+		"url": "git+https://github.com/craftersoftware/craftercms.git",
+		"directory": "studio-ui/ui/uppy"
 	},
 	"bic": {
 		"skip": [

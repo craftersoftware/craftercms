@@ -15,9 +15,12 @@
  */
 package org.craftercms.commons.aws;
 
+import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.channel.ChannelOption;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -41,6 +44,16 @@ public final class AwsUtils {
 	private static final Logger logger = LoggerFactory.getLogger(AwsUtils.class);
 
 	public static final String DELIMITER = "/";
+
+	/**
+	 * Builder for the Netty HTTP client of {@link S3AsyncClient}s. Uses Netty's pooled allocator instead of the
+	 * Netty 4.2 default {@code AdaptiveByteBufAllocator}, whose pooled segments can overrun into neighboring
+	 * buffers under concurrent allocation and release (CVE-2026-147409).
+	 */
+	public static NettyNioAsyncHttpClient.Builder nettyHttpClientBuilder() {
+		return NettyNioAsyncHttpClient.builder()
+			.putChannelOption(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT);
+	}
 
 	/**
 	 * Builds the {@link S3TransferManager} using the shared {@link ExecutorService}

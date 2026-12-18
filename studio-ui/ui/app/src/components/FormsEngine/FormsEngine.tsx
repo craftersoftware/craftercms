@@ -188,6 +188,7 @@ import {
 	writeItemToParent
 } from './lib/repeatItemForm';
 import { carryReplacedItem, repeatItemKeysFor } from './lib/repeatItemKeys';
+import { duringRollback } from './lib/fieldUndo';
 import ValidationErrorsAlert from './components/ValidationErrorsAlert';
 import { useInvalidFieldIds } from './lib/useInvalidFieldIds';
 import { useMinimumSaveRequirements } from './lib/useMinimumSaveRequirements';
@@ -440,20 +441,9 @@ function FormBootstrap(props: FormsEngineProps) {
 			if (!valueAtom) return;
 			rollbackAtom(valueAtom, initialValues[fieldId]);
 		};
-		// Rollback restores a previous value. Tag the write so blur does not treat it as the author's edit.
-		const duringRollback = (run: () => void) => {
-			const ctx = stableFormContextRef.current;
-			const previous = ctx.valueWriteOrigin;
-			ctx.valueWriteOrigin = 'rollback';
-			try {
-				run();
-			} finally {
-				ctx.valueWriteOrigin = previous;
-			}
-		};
 		const api: FormsEngineFormApiContextProps = {
 			rollback() {
-				duringRollback(() => {
+				duringRollback([stableFormContextRef.current], () => {
 					const initialValues = getInitialValues();
 					Object.keys(initialValues).forEach((fieldId) => {
 						internalRollbackValue(initialValues, fieldId);
@@ -462,7 +452,7 @@ function FormBootstrap(props: FormsEngineProps) {
 			},
 			rollbackField(fieldId: string) {
 				// Tag the write so blur does not treat the restored values as the author's edit.
-				duringRollback(() => {
+				duringRollback([stableFormContextRef.current], () => {
 					const initialValues = getInitialValues();
 					internalRollbackValue(initialValues, fieldId);
 					// Additional fields (e.g. orderDefault_f, {id}_tz) share the parent's chrome; roll them back together.
@@ -520,7 +510,8 @@ function FormBootstrap(props: FormsEngineProps) {
 			id: parentId,
 			contentType: parentContentType,
 			pathInSite: parentPathInSite,
-			path: parentPath
+			path: parentPath,
+			mode: parentMode
 		} = parentStackData?.itemMeta ?? {};
 		const initializeState = (
 			atoms: FormsEngineAtoms,
@@ -667,7 +658,9 @@ function FormBootstrap(props: FormsEngineProps) {
 						pathInSite: parentPathInSite,
 						contentType: parentContentType,
 						contentObject,
-						contentXml: ''
+						contentXml: '',
+						// A repeat item belongs to its parent's document, so it is created or edited with it (B16).
+						mode: parentMode
 					},
 					failures
 				);
@@ -814,7 +807,8 @@ function FormBootstrap(props: FormsEngineProps) {
 						}),
 						contentType,
 						contentObject,
-						contentXml: buildContentXml(valuesWithoutFileName, contentTypesById)
+						contentXml: buildContentXml(valuesWithoutFileName, contentTypesById),
+						mode: 'create'
 					},
 					failures
 				);
@@ -914,7 +908,8 @@ function FormBootstrap(props: FormsEngineProps) {
 								pathInSite: requirements.pathInSite,
 								contentType: requirements.contentType,
 								contentXml: requirements.contentXml,
-								contentObject: requirements.contentObject
+								contentObject: requirements.contentObject,
+								mode: 'edit'
 							},
 							failures
 						);
@@ -1240,40 +1235,22 @@ function FormOrchestrator(props: FormsEngineProps) {
 			});
 	}, [isStackedForm, stackSummary.pending, stackSummary.submitting, updateSubmittingOrHasPendingChanges]);
 
-	// Live invalid ids. The first read is immediate; later edits wait out the pause in the hook,
-	// so the alert's count is not rewritten on every keystroke.
-	const localInvalid = useInvalidFieldIds(
-		atoms.validationByFieldId,
-		irrelevantFieldPaths,
-		repeat?.fieldId,
-		fieldUpdates$
-	);
-	const parentInvalid = useInvalidFieldIds(
-		parentAtoms?.validationByFieldId,
-		parentEntry?.formControllerState?.irrelevantFieldPaths,
-		undefined,
-		parentEntry?.fieldUpdates$
-	);
+	// Live invalid ids from the per-field ReadonlySet. The first seeded read is immediate; later edits wait
+	// out the display pause in the hook, so the alert's count is not rewritten on every keystroke.
+	const localInvalid = useInvalidFieldIds(stableFormContext, repeat?.fieldId);
+	const parentInvalid = useInvalidFieldIds(parentEntry, undefined);
 	// What the save refuses to write without. A selected-fields item form saves through its parent,
 	// so it reports the parent's requirements, by the parent's own mode.
-	const localMinimum = useMinimumSaveRequirements(
-		atoms,
-		{
-			isRepeatMode,
-			isEmbedded,
-			hasInternalNameField: contentTypeDefinesInternalName(contentType)
-		},
-		fieldUpdates$
-	);
-	const parentMinimum = useMinimumSaveRequirements(
-		itemMode === 'selected' ? parentAtoms : null,
-		{
-			isRepeatMode: Boolean(parentEntry?.props?.repeat?.fieldId),
-			isEmbedded: isEmbeddedForm(parentEntry?.props ?? {}),
-			hasInternalNameField: contentTypeDefinesInternalName(parentEntry?.itemMeta.contentType)
-		},
-		parentEntry?.fieldUpdates$
-	);
+	const localMinimum = useMinimumSaveRequirements(atoms, {
+		isRepeatMode,
+		isEmbedded,
+		hasInternalNameField: contentTypeDefinesInternalName(contentType)
+	});
+	const parentMinimum = useMinimumSaveRequirements(itemMode === 'selected' ? parentAtoms : null, {
+		isRepeatMode: Boolean(parentEntry?.props?.repeat?.fieldId),
+		isEmbedded: isEmbeddedForm(parentEntry?.props ?? {}),
+		hasInternalNameField: contentTypeDefinesInternalName(parentEntry?.itemMeta.contentType)
+	});
 	// region Workflow item updates
 	useAffectedPackagesRefetch(siteId, itemPath, (affectedPackages) =>
 		// Merge into the live lock record so a rename's path is not dropped.
@@ -1327,7 +1304,8 @@ function FormOrchestrator(props: FormsEngineProps) {
 				});
 				if (next) {
 					carryReplacedItem(itemKeys, current as unknown[], next as unknown[], resolvedIndex);
-					store.set(itemsAtom, next);
+					// Tag the discard restore so the parent repeat doesn't offer an Undo that brings the discarded edit back.
+					duringRollback(parentEntry ? [parentEntry] : [], () => store.set(itemsAtom, next));
 				}
 			}
 		}

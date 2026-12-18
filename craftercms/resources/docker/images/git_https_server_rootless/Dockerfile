@@ -11,7 +11,9 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-FROM httpd:2.4-alpine3.21
+
+# Alpine 3.22 ships OpenSSL 3.5, which implements the TLS group X25519MLKEM768.
+FROM httpd:2.4-alpine3.22
 
 ENV APACHE_HOME='/home/crafter/apache2'
 

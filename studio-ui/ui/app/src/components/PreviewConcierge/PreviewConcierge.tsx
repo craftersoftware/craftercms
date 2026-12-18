@@ -132,7 +132,6 @@ import {
 	normalizeModelsLookup,
 	parseContentXML
 } from '../../utils/content';
-import moment from 'moment-timezone';
 import ContentInstance from '../../models/ContentInstance';
 import IconButton from '@mui/material/IconButton';
 import { useSelection } from '../../hooks/useSelection';
@@ -197,7 +196,8 @@ import { Dispatch } from 'redux';
 import { ActionCreatorWithOptionalPayload } from '@reduxjs/toolkit';
 import { ItemMegaMenuStateProps } from '../ItemMegaMenu';
 import StandardAction from '../../models/StandardAction';
-import { createComponentId, showContentFormAction } from '../../utils/system';
+import { createComponentId, showContentForm } from '../../utils/system';
+import { editDialogRequestFromGuest } from '../../utils/contentFormLaunch';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { ImageRestrictionSubtitle } from '../FormsEngine/lib/mediaDialogs';
@@ -469,7 +469,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				case 'E':
 					upToDateRefs.current.item &&
 						dispatch(
-							showContentFormAction({
+							showContentForm({
 								site: upToDateRefs.current.siteId,
 								path: upToDateRefs.current.guest.path,
 								readonly:
@@ -689,7 +689,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	useEffect(() => {
 		const localClipboard = getStoredClipboard(uuid, username);
 		if (localClipboard) {
-			let hours = moment().diff(moment(localClipboard.timestamp), 'hours');
+			const hours = (Date.now() - new Date(localClipboard.timestamp).getTime()) / 3.6e6;
 			if (hours >= 24) {
 				removeStoredClipboard(uuid, username);
 			} else {
@@ -805,7 +805,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case 'ICE_ZONE_ON': {
 					dispatch(
-						showContentFormAction({
+						showContentForm({
 							path: payload.itemId,
 							authoringBase,
 							site: siteId,
@@ -1253,14 +1253,8 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					break;
 				}
 				case showEditDialogAction.type: {
-					dispatch(
-						showContentFormAction({
-							authoringBase,
-							path: upToDateRefs.current.guest.path,
-							selectedFields: payload.selectedFields,
-							site: siteId
-						})
-					);
+					// The dialogs epic opens the form (utils/contentFormLaunch.ts editDialogRequestFromGuest; spec W13).
+					dispatch(showEditDialogAction(editDialogRequestFromGuest(payload, upToDateRefs.current.guest.path)));
 					break;
 				}
 				case updateRteConfig.type: {

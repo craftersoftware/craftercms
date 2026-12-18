@@ -16,7 +16,8 @@
 
 /**
  * Built-in validators keep their behaviour on the (value, ctx) signature: which messages, in which order, and the
- * host-owned required short-circuit. The file-name validator owns its required message.
+ * host-owned required short-circuit. The file-name validator owns its required message. The file also pins the Force
+ * HTTPS descriptor's default id (`force-https`), which Engine and site config read.
  */
 
 import assert from 'node:assert/strict';
@@ -31,7 +32,9 @@ import type { ContentTypeField } from '../../../models/ContentType';
 import type ContentType from '../../../models/ContentType';
 import type { FieldValidityMessage } from './validators.ts';
 
-const { validateFieldValue } = await import('./validators.ts');
+const { isFieldValueEmpty, validateFieldValue } = await import('./validators.ts');
+const { default: forceHttpsDescriptor } =
+	await import('../../ContentTypeManagement/descriptors/controls/forceHttps.ts');
 
 const meta = { siteId: 'editorial', itemMeta: { path: '/site/website/index.xml' } };
 
@@ -126,6 +129,23 @@ describe('built-in validators on the new signature', () => {
 		assert.equal((await validateFieldValue(required, true, meta)).isValid, true);
 	});
 
+	it('forcehttps: empty until checked, required fails when unchecked and passes when checked', async () => {
+		const required = field('forcehttps', 'force-https', { required: true });
+		const optional = field('forcehttps', 'force-https');
+
+		assert.equal(isFieldValueEmpty(optional, false), true);
+		assert.equal(isFieldValueEmpty(optional, undefined), true);
+		assert.equal(isFieldValueEmpty(optional, true), false);
+
+		assert.equal((await validateFieldValue(required, false, meta)).isValid, false);
+		assert.equal((await validateFieldValue(required, undefined, meta)).isValid, false);
+		assert.equal((await validateFieldValue(required, true, meta)).isValid, true);
+		assert.equal((await validateFieldValue(optional, false, meta)).isValid, true);
+	});
+	it('forcehttps: new fields default to the force-https id that Engine and site config read', () => {
+		assert.equal(forceHttpsDescriptor.fields.id.defaultValue, 'force-https');
+	});
+
 	it('required RTE with empty markup fails once, as required', async () => {
 		const result = await validateFieldValue(field('rte', 'body_html', { required: true }), '<p></p>', meta);
 		assert.equal(result.isValid, false);
@@ -213,5 +233,12 @@ describe('built-in validators on the new signature', () => {
 			'At least {minCount, plural, one {# item is} other {# items are}} required.',
 			'One or more embedded content items are invalid.'
 		]);
+		assert.deepEqual(
+			result.invalidItems?.map((item) => ({
+				key: item.key,
+				fields: item.fields.map((entry) => ({ fieldId: entry.fieldId, messages: texts(entry.messages) }))
+			})),
+			[{ key: 'o1', fields: [{ fieldId: 'title_s', messages: ['This field is required.'] }] }]
+		);
 	});
 });

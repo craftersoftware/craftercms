@@ -158,6 +158,7 @@ snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "aws-sdk" }
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 aws-s3-transfer-manager = { module = "software.amazon.awssdk:s3-transfer-manager", version.ref = "aws-sdk" }
+aws-netty-nio-client = { module = "software.amazon.awssdk:netty-nio-client", version.ref = "aws-sdk" }
 sardine = { module = "com.github.lookfirst:sardine", version.ref = "sardine" }
 mongo-bson = { module = "org.mongodb:bson", version.ref = "mongo" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }

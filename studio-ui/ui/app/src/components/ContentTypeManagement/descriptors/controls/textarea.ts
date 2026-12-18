@@ -68,7 +68,8 @@ export const textareaDescriptor: DescriptorContentType = {
 		required: commonFieldPropertiesDescriptors['required']
 	},
 	metadata: {
-		suffixes: ['_t', '_s']
+		suffixes: ['_t', '_s'],
+		nativeUndo: true
 	}
 };
 

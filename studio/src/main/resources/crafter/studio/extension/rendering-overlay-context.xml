@@ -71,8 +71,47 @@
 		<property name="cacheControl" ref="cacheControl"/>
 	</bean>
 
+	<!--
+	Studio UI build files (T1, craftersoftware/craftercms#9658, ledger L11/L149).
+	Vite writes every file in static-assets/app/assets/ as [name]-[hash].[ext] (the default naming, which
+	studio-ui/ui/app/vite.config.mts does not override), so a file's URL changes whenever its content does.
+	These files are cached for a year with no revalidation: with max-age=3600, must-revalidate every load sent one
+	conditional request per file, and 346 of 366 requests were 304s in the craftersoftware/craftercms-e#1467 recording.
+	A new build is still picked up on the next load: the entry pages that list these files (index.html, pages/*.html)
+	and the unhashed files next to them (shared-worker.js, favicon.ico, the monaco workers) are outside assets/ and keep
+	the revalidating cacheControl above.
+	Only assets/ is covered, not static-assets/app/** in general, since only that folder is hashed by construction.
+	studio.cache.assets.enabled still applies: false gives no-store here as well.
+	A missing file never gets the immutable value: the handler fails with a 404 before it applies its cacheControl, and
+	HashedBuildFilesRequestHandler marks that 404 no-store, so a file requested before it is deployed (e.g. a node of a
+	cluster that is still on the previous build) is not cached at all.
+	The Spring Security header writer in security/common.xml skips this path, since its eager Pragma: no-cache and
+	Expires: 0 would otherwise make browsers revalidate these files anyway (ledger L164).
+	-->
+	<bean id="hashedBuildFilesCacheControl" class="org.craftercms.studio.impl.v2.utils.spring.CacheControlFactory">
+		<constructor-arg name="enabled" value="#{studioConfiguration.getProperty('studio.cache.assets.enabled')}"/>
+		<!-- One year, the usual lifetime for content-hashed files. Fixed rather than configurable: a shorter value only
+		     adds requests, since these URLs never serve different content. -->
+		<constructor-arg name="maxAge" value="31536000"/>
+		<property name="immutable" value="true"/>
+	</bean>
+
+	<!-- Same handler as crafter.staticAssetsRequestHandler (HashedBuildFilesRequestHandler extends it, see its javadoc),
+	     mapped to the more specific /static-assets/app/assets/** below so only its Cache-Control differs. The handler is
+	     used instead of a WebContentInterceptor mapping because the handler applies its own cacheControl after
+	     interceptors run, and overlapping interceptor patterns have no defined order (WebContentInterceptor keeps them
+	     in a HashMap). staticAssetsPath is set because the handler resolves the path within this mapping (the file name
+	     only) against it. The path is also excluded from the no-cache header writer in security/common.xml. -->
+	<bean id="studio.hashedBuildFilesRequestHandler" parent="crafter.staticAssetsRequestHandler"
+	      class="org.craftercms.studio.impl.v2.utils.spring.HashedBuildFilesRequestHandler">
+		<property name="cacheControl" ref="hashedBuildFilesCacheControl"/>
+		<property name="staticAssetsPath" value="${crafter.engine.site.default.staticAssets.path}/app/assets"/>
+	</bean>
+
 	<util:map id="crafter.urlMappings">
 		<entry key="/api/1/services/**" value-ref="crafter.restScriptsController"/>
+		<!-- The most specific pattern wins in SimpleUrlHandlerMapping, so map order does not matter -->
+		<entry key="/static-assets/app/assets/**" value-ref="studio.hashedBuildFilesRequestHandler"/>
 		<entry key="/static-assets/**" value-ref="crafter.staticAssetsRequestHandler"/>
 		<entry key="/*" value-ref="crafter.pageRenderController"/>
 	</util:map>

@@ -22,6 +22,16 @@ import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialo
 import type { CodeEditorDialogProps } from '../../components/CodeEditorDialog';
 import type { FormsEngineDialogProps } from '../../components/FormsEngine';
 
+/**
+ * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
+ * in and the content type. Opening a form for the target of one that is already open brings that one up instead of
+ * stacking a second. A creation has no `update`, so comparing `update?.path` alone read every creation as the same
+ * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
+ * take `isNewContent`) was swallowed by the form already open.
+ */
+const formTargetOf = ({ formProps: { update, create } }: FormsEngineDialogProps): string =>
+	update ? `update:${update.path}` : `create:${create?.path}:${create?.contentTypeId}`;
+
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
 		ids: [],
@@ -41,8 +51,8 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 					if (dialog.component === 'craftercms.components.FormsEngineDialog') {
 						return (
 							dialog.component === component &&
-							(dialog.props as FormsEngineDialogProps).formProps.update?.path ===
-								(payload.props as FormsEngineDialogProps).formProps.update?.path
+							formTargetOf(dialog.props as FormsEngineDialogProps) ===
+								formTargetOf(payload.props as FormsEngineDialogProps)
 						);
 					} else {
 						const dialogProps = dialog.props as CodeEditorDialogProps;

@@ -79,7 +79,8 @@ export const inputEmailDescriptor: DescriptorContentType = {
 		}
 	},
 	metadata: {
-		suffixes: ['_s']
+		suffixes: ['_s'],
+		nativeUndo: true
 	}
 };
 
