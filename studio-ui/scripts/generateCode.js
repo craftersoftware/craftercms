@@ -284,7 +284,12 @@ function modelsIndex() {
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
 		if (file.isDirectory()) {
 			fs.readdirSync(`${modelsPath}/${file.name}`, { withFileTypes }).forEach((subFile) => {
-				if (!subFile.isDirectory() && isTypeScriptModule(subFile.name) && subFile.name !== 'index.ts' && !isTestFile(subFile.name)) {
+				if (
+					!subFile.isDirectory() &&
+					isTypeScriptModule(subFile.name) &&
+					subFile.name !== 'index.ts' &&
+					!isTestFile(subFile.name)
+				) {
 					builder.push(createExport(`${file.name}/${subFile.name.replace(/(\.ts|\.tsx)$/, '')}`));
 				}
 			});
