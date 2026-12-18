@@ -237,9 +237,6 @@ const validatorsMap: Partial<Record<BuiltInControlType | DescriptorControlType, 
 	'video-picker': undefined,
 	colorPicker: undefined,
 	'date-time-expression-input': dateTimeExpressionInputValidator,
-	'input-email': inputEmailValidator,
-	'input-link': inputLinkValidator,
-	'input-phone': inputPhoneValidator,
 	'path-with-macro-creator': pathWithMacroValidator,
 	variable: variableValidator,
 	'json-custom-value': jsonCustomValueValidator
@@ -982,27 +979,6 @@ export function checkboxValidator(currentValue: boolean, ctx: ValidatorContext):
 		return { valid: false, messages: [defineMessage({ defaultMessage: 'This checkbox must be checked.' })] };
 	}
 	return { valid: true };
-}
-
-/** Validates an email input field using a predefined email pattern message. */
-function inputEmailValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid email address.' })
-	});
-}
-
-/** Validates a link (URL) input field using a predefined URL pattern message. */
-function inputLinkValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid URL.' })
-	});
-}
-
-/** Validates a phone number input field using a predefined phone number pattern message. */
-function inputPhoneValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid phone number.' })
-	});
 }
 
 function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {

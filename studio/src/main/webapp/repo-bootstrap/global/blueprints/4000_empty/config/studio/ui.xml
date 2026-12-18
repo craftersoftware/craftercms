@@ -477,15 +477,6 @@
 				<control id="input">
 					<icon id="@mui/icons-material/DriveFileRenameOutlineOutlined"/>
 				</control>
-				<control id="input-email">
-					<icon id="@mui/icons-material/AlternateEmailOutlined"/>
-				</control>
-				<control id="input-link">
-					<icon id="@mui/icons-material/LinkOutlined"/>
-				</control>
-				<control id="input-phone">
-					<icon id="@mui/icons-material/PhoneAndroidOutlined"/>
-				</control>
 				<control id="numeric-input">
 					<icon id="@mui/icons-material/PinOutlined"/>
 				</control>
