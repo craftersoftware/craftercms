@@ -21,9 +21,9 @@
  *   banner, rendered with CrafterThemeProvider. Channels are the integers the browser paints.
  * - Hover has no computed style here, so the button's hover wash
  *   (`alpha(primary.main, action.hoverOpacity)`) is composited on that paper.
- * - Keyboard focus on Log In used to start MUI's persistent focus ripple (`currentColor` at 30%
- *   over the fill): 3.12:1 light and 4.35:1 dark. The button disables that ripple; the theme ring
- *   remains the focus indicator.
+ * - Keyboard focus on a contained button used to start MUI's persistent focus ripple (`currentColor`
+ *   at 30% over the fill): 3.12:1 light and 4.35:1 dark on Log In. `MuiButton.defaultProps`
+ *   disables that ripple; the theme ring remains the focus indicator.
  *
  * Before, the paper was an 80% wash over cogs.jpg, on top of the Dialog's 50% black backdrop.
  * The darkest photo pixel under that stack is still about #cdcdcc (primary text 3.31:1). The audit
@@ -533,6 +533,7 @@ describe('enabled Log In button contrast (WCAG 2.1 SC 1.4.3)', () => {
 			assert.ok(submit, 'Log In button');
 			assert.equal(submit.disabled, false);
 			assert.equal(submit.textContent, 'Log In');
+			assert.equal(theme.components?.MuiButton?.defaultProps?.disableFocusRipple, true);
 
 			const submitColor = usedColor(submit, 'color');
 			const submitFill = usedColor(submit, 'backgroundColor');
