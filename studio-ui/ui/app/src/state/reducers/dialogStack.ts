@@ -76,6 +76,28 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 					return;
 				}
 			}
+			// A code editor pushed without singletonKey (the legacy showCodeEditorDialog shim) still collapses onto the
+			// editor already open for the same path. A fading editor does not count, so reopening right after a close
+			// pushes another instance.
+			if (payload.component === 'craftercms.components.CodeEditorDialog') {
+				const path = (payload.props as { path?: string } | undefined)?.path;
+				const existing = path
+					? Object.values(state.byId).find(
+							(dialog) =>
+								dialog.component === payload.component &&
+								(dialog.props as { path?: string; open?: boolean }).path === path &&
+								(dialog.props as { open?: boolean }).open !== false
+						)
+					: undefined;
+				if (existing) {
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
+						isMinimized: false
+					};
+					return;
+				}
+			}
 
 			const id = payload.id ?? nanoid();
 			// Unique ids for a second show* are chosen by the mapped dialogs epic. A direct push keeps the id it is given.
