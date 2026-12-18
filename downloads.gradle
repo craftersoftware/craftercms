@@ -81,8 +81,8 @@ ext.downloads = [
 	],
 	[
 		name             : "mariadb4j",
-		url              : "https://repo1.maven.org/maven2/org/craftercms/mariaDB4j/mariaDB4j-app/${mariadb4jVersion}/mariaDB4j-app-${mariadb4jVersion}.jar",
-		destinationFile  : "${downloadDir}/mariaDB4j-app-${mariadb4jVersion}.jar",
+		url              : "https://maven.pkg.github.com/craftersoftware/mariadb4j/org/craftercms/mariaDB4j/mariadb4j-app/${mariadb4jVersion}/mariadb4j-app-${mariadb4jVersion}.jar",
+		destinationFile  : "${downloadDir}/mariadb4j-app-${mariadb4jVersion}.jar",
 		checksumAlgorithm: "md5",
 		expand           : "false",
 		expandFolder     : ""
@@ -113,6 +113,22 @@ ext.extractArtifact = { artifact, extractFolder ->
 	}
 }
 
+// Authenticate GitHub artifact and checksum downloads with the same credentials
+// used by Gradle dependency resolution. Never send these to other download hosts.
+ext.configureGitHubDownload = { request, String sourceUrl ->
+	def source = new URI(sourceUrl)
+	if (source.scheme == 'https' && source.host == 'maven.pkg.github.com') {
+		def gprUser = System.getenv('GITHUB_ACTOR') ?: findProperty('gpr.user')
+		def gprKey = System.getenv('GITHUB_TOKEN') ?: System.getenv('GPR_TOKEN') ?: findProperty('gpr.key')
+		if (!gprUser || !gprKey) {
+			throw new GradleException('GitHub Packages requires GITHUB_ACTOR and GITHUB_TOKEN (or gpr.user and gpr.key). See README.md.')
+		}
+		request.username(gprUser.toString())
+		request.password(gprKey.toString())
+		request.preemptiveAuth(true)
+	}
+}
+
 ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwriteArtifact, verifyArtifact,
 			 expandArtifact, expandFolder, expectedChecksum = null ->
 	def downloaded = false
@@ -137,6 +153,7 @@ ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwrit
 
 	if (!file(destinationFile).exists() || overwriteArtifact) {
 		download.run {
+			project.configureGitHubDownload(delegate, url.toString())
 			src url
 			dest destinationFile
 			overwrite overwriteArtifact
@@ -156,6 +173,7 @@ ext.downloadArtifact = { name, url, destinationFile, checksumAlgorithm, overwrit
 		}
 	} else if (verifyArtifact && downloaded) {
 		download.run {
+			project.configureGitHubDownload(delegate, url.toString())
 			src url + "." + checksumAlgorithm
 			dest destinationFile + "." + checksumAlgorithm
 			overwrite true
