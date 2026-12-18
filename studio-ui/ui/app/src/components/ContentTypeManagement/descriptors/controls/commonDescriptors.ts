@@ -119,6 +119,8 @@ export const commonControlFieldsDescriptors: LookupTable<DescriptorField> = {
 
 // Fields that some controls have in common. Reused in control descriptors.
 export const commonFieldPropertiesDescriptors: LookupTable<DescriptorField> = {
+	// The form-definition.xml property is `tokenize`. `tokenized` is only the attribute written on saved
+	// content XML, so control descriptors must use `tokenize`.
 	tokenize: {
 		id: 'tokenize',
 		type: 'boolean',

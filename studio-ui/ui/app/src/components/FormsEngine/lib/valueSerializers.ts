@@ -131,6 +131,8 @@ function prepareValuesForXmlSerialising(
 		} else if (serializer) {
 			jObj[id] = serializeWithPlugin(serializer, value, field, contentTypesLookup);
 		}
+		// Naming: the field property in form-definition.xml is `tokenize`, while saved content XML carries the
+		// `tokenized="true"` attribute, which search indexing reads via TokenizedElementParser.
 		if (field?.properties?.tokenize?.value) {
 			fieldAttributes[createAttrHint('tokenized')] = true;
 		}

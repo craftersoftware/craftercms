@@ -393,6 +393,8 @@ describe('no-edit save of typed values', () => {
 			assert.equal(savedText(`${sample}&amp;amp;b=2`, true), `${sample}&amp;b=2`);
 			assert.equal(savedText('&amp;lt;p&amp;gt;', true), '&lt;p&gt;');
 		});
+		// form-definition.xml names the property `tokenize`; saved content XML uses the `tokenized` attribute
+		// (read by TokenizedElementParser for indexing). This test checks both sides of that mapping.
 		it('writes tokenized="true" for a field created in Type Builder with Tokenize for Indexing on', async () => {
 			const { controlDescriptors } = await import('../../ContentTypeManagement/descriptors/controls/index.ts');
 			const { getNewFieldFromDescriptor } = await import('../../ContentTypeManagement/utils.ts');
