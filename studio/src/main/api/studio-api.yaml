@@ -2681,7 +2681,7 @@ paths:
             parameters:
                 -   name: X-Crafter-Management-Token
                     in: header
-                    description: Management token. Must match studio.configuration.management.siteManagementToken. A token query parameter is ignored.
+                    description: Management token. Must match studio.configuration.management.siteManagementToken, which must be set to at least 32 characters. A token query parameter is ignored.
                     required: true
                     schema:
                         type: string

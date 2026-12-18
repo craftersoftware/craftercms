@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
 @RunWith(MockitoJUnitRunner.class)
 public class SiteManagementControllerTest {
 
-	private static final String TOKEN = "management-token";
+	private static final String TOKEN = "placeholder-site-management-token-0123456789";
 
 	@Mock
 	private StudioConfiguration studioConfiguration;
@@ -85,6 +85,33 @@ public class SiteManagementControllerTest {
 	@Test
 	public void wrongHeaderIsRejected() {
 		when(request.getHeader(ManagementToken.HEADER_NAME)).thenReturn("wrong");
+
+		assertThrows(InvalidManagementTokenException.class, () -> controller.getDeliverableSites(request));
+		verify(sitesService, never()).getDeliverableSiteIds();
+	}
+
+	@Test
+	public void unsetConfiguredTokenRefusesEvenEmptyHeader() {
+		assertConfiguredTokenRefused(null, "");
+		assertConfiguredTokenRefused("", "");
+	}
+
+	@Test
+	public void unresolvedPlaceholderIsNotAccepted() {
+		String placeholder = "${env:STUDIO_SITE_MANAGEMENT_TOKEN}-padding-to-pass-length";
+		assertConfiguredTokenRefused(placeholder, placeholder);
+	}
+
+	@Test
+	public void shortConfiguredTokenIsNotAccepted() {
+		String weak = "short-placeholder-token";
+		assertConfiguredTokenRefused(weak, weak);
+	}
+
+	private void assertConfiguredTokenRefused(String configured, String header) {
+		when(studioConfiguration.getProperty(StudioConfiguration.CONFIGURATION_MANAGEMENT_SITE_MANAGEMENT_TOKEN))
+			.thenReturn(configured);
+		lenient().when(request.getHeader(ManagementToken.HEADER_NAME)).thenReturn(header);
 
 		assertThrows(InvalidManagementTokenException.class, () -> controller.getDeliverableSites(request));
 		verify(sitesService, never()).getDeliverableSiteIds();
