@@ -17,7 +17,7 @@
 ########################################################################################################################
 ################################################ GLOBALS ###############################################################
 REQUIRED_JAVA_VERSION=25
-MIN_JAVA_VERSION=25.0.5
+MIN_JAVA_VERSION=25.0.5.1
 REQUIRED_GIT_VERSION=2.15.0
 
 ################################################ COMMONS ###############################################################
@@ -126,12 +126,11 @@ function preFlightCheck() {
 		exit 4
 	fi
 
-	# 25.0.5 is the first JDK 25 update whose SunJSSE default named groups lead with X25519MLKEM768.
-	# An older build does not implement that group, so do not start.
+	# Do not start on a JDK older than the minimum supported version.
 	# An empty parse is skipped so a blank version string does not abort after the major check.
 	full_version=$("$_java" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	if [[ -n "$full_version" ]] && ! javaVersionAtLeast "$full_version" "$MIN_JAVA_VERSION"; then
-		cecho "The detected JDK version $full_version is below $MIN_JAVA_VERSION. SunJSSE does not implement X25519MLKEM768, aborting.\n" "error"
+		cecho "The detected JDK version $full_version is below the minimum supported version $MIN_JAVA_VERSION, aborting.\n" "error"
 		exit 4
 	fi
 
@@ -155,7 +154,7 @@ function preFlightCheck() {
 	path_java=$(type -p java)
 	if [[ "$path_java" != "$_java_in_javahome" && "$javahome_full_version" != "$full_version" ]]; then
 		if [[ -n "$javahome_full_version" ]] && ! javaVersionAtLeast "$javahome_full_version" "$MIN_JAVA_VERSION"; then
-			cecho "The detected JDK version $javahome_full_version is below $MIN_JAVA_VERSION. SunJSSE does not implement X25519MLKEM768, aborting.\n" "error"
+			cecho "The detected JDK version $javahome_full_version is below the minimum supported version $MIN_JAVA_VERSION, aborting.\n" "error"
 			exit 4
 		fi
 	fi
