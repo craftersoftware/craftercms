@@ -18,7 +18,7 @@
 // studio-ui, each carrying a marker string) and builds it with Rollup 4, Vite 6, Vite 7 and Vite 8. Vite 6 is in the
 // matrix because the peer range includes it (#9655 asks for Vite 6 and 7, and existing customer plugin builds
 // are still on Vite 6); like Vite 7 it bundles with Rollup 4.
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { transform } from 'esbuild';
 import { tmpdir } from 'node:os';
@@ -151,7 +151,7 @@ async function viteBuildTool(build, root, entry, plugins, { external, onwarn, ou
 }
 
 export function createProject(files) {
-	const root = mkdtempSync(join(tmpdir(), 'vite-plugin-studio-'));
+	const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'vite-plugin-studio-')));
 	const write = (name, content) => {
 		const file = join(root, name);
 		mkdirSync(dirname(file), { recursive: true });

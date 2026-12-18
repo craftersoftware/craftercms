@@ -33,9 +33,10 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, describe, it } from 'node:test';
 // @ts-expect-error: plain JavaScript test harness of the preset package, without types.
 import { codeOf, createProject, tools } from '../../../vite-plugin-studio/test/helpers.mjs';
@@ -117,6 +118,15 @@ const project = createProject({
 });
 after(() => project.dispose());
 
+// Node and webpack often return the symlink target (/private/var/...) on macOS while join() uses /var/...
+function canonicalPath(path: string): string {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return path;
+	}
+}
+
 const consumer = join(project.root, 'src', 'index.js');
 const installed = (file: string) => join(project.root, packageDir, file);
 const expectedFileOf = (path: string) =>
@@ -172,14 +182,22 @@ describe('resolving the published package through its exports map', () => {
 	it('on Node (require.resolve)', () => {
 		const resolve = createRequire(consumer).resolve;
 		for (const path of everyImport) {
-			assert.equal(resolve(`${studioUiPackageName}/${path}`), expectedFileOf(path), path);
+			assert.equal(
+				canonicalPath(resolve(`${studioUiPackageName}/${path}`)),
+				canonicalPath(expectedFileOf(path)),
+				path
+			);
 		}
 	});
 
 	it('a declaration file by its full name, on Node, as plain file lookup did', () => {
 		const resolve = createRequire(consumer).resolve;
 		for (const path of typeOnlyImports) {
-			assert.equal(resolve(`${studioUiPackageName}/${path}.d.ts`), installed(`${path}.d.ts`), path);
+			assert.equal(
+				canonicalPath(resolve(`${studioUiPackageName}/${path}.d.ts`)),
+				canonicalPath(installed(`${path}.d.ts`)),
+				path
+			);
 		}
 	});
 
@@ -196,7 +214,9 @@ describe('resolving the published package through its exports map', () => {
 		);
 		assert.equal(result.status, 0, result.stderr);
 		const resolved: string[] = JSON.parse(result.stdout);
-		everyImport.forEach((path, i) => assert.equal(resolved[i], `file://${expectedFileOf(path)}`, path));
+		everyImport.forEach((path, i) =>
+			assert.equal(resolved[i], pathToFileURL(canonicalPath(expectedFileOf(path))).href, path)
+		);
 	});
 
 	it("on webpack's resolver (enhanced-resolve)", () => {
@@ -211,7 +231,11 @@ describe('resolving the published package through its exports map', () => {
 		});
 		for (const path of everyImport) {
 			const resolved = resolver.resolveSync({}, join(project.root, 'src'), `${studioUiPackageName}/${path}`);
-			assert.equal(resolved, expectedFileOf(path), path);
+			assert.equal(
+				canonicalPath(resolved),
+				canonicalPath(expectedFileOf(path)),
+				path
+			);
 		}
 	});
 

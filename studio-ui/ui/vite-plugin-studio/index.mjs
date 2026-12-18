@@ -45,7 +45,7 @@
  *   `output.banner`, so the stamp can't live there.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { contractOf } from './src/contract.mjs';
@@ -77,6 +77,18 @@ const scriptEntry = /^[^\0].*\.[cm]?[jt]sx?(\?.*)?$/;
 const sharedModuleIdOf = (specifier, names) => PREFIX + JSON.stringify([specifier, names]);
 const parseSharedModuleId = (id) => JSON.parse(id.slice(PREFIX.length));
 const identifier = /^[A-Za-z_$][\w$]*$/;
+
+// On macOS, /var is a symlink to /private/var; Node and Rollup often resolve ids to the real path while the Vite root
+// stays at /var/..., so path.relative crosses the symlink and warnings name ../../../../private/var/... instead of
+// src/.... Canonical paths keep messages stable and let Vite's HTML plugin name outputs correctly.
+const canonicalPath = (path) => {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return path;
+	}
+};
+const projectRelative = (root, id) => relative(canonicalPath(root ?? process.cwd()), canonicalPath(id));
 
 const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1).join('/');
 
@@ -130,7 +142,7 @@ export default function studioPlugin(options = {}) {
 	// and resolve again the modules stamped with another one. The state lives in the cache, not in this plugin
 	// instance, so a rebuild that reuses `cache` with a NEW instance (Rollup's JS API) notices too (#9680, review).
 	let contractHash = '';
-	let root = options.root;
+	let root = options.root != null ? canonicalPath(options.root) : options.root;
 	// Where the build runs (the Vite root, else the current directory). `root` only says where craftercms-plugin.yaml is
 	// searched from; the installed @craftercms/studio-ui is looked up from here (see createBuildInfo).
 	let buildDir;
@@ -242,7 +254,7 @@ export default function studioPlugin(options = {}) {
 			return true;
 		}
 		const why = complete
-			? `${importer ? relative(root ?? process.cwd(), importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
+			? `${importer ? projectRelative(root, importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
 			: `the names imported from it cannot be told (a namespace used as a value, a dynamic import or "export *")`;
 		warnOnce(
 			context,
@@ -314,13 +326,13 @@ export default function studioPlugin(options = {}) {
 		if (result !== 'different') return;
 		warnOnce(
 			context,
-			`${relative(root ?? process.cwd(), entryId)} exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export; export one descriptor, or the same object under both names.`
+			`${projectRelative(root, entryId)} exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export; export one descriptor, or the same object under both names.`
 		);
 	}
 
 	async function checkWidgetIds(context, entryId, exportName) {
 		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id), exportName);
-		const name = relative(root ?? process.cwd(), entryId);
+		const name = projectRelative(root, entryId);
 		const cannotCheck = (what) =>
 			warnOnce(
 				context,
@@ -410,8 +422,16 @@ export default function studioPlugin(options = {}) {
 		// Rollup build defines it with its own replace plugin (README).
 		config(userConfig, env) {
 			const define = userConfig.define ?? {};
-			if ('process.env.NODE_ENV' in define || 'process.env' in define) return;
+			const patch = {};
+			if (userConfig.root) {
+				const canon = canonicalPath(userConfig.root);
+				if (canon !== userConfig.root) patch.root = canon;
+			}
+			if ('process.env.NODE_ENV' in define || 'process.env' in define) {
+				return Object.keys(patch).length ? patch : undefined;
+			}
 			return {
+				...patch,
 				define: {
 					'process.env.NODE_ENV': JSON.stringify(
 						process.env.NODE_ENV ?? (env.command === 'build' ? 'production' : 'development')
@@ -421,8 +441,8 @@ export default function studioPlugin(options = {}) {
 		},
 		// Vite only: the directory the build is for, where the search for craftercms-plugin.yaml starts.
 		configResolved(config) {
-			root ??= config.root;
-			buildDir = config.root;
+			root = canonicalPath(root ?? config.root);
+			buildDir = canonicalPath(config.root);
 		},
 		// Rollup prints "Module level directives cause errors when bundled, "use client" ... was ignored" for every
 		// `@mui/icons-material` module the plugin bundles (they start with 'use client', a hint for React Server
