@@ -19,7 +19,7 @@ import Link from '@mui/material/Link';
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
-import { localizationDocsUrl } from '../../../FormsEngine/controls/LocaleSelector';
+import { localizationDocsUrl } from '../../../FormsEngine/lib/formConsts';
 
 export const localeSelectorDescriptor: DescriptorContentType = {
 	id: 'locale-selector',

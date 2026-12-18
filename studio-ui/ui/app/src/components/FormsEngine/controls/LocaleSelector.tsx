@@ -30,13 +30,11 @@ import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import { FormattedMessage } from 'react-intl';
 import { isFieldReadOnly } from '../lib/formUtils';
+import { localizationDocsUrl } from '../lib/formConsts';
 import { fieldDescribedById, useFieldControlA11y } from '../lib/fieldA11y';
 import { Subscription } from 'rxjs';
 
 export type LocaleSelectorProps = ControlProps<string>;
-
-export const localizationDocsUrl =
-	'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration';
 
 export function LocaleSelector(props: LocaleSelectorProps) {
 	const { field, value, setValue, autoFocus, readonly: formReadonly, inputId, labelId } = props;
