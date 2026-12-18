@@ -542,6 +542,25 @@ Exception.message
         """)
 	}
 
+	/**
+	 * An explicit call on the WritableClosure returned by asWritable() is a call on that object,
+	 * not an implicit-this call inside a closure body.
+	 */
+	void testExplicitCallOnWritableClosure() {
+		assertIntercept([
+			'Script1$_run_closure1.asWritable()',
+			'Closure$WritableClosure.hashCode()',
+			'Script1$_run_closure1.hashCode()',
+			'Integer.compareTo(Integer)',
+			'Closure$WritableClosure.getOwner()',
+			'Script1$_run_closure1.is(Script1$_run_closure1)'
+		], [true, true], """
+            def c = { -> }
+            def w = c.asWritable()
+            [w.hashCode() == c.hashCode(), w.getOwner().is(c)]
+        """)
+	}
+
 	// Groovy doesn't allow this?
 //    void testLocalClass() {
 //        assertIntercept(

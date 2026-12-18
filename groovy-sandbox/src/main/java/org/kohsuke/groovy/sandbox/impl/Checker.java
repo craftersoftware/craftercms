@@ -68,10 +68,10 @@ public class Checker {
 			return r;
 		} else {
 			boolean implicitClosureCall = false;
-			if (isImplicitClosureReceiver(_receiver)) {
+			if (_receiver instanceof ImplicitClosureReceiver) {
 				// implicit-this call inside a closure body
 				implicitClosureCall = true;
-				_receiver = ((Closure) _receiver).getOwner();
+				_receiver = ((ImplicitClosureReceiver) _receiver).getClosure();
 			}
 			final boolean implicitClosure = implicitClosureCall;
 			// the first try
@@ -194,19 +194,6 @@ public class Checker {
 				}
 			}.call(_receiver, _method, _args);
 		}
-	}
-
-	/**
-	 * Whether the receiver is the marker passed by {@link SandboxTransformer} for an implicit-this
-	 * method call inside a closure body: {@code asWritable().getOwner().asWritable()}, a WritableClosure
-	 * whose owner is the closure.
-	 */
-	private static boolean isImplicitClosureReceiver(Object receiver) {
-		if (receiver instanceof Closure && receiver.getClass().getName().equals("groovy.lang.Closure$WritableClosure")) {
-			Object owner = ((Closure) receiver).getOwner();
-			return owner instanceof Closure;
-		}
-		return false;
 	}
 
 	/**
