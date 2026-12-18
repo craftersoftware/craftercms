@@ -100,15 +100,7 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 						createDatabaseTables(conn, statement);
 					}
 
-					// Check for admin empty password
-					try (ResultSet rs3 = statement.executeQuery(
-						DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
-						if (rs3.next()) {
-							if (rs3.getInt(1) > 0) {
-								setRandomAdminPassword(conn, statement);
-							}
-						}
-					}
+					ensureAdminPasswordSet(conn, statement);
 
 					setMaxRecursion(statement);
 
@@ -157,6 +149,30 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 			integrityValidator.store(conn);
 		} catch (Exception e) {
 			logger.error("Failed to run the DB create script '{}'", createDbScriptPath, e);
+		}
+	}
+
+	/**
+	 * The seeded admin account has no password, and an empty stored password matches an empty login password,
+	 * so startup must not continue until the admin account has a generated password.
+	 */
+	private void ensureAdminPasswordSet(Connection conn, Statement statement) {
+		try {
+			if (isAdminPasswordEmpty(statement)) {
+				setRandomAdminPassword(conn, statement);
+			}
+			if (isAdminPasswordEmpty(statement)) {
+				throw new IllegalStateException("The admin account password is still empty after initialization");
+			}
+		} catch (SQLException e) {
+			throw new IllegalStateException("Failed to set a password for the admin account", e);
+		}
+	}
+
+	private boolean isAdminPasswordEmpty(Statement statement) throws SQLException {
+		try (ResultSet rs = statement.executeQuery(
+			DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
+			return rs.next() && rs.getInt(1) > 0;
 		}
 	}
 
