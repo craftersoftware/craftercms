@@ -37,8 +37,7 @@ export const localeSelectorDescriptor: DescriptorContentType = {
 						href: localizationDocsUrl,
 						underline: 'hover',
 						target: '_blank',
-						rel: 'noopener noreferrer',
-						onClick: (event: { stopPropagation(): void }) => event.stopPropagation()
+						rel: 'noopener noreferrer'
 					},
 					chunks
 				)

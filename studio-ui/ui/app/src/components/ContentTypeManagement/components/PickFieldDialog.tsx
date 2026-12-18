@@ -409,7 +409,7 @@ export function SelectField(props: {
 			<ListItemIcon>
 				{configLookup?.[field.id]?.icon?.id ? <SystemIcon icon={configLookup[field.id].icon} /> : <ComponentIcon />}
 			</ListItemIcon>
-			<ListItemText primary={field.name} secondary={field.description} />
+			<ListItemText primary={field.name} secondary={reactNodeToText(field.description)} />
 		</ListItemButton>
 	);
 
