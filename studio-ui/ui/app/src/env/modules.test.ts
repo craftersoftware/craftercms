@@ -226,6 +226,10 @@ describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', 
 			studioUI.components.BrowseExternalAssetDialog
 		);
 		assert.equal(get(specifierOf('components/FormsEngine')).FormsEngine, studioUI.components.FormsEngine);
+		assert.equal(
+			get(specifierOf('components/FormsEngine/FormsEngineDialog')).FormsEngineDialog,
+			studioUI.components.FormsEngineDialog
+		);
 		assert.equal(modules.has(specifierOf('components/BrowseExternalAssetDialog')), false);
 	});
 
