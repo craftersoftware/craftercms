@@ -408,23 +408,25 @@ function FieldSwapper(props: FieldFormViewProps): React.JSX.Element {
 					secondary={
 						<>
 							{controlDescriptor.description || controlDescriptor.id}
-							<br />
 							{controlDescriptor.metadata?.docsUrl && (
-								<FormattedMessage
-									defaultMessage="See the <a>documentation</a> for details."
-									values={{
-										a: (msg) => (
-											<Link
-												href={controlDescriptor.metadata.docsUrl}
-												underline="hover"
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												{msg}
-											</Link>
-										)
-									}}
-								/>
+								<>
+									<br />
+									<FormattedMessage
+										defaultMessage="See the <a>documentation</a> for details."
+										values={{
+											a: (msg) => (
+												<Link
+													href={controlDescriptor.metadata.docsUrl}
+													underline="hover"
+													target="_blank"
+													rel="noopener noreferrer"
+												>
+													{msg}
+												</Link>
+											)
+										}}
+									/>
+								</>
 							)}
 						</>
 					}
