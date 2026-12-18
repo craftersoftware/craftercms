@@ -15,6 +15,7 @@
  */
 
 import { createElement, type ReactNode } from 'react';
+import Link from '@mui/material/Link';
 import { createVirtualSection, DescriptorContentType } from '../../utils';
 import { defineMessage } from 'react-intl';
 import { commonFieldPropertiesDescriptors } from './commonDescriptors';
@@ -31,9 +32,10 @@ export const localeSelectorDescriptor: DescriptorContentType = {
 		{
 			a: (chunks: ReactNode) =>
 				createElement(
-					'a',
+					Link,
 					{
 						href: localizationDocsUrl,
+						underline: 'hover',
 						target: '_blank',
 						rel: 'noopener noreferrer',
 						onClick: (event: { stopPropagation(): void }) => event.stopPropagation()

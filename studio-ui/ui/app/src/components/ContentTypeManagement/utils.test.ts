@@ -19,6 +19,7 @@ import { describe, it, mock } from 'node:test';
 import '../../../test/registerTsLoader.mjs';
 
 const { createElement, isValidElement } = await import('react');
+const { default: Link } = await import('@mui/material/Link');
 const { createIntl } = await import('react-intl');
 const { parseLegacyFormDefinition } = await import('../../services/contentTypes.ts');
 const {
@@ -164,7 +165,7 @@ describe('applyTranslations with descriptor description tuples', () => {
 				return undefined;
 			}
 			if (isValidElement<{ children?: unknown }>(node)) {
-				if (node.type === 'a') return node;
+				if (node.type === Link) return node;
 				return findAnchor(node.props.children);
 			}
 			return undefined;
