@@ -107,6 +107,7 @@ public class XsltTest {
 		addXsltCases(rows, "ui5001Test", ui5001TestData());
 		addXsltCases(rows, "ui5002Test", ui5002TestData());
 		addXsltCases(rows, "ui5003Test", ui5003TestData());
+		addXsltCases(rows, "ui5004Test", ui5004TestData());
 		addXsltCases(rows, "globalPermissions50023Test", globalPermissions50023TestData());
 		addXsltCases(rows, "globalPermissions50025Test", globalPermissions50025TestData());
 		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
@@ -163,7 +164,8 @@ public class XsltTest {
 	private static final String[] CONTENT_TYPE_MANAGEMENT_TEMPLATES = {
 		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.1.xslt",
 		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt",
-		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.3.xslt"
+		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.3.xslt",
+		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.4.xslt"
 	};
 
 	private static final String UI_4500_FIXTURE =
@@ -813,8 +815,47 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/expected.xml"),
 						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_false_middle-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_false_middle-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_last_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_last_key-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/multiline_last_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/multiline_last_key-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-expected.xml"),
+						emptyMap()
 				}
 		};
+	}
+
+	public static Object[][] ui5004TestData() {
+		return new Object[][]{
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.4.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.4/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.4/expected.xml"),
+						emptyMap()
+				}
+		};
+	}
+
+	public void ui5004Test(Resource template, Resource content, Resource expected, Map<String, Object> params) throws IOException, TransformerException {
+		testXsltTemplate(template, content, expected, params);
 	}
 
 	public void ui5003Test(Resource template, Resource content, Resource expected, Map<String, Object> params) throws IOException, TransformerException {
@@ -996,15 +1037,15 @@ public class XsltTest {
 			"4.2.0.3 must use the same 5.0-t entry as 4.5.0.0");
 		assertEquals(templatesFrom(config, "4.2.0.2"), from4x,
 			"earlier 4.x ui.xml versions must reach the single 5.0-t i18n step");
-		assertEquals(finalVersion(config, "4.5.0.0"), "5.0.0.3");
-		assertEquals(finalVersion(config, "4.2.0.3"), "5.0.0.3");
-		assertEquals(finalVersion(config, "4.2.0.2"), "5.0.0.3");
+		assertEquals(finalVersion(config, "4.5.0.0"), "5.0.0.4");
+		assertEquals(finalVersion(config, "4.2.0.3"), "5.0.0.4");
+		assertEquals(finalVersion(config, "4.2.0.2"), "5.0.0.4");
 		assertEquals(templatesFrom(config, "5.0.0.0"), Arrays.asList(CONTENT_TYPE_MANAGEMENT_TEMPLATES),
 			"5.0.0.0 must not run the i18n transform again");
-		assertEquals(finalVersion(config, "5.0.0.0"), "5.0.0.3");
+		assertEquals(finalVersion(config, "5.0.0.0"), "5.0.0.4");
 
-		assertTrue(templatesFrom(config, "5.0.0.3").isEmpty(),
-			"sites already at 5.0.0.3 must not run another ui.xml step");
+		assertTrue(templatesFrom(config, "5.0.0.4").isEmpty(),
+			"sites already at 5.0.0.4 must not run another ui.xml step");
 	}
 
 	/**
@@ -1126,7 +1167,7 @@ public class XsltTest {
 	}
 
 	/**
-	 * New sites already ship the catalog at ui.xml 5.0.0.3. The sample has the same catalog and is not
+	 * New sites already ship the catalog at ui.xml 5.0.0.4. The sample has the same catalog and is not
 	 * a versioned site file.
 	 */
 	public void shippedUiContainsContentTypeManagementCatalog() throws Exception {
@@ -1147,7 +1188,7 @@ public class XsltTest {
 		};
 		for (String path : blueprints) {
 			Document document = parseXml(path);
-			assertEquals(version(path), "5.0.0.3", path);
+			assertEquals(version(path), "5.0.0.4", path);
 			assertEquals(catalogIds(topLevelContentTypeManagement(document), "control"), controls, path);
 			assertEquals(catalogIds(topLevelContentTypeManagement(document), "dataSource"), dataSources, path);
 			assertEquals(childElements(toolWidget(document, "craftercms.components.ContentTypeManagement")).size(), 0,
@@ -1316,7 +1357,7 @@ public class XsltTest {
 			.checkForSimilar()
 			.build();
 		assertEquals(IterableUtils.size(diff.getDifferences()), 0,
-			"running the ui.xml 5.0.0.1 through 5.0.0.3 templates again should not change the document");
+			"running the ui.xml 5.0.0.1 through 5.0.0.4 templates again should not change the document");
 	}
 
 	private String readResource(String path) throws IOException {
