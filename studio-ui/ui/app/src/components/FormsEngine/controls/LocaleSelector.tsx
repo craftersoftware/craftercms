@@ -35,7 +35,8 @@ import { Subscription } from 'rxjs';
 
 export type LocaleSelectorProps = ControlProps<string>;
 
-export const localizationDocsUrl = 'https://craftercms.com/docs/current/by-role/developer/common/localization.html';
+export const localizationDocsUrl =
+	'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration';
 
 export function LocaleSelector(props: LocaleSelectorProps) {
 	const { field, value, setValue, autoFocus, readonly: formReadonly, inputId, labelId } = props;
