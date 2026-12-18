@@ -45,7 +45,7 @@
  *   `output.banner`, so the stamp can't live there.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { relative } from 'node:path';
 import { collectImportedNames } from './src/importers.mjs';
 import { contractOf } from './src/contract.mjs';
@@ -77,6 +77,19 @@ const scriptEntry = /^[^\0].*\.[cm]?[jt]sx?(\?.*)?$/;
 const sharedModuleIdOf = (specifier, names) => PREFIX + JSON.stringify([specifier, names]);
 const parseSharedModuleId = (id) => JSON.parse(id.slice(PREFIX.length));
 const identifier = /^[A-Za-z_$][\w$]*$/;
+
+// On macOS /var is a symlink to /private/var, and a workspace can sit behind a symlink anywhere: Rollup and Node resolve
+// module ids to the real path while `root` may stay the symlink path, so `relative()` in a warning would climb out with
+// `../../../../...` instead of naming `src/...`. Comparing real paths keeps the warning's file name relative to the
+// project (#9655). A path that cannot be resolved (a virtual id) is compared as it is.
+const canonicalPath = (path) => {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return path;
+	}
+};
+const projectRelative = (root, id) => relative(canonicalPath(root ?? process.cwd()), canonicalPath(id));
 
 const packageName = (source) => source.split('/', source.startsWith('@') ? 2 : 1).join('/');
 
@@ -242,7 +255,7 @@ export default function studioPlugin(options = {}) {
 			return true;
 		}
 		const why = complete
-			? `${importer ? relative(root ?? process.cwd(), importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
+			? `${importer ? projectRelative(root, importer) : 'the plugin'} also imports ${others.map((name) => `"${name}"`).join(', ')}`
 			: `the names imported from it cannot be told (a namespace used as a value, a dynamic import or "export *")`;
 		warnOnce(
 			context,
@@ -314,13 +327,13 @@ export default function studioPlugin(options = {}) {
 		if (result !== 'different') return;
 		warnOnce(
 			context,
-			`${relative(root ?? process.cwd(), entryId)} exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export; export one descriptor, or the same object under both names.`
+			`${projectRelative(root, entryId)} exports different descriptors as \`plugin\` and as default. Studio loads \`plugin\` and ignores the default export; export one descriptor, or the same object under both names.`
 		);
 	}
 
 	async function checkWidgetIds(context, entryId, exportName) {
 		const result = await findWidgetIds(context, entryId, (id) => transformed.get(id), exportName);
-		const name = relative(root ?? process.cwd(), entryId);
+		const name = projectRelative(root, entryId);
 		const cannotCheck = (what) =>
 			warnOnce(
 				context,
