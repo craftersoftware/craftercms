@@ -28,6 +28,7 @@ import type { ContentTypeField } from '../../../models/ContentType';
 const React = await import('react');
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
+const { renderToStaticMarkup } = await import('react-dom/server');
 const { RawIntlProvider, createIntl } = await import('react-intl');
 const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
@@ -130,8 +131,7 @@ afterEach(async () => {
 	}
 });
 
-async function render(options?: { localeCodes?: string[]; defaultLocaleCode?: string; defer?: boolean }) {
-	const flush = installLocaleResponse(options);
+function buildTree() {
 	const validationAtom = atom({ isValid: true, messages: [] });
 	const stable = {
 		atoms: {
@@ -149,50 +149,53 @@ async function render(options?: { localeCodes?: string[]; defaultLocaleCode?: st
 		formControllerState: null,
 		getItem: () => null
 	};
-	const host = document.createElement('div');
-	document.body.appendChild(host);
-	const root = createRoot(host);
-	await act(async () => {
-		root.render(
+	return React.createElement(
+		Provider,
+		{ store: redux },
+		React.createElement(
+			RawIntlProvider,
+			{ value: intl },
 			React.createElement(
-				Provider,
-				{ store: redux },
+				JotaiProvider,
+				{ store: createStore() },
 				React.createElement(
-					RawIntlProvider,
-					{ value: intl },
+					StableGlobalContext.Provider,
+					{ value: { formsStackData: [], api: {} } },
 					React.createElement(
-						JotaiProvider,
-						{ store: createStore() },
+						StableFormContext.Provider,
+						{ value: stable },
 						React.createElement(
-							StableGlobalContext.Provider,
-							{ value: { formsStackData: [], api: {} } },
+							ItemMetaContext.Provider,
+							{ value: itemMeta },
 							React.createElement(
-								StableFormContext.Provider,
-								{ value: stable },
-								React.createElement(
-									ItemMetaContext.Provider,
-									{ value: itemMeta },
-									React.createElement(
-										FormsEngineFormContextApi.Provider,
-										{ value: { rollbackField() {} } },
-										React.createElement(LocaleSelector, {
-											field,
-											value: 'en',
-											setValue() {},
-											contentType,
-											readonly: false,
-											autoFocus: false,
-											inputId: 'locale_s-input',
-											labelId: 'locale_s-label'
-										})
-									)
-								)
+								FormsEngineFormContextApi.Provider,
+								{ value: { rollbackField() {} } },
+								React.createElement(LocaleSelector, {
+									field,
+									value: 'en',
+									setValue() {},
+									contentType,
+									readonly: false,
+									autoFocus: false,
+									inputId: 'locale_s-input',
+									labelId: 'locale_s-label'
+								})
 							)
 						)
 					)
 				)
 			)
-		);
+		)
+	);
+}
+
+async function render(options?: { localeCodes?: string[]; defaultLocaleCode?: string; defer?: boolean }) {
+	const flush = installLocaleResponse(options);
+	const host = document.createElement('div');
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	await act(async () => {
+		root.render(buildTree());
 		await new Promise((resolve) => setTimeout(resolve, 30));
 	});
 	mounted.push({ unmount: () => root.unmount(), host });
@@ -216,6 +219,15 @@ describe('forms engine locale selector names', () => {
 	});
 
 	it('shows the skeleton while fetching and renders the info alert with docs link when no locales are configured', async () => {
+		// Assert the first render before useEffect runs so an initial isFetching=false flash is caught.
+		const initialMarkup = renderToStaticMarkup(buildTree());
+		assert.doesNotMatch(
+			initialMarkup,
+			/role="alert"/,
+			'must not flash the unconfigured-locales alert before effects run'
+		);
+		assert.match(initialMarkup, /MuiSkeleton-root/, 'skeleton should render on the initial commit');
+
 		const { host, flush } = await render({ localeCodes: [], defaultLocaleCode: '', defer: true });
 
 		assert.equal(
