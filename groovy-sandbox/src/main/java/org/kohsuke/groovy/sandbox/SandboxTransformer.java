@@ -478,7 +478,7 @@ public class SandboxTransformer extends CompilationCustomizer {
 
 				Expression objExp;
 				if (call.isImplicitThis() && visitingClosureBody && !isLocalVariableExpression(call.getObjectExpression()))
-					objExp = CLOSURE_THIS;
+					objExp = CLOSURE_THIS_CALL;
 				else
 					objExp = transform(call.getObjectExpression());
 
@@ -923,11 +923,13 @@ public class SandboxTransformer extends CompilationCustomizer {
 	 * Currently a hacky "asWritable().getOwner()"
 	 */
 	static final Expression CLOSURE_THIS;
+	static final Expression CLOSURE_THIS_CALL;
 
 	static {
 		MethodCallExpression aw = new MethodCallExpression(new VariableExpression("this"), "asWritable", EMPTY_ARGUMENTS);
 		aw.setImplicitThis(true);
 
 		CLOSURE_THIS = new MethodCallExpression(aw, "getOwner", EMPTY_ARGUMENTS);
+		CLOSURE_THIS_CALL = new MethodCallExpression(CLOSURE_THIS, "asWritable", EMPTY_ARGUMENTS);
 	}
 }

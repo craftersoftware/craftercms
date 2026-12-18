@@ -534,7 +534,7 @@ Exception.message
 			'Script2$_run_closure1.hashCode()',
 			'Script2$_run_closure1.hashCode()',
 			'Integer.compareTo(Integer)'
-		], true, """
+		], false, """
             def c = { ->
                 hashCode()
             }

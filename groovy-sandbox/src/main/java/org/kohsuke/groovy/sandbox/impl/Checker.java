@@ -67,6 +67,13 @@ public class Checker {
 			}
 			return r;
 		} else {
+			boolean implicitClosureCall = false;
+			if (isImplicitClosureReceiver(_receiver)) {
+				// implicit-this call inside a closure body
+				implicitClosureCall = true;
+				_receiver = ((Closure) _receiver).getOwner();
+			}
+			final boolean implicitClosure = implicitClosureCall;
 			// the first try
 			// but this fails to properly intercept 5.class.forName('java.lang.String')
 //            def m = receiver.&"${method}";
@@ -175,11 +182,31 @@ public class Checker {
 				public Object call(Object receiver, String method, Object... args) throws Throwable {
 					if (chain.hasNext())
 						return chain.next().onMethodCall(this, receiver, method, args);
-					else
+					else if (implicitClosure && receiver instanceof Closure) {
+						// Dispatch as Groovy does for a call made inside the closure body (sender = enclosing class)
+						Class<?> sender = receiver.getClass();
+						do {
+							sender = sender.getEnclosingClass();
+						} while (sender != null && Closure.class.isAssignableFrom(sender));
+						return InvokerHelper.getMetaClass(receiver).invokeMethod(sender, receiver, method, args, false, true);
+					} else
 						return fakeCallSite(method).call(receiver, args);
 				}
 			}.call(_receiver, _method, _args);
 		}
+	}
+
+	/**
+	 * Whether the receiver is the marker passed by {@link SandboxTransformer} for an implicit-this
+	 * method call inside a closure body: {@code asWritable().getOwner().asWritable()}, a WritableClosure
+	 * whose owner is the closure.
+	 */
+	private static boolean isImplicitClosureReceiver(Object receiver) {
+		if (receiver instanceof Closure && receiver.getClass().getName().equals("groovy.lang.Closure$WritableClosure")) {
+			Object owner = ((Closure) receiver).getOwner();
+			return owner instanceof Closure;
+		}
+		return false;
 	}
 
 	/**
@@ -236,7 +263,7 @@ public class Checker {
 				} else {
 					try {
 						MetaClass mc = InvokerHelper.getMetaClass(s.receiver.getClass());
-						return mc.invokeMethod(s.receiver.getClass(), s.receiver, method, args, true, true);
+						return mc.invokeMethod(s.senderType, s.receiver, method, args, true, true);
 					} catch (GroovyRuntimeException gre) {
 						throw ScriptBytecodeAdapter.unwrap(gre);
 					}
