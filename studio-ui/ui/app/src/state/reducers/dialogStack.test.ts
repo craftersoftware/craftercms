@@ -191,7 +191,10 @@ describe('dialogStack reducer', () => {
 
 		let legacyThenDirect = reducer(undefined, { type: '@@INIT' });
 		legacyThenDirect = reducer(legacyThenDirect, legacy('legacy-editor'));
-		legacyThenDirect = reducer(legacyThenDirect, updateDialogState({ id: 'legacy-editor', props: { isMinimized: true } }));
+		legacyThenDirect = reducer(
+			legacyThenDirect,
+			updateDialogState({ id: 'legacy-editor', props: { isMinimized: true } })
+		);
 		legacyThenDirect = reducer(legacyThenDirect, direct('direct-editor'));
 		assert.deepEqual(legacyThenDirect.ids, ['legacy-editor']);
 		assert.equal((legacyThenDirect.byId['legacy-editor'].props as { open?: boolean }).open, true);
@@ -199,7 +202,10 @@ describe('dialogStack reducer', () => {
 
 		let directThenLegacy = reducer(undefined, { type: '@@INIT' });
 		directThenLegacy = reducer(directThenLegacy, direct('direct-editor'));
-		directThenLegacy = reducer(directThenLegacy, updateDialogState({ id: 'direct-editor', props: { isMinimized: true } }));
+		directThenLegacy = reducer(
+			directThenLegacy,
+			updateDialogState({ id: 'direct-editor', props: { isMinimized: true } })
+		);
 		directThenLegacy = reducer(directThenLegacy, legacy('legacy-editor'));
 		assert.deepEqual(directThenLegacy.ids, ['direct-editor']);
 		assert.equal((directThenLegacy.byId['direct-editor'].props as { open?: boolean }).open, true);
