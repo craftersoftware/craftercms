@@ -839,6 +839,18 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-expected.xml"),
 						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_true_middle-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_true_middle-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_only_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_only_key-expected.xml"),
+						emptyMap()
 				}
 		};
 	}
