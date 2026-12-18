@@ -1801,5 +1801,6 @@
 	"fR05cC": "No tienes permiso para renombrar o mover este elemento a \"{path}\".",
 	"nGvC9U": "Elemento no válido",
 	"Qv97pC": "Elemento no válido{br}{details}",
-	"OsWYhz": "No hay locales configurados para este proyecto. Consulte la <a>documentación de localización</a> para obtener más información."
+	"OsWYhz": "No hay locales configurados para este proyecto. Consulte la <a>documentación de localización</a> para obtener más información.",
+	"H4s9CS": "Requiere que los locales estén configurados para el proyecto. Consulte la <a>documentación de localización</a> para obtener más información."
 }
