@@ -41,7 +41,6 @@ import transcodedVideoPickerDescriptor from './transcodedVideoPicker';
 import uuidDescriptor from './uuid';
 import videoPickerDescriptor from './videoPicker';
 import colorPickerDescriptor from './colorPicker';
-import { defineMessage } from 'react-intl';
 import expiredDateDescriptor from './expiredDate';
 
 export const controlDescriptors: Record<BuiltInControlType, DescriptorContentType> = {
