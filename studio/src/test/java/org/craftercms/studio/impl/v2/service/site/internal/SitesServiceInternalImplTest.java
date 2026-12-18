@@ -705,6 +705,11 @@ public class SitesServiceInternalImplTest {
 		when(itemTargetDao.targetExists(0L, "staging")).thenReturn(false);
 		when(siteDAO.setStagingEnabled(SITE_ID)).thenReturn(1);
 		when(deployer.createStagingTarget(SITE_ID)).thenReturn(true);
+		// The stored flag survives the failed attempt, so the retry starts from what that attempt left
+		doAnswer(invocation -> {
+			site.setStagingBlobsCopied(invocation.getArgument(1));
+			return null;
+		}).when(siteDAO).setStagingBlobsCopied(eq(SITE_ID), anyBoolean());
 
 		AtomicReference<String> liveCommit = new AtomicReference<>("commit-a");
 		AtomicReference<String> stagingCommit = new AtomicReference<>();
@@ -743,9 +748,9 @@ public class SitesServiceInternalImplTest {
 
 		assertThrows(ServiceLayerException.class, () -> sitesServiceInternal.enableStaging(SITE_ID));
 		assertEquals("commit-a", stagingCommit.get());
+		assertFalse(site.isStagingBlobsCopied());
 
 		liveCommit.set("commit-b");
-		site.setStagingBlobsCopied(false);
 		sitesServiceInternal.enableStaging(SITE_ID);
 
 		assertEquals("commit-b", stagingCommit.get());
