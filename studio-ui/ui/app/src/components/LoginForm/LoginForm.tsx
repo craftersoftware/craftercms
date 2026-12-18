@@ -146,6 +146,9 @@ export function LogInForm(props: LogInFormProps) {
 				fullWidth
 				type="submit"
 				disabled={isFetching}
+				// Keyboard focus starts MUI's persistent ripple in the label colour at 30% over the fill,
+				// which drops Log In text under 4.5:1. The theme focus ring is the indicator.
+				disableFocusRipple
 				className={classes?.submit}
 				sx={[onRecover && { marginBottom: (theme) => theme.spacing(1.5) }]}
 			>
