@@ -14,6 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * RenameItemView renders TextFieldWithMax (with maxlength and character counter) only when
+ * maxLength is passed, and falls back to plain TextField when omitted so callers without a
+ * limit (e.g. RenameAssetDialog) do not inherit submissionCommentMaxLength.
+ */
+
 import '../../../test/stringListDomSetup.mjs';
 import '../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
