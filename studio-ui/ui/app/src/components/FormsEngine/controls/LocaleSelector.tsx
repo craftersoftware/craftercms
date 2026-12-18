@@ -39,7 +39,7 @@ export const localizationDocsUrl = 'https://craftercms.com/docs/current/by-role/
 
 export function LocaleSelector(props: LocaleSelectorProps) {
 	const { field, value, setValue, autoFocus, readonly: formReadonly, inputId, labelId } = props;
-	const [isFetching, setIsFetching] = useState(false);
+	const [isFetching, setIsFetching] = useState(true);
 	const [localeData, setLocaleData] = useState<{
 		localeCodes: {
 			code: string;
