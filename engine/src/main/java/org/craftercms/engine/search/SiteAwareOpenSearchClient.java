@@ -36,7 +36,6 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyList;
-import static java.util.stream.Collectors.toMap;
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 import static org.apache.commons.collections4.list.SetUniqueList.setUniqueList;
 import static org.craftercms.commons.locale.LocaleUtils.appendLocale;
@@ -143,8 +142,11 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 
 		// Generate the default alias for the current site
 		String aliasName = String.format(indexIdFormat, siteContext.getSiteName());
-		// Get the requested indices
-		List<String> currentIndices = updates.getIndex();
+		List<String> requestedIndices = updates.getIndex();
+		if (isNotEmpty(requestedIndices)) {
+			// Requested names can't be scoped to the site: "{site}_{name}" can be another site's index
+			logger.debug("Ignoring requested indices {} for site '{}'", requestedIndices, siteContext.getSiteName());
+		}
 
 		// list of aliases to query
 		var aliases = new LinkedList<String>();
@@ -160,21 +162,6 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		aliases.add(aliasName);
 
 		List<Map<String, Double>> boosting = new LinkedList<>();
-
-		if (isNotEmpty(currentIndices)) {
-			// Add the site name prefix for all indices
-			currentIndices.stream().map(index -> addPrefix(siteContext, index)).forEach(aliases::add);
-
-			// Add the site name prefix for the boosting if needed
-			List<Map<String, Double>> existingBoosting = request.indicesBoost();
-			if (isNotEmpty(existingBoosting)) {
-				existingBoosting.stream()
-					.map(boost -> boost.entrySet().stream()
-						.collect(toMap(entry -> addPrefix(siteContext, entry.getKey()),
-							Map.Entry::getValue)))
-					.forEach(boosting::add);
-			}
-		}
 
 		logger.debug("Executing query for aliases: {}", aliases);
 
