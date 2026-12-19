@@ -22,6 +22,9 @@ import org.craftercms.commons.rest.ManagementTokenResolver;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Set;
 
 /**
  * Shared checks for the Crafter management token.
@@ -29,6 +32,14 @@ import java.security.MessageDigest;
 public final class ManagementTokenUtils {
 
 	public static final String INVALID_MANAGEMENT_TOKEN_MESSAGE = "Management authorization failed, invalid token.";
+
+	/**
+	 * SHA-256 digests of the management token defaults shipped in the bundle scripts and configuration files.
+	 * Those values are public, so a configured token equal to one of them never authorizes a request.
+	 */
+	private static final Set<String> SHIPPED_DEFAULT_TOKEN_DIGESTS = Set.of(
+		"aac3d0db77f023d2feed63ccd8adad57fa44dcd7d1fee4a690e0f257d1bf2ef2",
+		"a9240b40a885e680a1d32481a5eb9ac6b185fe4bd4d81c6c609e13944670626d");
 
 	private ManagementTokenUtils() {
 	}
@@ -63,19 +74,43 @@ public final class ManagementTokenUtils {
 
 	/**
 	 * Compares a supplied token with the configured token using UTF-8 bytes.
-	 * A missing token does not match.
+	 * A missing token does not match, and nothing matches a configured token that is not usable
+	 * (see {@link #isUsableConfiguredToken(String)}).
 	 *
 	 * @param token           the supplied token
 	 * @param configuredToken the expected token
-	 * @return true when both values are present and their UTF-8 bytes are equal
+	 * @return true when both values are present, the configured token is usable and their UTF-8 bytes are equal
 	 */
 	public static boolean matches(String token, String configuredToken) {
-		if (token == null || configuredToken == null) {
+		if (token == null || !isUsableConfiguredToken(configuredToken)) {
 			return false;
 		}
 		return MessageDigest.isEqual(
 			token.getBytes(StandardCharsets.UTF_8),
 			configuredToken.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * Indicates if {@code configuredToken} may authorize management requests: it must not be blank and must not be
+	 * one of the defaults shipped with CrafterCMS.
+	 *
+	 * @param configuredToken the configured token
+	 * @return true if the configured token can be used to authorize requests
+	 */
+	public static boolean isUsableConfiguredToken(String configuredToken) {
+		if (configuredToken == null || configuredToken.isBlank()) {
+			return false;
+		}
+		return !SHIPPED_DEFAULT_TOKEN_DIGESTS.contains(sha256(configuredToken.trim()));
+	}
+
+	private static String sha256(String value) {
+		try {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is not available", e);
+		}
 	}
 
 }
