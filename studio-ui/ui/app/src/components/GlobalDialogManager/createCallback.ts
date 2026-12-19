@@ -18,6 +18,11 @@ import StandardAction from '../../models/StandardAction';
 import { Dispatch } from 'redux';
 import { isPlainObject } from '../../utils/object';
 
+/**
+ * @deprecated Legacy bridge for turning Redux-serializable `StandardAction` props into
+ * callback functions (used by legacy `show*Dialog` shims and `ItemMegaMenu` state).
+ * New dialogs and callers should use `pushDialog` / `utils/dialogs` with direct callbacks instead.
+ */
 // @formatter:off
 export function createCallback(action: StandardAction, dispatch: Dispatch): (output?: unknown) => void {
 	// prettier-ignore
