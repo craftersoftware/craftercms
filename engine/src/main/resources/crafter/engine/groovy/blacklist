@@ -116,6 +116,44 @@ staticMethod org.codehaus.groovy.runtime.ResourceGroovyMethods withReader java.n
 # NIO file operations must start with a Path:
 staticMethod java.nio.file.Paths get java.lang.String java.lang.String[]
 staticMethod java.nio.file.Paths get java.net.URI
+staticMethod java.nio.file.Path of java.lang.String java.lang.String[]
+staticMethod java.nio.file.Path of java.net.URI
+method java.nio.file.Path toFile
+
+# Every member of these types (and their subtypes) is rejected.
+# Direct file system access:
+class java.nio.file.Files
+class java.nio.file.FileSystems
+class java.nio.file.FileSystem
+class java.nio.file.spi.FileSystemProvider
+class java.nio.channels.FileChannel
+class java.nio.channels.AsynchronousFileChannel
+
+# Method handles invoke their target outside of the sandbox:
+class java.lang.invoke.MethodHandles
+class java.lang.invoke.MethodHandles$Lookup
+class java.lang.invoke.MethodHandle
+class java.lang.invoke.MethodHandleProxies
+class java.lang.invoke.VarHandle
+
+# Process execution:
+class java.lang.Runtime
+class java.lang.ProcessBuilder
+
+# Raw network access:
+class java.net.Socket
+class java.net.ServerSocket
+class java.net.DatagramSocket
+class javax.net.SocketFactory
+class javax.net.ServerSocketFactory
+class java.nio.channels.SocketChannel
+class java.nio.channels.ServerSocketChannel
+class java.nio.channels.DatagramChannel
+class java.nio.channels.AsynchronousSocketChannel
+class java.nio.channels.AsynchronousServerSocketChannel
+class java.nio.channels.spi.SelectorProvider
+class java.net.http.HttpClient
+class java.net.http.HttpClient$Builder
 
 # More process execution, Groovy-style:
 staticMethod org.codehaus.groovy.runtime.DefaultGroovyMethods execute java.lang.String
