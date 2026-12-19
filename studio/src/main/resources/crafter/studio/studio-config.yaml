@@ -447,10 +447,10 @@ studio.security.token.validIssuers: Crafter Studio
 studio.security.token.audience: ''
 # Time in minutes for the expiration of the access tokens
 studio.security.token.timeout: 5
-# Password for signing the access tokens (needs to be equal or greater than 512 bits in length)
-studio.security.token.password.sign: E1oEGMMEaxvUQJTFePPyniOLNxVLHuoPHGaedqMe1tQqXa28u3MvRTBgTZfRqIzM
-# Password for encrypting the access tokens
-studio.security.token.password.encrypt: fEo7tQCXX1RYHE2ODOtjtBzmL0zzonSI
+# Password for signing the access tokens (needs to be equal or greater than 512 bits in length, required)
+studio.security.token.password.sign: ''
+# Password for encrypting the access tokens (required)
+studio.security.token.password.encrypt: ''
 
 ##############################################################
 ##                   Refresh Token Cookie                   ##

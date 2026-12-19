@@ -173,7 +173,7 @@ export CRAFTER_SSH_CONFIG=${CRAFTER_SSH_CONFIG:="$CRAFTER_DATA_DIR/ssh"}
 # *************************************************************************************
 # ************************* IMPORTANT *************************************************
 # The following variables are used to control the access tokens used for Studio's API,
-# please replace all default values to properly secure your installation
+# the passwords are generated for each installation when they are not set
 # *************************************************************************************
 
 # Issuer for the generated access tokens
@@ -184,10 +184,34 @@ export STUDIO_TOKEN_VALID_ISSUERS=${STUDIO_TOKEN_VALID_ISSUERS:="Crafter Studio"
 export STUDIO_TOKEN_AUDIENCE=${STUDIO_TOKEN_AUDIENCE:=""}
 # Time in minutes for the expiration of the access tokens
 export STUDIO_TOKEN_TIMEOUT=${STUDIO_TOKEN_TIMEOUT:=5}
+# File that keeps the passwords generated for this installation when the variables below are not set.
+# All the Studio nodes of a cluster need the same passwords, set the variables explicitly in that case.
+export STUDIO_TOKEN_KEYS_FILE=${STUDIO_TOKEN_KEYS_FILE:="$CRAFTER_DATA_DIR/studio/access-token-keys"}
+
+# Prints the value of the given variable from STUDIO_TOKEN_KEYS_FILE, generating and storing a random one first if needed
+studioTokenPassword() {
+  local name="$1" length="$2" value=""
+  if [ -f "$STUDIO_TOKEN_KEYS_FILE" ]; then
+    value=$(sed -n "s/^$name=//p" "$STUDIO_TOKEN_KEYS_FILE" | head -n 1)
+  fi
+  if [ -z "$value" ]; then
+    value=$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c "$length")
+    mkdir -p "$(dirname "$STUDIO_TOKEN_KEYS_FILE")" && \
+      (umask 077 && echo "$name=$value" >> "$STUDIO_TOKEN_KEYS_FILE")
+  fi
+  echo "$value"
+}
+
 # Password for signing the access tokens (needs to be equal or greater than 512 bits in length)
-export STUDIO_TOKEN_SIGN_PASSWORD=${STUDIO_TOKEN_SIGN_PASSWORD:="E1oEGMMEaxvUQJTFePPyniOLNxVLHuoPHGaedqMe1tQqXa28u3MvRTBgTZfRqIzM"}
+if [ -z "$STUDIO_TOKEN_SIGN_PASSWORD" ]; then
+  STUDIO_TOKEN_SIGN_PASSWORD=$(studioTokenPassword STUDIO_TOKEN_SIGN_PASSWORD 64)
+fi
+export STUDIO_TOKEN_SIGN_PASSWORD
 # Password for encrypting the access tokens
-export STUDIO_TOKEN_ENCRYPT_PASSWORD=${STUDIO_TOKEN_ENCRYPT_PASSWORD:="fEo7tQCXX1RYHE2ODOtjtBzmL0zzonSI"}
+if [ -z "$STUDIO_TOKEN_ENCRYPT_PASSWORD" ]; then
+  STUDIO_TOKEN_ENCRYPT_PASSWORD=$(studioTokenPassword STUDIO_TOKEN_ENCRYPT_PASSWORD 32)
+fi
+export STUDIO_TOKEN_ENCRYPT_PASSWORD
 # Name of the cookie to store the refresh token
 export STUDIO_REFRESH_TOKEN_NAME=${STUDIO_REFRESH_TOKEN_NAME:="refresh_token"}
 # Time in seconds for the expiration of the refresh token cookie

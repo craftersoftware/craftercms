@@ -71,6 +71,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.util.stream.Collectors.toList;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.craftercms.commons.http.HttpUtils.getCookieValue;
@@ -107,6 +108,10 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	 * Extending that limit restarts both clocks, so a slightly earlier inactivity limit is not a separate warning.
 	 */
 	private static final long SESSION_LIMITS_TOLERANCE_SECONDS = 60;
+	/**
+	 * HMAC-SHA512 requires a key of at least 512 bits
+	 */
+	private static final int MIN_SIGN_PASSWORD_BYTES = 64;
 
 	/**
 	 * The issuer for generation access tokens
@@ -211,6 +216,13 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 
 	@Override
 	public void afterPropertiesSet() {
+		if (isBlank(signPassword) || signPassword.getBytes(UTF_8).length < MIN_SIGN_PASSWORD_BYTES) {
+			throw new IllegalStateException(format("The access token sign password must be set and at least %d bytes long",
+				MIN_SIGN_PASSWORD_BYTES));
+		}
+		if (isBlank(encryptPassword)) {
+			throw new IllegalStateException("The access token encrypt password must be set");
+		}
 		userActivity = CacheBuilder.from(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).build();
 		jwtSignKey = new HmacKey(signPassword.getBytes(UTF_8));
 		jwtEncryptKey = new PbkdfKey(encryptPassword);
