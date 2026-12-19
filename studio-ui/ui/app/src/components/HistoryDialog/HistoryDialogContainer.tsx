@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useDispatch } from 'react-redux';
 import { useActiveSiteId } from '../../hooks/useActiveSiteId';
@@ -22,29 +22,18 @@ import { useSpreadState } from '../../hooks/useSpreadState';
 import { HistoryDialogContainerProps, Menu, menuInitialState, menuOptions } from './utils';
 import { ItemHistoryEntry } from '../../models/Version';
 import ContextMenu, { ContextMenuOption } from '../ContextMenu';
-import {
-	fetchContentVersion,
-	historyDialogUpdate,
-	showCompareVersionsDialog,
-	showErrorDialog,
-	showPreviewDialog,
-	showViewVersionDialog
-} from '../../state/actions/dialogs';
+import { showErrorDialog } from '../../state/actions/dialogs';
 import translations from './translations';
 import { batchActions } from '../../state/actions/misc';
 import { fetchContentTypes } from '../../state/actions/preview';
-import { fetchContentByCommitId } from '../../services/content';
-import { getEditorMode, isImage, isPreviewable } from '../PathNavigator/utils';
 import {
-	compareBothVersions,
-	compareToPreviousVersion,
-	fetchItemVersions,
-	revertContent,
-	revertToPreviousVersion,
-	versionsChangeItem,
-	versionsChangeLimit,
-	versionsChangePage
-} from '../../state/actions/versions';
+	fetchContentByCommitId,
+	fetchItemHistory as getContentHistory,
+	revertTo as revertToService
+} from '../../services/content';
+import { fetchHistory as getConfigurationHistory } from '../../services/configuration';
+import { getEditorMode, isImage, isPreviewable } from '../PathNavigator/utils';
+import { revertContentComplete } from '../../state/actions/versions';
 import { asDayMonthDateTime } from '../../utils/datetime';
 import DialogBody from '../DialogBody/DialogBody';
 import SingleItemSelector from '../SingleItemSelector';
@@ -58,34 +47,116 @@ import { LoadingState } from '../LoadingState';
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
-import { contentEvent } from '../../state/actions/system';
+import { contentEvent, itemReverted } from '../../state/actions/system';
 import { getHostToHostBus } from '../../utils/subjects';
 import { filter } from 'rxjs/operators';
-import { getRootPath } from '../../utils/path';
 import { isComparableAsset, isPdfDocument, isVideo } from '../../utils/content';
 import { nanoid } from 'nanoid';
-import { pushConfirmDialog } from '../../utils/system';
-import { popDialog } from '../../state/actions/dialogStack';
+import { createComponentId, pushConfirmDialog } from '../../utils/system';
+import { closeDialog, pushDialog } from '../../state/actions/dialogStack';
 import { checkAndCancelAffectedPackages } from '../ViewPackagesDialog/utils';
+import { useEnhancedDialogContext } from '../EnhancedDialog';
+import { createLookupTable } from '../../utils/object';
+import { ApiResponse, ContentItem } from '../../models';
+import { Subscription } from 'rxjs';
+import EmptyState from '../EmptyState';
+import { extractErrorPayload } from '../../utils/ajax';
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
-	const { versionsBranch, error } = props;
-	const { count, page, limit, current, rootPath, isConfig } = versionsBranch;
-	useFetchContentItems([versionsBranch.item.path]);
-	// TODO: It'd be best for the dialog to directly receive a live item. Must change versions branch to only hold the path.
-	const item = useSelection((state) => state.content.itemsByPath[versionsBranch.item.path]);
+	const {
+		item: initialItem,
+		rootPath: initialRootPath = '/site/website',
+		isConfig = false,
+		environment,
+		module,
+		error: propError
+	} = props;
+	const { updateSubmittingOrHasPendingChanges } = useEnhancedDialogContext();
+	const [selectedItem, setSelectedItem] = useState<ContentItem>(initialItem);
+	const targetPath = selectedItem?.path ?? '';
+	useFetchContentItems(targetPath ? [targetPath] : []);
+	const liveItem = useSelection((state) => (targetPath ? state.content.itemsByPath[targetPath] : null));
+	const item = liveItem ?? selectedItem;
 	const path = item?.path ?? '';
 	const [openSelector, setOpenSelector] = useState(false);
 	const { formatMessage } = useIntl();
 	const dispatch = useDispatch();
 	const site = useActiveSiteId();
-	const timeoutRef = useRef(null);
+	const timeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
+	const fetchSubscriptionRef = useRef<Subscription>(null);
+	const revertSubscriptionRef = useRef<Subscription>(null);
+
+	const [allVersions, setAllVersions] = useState<ItemHistoryEntry[]>(null);
+	const [isFetching, setIsFetching] = useState<boolean>(Boolean(initialItem?.path));
+	const [fetchError, setFetchError] = useState<ApiResponse>(null);
+	const [page, setPage] = useState<number>(0);
+	const [limit, setLimit] = useState<number>(10);
+
+	const byId = useMemo(() => (allVersions ? createLookupTable(allVersions, 'versionNumber') : null), [allVersions]);
+	const count = allVersions?.length ?? 0;
+	const current = allVersions?.length ? allVersions[0].versionNumber : null;
+	const versions = useMemo(
+		() => (allVersions ? allVersions.slice(page * limit, (page + 1) * limit) : null),
+		[allVersions, page, limit]
+	);
+
+	const error = propError ?? fetchError;
 	const isItemPreviewable = isPreviewable(item);
 	// Item may be null for config items in config management.
 	const isDiffSupported = ['page', 'component', 'taxonomy'].includes(item?.systemType) || isComparableAsset(item);
 	const [compareMode, setCompareMode] = useState<boolean>(false);
 	const [selectedCompareVersions, setSelectedCompareVersions] = useState<string[]>([]);
+	// UPDATE_HISTORY_DIALOG replaces `item` on the same instance. Follow a new path here so the
+	// previous item's versions, page, and compare selection are not shown under the new props.
+	const [trackedItemPath, setTrackedItemPath] = useState(initialItem?.path);
+	if (initialItem?.path !== trackedItemPath) {
+		setTrackedItemPath(initialItem?.path);
+		// If the selector already shows this path nothing refetches, so keep its versions.
+		if (initialItem?.path !== selectedItem?.path) {
+			setSelectedItem(initialItem);
+			setAllVersions(null);
+			setPage(0);
+			setSelectedCompareVersions([]);
+			setCompareMode(false);
+			setIsFetching(Boolean(initialItem?.path));
+			setFetchError(null);
+		}
+	}
 	const [menu, setMenu] = useSpreadState<Menu>(menuInitialState);
+
+	const loadVersions = useCallback(() => {
+		// The mount effect calls this, so it must not set state synchronously. Callers that start a
+		// new load set isFetching and clear the previous error; mount is covered by the initial state.
+		if (!targetPath || !site) return;
+		fetchSubscriptionRef.current?.unsubscribe();
+		const service$ = isConfig
+			? getConfigurationHistory(site, targetPath, environment, module)
+			: getContentHistory(site, targetPath);
+		fetchSubscriptionRef.current = service$.subscribe({
+			next: (items) => {
+				setAllVersions(items);
+				setIsFetching(false);
+				setFetchError(null);
+			},
+			error: (error) => {
+				setFetchError(extractErrorPayload(error));
+				setIsFetching(false);
+			}
+		});
+	}, [site, targetPath, isConfig, environment, module]);
+
+	useEffect(() => {
+		loadVersions();
+		return () => {
+			fetchSubscriptionRef.current?.unsubscribe();
+		};
+	}, [loadVersions]);
+
+	useEffect(() => {
+		return () => {
+			clearTimeout(timeoutRef.current);
+		};
+	}, []);
 
 	const handleOpenMenu = useCallback(
 		(anchorEl, version, isCurrent = false, initialCommit) => {
@@ -145,12 +216,22 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		}
 	}, [error, dispatch]);
 
-	const compareVersionDialogWithActions = () => {
+	const openCompareVersionsDialog = (versionsToCompare: [ItemHistoryEntry, ItemHistoryEntry]) => {
 		setCompareMode(false);
 		setSelectedCompareVersions([]);
-		return showCompareVersionsDialog({
-			disableItemSwitching: true
-		});
+		dispatch(
+			batchActions([
+				fetchContentTypes(),
+				pushDialog({
+					component: createComponentId('CompareVersionsDialog'),
+					props: {
+						item,
+						versions: versionsToCompare,
+						disableItemSwitching: true
+					}
+				})
+			])
+		);
 	};
 	const handleViewItem = (version: ItemHistoryEntry) => {
 		const versionPath = Boolean(version.path) && path !== version.path ? version.path : path;
@@ -160,8 +241,12 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 			dispatch(
 				batchActions([
 					fetchContentTypes(),
-					fetchContentVersion({ path: versionPath, versionNumber: version.versionNumber }),
-					showViewVersionDialog({})
+					pushDialog({
+						component: createComponentId('ViewVersionDialog'),
+						props: {
+							version: { ...version, path: versionPath }
+						}
+					})
 				])
 			);
 		} else if (isItemPreviewable) {
@@ -171,14 +256,19 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				const pdf = isPdfDocument(item.mimeType);
 				const isBinary = image || video || pdf;
 				dispatch(
-					showPreviewDialog({
-						type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
-						title: item.label,
-						...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
-						path: item.path,
-						showEdit: current === version.versionNumber,
-						subtitle: `v.${version.versionNumber}`,
-						...(video ? { mimeType: item.mimeType } : {})
+					pushDialog({
+						component: createComponentId('PreviewDialog'),
+						allowMinimize: true,
+						allowFullScreen: true,
+						props: {
+							type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
+							title: item.label,
+							...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
+							path: item.path,
+							showEdit: current === version.versionNumber,
+							subtitle: `v.${version.versionNumber}`,
+							...(video ? { mimeType: item.mimeType } : {})
+						}
 					})
 				);
 			});
@@ -186,29 +276,35 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	};
 
 	const compareBoth = (selected: string[]) => {
-		const selectedADate = new Date(versionsBranch.byId[selected[0]].modifiedDate);
-		const selectedBDate = new Date(versionsBranch.byId[selected[1]].modifiedDate);
+		const versionA = byId[selected[0]];
+		const versionB = byId[selected[1]];
+		const selectedADate = new Date(versionA.modifiedDate);
+		const selectedBDate = new Date(versionB.modifiedDate);
 		// When comparing versions, we want to show what the new version did to the old. For that, we check for the most
 		// recent version and add it first in the list of versions to compare.
-		dispatch(
-			batchActions([
-				fetchContentTypes(),
-				compareBothVersions({
-					versions: selectedADate > selectedBDate ? [selected[0], selected[1]] : [selected[1], selected[0]]
-				}),
-				compareVersionDialogWithActions()
-			])
-		);
+		openCompareVersionsDialog(selectedADate > selectedBDate ? [versionA, versionB] : [versionB, versionA]);
 	};
 
 	const compareToPrevious = (versionNumber: string) => {
-		dispatch(
-			batchActions([
-				fetchContentTypes(),
-				compareToPreviousVersion({ id: versionNumber }),
-				compareVersionDialogWithActions()
-			])
-		);
+		const versionA = byId[versionNumber];
+		const versionB = getPreviousBranch(versionA);
+		if (!versionA || !versionB) return;
+		openCompareVersionsDialog([versionA, versionB]);
+	};
+
+	const executeRevert = (versionNumber: string) => {
+		setIsFetching(true);
+		setFetchError(null);
+		revertSubscriptionRef.current?.unsubscribe();
+		revertSubscriptionRef.current = revertToService(site, path, versionNumber).subscribe({
+			next: () => {
+				dispatch(revertContentComplete({ path }));
+			},
+			error: (error) => {
+				setFetchError(extractErrorPayload(error));
+				setIsFetching(false);
+			}
+		});
 	};
 
 	const confirmAndRevert = (versionTitle: string, onRevert: () => void) => {
@@ -219,9 +315,9 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				props: {
 					title: formatMessage(translations.confirmRevertTitle),
 					body: formatMessage(translations.confirmRevertBody, { versionTitle }),
-					onCancel: () => dispatch(popDialog({ id: dialogId })),
+					onCancel: () => dispatch(closeDialog({ id: dialogId })),
 					onOk: () => {
-						dispatch(popDialog({ id: dialogId }));
+						dispatch(closeDialog({ id: dialogId }));
 						if (!item) {
 							onRevert();
 							return;
@@ -246,23 +342,22 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		);
 	};
 
-	const revertToPrevious = (activeItem: ItemHistoryEntry) => {
-		const previousBranch = getPreviousBranch(activeItem);
-		confirmAndRevert(asDayMonthDateTime(previousBranch.modifiedDate), () =>
-			dispatch(revertToPreviousVersion({ path, id: activeItem.versionNumber, siteId: site }))
-		);
+	const getPreviousBranch = (currentBranch: ItemHistoryEntry) => {
+		if (!allVersions) return null;
+		const currentIndex = allVersions.findIndex((branch) => branch.versionNumber === currentBranch.versionNumber);
+		return allVersions[currentIndex + 1] ?? null;
 	};
 
-	const getPreviousBranch = (currentBranch: ItemHistoryEntry) => {
-		const versions = versionsBranch.versions;
-		const currentIndex = versions.findIndex((branch) => branch.versionNumber === currentBranch.versionNumber);
-		return versions[currentIndex + 1] ?? null;
+	const revertToPrevious = (activeItem: ItemHistoryEntry) => {
+		const previousBranch = getPreviousBranch(activeItem);
+		if (!previousBranch) return;
+		confirmAndRevert(asDayMonthDateTime(previousBranch.modifiedDate), () =>
+			executeRevert(previousBranch.versionNumber)
+		);
 	};
 
 	const revertTo = (activeItem: ItemHistoryEntry) => {
-		confirmAndRevert(asDayMonthDateTime(activeItem.modifiedDate), () =>
-			dispatch(revertContent({ path, versionNumber: activeItem.versionNumber, siteId: site }))
-		);
+		confirmAndRevert(asDayMonthDateTime(activeItem.modifiedDate), () => executeRevert(activeItem.versionNumber));
 	};
 
 	const handleContextMenuClose = () => {
@@ -314,18 +409,19 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	// dialog unintentionally.
 	const temporaryBackdropClickDisable = () => {
 		clearTimeout(timeoutRef.current);
-		dispatch(historyDialogUpdate({ hasPendingChanges: true }));
-		timeoutRef.current = setTimeout(() => dispatch(historyDialogUpdate({ hasPendingChanges: false })), 700);
+		updateSubmittingOrHasPendingChanges({ isSubmitting: true });
+		timeoutRef.current = setTimeout(() => updateSubmittingOrHasPendingChanges({ isSubmitting: false }), 700);
 	};
 
 	const onPageChanged = (nextPage: number) => {
 		temporaryBackdropClickDisable();
-		dispatch(versionsChangePage({ page: nextPage }));
+		setPage(nextPage);
 	};
 
-	const onRowsPerPageChange = (limit: number) => {
+	const onRowsPerPageChange = (nextLimit: number) => {
 		temporaryBackdropClickDisable();
-		dispatch(versionsChangeLimit({ limit }));
+		setLimit(nextLimit);
+		setPage(0);
 	};
 
 	const onVersionSelected = (version: ItemHistoryEntry) => {
@@ -342,22 +438,25 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 
 	// region Item Updates Propagation
 	useEffect(() => {
-		const events = [contentEvent.type];
+		if (!path) return;
 		const hostToHost$ = getHostToHostBus();
 		const subscription = hostToHost$
-			.pipe(filter((e) => events.includes(e.type) && e.payload.targetPath === item.path))
+			.pipe(
+				filter(
+					(e) =>
+						(e.type === contentEvent.type && e.payload.targetPath === path) ||
+						(e.type === itemReverted.type && e.payload.target === path)
+				)
+			)
 			.subscribe(() => {
-				dispatch(
-					fetchItemVersions({
-						item,
-						rootPath: getRootPath(item.path)
-					})
-				);
+				setIsFetching(true);
+				setFetchError(null);
+				loadVersions();
 			});
 		return () => {
 			subscription.unsubscribe();
 		};
-	}, [dispatch, item]);
+	}, [loadVersions, path]);
 	// endregion
 
 	return (
@@ -370,11 +469,18 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 						disabled={isConfig}
 						onClose={() => setOpenSelector(false)}
 						onDropdownClick={() => setOpenSelector(!openSelector)}
-						rootPath={rootPath}
+						rootPath={initialRootPath}
 						selectedItem={item}
-						onItemClicked={(item) => {
+						onItemClicked={(nextItem) => {
 							setOpenSelector(false);
-							dispatch(versionsChangeItem({ item }));
+							// If the selected item has changed, we need to reset the versions list.
+							if (nextItem?.path !== selectedItem?.path) {
+								setAllVersions(null);
+								setIsFetching(Boolean(nextItem?.path));
+								setFetchError(null);
+							}
+							setSelectedItem(nextItem);
+							setPage(0);
 							setSelectedCompareVersions([]);
 							setCompareMode(false);
 						}}
@@ -384,7 +490,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 							control={<Switch color="primary" checked={compareMode} />}
 							label={<FormattedMessage defaultMessage="Compare" />}
 							labelPlacement="start"
-							disabled={versionsBranch.versions?.length <= 1}
+							disabled={versions?.length <= 1}
 							onChange={(e) => {
 								setCompareMode((e.currentTarget as HTMLInputElement).checked);
 							}}
@@ -392,12 +498,14 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 					)}
 				</Box>
 				<ErrorBoundary>
-					{versionsBranch.isFetching ? (
+					{isFetching ? (
 						<LoadingState />
+					) : !targetPath ? (
+						<EmptyState title={<FormattedMessage defaultMessage="Select an item to view its history." />} />
 					) : (
-						versionsBranch.versions && (
+						versions && (
 							<VersionList
-								versions={versionsBranch.versions}
+								versions={versions}
 								onOpenMenu={hasMenuOptions && !compareMode ? handleOpenMenu : null}
 								onItemClick={compareMode ? (version) => onVersionSelected(version) : handleViewItem}
 								selected={selectedCompareVersions}

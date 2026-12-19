@@ -28,9 +28,10 @@ import { typographyClasses } from '@mui/material';
 import { ApiResponse, PublishPackage } from '../../models';
 import { getPackageStateLabel, isReady } from '../PublishPackageReviewDialog/utils';
 import Button from '@mui/material/Button';
-import { CancelPackageDialog } from '../CancelPackageDialog';
-import useEnhancedDialogState from '../../hooks/useEnhancedDialogState';
-import { PackageDetailsDialog } from '../PackageDetailsDialog';
+import { useDispatch } from 'react-redux';
+import { nanoid } from 'nanoid';
+import { closeDialog, pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 
 const translations = {
 	...defineMessages({
@@ -132,8 +133,7 @@ export function PublishingPackage(props: PublishingPackageProps) {
 	const username = submitter.username;
 	const comment = submitterComment;
 	const schedule = submittedOn;
-	const cancelPackageDialogState = useEnhancedDialogState();
-	const packageDetailsDialogState = useEnhancedDialogState();
+	const dispatch = useDispatch();
 
 	const { current: ref } = useRef<any>({});
 
@@ -146,21 +146,35 @@ export function PublishingPackage(props: PublishingPackageProps) {
 	}
 
 	function onCancel(packageId: number) {
+		const dialogId = nanoid();
 		setPending({ ...pending, [packageId]: true });
-		cancelPackageDialogState.onOpen();
+		dispatch(
+			pushDialog({
+				id: dialogId,
+				component: createComponentId('CancelPackageDialog'),
+				props: {
+					packageId: id,
+					onSuccess: () => {
+						dispatch(closeDialog({ id: dialogId }));
+						getPackages(siteId);
+					},
+					onClosed: () => ref.onCancelDialogClosed(id)
+				}
+			})
+		);
 	}
-
-	const onCancelDialogSuccess = () => {
-		cancelPackageDialogState.onClose();
-		getPackages(siteId);
-	};
 
 	ref.onCancelDialogClosed = (packageId: string) => {
 		setPending({ ...pending, [packageId]: false });
 	};
 
 	function onShowPackageDetails() {
-		packageDetailsDialogState.onOpen();
+		dispatch(
+			pushDialog({
+				component: createComponentId('PackageDetailsDialog'),
+				props: { packageId: id }
+			})
+		);
 	}
 
 	const checked = selected[id] ? selected[id] : false;
@@ -296,19 +310,6 @@ export function PublishingPackage(props: PublishingPackageProps) {
 					<FormattedMessage defaultMessage="Show Package Details" />
 				</PrimaryButton>
 			</div>
-			<CancelPackageDialog
-				open={cancelPackageDialogState.open}
-				onSuccess={onCancelDialogSuccess}
-				onClose={cancelPackageDialogState.onClose}
-				onClosed={() => ref.onCancelDialogClosed(id)}
-				isSubmitting={cancelPackageDialogState.isSubmitting}
-				packageId={id}
-			/>
-			<PackageDetailsDialog
-				open={packageDetailsDialogState.open}
-				onClose={packageDetailsDialogState.onClose}
-				packageId={id}
-			/>
 		</Box>
 	);
 }

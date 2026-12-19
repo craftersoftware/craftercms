@@ -24,6 +24,10 @@ const rootPath = __dirname.replace('/scripts', '');
 const appSrcPath = `${rootPath}/ui/app/src`;
 const componentsPath = `${appSrcPath}/components`;
 const isDirectoryFilter = (directory) => directory.isDirectory();
+const isComponentDir = (dirPath, name) =>
+	/^[A-Z]/.test(name) && (fs.existsSync(`${dirPath}/index.ts`) || fs.existsSync(`${dirPath}/index.tsx`));
+const isTestFile = (fileName) => /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(fileName);
+const isTypeScriptModule = (fileName) => /\.tsx?$/.test(fileName);
 const withFileTypes = true;
 const args = process.argv.slice(2);
 
@@ -68,16 +72,69 @@ function studioUI() {
 		`${name}: lazy(() => import('../${type === 'component' ? 'components' : 'icons'}/${path}')),`;
 
 	builder.push(fs.readFileSync('./copyright.js'));
-	builder.push(`import { lazy } from 'react';`);
+	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
+	// Legacy `services` keys whose module lives in another file: `services.content` is `services/contentApi`, which
+	// re-exports `services/content` and `services/contentUpload`. The key and its module stay as plugins have always had
+	// them, and the upload code (Uppy) stays behind contentApi's lazy import instead of becoming a startup import
+	// (#9667, #9680).
+	const serviceAliases = { content: 'contentApi', contentUpload: 'contentApi' };
+	// Internal `services` modules that are not part of the legacy `craftercms.services` global. pluginLoaderEnv and
+	// pluginStamp were split out of services/plugin.ts (pluginLoaderEnv exports an object, which
+	// CodebaseBridge.services rejects). uppyLoader is the internal on-demand loader for Uppy (#9667). studioUI.ts is
+	// imported at startup and, since #9680, its keys are also legacy paths of `craftercms.modules` and `contract.json`,
+	// so publishing one of these would grow the startup graph and the legacy plugin surface without a decision (#9731).
+	const unpublishedServices = new Set(['pluginLoaderEnv.ts', 'pluginStamp.ts', 'uppyLoader.ts']);
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
-		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+		if (
+			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
+			file.name !== 'index.ts' &&
+			file.name !== '.DS_Store' &&
+			!isTestFile(file.name) &&
+			!unpublishedServices.has(file.name)
+		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			services.push(name);
-			builder.push(`import * as ${name}Service from '../services/${name}';`);
+			if (!serviceAliases[name]) {
+				builder.push(`import * as ${name}Service from '../services/${name}';`);
+			}
 		}
 	});
+	// Internal `utils` modules that are not part of the legacy `craftercms.utils` global: v5 plugin runtime and
+	// contract helpers (definePlugin is served by the contract, contractModules.generated.ts), dialog stack, form,
+	// startup and UI helpers added since studioUI.ts was last maintained by hand. None of them was ever on the global.
+	// dialogs imports the store, and the contract module table imports it directly. Same reasons as
+	// `unpublishedServices` above: studioUI.ts is imported at startup, and #9680 turns its keys into legacy paths of
+	// `craftercms.modules` and `contract.json`; new plugin APIs go through the contract (#9655), and the legacy lists
+	// are frozen by #9731.
+	const unpublishedUtils = new Set([
+		'additionalFields.ts',
+		'authTokenQueue.ts',
+		'clientLocalExpiry.ts',
+		'color.ts',
+		'contentFormLaunch.ts',
+		'countLimits.ts',
+		'definePlugin.ts',
+		'deprecated.ts',
+		'dialogSessions.ts',
+		'dialogs.ts',
+		'globalMenuIconIds.ts',
+		'itemList.ts',
+		'pluginBuild.ts',
+		'pluginErrors.ts',
+		'pluginExport.ts',
+		'pluginFileUrl.ts',
+		'singletonKeys.ts',
+		'storage.ts',
+		'studioDocumentTitle.ts',
+		'treeKeyboard.ts',
+		'workerConstants.ts'
+	]);
 	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
 		if (
+			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
+			!isTestFile(file.name) &&
 			![
 				'index.ts',
 				'.DS_Store',
@@ -91,37 +148,72 @@ function studioUI() {
 				'encrypt.ts',
 				'mui.ts',
 				'xml.ts',
-				'resource.ts'
-			].includes(file.name)
+				'resource.ts',
+				'lazyWithRetry.ts'
+			].includes(file.name) &&
+			!unpublishedUtils.has(file.name)
 		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			utils.push(name);
 			builder.push(`import * as ${name}Util from '../utils/${name}';`);
 		}
 	});
+	const extraComponents = [
+		{ name: 'BrowseExternalAssetDialog', path: 'BrowseS3Dialog' },
+		{ name: 'FormsEngineDialog', path: 'FormsEngine/FormsEngineDialog' },
+		{ name: 'StudioMainContent', path: 'SkipToMainContent/StudioMainContent' }
+	];
+	const extraComponentPaths = new Set(extraComponents.map((entry) => entry.path));
 	builder.push(`export const components = {`);
 	fs.readdirSync(componentsPath, { withFileTypes })
 		.filter(isDirectoryFilter)
 		.forEach((directory) => {
 			const path = directory.name;
-			builder.push(createComponentEntry({ path, name: directory.name }));
+			if (isComponentDir(`${componentsPath}/${path}`, directory.name) && !extraComponentPaths.has(path)) {
+				builder.push(createComponentEntry({ path, name: directory.name }));
+			}
 			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
 				.filter(isDirectoryFilter)
 				.forEach((subdirectory) => {
-					builder.push(createComponentEntry({ path: `${path}/${subdirectory.name}`, name: subdirectory.name }));
+					const subPath = `${path}/${subdirectory.name}`;
+					if (isComponentDir(`${componentsPath}/${subPath}`, subdirectory.name) && !extraComponentPaths.has(subPath)) {
+						builder.push(createComponentEntry({ path: subPath, name: subdirectory.name }));
+					}
 				});
 		});
+	extraComponents.forEach((entry) => {
+		builder.push(createComponentEntry(entry));
+	});
 	builder.push('};');
 	builder.push(`export const icons = {`);
 	fs.readdirSync(`${appSrcPath}/icons`, { withFileTypes }).forEach((file) => {
-		if (file.name !== 'index.ts' && file.name !== '.DS_Store') {
+		if (
+			!file.isDirectory() &&
+			isTypeScriptModule(file.name) &&
+			file.name !== 'index.ts' &&
+			file.name !== '.DS_Store' &&
+			!isTestFile(file.name)
+		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			const path = name;
 			builder.push(createComponentEntry({ path, name, type: 'icon' }));
 		}
 	});
 	builder.push('};');
-	builder.push(`export const services = { ${services.map((name) => `${name}: ${name}Service`).join(',')} };`);
+	const aliasTargets = new Set(Object.values(serviceAliases));
+	const representedTargets = new Set();
+	const publishedServices = services.filter((name) => {
+		const target = serviceAliases[name];
+		if (target) {
+			if (representedTargets.has(target)) return false;
+			representedTargets.add(target);
+			return true;
+		}
+		return !aliasTargets.has(name);
+	});
+	builder.push(
+		`export const services = { ${publishedServices.map((name) => `${name}: ${serviceAliases[name] ?? name}Service`).join(',')} };`
+	);
 	builder.push(`export const utils = { ${utils.map((name) => `${name}: ${name}Util`).join(',')} };`);
 	const outFile = `${rootPath}/ui/app/src/env/studioUI.ts`;
 	fs.writeFile(outFile, builder.join(''), 'utf8', () => {
@@ -167,11 +259,15 @@ function componentsIndex() {
 		.filter(isDirectoryFilter)
 		.forEach((directory) => {
 			const path = directory.name;
-			builder.push(createExport(path));
+			if (isComponentDir(`${componentsPath}/${path}`, directory.name)) {
+				builder.push(createExport(path));
+			}
 			fs.readdirSync(`${componentsPath}/${directory.name}`, { withFileTypes })
 				.filter(isDirectoryFilter)
 				.forEach((subdirectory) => {
-					builder.push(createExport(`${path}/${subdirectory.name}`));
+					if (isComponentDir(`${componentsPath}/${path}/${subdirectory.name}`, subdirectory.name)) {
+						builder.push(createExport(`${path}/${subdirectory.name}`));
+					}
 				});
 		});
 
@@ -196,7 +292,7 @@ function iconsIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(iconsPath).forEach((file) => {
-		if (!['index.ts', '.DS_Store'].includes(file)) {
+		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -224,11 +320,16 @@ function modelsIndex() {
 	fs.readdirSync(modelsPath, { withFileTypes }).forEach((file) => {
 		if (file.isDirectory()) {
 			fs.readdirSync(`${modelsPath}/${file.name}`, { withFileTypes }).forEach((subFile) => {
-				if (!subFile.isDirectory() && !['index.ts', '.DS_Store'].includes(subFile.name)) {
+				if (
+					!subFile.isDirectory() &&
+					isTypeScriptModule(subFile.name) &&
+					subFile.name !== 'index.ts' &&
+					!isTestFile(subFile.name)
+				) {
 					builder.push(createExport(`${file.name}/${subFile.name.replace(/(\.ts|\.tsx)$/, '')}`));
 				}
 			});
-		} else if (!['index.ts', '.DS_Store'].includes(file.name)) {
+		} else if (isTypeScriptModule(file.name) && file.name !== 'index.ts' && !isTestFile(file.name)) {
 			builder.push(createExport(file.name.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
@@ -254,7 +355,7 @@ function xbReactIndex() {
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
-		if (!['index.ts', '.DS_Store', 'package.json'].includes(file)) {
+		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});

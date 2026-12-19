@@ -17,22 +17,63 @@
 import { DialogStackItem } from '../../models';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { useDispatch } from 'react-redux';
-import React, { createElement, ElementType, useMemo } from 'react';
+import React, { createElement, ElementType, Suspense, useMemo, useState } from 'react';
 import { components } from '../../utils/constants';
 import AlertDialog from '../AlertDialog';
 import infoImgUrl from '../../assets/information.svg';
 import PrimaryButton from '../PrimaryButton';
+import SecondaryButton from '../SecondaryButton';
 import { FormattedMessage } from 'react-intl';
-import { popDialog, updateDialogState } from '../../state/actions/dialogStack';
+import { closeDialog, popDialog, updateDialogState } from '../../state/actions/dialogStack';
 import { displayWithPendingChangesConfirm } from '../../utils/ui';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
-import { batchActions } from '../../state/actions/misc';
+import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
+import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
 
 export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogProps>) {
-	const { component } = props;
+	const { id, component } = props;
+	const dispatch = useDispatch();
+	const isUnknownComponent = typeof component === 'string' && !components.has(component);
 	const DialogComponent = useMemo(() => pickDialogComponent(component), [component]);
-	const callbackProps = useCreateCallbackProps(props);
-	return createElement(DialogComponent, { ...props.props, ...callbackProps });
+	const callbackProps = useCreateCallbackProps(props, isUnknownComponent);
+	const [attempt, setAttempt] = useState(0);
+	const open = props.props?.open ?? true;
+	const handlePop = () => {
+		// The dialog never mounted, so run the caller's close path (e.g. resolve the RTE picker, reset pending flags).
+		callbackProps.onClose?.({}, 'escapeKeyDown');
+		props.props?.onClosed?.();
+		dispatch(popDialog({ id }));
+	};
+
+	return (
+		<LoadFailureBoundary
+			key={attempt}
+			retryWhen={open}
+			fallback={
+				<AlertDialog
+					open={open}
+					onClose={handlePop}
+					body={
+						<FormattedMessage defaultMessage="This dialog could not be loaded. Check your connection and try again." />
+					}
+					buttons={
+						<>
+							<PrimaryButton fullWidth onClick={() => setAttempt((n) => n + 1)}>
+								<FormattedMessage id="words.retry" defaultMessage="Retry" />
+							</PrimaryButton>
+							<SecondaryButton fullWidth onClick={handlePop}>
+								<FormattedMessage id="words.close" defaultMessage="Close" />
+							</SecondaryButton>
+						</>
+					}
+				/>
+			}
+		>
+			<Suspense fallback={open ? <DialogLoadingIndicator onCancel={handlePop} /> : null}>
+				{createElement(DialogComponent, { ...props.props, ...callbackProps })}
+			</Suspense>
+		</LoadFailureBoundary>
+	);
 }
 
 function pickDialogComponent(component: string | ElementType) {
@@ -62,15 +103,23 @@ function createUnknownComponent(component: string) {
 	);
 }
 
-/* private */ function useCreateCallbackProps(props: DialogStackItem<EnhancedDialogProps>) {
+/* private */ function useCreateCallbackProps(
+	props: DialogStackItem<EnhancedDialogProps>,
+	isUnknownComponent: boolean
+) {
 	const { id, allowMinimize = false, allowFullScreen = false } = props;
 	const dispatch = useDispatch();
 	const propsRef = useUpdateRefs(props.props);
 	return useMemo(() => {
-		const onClose: EnhancedDialogProps['onClose'] = (e) =>
-			propsRef.current?.onClose
-				? props.props.onClose(e, null)
-				: dispatch(batchActions([updateDialogState({ id, props: { open: false } }), popDialog({ id })]));
+		const onClose: EnhancedDialogProps['onClose'] = (e, reason) => {
+			if (propsRef.current?.onClose) {
+				propsRef.current.onClose(e, reason);
+			} else if (propsRef.current?.isMinimized || isUnknownComponent) {
+				dispatch(popDialog({ id }));
+			} else {
+				dispatch(closeDialog({ id }));
+			}
+		};
 
 		const onMaximize: EnhancedDialogProps['onMaximize'] = allowMinimize
 			? () => dispatch(updateDialogState({ id, props: { isMinimized: false } }))
@@ -121,7 +170,7 @@ function createUnknownComponent(component: string) {
 			onWithPendingChangesCloseRequest,
 			updateSubmittingOrHasPendingChanges
 		};
-	}, [id, allowFullScreen, allowMinimize, dispatch, propsRef]);
+	}, [id, allowFullScreen, allowMinimize, dispatch, propsRef, isUnknownComponent]);
 }
 
 export default DialogStackItemContainer;

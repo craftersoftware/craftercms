@@ -37,8 +37,6 @@ import '../../test/stringListDomSetup.mjs';
 
 const { createStoreSync } = await import('../state/store.ts');
 const { popDialog } = await import('../state/actions/dialogStack.ts');
-const { closeHistoryDialog, showHistoryDialog } = await import('../state/actions/dialogs.ts');
-const { fetchItemVersions } = await import('../state/actions/versions.ts');
 const sessions = await import('./dialogSessions.ts');
 const dialogs = await import('./dialogs.ts');
 
@@ -109,6 +107,7 @@ const cases: Array<{
 		dismissed: false
 	},
 	{ helper: 'openErrorDialogHelper', options: { code: 1000, message: 'Boom' } },
+	{ helper: 'openHistoryDialogHelper', options: { item } },
 	{ helper: 'openCodeEditorHelper', options: { path: '/templates/web/page.ftl', mode: 'ftl' } },
 	{ helper: 'openWidgetDialogHelper', options: { title: 'Widget', widget: { id: 'org.example.Widget' } } },
 	{
@@ -437,21 +436,11 @@ describe('dialog helpers: each resolves exactly once', () => {
 	});
 
 	describe('openHistoryDialogHelper', () => {
-		// The history dialog lives in its own state slice, not on the stack.
-		it('opens the dialog as Studio\'s "History" item action does', () => {
-			const actions = sessions.openHistoryDialogHelper.open({ item }, null, null);
-			assert.deepEqual(actions, [fetchItemVersions({ item, rootPath: '/site/website' }), showHistoryDialog({})]);
-		});
-		it('resolves when the history dialog closes', async () => {
-			const store = createStore();
-			let settled = 0;
-			// Without the versions fetch, which would go to the server.
-			const helper = { ...sessions.openHistoryDialogHelper, open: () => showHistoryDialog({}) };
-			const promise = sessions.openDialog(store, helper, { item }).then(() => settled++);
-			assert.equal(store.getState().dialogs.history.open, true);
-			store.dispatch(closeHistoryDialog());
-			await promise;
-			assert.equal(settled, 1);
+		it('opens the history dialog on the stack for the item, as the History item action does', async () => {
+			const { store, id, props } = await open('openHistoryDialogHelper', { item });
+			assert.equal(store.getState().dialogStack.byId[id].component, 'craftercms.components.HistoryDialog');
+			assert.equal(props.item, item);
+			assert.equal(props.rootPath, '/site/website');
 		});
 	});
 });
