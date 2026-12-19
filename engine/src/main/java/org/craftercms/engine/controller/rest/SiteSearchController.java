@@ -39,6 +39,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -59,6 +60,26 @@ public class SiteSearchController extends RestControllerBase {
     public static final String URL_SEARCH = "/search";
 
     private static final TypeReference<Map<String, Object>> REQUEST_TYPE = new TypeReference<>() {};
+
+    /**
+     * Keys that make the search cluster run caller-supplied scripts, or that hide query DSL from this check
+     * ({@code wrapper} carries a base64-encoded query). They are always rejected, regardless of the configured
+     * restricted key patterns.
+     */
+    private static final Set<String> ALWAYS_RESTRICTED_KEYS = Set.of(
+            "wrapper",
+            "script",
+            "script_score",
+            "script_fields",
+            "scripted_metric",
+            "init_script",
+            "map_script",
+            "combine_script",
+            "reduce_script",
+            "bucket_script",
+            "bucket_selector",
+            "runtime_mappings"
+    );
 
     protected final SiteAwareOpenSearchService searchService;
     protected final ObjectMapper objectMapper;
@@ -122,9 +143,10 @@ public class SiteSearchController extends RestControllerBase {
 
 	/**
 	 * Checks if the given key is restricted.
-	 * A key is restricted if it matches any of the restricted key patterns.
+	 * A key is restricted if it is one of the always restricted keys or matches any of the restricted key patterns.
 	 */
     private boolean isRestrictedKey(String key) {
-        return restrictedKeyPatterns.stream().anyMatch(pattern -> pattern.matcher(key).matches());
+        return ALWAYS_RESTRICTED_KEYS.contains(key)
+                || restrictedKeyPatterns.stream().anyMatch(pattern -> pattern.matcher(key).matches());
     }
 }
