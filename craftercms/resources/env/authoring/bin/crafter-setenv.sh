@@ -184,10 +184,25 @@ export STUDIO_TOKEN_VALID_ISSUERS=${STUDIO_TOKEN_VALID_ISSUERS:="Crafter Studio"
 export STUDIO_TOKEN_AUDIENCE=${STUDIO_TOKEN_AUDIENCE:=""}
 # Time in minutes for the expiration of the access tokens
 export STUDIO_TOKEN_TIMEOUT=${STUDIO_TOKEN_TIMEOUT:=5}
-# Password for signing the access tokens (needs to be equal or greater than 512 bits in length)
-export STUDIO_TOKEN_SIGN_PASSWORD=${STUDIO_TOKEN_SIGN_PASSWORD:="E1oEGMMEaxvUQJTFePPyniOLNxVLHuoPHGaedqMe1tQqXa28u3MvRTBgTZfRqIzM"}
-# Password for encrypting the access tokens
-export STUDIO_TOKEN_ENCRYPT_PASSWORD=${STUDIO_TOKEN_ENCRYPT_PASSWORD:="fEo7tQCXX1RYHE2ODOtjtBzmL0zzonSI"}
+# Password for signing the access tokens (needs to be equal or greater than 512 bits in length).
+# If empty, a value unique to this installation is generated and kept in $CRAFTER_DATA_DIR/studio-token-keys
+export STUDIO_TOKEN_SIGN_PASSWORD=${STUDIO_TOKEN_SIGN_PASSWORD:=""}
+# Password for encrypting the access tokens.
+# If empty, a value unique to this installation is generated and kept in $CRAFTER_DATA_DIR/studio-token-keys
+export STUDIO_TOKEN_ENCRYPT_PASSWORD=${STUDIO_TOKEN_ENCRYPT_PASSWORD:=""}
+studioTokenKey() {
+  local keyFile="$CRAFTER_DATA_DIR/studio-token-keys/$1"
+  if [ ! -s "$keyFile" ]; then
+    mkdir -p "$(dirname "$keyFile")" && (umask 077 && head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 64 > "$keyFile")
+  fi
+  cat "$keyFile"
+}
+if [ -z "$STUDIO_TOKEN_SIGN_PASSWORD" ]; then
+  export STUDIO_TOKEN_SIGN_PASSWORD=$(studioTokenKey sign)
+fi
+if [ -z "$STUDIO_TOKEN_ENCRYPT_PASSWORD" ]; then
+  export STUDIO_TOKEN_ENCRYPT_PASSWORD=$(studioTokenKey encrypt)
+fi
 # Name of the cookie to store the refresh token
 export STUDIO_REFRESH_TOKEN_NAME=${STUDIO_REFRESH_TOKEN_NAME:="refresh_token"}
 # Time in seconds for the expiration of the refresh token cookie

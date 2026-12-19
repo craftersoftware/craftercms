@@ -57,8 +57,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.beans.ConstructorProperties;
 import java.security.Key;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +74,7 @@ import static java.time.Instant.now;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.util.stream.Collectors.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotBlank;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.craftercms.commons.http.HttpUtils.getCookieValue;
 import static org.craftercms.studio.api.v2.dal.AuditLog.createAuditLogEntry;
@@ -107,6 +110,11 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	 * Extending that limit restarts both clocks, so a slightly earlier inactivity limit is not a separate warning.
 	 */
 	private static final long SESSION_LIMITS_TOLERANCE_SECONDS = 60;
+	/**
+	 * 512 bits, the minimum key length for HMAC-SHA512
+	 */
+	private static final int RANDOM_PASSWORD_BYTES = 64;
+	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
 	/**
 	 * The issuer for generation access tokens
@@ -212,8 +220,23 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	@Override
 	public void afterPropertiesSet() {
 		userActivity = CacheBuilder.from(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).build();
-		jwtSignKey = new HmacKey(signPassword.getBytes(UTF_8));
-		jwtEncryptKey = new PbkdfKey(encryptPassword);
+		jwtSignKey = new HmacKey(resolveTokenPassword(signPassword, "sign").getBytes(UTF_8));
+		jwtEncryptKey = new PbkdfKey(resolveTokenPassword(encryptPassword, "encrypt"));
+	}
+
+	/**
+	 * Returns the configured password, or a random one for this process when none is configured. A random password
+	 * invalidates every access token when Studio restarts and is not shared between cluster nodes.
+	 */
+	private static String resolveTokenPassword(String configured, String name) {
+		if (isNotBlank(configured) && !configured.contains("${")) {
+			return configured;
+		}
+		logger.warn("No access token {} password is configured (studio.security.token.password.{}), using a random " +
+			"one. Access tokens will not be valid after a restart or on other cluster nodes.", name, name);
+		byte[] bytes = new byte[RANDOM_PASSWORD_BYTES];
+		SECURE_RANDOM.nextBytes(bytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
 	@Override

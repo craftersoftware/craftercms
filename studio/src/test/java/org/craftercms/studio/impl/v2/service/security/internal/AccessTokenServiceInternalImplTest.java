@@ -19,9 +19,12 @@ package org.craftercms.studio.impl.v2.service.security.internal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.craftercms.commons.http.NamedCookieManager;
+import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
 import org.craftercms.studio.api.v2.dal.RetryingDatabaseOperationFacade;
 import org.craftercms.studio.api.v2.dal.SecurityDAO;
 import org.craftercms.studio.api.v2.dal.User;
+import org.craftercms.studio.api.v2.service.audit.AuditService;
+import org.craftercms.studio.api.v2.service.site.SitesService;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
 import org.junit.Test;
 import org.springframework.security.core.Authentication;
@@ -51,6 +54,7 @@ public class AccessTokenServiceInternalImplTest {
 
 	private static final long USER_ID = 7;
 	private static final int MAX_EXTENSIONS = 10;
+	private static final String TOKEN_ISSUER = "test-issuer";
 
 	private final SecurityDAO securityDao = mock(SecurityDAO.class);
 	private final RetryingDatabaseOperationFacade retryingFacade = mock(RetryingDatabaseOperationFacade.class);
@@ -72,6 +76,47 @@ public class AccessTokenServiceInternalImplTest {
 			null, null);
 		service.afterPropertiesSet();
 		return service;
+	}
+
+	private AccessTokenServiceInternalImpl createServiceWithPasswords(String signPassword, String encryptPassword) {
+		var studioConfiguration = mock(StudioConfiguration.class);
+		when(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).thenReturn("maximumSize=10");
+		var sitesService = mock(SitesService.class);
+		try {
+			when(sitesService.getSite(any())).thenThrow(new SiteNotFoundException());
+		} catch (SiteNotFoundException e) {
+			throw new IllegalStateException(e);
+		}
+		var service = new AccessTokenServiceInternalImpl(TOKEN_ISSUER, new String[]{TOKEN_ISSUER}, 5, signPassword,
+			encryptPassword, 480, 30, MAX_EXTENSIONS, securityDao, null, mock(AuditService.class), studioConfiguration,
+			sitesService, retryingFacade, null, null, null);
+		service.setAudience("test-instance");
+		service.afterPropertiesSet();
+		return service;
+	}
+
+	@Test
+	public void unconfiguredTokenPasswordsAreUniquePerInstance() throws Exception {
+		for (String unconfigured : new String[]{null, "", "${env:STUDIO_TOKEN_SIGN_PASSWORD}"}) {
+			var first = createServiceWithPasswords(unconfigured, unconfigured);
+			var second = createServiceWithPasswords(unconfigured, unconfigured);
+			var now = Instant.now();
+			var token = first.createToken(now, now.plus(5, ChronoUnit.MINUTES), "admin", null);
+
+			assertEquals("admin", first.getUsername(token));
+			assertNull(second.getUsername(token));
+		}
+	}
+
+	@Test
+	public void configuredTokenPasswordsAreUsed() throws Exception {
+		var sign = "placeholder-sign-password-that-is-long-enough-for-a-hmac-sha-512-key";
+		var first = createServiceWithPasswords(sign, "placeholder-encrypt-password");
+		var second = createServiceWithPasswords(sign, "placeholder-encrypt-password");
+		var now = Instant.now();
+		var token = first.createToken(now, now.plus(5, ChronoUnit.MINUTES), "admin", null);
+
+		assertEquals("admin", second.getUsername(token));
 	}
 
 	@Test
