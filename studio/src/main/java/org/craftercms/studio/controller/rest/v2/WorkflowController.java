@@ -42,7 +42,6 @@ import org.springframework.web.bind.annotation.*;
 import java.beans.ConstructorProperties;
 import java.util.Collection;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import static java.util.Collections.emptyList;
 import static org.apache.commons.collections4.CollectionUtils.emptyIfNull;
@@ -50,6 +49,7 @@ import static org.craftercms.studio.controller.rest.v2.RequestConstants.*;
 import static org.craftercms.studio.controller.rest.v2.RequestMappingConstants.*;
 import static org.craftercms.studio.controller.rest.v2.ResultConstants.RESULT_KEY_ITEMS;
 import static org.craftercms.studio.controller.rest.v2.ResultConstants.RESULT_KEY_PACKAGES;
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.model.rest.ApiResponse.OK;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.util.CollectionUtils.isEmpty;
@@ -81,9 +81,7 @@ public class WorkflowController {
 		if (path != null && StringUtils.isBlank(path)) {
 			throw new InvalidParametersException("Parameter 'path' must not be blank.");
 		}
-		if (path != null && !isPathRegexValid(path)) {
-			throw new InvalidParametersException("Parameter 'path' is not valid regular expression.");
-		}
+		validateDatabaseRegex(REQUEST_PARAM_PATH, path);
 		int total = path == null
 			? workflowService.getItemStatesTotal(siteId, states)
 			: workflowService.getItemStatesTotal(siteId, path, states);
@@ -102,16 +100,6 @@ public class WorkflowController {
 		result.setResponse(OK);
 		result.setEntities(RESULT_KEY_ITEMS, items);
 		return result;
-	}
-
-	private boolean isPathRegexValid(String pathRegex) {
-		boolean toRet = true;
-		try {
-			Pattern.compile(pathRegex);
-		} catch (Exception e) {
-			toRet = false;
-		}
-		return toRet;
 	}
 
 	@PostMapping(value = ITEM_STATES, produces = APPLICATION_JSON_VALUE, consumes = APPLICATION_JSON_VALUE)
@@ -135,9 +123,7 @@ public class WorkflowController {
 		UpdateItemStatesByQueryRequestBody.Query query = requestBody.getQuery();
 		ItemStatesUpdate update = requestBody.getUpdate();
 		String resolvedPathRegex = StringUtils.isNotEmpty(query.getPath()) ? query.getPath() : DEFAULT_QUERY_BY_PATH_REGEX;
-		if (!isPathRegexValid(resolvedPathRegex)) {
-			throw new InvalidParametersException("Parameter 'path' is not valid regular expression.");
-		}
+		validateDatabaseRegex(REQUEST_PARAM_PATH, resolvedPathRegex);
 		workflowService.updateItemStatesByQuery(siteId, resolvedPathRegex,
 			query.getStates(), update.isClearSystemProcessing(),
 			update.isClearUserLocked(), update.getLive(),

@@ -36,19 +36,21 @@ import static java.lang.String.format;
  *     <li>no back-references, lookarounds, atomic or named groups</li>
  *     <li>at most {@link #MAX_REPETITION_DEGREE} unbounded repetitions in sequence, counting the implicit
  *     scan over start positions of an unanchored pattern</li>
+ *     <li>at most {@link #MAX_CHOICE_POINTS} optional elements or alternation groups in sequence</li>
  * </ul>
  */
 public final class RegexPatternUtils {
 
 	public static final int MAX_PATTERN_LENGTH = 512;
 	public static final int MAX_REPETITION_DEGREE = 2;
+	public static final int MAX_CHOICE_POINTS = 10;
 
 	private RegexPatternUtils() {
 	}
 
 	/**
 	 * Throws {@link InvalidParametersException} if the given pattern is not a valid regular expression or
-	 * could make the database regex engine backtrack excessively. Null values are accepted.
+	 * is outside the supported subset. Null values are accepted.
 	 *
 	 * @param parameterName name of the parameter, used in the error message
 	 * @param pattern       the caller-supplied pattern
@@ -75,12 +77,16 @@ public final class RegexPatternUtils {
 	private static final class Frame {
 		int current;
 		int max;
+		int currentChoices;
+		int maxChoices;
+		boolean alternation;
 	}
 
 	private static final class Analyzer {
 
 		private final String pattern;
 		private int pos;
+		private boolean optional;
 
 		Analyzer(String pattern) {
 			this.pattern = pattern;
@@ -119,11 +125,11 @@ public final class RegexPatternUtils {
 						} else {
 							pos++;
 						}
-						frames.peek().current += quantifier();
+						countAtom(frames.peek());
 						break;
 					case '[':
 						skipCharacterClass();
-						frames.peek().current += quantifier();
+						countAtom(frames.peek());
 						break;
 					case '(':
 						if (pattern.startsWith("(?", pos)) {
@@ -152,13 +158,24 @@ public final class RegexPatternUtils {
 						if (repetition > 0 || counted) {
 							return "repetition of groups is not allowed";
 						}
+						int groupChoices = Math.max(group.maxChoices, group.currentChoices);
+						if (group.alternation) {
+							groupChoices++;
+						}
+						if (optional) {
+							groupChoices++;
+						}
 						frames.peek().current += groupDegree;
+						frames.peek().currentChoices += groupChoices;
 						break;
 					}
 					case '|': {
 						Frame frame = frames.peek();
 						frame.max = Math.max(frame.max, frame.current);
 						frame.current = 0;
+						frame.maxChoices = Math.max(frame.maxChoices, frame.currentChoices);
+						frame.currentChoices = 0;
+						frame.alternation = true;
 						pos++;
 						branchStart = frames.size() == 1;
 						break;
@@ -169,14 +186,29 @@ public final class RegexPatternUtils {
 						break;
 					default:
 						pos++;
-						frames.peek().current += quantifier();
+						countAtom(frames.peek());
 						break;
 				}
 				if (degree(frames) > MAX_REPETITION_DEGREE) {
 					return "too many unbounded repetitions";
 				}
 			}
+			Frame root = frames.peek();
+			if (Math.max(root.maxChoices, root.currentChoices) > MAX_CHOICE_POINTS) {
+				return "too many optional elements or alternation groups in sequence";
+			}
 			return null;
+		}
+
+		/**
+		 * Records the unbounded repetition and, for {@code ?} and <code>{0,1}</code>, the choice point of the
+		 * quantifier that follows an atom.
+		 */
+		private void countAtom(Frame frame) {
+			frame.current += quantifier();
+			if (optional) {
+				frame.currentChoices++;
+			}
 		}
 
 		private int degree(Deque<Frame> frames) {
@@ -193,6 +225,7 @@ public final class RegexPatternUtils {
 		 * @return 1 if the quantifier can repeat the preceding element more than once, 0 otherwise
 		 */
 		private int quantifier() {
+			optional = false;
 			if (pos >= pattern.length()) {
 				return 0;
 			}
@@ -207,6 +240,7 @@ public final class RegexPatternUtils {
 				case '?':
 					pos++;
 					repetition = 0;
+					optional = true;
 					break;
 				case '{': {
 					int end = pattern.indexOf('}', pos);
@@ -218,6 +252,9 @@ public final class RegexPatternUtils {
 					int comma = bounds.indexOf(',');
 					if (comma < 0) {
 						repetition = 0;
+					} else if (bounds.replace(" ", "").equals("0,1")) {
+						repetition = 0;
+						optional = true;
 					} else {
 						String upper = bounds.substring(comma + 1).trim();
 						repetition = upper.isEmpty() || !upper.matches("[01]") ? 1 : 0;
