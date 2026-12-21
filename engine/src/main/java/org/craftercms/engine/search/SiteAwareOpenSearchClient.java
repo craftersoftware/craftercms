@@ -71,6 +71,11 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 
 	protected final boolean enableTranslation;
 
+	/**
+	 * Per-site additional indices that site search may include when requested
+	 */
+	protected Map<String, Set<String>> additionalIndices = Map.of();
+
 	@ConstructorProperties({"client", "indexIdFormat", "enableTranslation"})
 	public SiteAwareOpenSearchClient(OpenSearchClient client, String indexIdFormat, boolean enableTranslation) {
 		this(client, indexIdFormat, enableTranslation, false);
@@ -126,8 +131,8 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		return locales;
 	}
 
-	protected String addPrefix(SiteContext siteContext, String name) {
-		return String.format("%s_%s", siteContext.getSiteName(), name);
+	public void setAdditionalIndices(String additionalIndices) {
+		this.additionalIndices = SiteSearchIndexAllowList.parse(additionalIndices);
 	}
 
 	@Override
@@ -143,10 +148,7 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		// Generate the default alias for the current site
 		String aliasName = String.format(indexIdFormat, siteContext.getSiteName());
 		List<String> requestedIndices = updates.getIndex();
-		if (isNotEmpty(requestedIndices)) {
-			// Requested names can't be scoped to the site: "{site}_{name}" can be another site's index
-			logger.debug("Ignoring requested indices {} for site '{}'", requestedIndices, siteContext.getSiteName());
-		}
+		String siteName = siteContext.getSiteName();
 
 		// list of aliases to query
 		var aliases = new LinkedList<String>();
@@ -162,6 +164,49 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		aliases.add(aliasName);
 
 		List<Map<String, Double>> boosting = new LinkedList<>();
+		// Maps each accepted requested name to the index it resolved to
+		Map<String, String> resolvedIndices = new HashMap<>();
+
+		if (isNotEmpty(requestedIndices)) {
+			Set<String> ownAliases = new HashSet<>(aliases);
+			Set<String> allowedIndices = SiteSearchIndexAllowList.getAllowedIndices(additionalIndices, siteName);
+			List<String> ignoredIndices = new LinkedList<>();
+			for (String requestedIndex : requestedIndices) {
+				String resolved = SiteSearchIndexAllowList.resolve(siteName, ownAliases, allowedIndices, requestedIndex);
+				if (resolved == null) {
+					ignoredIndices.add(requestedIndex);
+					continue;
+				}
+				resolvedIndices.put(requestedIndex.trim(), resolved);
+				if (!aliases.contains(resolved)) {
+					aliases.add(resolved);
+				}
+			}
+			if (!ignoredIndices.isEmpty()) {
+				logger.debug("Ignoring requested indices {} not listed for site '{}'",
+					SiteSearchIndexAllowList.sanitizeForLog(ignoredIndices), siteName);
+			}
+		}
+
+		// Keep only boosting entries for indices that are searched, using the resolved index names
+		List<Map<String, Double>> existingBoosting = request.indicesBoost();
+		if (isNotEmpty(existingBoosting)) {
+			for (Map<String, Double> boost : existingBoosting) {
+				Map<String, Double> resolvedBoost = new HashMap<>();
+				boost.forEach((index, value) -> {
+					String resolved = resolvedIndices.getOrDefault(index, index);
+					if (aliases.contains(resolved)) {
+						resolvedBoost.put(resolved, value);
+					}
+				});
+				if (!resolvedBoost.isEmpty()) {
+					boosting.add(resolvedBoost);
+				}
+			}
+			if (aliases.size() == 1) {
+				updates.setIndicesBoost(boosting);
+			}
+		}
 
 		logger.debug("Executing query for aliases: {}", aliases);
 
