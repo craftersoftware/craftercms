@@ -42,7 +42,7 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
 
 	private static final Log logger = LogFactory.getLog(SiteItemScriptResolverImpl.class);
 
-	public static final String DEFAULT_ALLOWED_SCRIPT_PATHS = "/scripts/pages,/scripts/components,/scripts/controllers";
+	public static final String DEFAULT_ALLOWED_SCRIPT_PATHS = "/scripts";
 
 	protected ContentStoreService storeService;
 	protected String contentTypeXPathQuery;
@@ -86,6 +86,8 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
 							}
 
 							scriptUrls = new ArrayList<>();
+							// Not checked against allowedScriptPaths: this URL comes from the configured content-type format, and
+							// the content store checks its path with SecurePathValidator when the script is loaded.
 							scriptUrls.add(scriptUrl);
 						} else if (logger.isDebugEnabled()) {
 							logger.debug("No script for content type '" + contentType + "' found at " + scriptUrl);
@@ -124,8 +126,14 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
 			return null;
 		}
 
+		// Ignore a trailing "/" when checking whether the URL is an allowed folder itself
+		String withoutTrailingSeparator = normalized;
+		while (withoutTrailingSeparator.length() > 1 && withoutTrailingSeparator.endsWith("/")) {
+			withoutTrailingSeparator = withoutTrailingSeparator.substring(0, withoutTrailingSeparator.length() - 1);
+		}
+
 		for (String allowedPath : allowedScriptPaths) {
-			if (!normalized.equals(allowedPath) && ContentPathPolicy.isUnder(normalized, allowedPath)) {
+			if (!withoutTrailingSeparator.equals(allowedPath) && ContentPathPolicy.isUnder(normalized, allowedPath)) {
 				return normalized;
 			}
 		}
