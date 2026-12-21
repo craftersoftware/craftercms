@@ -121,6 +121,8 @@ dependencies {
 	testImplementation libs.junit
 	// Jupiter tests compile against the API. The engine is test runtime only.
 	testImplementation libs.junit.jupiter.api
+	// Lets the sandbox blacklist test resolve the Groovy javax.script engine.
+	testRuntimeOnly 'org.apache.groovy:groovy-jsr223'
 	testImplementation libs.mockito.core
 	testImplementation libs.testng
 	testImplementation libs.testng.engine
