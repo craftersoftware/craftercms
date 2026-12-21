@@ -137,6 +137,45 @@ public class AdminPasswordInitializationTest {
 		}
 	}
 
+	@Test
+	public void initializerKeepsPreExistingAdminPassword() throws Exception {
+		String rootPassword = UUID.randomUUID().toString().replace("-", "");
+		DBConfigurationBuilder builder = DBConfigurationBuilder.newBuilder();
+		builder.setPort(0);
+		builder.setSecurityDisabled(false);
+		builder.setDefaultRootPassword(rootPassword);
+		DB database = DB.newEmbeddedDB(builder.build());
+		database.start();
+		try {
+			String url = "jdbc:mariadb://127.0.0.1:" + database.getConfiguration().getPort() +
+				"?user=root&password=" + rootPassword + "&sslMode=disable";
+			DataSourceInitializerImpl initializer = new DataSourceInitializerImpl();
+			initializer.setDelimiter(" ;");
+			initializer.setStudioConfiguration(configuration(url, rootPassword, false));
+			initializer.setIntegrityValidator(new DefaultDbIntegrityValidatorImpl());
+
+			// Create the tables, then give the admin account an existing password, as on an upgraded install
+			initializer.initDataSource();
+			String existing = new PasswordEncoder().encode("existing-admin-password");
+			setAdminPassword(url, existing);
+			assertEquals(existing, adminPassword(url));
+
+			initializer.setStudioConfiguration(configuration(url, rootPassword, true));
+			initializer.initDataSource();
+			assertEquals("startup replaced the existing admin password", existing, adminPassword(url));
+		} finally {
+			database.stop();
+		}
+	}
+
+	private static void setAdminPassword(String url, String password) throws Exception {
+		try (Connection connection = DriverManager.getConnection(url);
+		     Statement statement = connection.createStatement()) {
+			statement.executeUpdate("UPDATE " + SCHEMA_NAME + ".user SET password = '" + password +
+				"' WHERE username = 'admin'");
+		}
+	}
+
 	private static String adminPassword(String url) throws Exception {
 		try (Connection connection = DriverManager.getConnection(url);
 		     Statement statement = connection.createStatement();

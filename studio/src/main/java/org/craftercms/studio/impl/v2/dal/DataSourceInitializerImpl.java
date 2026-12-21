@@ -54,7 +54,8 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 		"SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{schema}'";
 	private final static String DB_QUERY_CHECK_TABLES = "SHOW TABLES FROM {schema}";
 	private final static String DB_QUERY_SET_ADMIN_PASSWORD =
-		"UPDATE {schema}.user SET password = '{password}' WHERE username = 'admin'";
+		"UPDATE {schema}.user SET password = '{password}' WHERE username = 'admin' " +
+		"AND (password IS NULL OR CHAR_LENGTH(password) = 0)";
 	private final static String DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY =
 		"SELECT CASE WHEN ISNULL(password) > 0 THEN 1 WHEN CHAR_LENGTH(password) = 0 THEN 1 ELSE 0 END FROM " +
 			"{schema}.user WHERE username = 'admin' ";
@@ -186,9 +187,12 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 		String hashedPassword = CryptoUtils.hashPassword(randomPassword);
 		String update = DB_QUERY_SET_ADMIN_PASSWORD.replace(
 			SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)).replace("{password}", hashedPassword);
-		statement.executeUpdate(update);
+		// Only set the password while it is still empty, so concurrent first starts do not overwrite each other
+		int updated = statement.executeUpdate(update);
 		conn.commit();
-		logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+		if (updated > 0) {
+			logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+		}
 	}
 
 	private void createSchema(Connection conn) throws SQLException {

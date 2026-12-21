@@ -20,7 +20,8 @@ function requiredPassword(): string {
 	if (!value) {
 		throw new Error(
 			'STUDIO_PASSWORD is not set. Set it to the Studio login password for STUDIO_USERNAME. ' +
-				'On a fresh install, the generated admin password is printed once in logs/catalina.out on first start.'
+				'On a fresh install, the generated admin password is printed once in logs/tomcat/catalina.out on first start ' +
+				'(in Docker or Kubernetes, it appears in the container log: docker logs / kubectl logs).'
 		);
 	}
 	return value;

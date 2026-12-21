@@ -33,8 +33,9 @@ Logging In
 Open a web browser and go to the URL: http://localhost:8080/studio
 
 Login with the username admin. On first start, Studio generates a random password for the admin account
-and prints it once in INSTALL_FOLDER/logs/catalina.out, on the line that starts with
-"*** Admin Account Password". Change that password after you log in.
+and prints it once in INSTALL_FOLDER/logs/tomcat/catalina.out (or logs/tomcat/studio.log), on the line
+that contains "*** Admin Account Password". In Docker or Kubernetes, it appears in the container log
+(`docker logs` / `kubectl logs`). Change that password after you log in.
 
 After logging in, you should be redirected to the MySites screen, and you’re now ready to create your first website!
 

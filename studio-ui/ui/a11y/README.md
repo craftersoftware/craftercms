@@ -35,7 +35,7 @@ as JSON to the HTML report.
 | ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------- |
 | `STUDIO_URL`           | `http://localhost:8080` | Studio origin                                                                                      |
 | `STUDIO_USERNAME`      | `admin`                 | Login user (needs edit and publish permissions)                                                    |
-| `STUDIO_PASSWORD`      | (required)              | Login password. On a fresh install, the generated admin password is printed once in `catalina.out` on first start |
+| `STUDIO_PASSWORD`      | (required)              | Login password. On a fresh install, the generated admin password is printed once in `logs/tomcat/catalina.out` on first start; in Docker or Kubernetes it appears in the container log (`docker logs` / `kubectl logs`) |
 | `STUDIO_PROJECT`       | `editorial`             | Freshly created Website Editorial project, no edits (see below)                                    |
 | `STUDIO_PREVIEW_PAGE`  | `/`                     | Preview page used for the edit form and publish dialog                                             |
 | `A11Y_BROWSER_CHANNEL` | (bundled Chromium)      | `chrome` runs the installed Google Chrome instead                                                  |
