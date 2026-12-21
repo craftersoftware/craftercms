@@ -29,8 +29,9 @@ import org.craftercms.commons.crypto.CryptoException;
 import org.craftercms.commons.crypto.TextEncryptor;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.apache.commons.lang3.Strings.CI;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
+import static org.apache.commons.lang3.Strings.CI;
 
 /**
  * Wrapper for {@link org.craftercms.commons.crypto.impl.AesTextEncryptor} that generates the encryption key based
@@ -61,8 +62,16 @@ public class PbkAesTextEncryptor implements TextEncryptor {
         }
     }
 
+	private static void validateParameter(String value, String name) throws CryptoException {
+		if (isBlank(value) || value.contains("${")) {
+			throw new CryptoException("Encryption " + name + " must be configured and cannot be blank or an unresolved placeholder");
+		}
+	}
+
     @ConstructorProperties({"password", "salt"})
     public PbkAesTextEncryptor(String password, String salt) throws CryptoException {
+		validateParameter(password, "password");
+		validateParameter(salt, "salt");
         actualTextEncryptor = new AesTextEncryptor(generateKey(password, salt.getBytes(UTF_8)));
         if (Base64.isBase64(salt)) {
             legacyTextEncryptor = new AesTextEncryptor(generateKey(password, Base64.decodeBase64(salt)));

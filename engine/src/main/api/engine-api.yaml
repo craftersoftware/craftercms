@@ -50,7 +50,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -94,7 +94,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -138,7 +138,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -182,7 +182,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -226,7 +226,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
       responses:
         '200':
           description: OK
@@ -263,7 +263,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -307,7 +307,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+                    example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -398,7 +398,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -455,7 +455,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -1518,7 +1518,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -1579,7 +1579,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true
@@ -1625,7 +1625,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
       responses:
         '200':
           description: OK
@@ -1670,7 +1670,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
       responses:
         '200':
           description: OK
@@ -1747,7 +1747,7 @@ paths:
           required: true
           schema:
             type: string
-          example: defaultManagementToken
+          example: <management-token>
         - name: crafterSite
           in: query
           required: true

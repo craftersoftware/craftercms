@@ -18,6 +18,7 @@ package org.craftercms.studio.controller.rest.v2;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.craftercms.commons.exceptions.InvalidManagementTokenException;
+import org.craftercms.commons.http.ManagementTokenUtils;
 import org.craftercms.commons.rest.ManagementToken;
 import org.craftercms.studio.api.v1.service.security.SecurityService;
 import org.craftercms.studio.api.v2.exception.InvalidParametersException;
@@ -62,9 +63,7 @@ public abstract class ManagementTokenAware {
 			if (Objects.isNull(token)) {
 				throw new InvalidParametersException("Missing parameter: 'token'");
 			}
-			if (!CS.equals(token, getConfiguredToken())) {
-				throw new InvalidManagementTokenException("Management authorization failed, invalid token.");
-			}
+			ManagementTokenUtils.validateToken(token, getConfiguredToken());
 		}
 	}
 
@@ -75,9 +74,7 @@ public abstract class ManagementTokenAware {
 	 * @throws InvalidManagementTokenException if the header is missing or does not match the configured token
 	 */
 	protected void validateHeaderToken(String token) throws InvalidManagementTokenException {
-		if (StringUtils.isEmpty(token) || !CS.equals(token, getConfiguredToken())) {
-			throw new InvalidManagementTokenException("Management authorization failed, invalid token.");
-		}
+		ManagementTokenUtils.validateToken(token, getConfiguredToken());
 	}
 
     protected String getConfiguredToken() {
