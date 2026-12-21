@@ -149,7 +149,7 @@ export const commonFieldPropertiesDescriptors: LookupTable<DescriptorField> = {
 		type: 'boolean',
 		name: defineMessage({ defaultMessage: 'Escape Content' }),
 		description: defineMessage({
-			defaultMessage: 'Entity encode values so that they show in markup rather than be interpreted as markup'
+			defaultMessage: 'Entity encode values so that they show in markup rather than being interpreted as markup.'
 		}),
 		defaultValue: undefined,
 		validations: immutableEmptyObject
