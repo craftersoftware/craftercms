@@ -76,6 +76,11 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 	public static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
 
 	/**
+	 * Validates the caller-supplied {@code regex} filters and builds their search clauses
+	 */
+	protected RegexpFilterGuard regexpFilterGuard = new RegexpFilterGuard();
+
+	/**
 	 * The default value for the 'sortBy' argument
 	 */
 	protected String defaultSortField;
@@ -120,6 +125,13 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 
 	public void setMaxResultWindow(int maxResultWindow) {
 		this.maxResultWindow = maxResultWindow;
+	}
+
+	/**
+	 * Sets the guard that validates the {@code regex} filters and holds their limits
+	 */
+	public void setRegexpFilterGuard(RegexpFilterGuard regexpFilterGuard) {
+		this.regexpFilterGuard = Objects.requireNonNull(regexpFilterGuard);
 	}
 
 	/**
@@ -464,12 +476,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return Query.of(q -> q
-					.regexp(r -> r
-						.field(fieldPath)
-						.value(value.toString())
-					)
-				);
+				return regexpFilterGuard.regexpQuery(fieldPath, value.toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
@@ -544,12 +551,7 @@ public class ContentTypeBasedDataFetcher extends RequestAwareDataFetcher<Object>
 					)
 				);
 			case ARG_NAME_REGEX:
-				return Query.of(q -> q
-					.regexp(r -> r
-						.field(fieldPath)
-						.value(filter.getValue().toString())
-					)
-				);
+				return regexpFilterGuard.regexpQuery(fieldPath, filter.getValue().toString());
 			case ARG_NAME_LT:
 				return Query.of(q -> q
 					.range(r -> r
