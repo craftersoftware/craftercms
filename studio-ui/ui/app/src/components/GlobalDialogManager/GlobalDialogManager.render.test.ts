@@ -15,10 +15,14 @@
  */
 
 /**
- * The connection-lost effect of GlobalDialogManager: after 5 s without the socket it fetches the help page, then
- * either shows the persistent warning toast (fetch ok) or blocks the UI (fetch failed). If the effect is cleaned up
- * first (socket back, sign-out, site switch), the late fetch must do neither. Mounted with the real root reducer,
- * the real SnackbarProvider and a fake clock and fetch.
+ * GlobalDialogManager render tests:
+ * - The connection-lost effect: after 5 s without the socket it fetches the help page, then either shows the
+ *   persistent warning toast (fetch ok) or blocks the UI (fetch failed). If the effect is cleaned up first (socket
+ *   back, sign-out, site switch), the late fetch must do neither. Mounted with the real root reducer, the real
+ *   SnackbarProvider and a fake clock and fetch.
+ * - The lazy menus it always hosts (ItemMegaMenu, AuthMonitor, UIBlocker) and ItemMegaMenu's onClose/onClosed
+ *   wiring: default dispatch of CLOSE_ITEM_MEGA_MENU / ITEM_MEGA_MENU_CLOSED after showItemMegaMenu({ path }), and
+ *   honoring an explicit onClosed batch action (the PreviewConcierge override).
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -32,13 +36,14 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 const lazyModules = ['ItemMegaMenu', 'AuthMonitor', 'UIBlocker'];
 const stubPrefix = 'data:text/javascript,';
 const stubMarker = 'gdm-menu-stub';
-// Names of the lazy menus rendered so far. Each stub records its render, so this shows which menus are mounted.
+// Names and latest props of the lazy menus rendered so far. Each stub records its render and props.
 const renderedMenus = new Set<string>();
-Object.assign(globalThis, { renderedMenus });
+const menuProps = new Map<string, Record<string, unknown>>();
+Object.assign(globalThis, { renderedMenus, menuProps });
 const stubUrl = (name: string) =>
 	stubPrefix +
 	encodeURIComponent(
-		`/* ${stubMarker} */ export default function Menu() { globalThis.renderedMenus?.add('${name}'); return null; }`
+		`/* ${stubMarker} */ export default function Menu(props) { globalThis.renderedMenus?.add('${name}'); globalThis.menuProps?.set('${name}', props); return null; }`
 	);
 registerHooks({
 	resolve(specifier, context, nextResolve) {
@@ -67,6 +72,8 @@ const { SnackbarProvider } = await import('notistack');
 const { ThemeProvider, createTheme } = await import('@mui/material/styles');
 
 const { default: reducer } = await import('../../state/reducers/root.ts');
+const { closeItemMegaMenu, itemMegaMenuClosed, showItemMegaMenu } = await import('../../state/actions/dialogs.ts');
+const { batchActions, dispatchDOMEvent } = await import('../../state/actions/misc.ts');
 const { blockUI, unblockUI } = await import('../../state/actions/system.ts');
 const { NotistackVariant } = await import('../NotistackVariant/NotistackVariant.tsx');
 const { default: GlobalDialogManager } = await import('./GlobalDialogManager.tsx');
@@ -217,5 +224,60 @@ describe('menus GlobalDialogManager always hosts', () => {
 		renderedMenus.clear();
 		await mountManager();
 		assert.deepEqual([...renderedMenus].sort(), [...lazyModules].sort());
+	});
+
+	it('dispatches CLOSE_ITEM_MEGA_MENU and ITEM_MEGA_MENU_CLOSED by default from ItemMegaMenu onClose/onClosed', async () => {
+		menuProps.clear();
+		const { store } = await mountManager();
+
+		await act(async () => {
+			store.dispatch(showItemMegaMenu({ path: '/site/website/index.xml' }));
+		});
+
+		const props = menuProps.get('ItemMegaMenu') as { onClose?: () => void; onClosed?: () => void };
+		assert.equal(typeof props?.onClose, 'function');
+		assert.equal(typeof props?.onClosed, 'function');
+
+		actions.length = 0;
+		await act(async () => {
+			props.onClose!();
+		});
+		assert.deepEqual(
+			actions.map((a) => a.type),
+			[closeItemMegaMenu.type]
+		);
+
+		actions.length = 0;
+		await act(async () => {
+			props.onClosed!();
+		});
+		assert.deepEqual(
+			actions.map((a) => a.type),
+			[itemMegaMenuClosed.type]
+		);
+	});
+
+	it('dispatches an explicit onClosed batch action override from ItemMegaMenu', async () => {
+		menuProps.clear();
+		const { store } = await mountManager();
+		const customOnClosed = batchActions([itemMegaMenuClosed(), dispatchDOMEvent({ id: 'xbItemMegaMenuClosed' })]);
+
+		await act(async () => {
+			store.dispatch(
+				showItemMegaMenu({
+					path: '/site/website/index.xml',
+					onClosed: customOnClosed
+				})
+			);
+		});
+
+		const props = menuProps.get('ItemMegaMenu') as { onClosed?: () => void };
+		assert.equal(typeof props?.onClosed, 'function');
+
+		actions.length = 0;
+		await act(async () => {
+			props.onClosed!();
+		});
+		assert.deepEqual(actions, [customOnClosed]);
 	});
 });
