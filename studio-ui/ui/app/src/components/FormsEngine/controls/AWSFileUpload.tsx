@@ -14,6 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { useId } from 'react';
 import type { ControlProps } from '../types';
 import FormsEngineField from '../components/FormsEngineField';
 import { getPropertyValue, isFieldReadOnly } from '../lib/formUtils';
@@ -48,6 +49,7 @@ export function AwsFileUpload(props: AwsFileUploadProps) {
 
 	const profileId = getPropertyValue(field.properties, 'profile_id') as string;
 	const readonly = isFieldReadOnly(field, formReadonly);
+	const formId = `aws_upload_form_${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
 	const handleFileUploaded = (result: FileUploadResult) => {
 		if (result.failed.length) {
@@ -89,12 +91,13 @@ export function AwsFileUpload(props: AwsFileUploadProps) {
 				</Box>
 			)}
 			<FieldBox sx={{ my: 2, px: 1, pt: 1 }}>
-				<form id="asset_upload_form">
+				<form id={formId}>
 					<input type="hidden" name="siteId" value={siteId} />
 					<input type="hidden" name="profileId" value={profileId} />
 					<input type="hidden" name="path" value={'/'} />
 					<SingleFileUpload
 						site={siteId}
+						formTarget={`#${formId}`}
 						path="/"
 						url={url}
 						method="POST"
