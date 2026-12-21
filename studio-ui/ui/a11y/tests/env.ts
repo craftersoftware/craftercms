@@ -15,7 +15,17 @@
  */
 
 export const username = process.env.STUDIO_USERNAME ?? 'admin';
-export const password = process.env.STUDIO_PASSWORD ?? 'admin';
+function requiredPassword(): string {
+	const value = process.env.STUDIO_PASSWORD;
+	if (!value) {
+		throw new Error(
+			'STUDIO_PASSWORD is not set. Set it to the Studio login password for STUDIO_USERNAME. ' +
+				'On a fresh install, the generated admin password is printed once in logs/catalina.out on first start.'
+		);
+	}
+	return value;
+}
+export const password = requiredPassword();
 /** Project (site) id used for every project-scoped screen. Must already exist (e.g. created from the Website Editorial blueprint). */
 export const project = process.env.STUDIO_PROJECT ?? 'editorial';
 /** Preview URL path of a page the user is allowed to edit and publish. */

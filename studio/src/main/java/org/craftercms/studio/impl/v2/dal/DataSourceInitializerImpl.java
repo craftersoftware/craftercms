@@ -142,10 +142,6 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 				scriptContent.replaceAll(CRAFTER_SCHEMA_NAME, studioConfiguration.getProperty(DB_SCHEMA)));
 			sr.runScript(reader);
 
-			if (isRandomAdminPasswordEnabled()) {
-				setRandomAdminPassword(conn, statement);
-			}
-
 			integrityValidator.store(conn);
 		} catch (Exception e) {
 			logger.error("Failed to run the DB create script '{}'", createDbScriptPath, e);
@@ -153,14 +149,22 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 	}
 
 	/**
-	 * The seeded admin account has no password, and an empty stored password matches an empty login password,
-	 * so startup must not continue until the admin account has a generated password.
+	 * The seeded admin account has no password. When random admin password generation is enabled, a password is
+	 * generated and startup does not continue until the admin account has one. When it is disabled, an empty
+	 * password is left as is and a warning is logged.
 	 */
 	private void ensureAdminPasswordSet(Connection conn, Statement statement) {
 		try {
-			if (isAdminPasswordEmpty(statement)) {
-				setRandomAdminPassword(conn, statement);
+			if (!isAdminPasswordEmpty(statement)) {
+				return;
 			}
+			if (!isRandomAdminPasswordEnabled()) {
+				logger.warn("The admin account has no password and can't log in until one is set. " +
+					"Set a password for the admin account, or enable {} to generate one on startup.",
+					DB_INITIALIZER_RANDOM_ADMIN_PASSWORD_ENABLED);
+				return;
+			}
+			setRandomAdminPassword(conn, statement);
 			if (isAdminPasswordEmpty(statement)) {
 				throw new IllegalStateException("The admin account password is still empty after initialization");
 			}

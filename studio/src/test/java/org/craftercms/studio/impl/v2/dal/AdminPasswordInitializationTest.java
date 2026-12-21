@@ -74,35 +74,66 @@ public class AdminPasswordInitializationTest {
 	}
 
 	@Test
-	public void initializerGeneratesAdminPasswordWhetherOrNotRandomPasswordIsEnabled() throws Exception {
-		for (boolean randomPasswordEnabled : new boolean[]{true, false}) {
-			String rootPassword = UUID.randomUUID().toString().replace("-", "");
-			DBConfigurationBuilder builder = DBConfigurationBuilder.newBuilder();
-			builder.setPort(0);
-			builder.setSecurityDisabled(false);
-			builder.setDefaultRootPassword(rootPassword);
-			DB database = DB.newEmbeddedDB(builder.build());
-			database.start();
-			try {
-				String url = "jdbc:mariadb://127.0.0.1:" + database.getConfiguration().getPort() +
-					"?user=root&password=" + rootPassword + "&sslMode=disable";
-				DataSourceInitializerImpl initializer = new DataSourceInitializerImpl();
-				initializer.setDelimiter(" ;");
-				initializer.setStudioConfiguration(configuration(url, rootPassword, randomPasswordEnabled));
-				initializer.setIntegrityValidator(new DefaultDbIntegrityValidatorImpl());
+	public void initializerGeneratesAdminPasswordWhenRandomPasswordIsEnabled() throws Exception {
+		String rootPassword = UUID.randomUUID().toString().replace("-", "");
+		DBConfigurationBuilder builder = DBConfigurationBuilder.newBuilder();
+		builder.setPort(0);
+		builder.setSecurityDisabled(false);
+		builder.setDefaultRootPassword(rootPassword);
+		DB database = DB.newEmbeddedDB(builder.build());
+		database.start();
+		try {
+			String url = "jdbc:mariadb://127.0.0.1:" + database.getConfiguration().getPort() +
+				"?user=root&password=" + rootPassword + "&sslMode=disable";
+			DataSourceInitializerImpl initializer = new DataSourceInitializerImpl();
+			initializer.setDelimiter(" ;");
+			initializer.setStudioConfiguration(configuration(url, rootPassword, true));
+			initializer.setIntegrityValidator(new DefaultDbIntegrityValidatorImpl());
 
-				initializer.initDataSource();
-				String generated = adminPassword(url);
-				assertFalse("admin password left empty", generated == null || generated.isEmpty());
-				PasswordEncoder encoder = new PasswordEncoder();
-				assertFalse(encoder.matches("", generated));
-				assertFalse(encoder.matches("placeholder-password", generated));
+			initializer.initDataSource();
+			String generated = adminPassword(url);
+			assertFalse("admin password left empty", generated == null || generated.isEmpty());
+			PasswordEncoder encoder = new PasswordEncoder();
+			assertFalse(encoder.matches("", generated));
+			assertFalse(encoder.matches("placeholder-password", generated));
 
-				initializer.initDataSource();
-				assertEquals("a later startup replaced the admin password", generated, adminPassword(url));
-			} finally {
-				database.stop();
-			}
+			initializer.initDataSource();
+			assertEquals("a later startup replaced the admin password", generated, adminPassword(url));
+		} finally {
+			database.stop();
+		}
+	}
+
+	@Test
+	public void initializerLeavesAdminPasswordEmptyWhenRandomPasswordIsDisabled() throws Exception {
+		String rootPassword = UUID.randomUUID().toString().replace("-", "");
+		DBConfigurationBuilder builder = DBConfigurationBuilder.newBuilder();
+		builder.setPort(0);
+		builder.setSecurityDisabled(false);
+		builder.setDefaultRootPassword(rootPassword);
+		DB database = DB.newEmbeddedDB(builder.build());
+		database.start();
+		try {
+			String url = "jdbc:mariadb://127.0.0.1:" + database.getConfiguration().getPort() +
+				"?user=root&password=" + rootPassword + "&sslMode=disable";
+			DataSourceInitializerImpl initializer = new DataSourceInitializerImpl();
+			initializer.setDelimiter(" ;");
+			initializer.setStudioConfiguration(configuration(url, rootPassword, false));
+			initializer.setIntegrityValidator(new DefaultDbIntegrityValidatorImpl());
+
+			// Startup continues without failing
+			initializer.initDataSource();
+			String stored = adminPassword(url);
+			assertTrue("admin password was generated although generation is disabled", stored == null || stored.isEmpty());
+
+			// An empty login password is rejected for the account left without a password
+			PasswordEncoder encoder = new PasswordEncoder();
+			assertFalse(encoder.matches("", stored == null ? "" : stored));
+
+			initializer.initDataSource();
+			assertEquals("a later startup set the admin password although generation is disabled", stored, adminPassword(url));
+		} finally {
+			database.stop();
 		}
 	}
 
