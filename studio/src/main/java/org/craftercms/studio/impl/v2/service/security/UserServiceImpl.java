@@ -401,33 +401,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public String getForgotPasswordToken(final String username) {
-        long timestamp = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(
-                Long.parseLong(studioConfiguration.getProperty(SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT)));
-        String salt = studioConfiguration.getProperty(SECURITY_CIPHER_SALT);
-        String studioId = instanceService.getInstanceId();
-        String token = joinWith(TOKEN_DELIMITER, username, studioId, timestamp, salt);
-
-        return encryptToken(token);
-    }
-
-    private String encryptToken(String token) {
-        try {
-            String hashedToken = encryptor.encrypt(token);
-            return Base64.getEncoder().encodeToString(hashedToken.getBytes(StandardCharsets.UTF_8));
-        } catch (CryptoException e) {
-            logger.error("Failed to encrypt the forgot password token", e);
-            return null;
-        }
-    }
-
-    protected String decryptToken(String hashedToken) {
-        try {
-            byte[] hashedTokenBytes = Base64.getDecoder().decode(hashedToken.getBytes(StandardCharsets.UTF_8));
-            return encryptor.decrypt(new String(hashedTokenBytes, StandardCharsets.UTF_8));
-        } catch (CryptoException e) {
-            logger.error("Failed to decrypt the forgot password token", e);
-            return null;
-        }
+        long timeoutMinutes = Long.parseLong(studioConfiguration.getProperty(SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT));
+        return userServiceInternal.createPasswordResetToken(username, timeoutMinutes);
     }
 
     @Override
@@ -449,15 +424,24 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse setPassword(String token, String newPassword) throws UserNotFoundException,
             UserExternallyManagedException, ServiceLayerException {
-        if (!validateToken(token)) {
+        org.craftercms.studio.api.v2.dal.PasswordResetToken issued = userServiceInternal.findValidPasswordResetToken(token);
+        if (issued == null) {
             return null;
         }
-        String username = getUsernameFromToken(token);
-        if (!StringUtils.isNotEmpty(username)) {
-            throw new UserNotFoundException("User not found");
+        if (!userServiceInternal.verifyPasswordRequirements(newPassword)) {
+            throw new org.craftercms.studio.api.v2.exception.PasswordRequirementsFailedException("User password does not fulfill requirements");
         }
+        String username = issued.getUsername();
         User user = userServiceInternal.getUserByIdOrUsername(-1, username);
+        if (user.isExternallyManaged()) {
+            logger.warn("Failed to set password. User '{}' is externally managed and therefore " +
+                    "the password is not managed by us.", username);
+            throw new UserExternallyManagedException();
+        }
         if (!user.isEnabled()) {
+            return null;
+        }
+        if (!userServiceInternal.consumePasswordResetToken(token)) {
             return null;
         }
         boolean success = userServiceInternal.setUserPassword(username, newPassword);
@@ -470,66 +454,18 @@ public class UserServiceImpl implements UserService {
     @Override
     public boolean validateToken(String token) throws UserNotFoundException,
             UserExternallyManagedException, ServiceLayerException {
-        String decryptedToken = decryptToken(token);
-        if (StringUtils.isEmpty(decryptedToken)) {
-            logger.warn("Failed to validate forgot password token. The decrypted token is empty.");
+        org.craftercms.studio.api.v2.dal.PasswordResetToken issued = userServiceInternal.findValidPasswordResetToken(token);
+        if (issued == null) {
             return false;
         }
-
-        return validateDecryptedToken(decryptedToken);
-    }
-
-    protected boolean validateDecryptedToken(String decryptedToken)
-            throws UserNotFoundException, ServiceLayerException, UserExternallyManagedException {
-        StringTokenizer tokenElements = new StringTokenizer(decryptedToken, TOKEN_DELIMITER);
-        if (tokenElements.countTokens() != 4) {
-            logger.warn("Failed to validate forgot password token. Found '{}' elements when expecting 4.",
-                    tokenElements.countTokens());
-            return false;
-        }
-
-        String username = tokenElements.nextToken();
+        String username = issued.getUsername();
         User userProfile = userServiceInternal.getUserByIdOrUsername(-1, username);
-        if (userProfile == null) {
-            logger.warn("Failed to validate forgot password token. User profile not found for username '{}'",
-                    username);
-            throw new UserNotFoundException();
-        }
-
         if (userProfile.isExternallyManaged()) {
             logger.warn("Failed to validate forgot password token. User '{}' is externally managed and therefore " +
                     "the password is not managed by us.", username);
             throw new UserExternallyManagedException();
         }
-
-        String studioId = tokenElements.nextToken();
-        if (!StringUtils.equals(studioId, instanceService.getInstanceId())) {
-            logger.warn("Failed to validate forgot password token. Token's Studio instance ID is '{}' and " +
-                            "does not match the current value '{}'",
-                            studioId, instanceService.getInstanceId());
-            return false;
-        }
-
-        long tokenTimestamp = Long.parseLong(tokenElements.nextToken());
-        boolean isExpired = tokenTimestamp < System.currentTimeMillis();
-        if (isExpired) {
-            logger.info("Failed to validate forgot password token. The token timestamp '{}' is in the past.",
-                    tokenTimestamp);
-        }
-
-        return !isExpired;
-    }
-
-    private String getUsernameFromToken(String token) {
-        String toRet = StringUtils.EMPTY;
-        String decryptedToken = decryptToken(token);
-        if (StringUtils.isNotEmpty(decryptedToken)) {
-            StringTokenizer tokenElements = new StringTokenizer(decryptedToken, TOKEN_DELIMITER);
-            if (tokenElements.countTokens() == 4) {
-                toRet = tokenElements.nextToken();
-            }
-        }
-        return toRet;
+        return true;
     }
 
     @Override

@@ -19,6 +19,7 @@ package org.craftercms.studio.impl.v2.service.security.internal;
 import com.google.common.cache.Cache;
 import com.nulabinc.zxcvbn.Strength;
 import com.nulabinc.zxcvbn.Zxcvbn;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.craftercms.commons.crypto.CryptoUtils;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
@@ -43,7 +44,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.beans.ConstructorProperties;
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
@@ -57,6 +61,8 @@ import static org.craftercms.studio.impl.v1.repository.git.GitContentRepositoryC
 public class UserServiceInternalImpl implements UserServiceInternal, ApplicationContextAware {
 
     private static final Logger logger = LoggerFactory.getLogger(UserServiceInternalImpl.class);
+    private static final int TOKEN_NONCE_BYTES = 32;
+    private final SecureRandom secureRandom = new SecureRandom();
 
     private final UserDAO userDao;
     private final GroupServiceInternal groupServiceInternal;
@@ -357,6 +363,7 @@ public class UserServiceInternalImpl implements UserServiceInternal, Application
             setPasswordParams.put(PASSWORD, hashedPassword);
             retryingDatabaseOperationFacade.retry(() -> userDao.setUserPassword(setPasswordParams));
             invalidateCache(username);
+            invalidateResetTokens(username);
             return true;
         } catch (RuntimeException e) {
             throw new ServiceLayerException("Unknown database error", e);
@@ -386,6 +393,7 @@ public class UserServiceInternalImpl implements UserServiceInternal, Application
                 setPasswordParams.put(PASSWORD, hashedPassword);
                 retryingDatabaseOperationFacade.retry(() -> userDao.setUserPassword(setPasswordParams));
                 invalidateCache(username);
+				invalidateResetTokens(username);
                 return true;
             }
         } catch (Exception e) {
@@ -393,7 +401,61 @@ public class UserServiceInternalImpl implements UserServiceInternal, Application
         }
     }
 
-    private boolean verifyPasswordRequirements(String password) {
+    @Override
+    public String createPasswordResetToken(String username, long timeoutMinutes) {
+        Instant now = Instant.now();
+        Instant expiresAt = now.plusMillis(TimeUnit.MINUTES.toMillis(timeoutMinutes));
+        byte[] nonce = new byte[TOKEN_NONCE_BYTES];
+        secureRandom.nextBytes(nonce);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(nonce);
+        String tokenHash = hashToken(token);
+        retryingDatabaseOperationFacade.retry(() -> {
+            userDao.deleteExpiredPasswordResetTokens(now);
+            userDao.insertPasswordResetToken(tokenHash, username, expiresAt);
+        });
+        return token;
+    }
+
+    @Override
+    public PasswordResetToken findValidPasswordResetToken(String token) {
+        if (StringUtils.isEmpty(token)) {
+            return null;
+        }
+        PasswordResetToken issued = userDao.getPasswordResetToken(hashToken(token));
+        if (issued == null) {
+            logger.warn("Failed to validate forgot password token. The token was not found or has already been used.");
+            return null;
+        }
+        Instant now = Instant.now();
+        if (issued.isExpired(now)) {
+            logger.info("Failed to validate forgot password token. The token expired at '{}'.", issued.getExpiresAt());
+            retryingDatabaseOperationFacade.retry(() -> userDao.deleteExpiredPasswordResetTokens(now));
+            return null;
+        }
+        return issued;
+    }
+
+    @Override
+    public boolean consumePasswordResetToken(String token) {
+        if (StringUtils.isEmpty(token)) {
+            return false;
+        }
+        Instant now = Instant.now();
+        int consumed = retryingDatabaseOperationFacade.retry(() ->
+                userDao.consumePasswordResetToken(hashToken(token), now));
+        return consumed > 0;
+    }
+
+    private static String hashToken(String token) {
+        return DigestUtils.sha256Hex(token);
+    }
+
+    private void invalidateResetTokens(String username) {
+        retryingDatabaseOperationFacade.retry(() -> userDao.deletePasswordResetTokensByUsername(username));
+    }
+
+    @Override
+    public boolean verifyPasswordRequirements(String password) {
         Strength strength = zxcvbn.measure(password);
 
         return strength.getScore() >= getPasswordRequirementMinimumComplexity();

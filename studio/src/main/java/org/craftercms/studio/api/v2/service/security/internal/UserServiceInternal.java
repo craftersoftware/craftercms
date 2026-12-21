@@ -19,6 +19,7 @@ package org.craftercms.studio.api.v2.service.security.internal;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.security.*;
 import org.craftercms.studio.api.v2.dal.Group;
+import org.craftercms.studio.api.v2.dal.PasswordResetToken;
 import org.craftercms.studio.api.v2.dal.User;
 import org.craftercms.studio.api.v2.dal.security.NormalizedGroup;
 import org.craftercms.studio.model.AuthenticatedUser;
@@ -119,6 +120,14 @@ public interface UserServiceInternal {
 
     boolean setUserPassword(String username, String newPassword) throws UserNotFoundException,
             ServiceLayerException;
+
+    String createPasswordResetToken(String username, long timeoutMinutes);
+
+    PasswordResetToken findValidPasswordResetToken(String token);
+
+    boolean consumePasswordResetToken(String token);
+
+    boolean verifyPasswordRequirements(String password);
 
     /**
      * Get user by git name.

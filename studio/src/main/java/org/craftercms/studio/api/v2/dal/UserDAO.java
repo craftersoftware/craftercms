@@ -18,6 +18,7 @@ package org.craftercms.studio.api.v2.dal;
 
 import org.apache.ibatis.annotations.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -198,5 +199,17 @@ public interface UserDAO {
      * @param userIds the id of the user
      */
     void deleteUserPropertiesByUserIds(@Param(USER_IDS) List<Long> userIds);
+
+    void insertPasswordResetToken(@Param("tokenHash") String tokenHash,
+                                  @Param("username") String username,
+                                  @Param("expiresAt") Instant expiresAt);
+
+    PasswordResetToken getPasswordResetToken(@Param("tokenHash") String tokenHash);
+
+    int consumePasswordResetToken(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+
+    void deletePasswordResetTokensByUsername(@Param("username") String username);
+
+    void deleteExpiredPasswordResetTokens(@Param("now") Instant now);
 
 }
