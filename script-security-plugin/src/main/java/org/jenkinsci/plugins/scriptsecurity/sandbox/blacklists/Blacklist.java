@@ -36,7 +36,7 @@ import java.util.Set;
  * <p>
  * Besides the regular signatures, a definition can contain {@code class <name>} lines. Every constructor, method
  * and field declared by that type or by any of its subtypes is rejected, so new overloads or sibling methods of a
- * dangerous type do not need to be listed one by one.
+ * listed type do not need to be listed one by one.
  *
  * @author joseross
  */
@@ -45,6 +45,13 @@ public class Blacklist extends StaticWhitelist {
 	private static final String CLASS_PREFIX = "class ";
 
 	private final Set<String> blacklistedClasses;
+
+	private final ClassValue<Boolean> blacklistedTypeCache = new ClassValue<>() {
+		@Override
+		protected Boolean computeValue(Class<?> type) {
+			return computeBlacklistedType(type);
+		}
+	};
 
 	public Blacklist(Reader definition) throws IOException {
 		this(readLines(definition));
@@ -89,6 +96,10 @@ public class Blacklist extends StaticWhitelist {
 
 	@Override
 	public boolean permitsFieldSet(Field field, Object receiver, Object value) {
+		if (isBlacklistedType(field.getDeclaringClass())) {
+			return false;
+		}
+		// super.permitsFieldSet delegates to permitsFieldGet, which is already negated here
 		return super.permitsFieldSet(field, receiver, value);
 	}
 
@@ -102,6 +113,10 @@ public class Blacklist extends StaticWhitelist {
 
 	@Override
 	public boolean permitsStaticFieldSet(Field field, Object value) {
+		if (isBlacklistedType(field.getDeclaringClass())) {
+			return false;
+		}
+		// super.permitsStaticFieldSet delegates to permitsStaticFieldGet, which is already negated here
 		return super.permitsStaticFieldSet(field, value);
 	}
 
@@ -113,6 +128,10 @@ public class Blacklist extends StaticWhitelist {
 		if (type == null || blacklistedClasses.isEmpty()) {
 			return false;
 		}
+		return blacklistedTypeCache.get(type);
+	}
+
+	private boolean computeBlacklistedType(Class<?> type) {
 		Deque<Class<?>> pending = new ArrayDeque<>();
 		Set<Class<?>> visited = new HashSet<>();
 		pending.push(type);

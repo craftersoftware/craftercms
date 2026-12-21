@@ -1,3 +1,16 @@
+# Each entry lists a signature that Groovy scripts are not allowed to use.
+# Supported entry forms:
+#   method <class> <method> <arg types...>          instance method
+#   staticMethod <class> <method> <arg types...>    static method
+#   new <class> <arg types...>                      constructor
+#   field <class> <field>                           instance field
+#   staticField <class> <field>                     static field
+#   class <fully.qualified.Name>                    every constructor, method and field declared by the
+#                                                   given type or by any of its subtypes (subclasses and
+#                                                   implementations); nested types use '$' in the name,
+#                                                   e.g. class java.lang.invoke.MethodHandles$Lookup
+# Lines starting with '#' are comments.
+
 # SECURITY-538
 # staticMethod groovy.json.JsonOutput toJson groovy.lang.Closure
 # staticMethod groovy.json.JsonOutput toJson java.lang.Object
@@ -154,6 +167,22 @@ class java.nio.channels.AsynchronousServerSocketChannel
 class java.nio.channels.spi.SelectorProvider
 class java.net.http.HttpClient
 class java.net.http.HttpClient$Builder
+
+# Dynamic Groovy evaluation and class loading:
+class groovy.lang.GroovyShell
+class groovy.lang.GroovyClassLoader
+class org.codehaus.groovy.runtime.InvokerHelper
+
+# File system access through helper and resource types:
+class org.apache.commons.io.FileUtils
+class org.springframework.core.io.FileSystemResource
+class org.springframework.core.io.UrlResource
+class org.springframework.util.ResourceUtils
+
+# Class loading by name:
+staticMethod java.lang.Class forName java.lang.String
+staticMethod java.lang.Class forName java.lang.String boolean java.lang.ClassLoader
+staticMethod java.lang.Class forName java.lang.Module java.lang.String
 
 # More process execution, Groovy-style:
 staticMethod org.codehaus.groovy.runtime.DefaultGroovyMethods execute java.lang.String
