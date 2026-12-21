@@ -15,10 +15,6 @@ updates:
         ignore:
             -   dependency-name: "commons-codec:commons-codec"
                 versions: [ ">=1.22.1" ]
-            # Groovy 6.0.1+ breaks super calls in the groovy-sandbox (https://github.com/craftersoftware/craftercms/issues/9687).
-            # Remove this ignore once that issue is fixed.
-            -   dependency-name: "org.apache.groovy:*"
-                versions: [ ">6.0.0" ]
 
     -   package-ecosystem: "gradle"
         directories:

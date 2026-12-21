@@ -21,6 +21,9 @@
  *   banner, rendered with CrafterThemeProvider. Channels are the integers the browser paints.
  * - Hover has no computed style here, so the button's hover wash
  *   (`alpha(primary.main, action.hoverOpacity)`) is composited on that paper.
+ * - Keyboard focus on a contained button used to start MUI's persistent focus ripple (`currentColor`
+ *   at 30% over the fill): 3.12:1 light and 4.35:1 dark on Log In. `MuiButton.defaultProps`
+ *   disables that ripple; the theme ring remains the focus indicator.
  *
  * Before, the paper was an 80% wash over cogs.jpg, on top of the Dialog's 50% black backdrop.
  * The darkest photo pixel under that stack is still about #cdcdcc (primary text 3.31:1). The audit
@@ -84,7 +87,7 @@ const { default: CrafterThemeProvider } = await import('../CrafterThemeProvider/
 const { LoginViewContainer } = await import('./LoginView.tsx');
 const { loginDialogPaperAlpha, loginDialogPaperProps } = await import('./loginDialogPaper.ts');
 const palette = (await import('../../styles/palette.ts')).default;
-const { focusRingOffset, focusRingWidth } = await import('../../styles/focusRing.ts');
+const { focusRingColor, focusRingOffset, focusRingWidth } = await import('../../styles/focusRing.ts');
 
 interface Rgb {
 	r: number;
@@ -509,6 +512,78 @@ describe('sign-in tint floor', () => {
 			assert.ok(stillFailing, `${mode} still passed at ${below}`);
 		}
 	});
+});
+
+/** Focus the way a keyboard does, so ButtonBase applies its focus-visible class and focus ripple. */
+async function keyboardFocus(element: HTMLElement) {
+	await act(async () => {
+		document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+		element.focus();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	});
+}
+
+describe('enabled Log In button contrast (WCAG 2.1 SC 1.4.3)', () => {
+	for (const mode of ['light', 'dark'] as const) {
+		it(`${mode} default, hover, and keyboard focus stay at least 4.5:1`, async () => {
+			window.localStorage.setItem('username', 'admin');
+			window.localStorage.setItem('craftercms.admin.enableAnimations', 'true');
+			const { theme, paper } = await renderSignIn(mode);
+			const submit = paper.querySelector<HTMLButtonElement>('form .MuiButton-contained');
+			assert.ok(submit, 'Log In button');
+			assert.equal(submit.disabled, false);
+			assert.equal(submit.textContent, 'Log In');
+			assert.equal(theme.components?.MuiButton?.defaultProps?.disableFocusRipple, true);
+
+			const submitColor = usedColor(submit, 'color');
+			const submitFill = usedColor(submit, 'backgroundColor');
+			const submitRatio = ratio(submitColor, submitFill);
+			assert.ok(submitRatio >= 4.5, `${mode} Log In ${submitColor} on ${submitFill} is ${submitRatio.toFixed(2)}:1`);
+
+			// Light hover darkens the fill. Dark hover uses primary.light (CrafterThemeProvider).
+			const submitHoverFill = mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.dark;
+			const submitHoverRatio = ratio(submitColor, submitHoverFill);
+			assert.ok(
+				submitHoverRatio >= 4.5,
+				`${mode} Log In hover on ${submitHoverFill} is ${submitHoverRatio.toFixed(2)}:1`
+			);
+
+			// MUI's focus ripple is `currentColor` (the label) under a 0.3 opacity. jsdom does not
+			// composite that overlay into the button fill, so the wash is computed here: light 3.12:1,
+			// dark 4.35:1. The live check is that keyboard focus does not mount the pulsating ripple.
+			const label = parse(submitColor);
+			const rippleWashRgb = over({ ...label, a: label.a * 0.3 }, parse(submitFill));
+			const rippleWash = `rgb(${rippleWashRgb.r}, ${rippleWashRgb.g}, ${rippleWashRgb.b})`;
+			const washedRatio = ratio(submitColor, rippleWash);
+			assert.ok(
+				washedRatio < 4.5,
+				`${mode} focus-ripple wash ${submitColor} on ${rippleWash} is ${washedRatio.toFixed(2)}:1`
+			);
+
+			await keyboardFocus(submit);
+			assert.equal(document.activeElement, submit);
+			assert.match(submit.className, /Mui-focusVisible/);
+			assert.equal(
+				submit.querySelectorAll('.MuiTouchRipple-ripplePulsate, .MuiTouchRipple-childPulsate').length,
+				0,
+				`${mode} Log In still shows a keyboard-focus ripple`
+			);
+
+			const focusedColor = usedColor(submit, 'color');
+			const focusedFill = usedColor(submit, 'backgroundColor');
+			const focusedRatio = ratio(focusedColor, focusedFill);
+			assert.ok(
+				focusedRatio >= 4.5,
+				`${mode} focused Log In ${focusedColor} on ${focusedFill} is ${focusedRatio.toFixed(2)}:1`
+			);
+
+			const style = getComputedStyle(submit);
+			assert.equal(style.outlineStyle, 'solid');
+			assert.equal(style.outlineWidth, `${focusRingWidth}px`);
+			assert.deepEqual(parse(style.outlineColor), parse(focusRingColor[mode]));
+			assert.equal(theme.focusVisible?.outlineColor, focusRingColor[mode]);
+		});
+	}
 });
 
 describe('credential alert timing', () => {
