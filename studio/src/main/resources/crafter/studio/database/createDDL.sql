@@ -386,7 +386,7 @@ CREATE TABLE IF NOT EXISTS `activity_stream` (
 
 INSERT IGNORE INTO `user` (id, record_last_updated, username, password, first_name, last_name,
                            externally_managed, timezone, locale, email, enabled, deleted)
-VALUES (1, CURRENT_TIMESTAMP, 'admin', 'vTwNOJ8GJdyrP7rrvQnpwsd2hCV1xRrJdTX2sb51i+w=|R68ms0Od3AngQMdEeKY6lA==',
+VALUES (1, CURRENT_TIMESTAMP, 'admin', '',
         'admin', 'admin', 0, 'EST5EDT', 'en/US', 'evaladmin@example.com', 1, 0) ;
 
 INSERT IGNORE INTO `user` (id, record_last_updated, username, password, first_name, last_name,
@@ -598,15 +598,3 @@ CREATE TABLE IF NOT EXISTS `system_properties`
 (
 	`id`            BIGINT(20)		NOT NULL AUTO_INCREMENT,
 	`property_name`  VARCHAR(50)	NOT NULL,
-	`property_value` TEXT			NOT NULL,
-	PRIMARY KEY (`id`),
-	UNIQUE INDEX `system_properties_ix_property_name` (`property_name`)
-)
-	ENGINE = InnoDB
-	ROW_FORMAT = DYNAMIC ;
-
-INSERT IGNORE INTO site (site_id, name, description, system, state)
-VALUES ('studio_root', 'Studio Root', 'Studio Root for global permissions', 1, 'READY') ;
-
-INSERT IGNORE INTO group_user (user_id, group_id) VALUES (1, 1) ;
-
