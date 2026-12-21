@@ -20,7 +20,7 @@ import { isPlainObject } from '../../utils/object';
 
 /**
  * @deprecated Legacy bridge for turning Redux-serializable `StandardAction` props into
- * callback functions (used by legacy `show*Dialog` shims and `ItemMegaMenu` state).
+ * callback functions (used by legacy `show*Dialog` shims).
  * New dialogs and callers should use `pushDialog` / `utils/dialogs` with direct callbacks instead.
  */
 // @formatter:off
