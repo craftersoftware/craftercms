@@ -89,7 +89,7 @@ public class SiteSearchControllerScriptQueryTest {
 		});
 
 		SiteAwareOpenSearchService searchService =
-			new SiteAwareOpenSearchService(client, "%s", false);
+			new SiteAwareOpenSearchService(client, "%s", false, false);
 		// Shipped defaults from crafter.engine.search.filters. Spring splits the property on the comma.
 		searchService.setFilterQueries(new String[] {"-disabled:\"true\"", "-expired_dt:[* TO now]"});
 
@@ -262,7 +262,7 @@ public class SiteSearchControllerScriptQueryTest {
 	@Test
 	public void alwaysRejectedKeysAreRejectedWhenPatternsAreOverridden() throws Exception {
 		// Operator replaced the default 'script' pattern with an unrelated pattern
-		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false), new String[] {"custom_key"});
+		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false, false), new String[] {"custom_key"});
 
 		assertRejected(SEARCH_URL, queryBody(wrapperQuery(scriptQuery())));
 		assertRejected(SEARCH_URL, queryBody(scriptQuery()));
@@ -279,7 +279,7 @@ public class SiteSearchControllerScriptQueryTest {
 
 	@Test
 	public void alwaysRejectedKeysAreRejectedWhenPatternsAreEmpty() throws Exception {
-		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false), new String[0]);
+		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false, false), new String[0]);
 
 		assertRejected(SEARCH_URL, queryBody(wrapperQuery(scriptQuery())));
 		assertRejected(SEARCH_URL, queryBody(scriptQuery()));
@@ -287,7 +287,7 @@ public class SiteSearchControllerScriptQueryTest {
 
 	@Test
 	public void overriddenPatternsStillRejectMatchingKeys() throws Exception {
-		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false), new String[] {"custom_key"});
+		mockMvc = buildMockMvc(new SiteAwareOpenSearchService(client, "%s", false, false), new String[] {"custom_key"});
 
 		ObjectNode body = matchAllBody();
 		body.putObject("custom_key").put("value", 1);
