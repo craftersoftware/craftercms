@@ -8,7 +8,7 @@
 #     alb.ingress.kubernetes.io/scheme: internet-facing
 #     alb.ingress.kubernetes.io/healthcheck-port: '8080'
 #     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
 #     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
 #     alb.ingress.kubernetes.io/success-codes: '200'
 #     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=600
@@ -131,7 +131,7 @@ spec:
               port: 8080
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
@@ -140,7 +140,7 @@ spec:
               port: 8080
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
@@ -149,7 +149,7 @@ spec:
               port: 8080
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 10
             timeoutSeconds: 60
             periodSeconds: 60
@@ -181,7 +181,7 @@ spec:
               port: 9191
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
@@ -190,7 +190,7 @@ spec:
               port: 9191
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
@@ -199,7 +199,7 @@ spec:
               port: 9191
               httpHeaders:
                 - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+                  value: <replace-with-management-token>
             failureThreshold: 10
             timeoutSeconds: 60
             periodSeconds: 60
