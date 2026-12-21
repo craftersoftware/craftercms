@@ -85,7 +85,7 @@ public class ContentMonitorImpl implements ContentMonitor {
 				List<SearchResultItem> matchingItems;
 				try {
 					matchingItems = getMatchingItems(items, path.pattern());
-				} catch (PatternSyntaxException | RegexBudgetExceededException e) {
+				} catch (PatternSyntaxException | RegexBudgetExceededException | StackOverflowError e) {
 					logger.error("Skipping path pattern '{}' for monitor '{}' in site '{}': {}",
 							path.name(), monitor.name(), siteId, e.getMessage());
 					continue;

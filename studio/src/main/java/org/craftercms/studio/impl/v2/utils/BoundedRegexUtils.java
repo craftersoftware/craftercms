@@ -44,10 +44,17 @@ public final class BoundedRegexUtils {
 	/**
 	 * Whether the whole input matches the pattern, like {@link java.util.regex.Matcher#matches()}.
 	 *
-	 * @throws RegexBudgetExceededException if the match reads more than {@code maxCharReads} characters
+	 * @throws RegexBudgetExceededException if the match reads more than {@code maxCharReads} characters,
+	 *                                     or if matching overflows the stack
 	 */
 	public static boolean matches(Pattern pattern, CharSequence input, long maxCharReads) {
-		return pattern.matcher(new BudgetCharSequence(input, new long[]{maxCharReads}, pattern)).matches();
+		try {
+			return pattern.matcher(new BudgetCharSequence(input, new long[]{maxCharReads}, pattern)).matches();
+		} catch (StackOverflowError e) {
+			// Some patterns recurse once per input character, so a long input can exhaust the stack
+			// before the read budget is reached. Report it like an exceeded budget.
+			throw new RegexBudgetExceededException(pattern);
+		}
 	}
 
 	/**
