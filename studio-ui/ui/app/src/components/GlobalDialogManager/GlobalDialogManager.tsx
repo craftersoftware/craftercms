@@ -36,7 +36,7 @@ import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { DialogStackItem } from '../../models/GlobalState';
 import DialogStackItemContainer from './DialogStackItemContainer';
-import { createCallback } from './createCallback';
+import { closeItemMegaMenu, itemMegaMenuClosed } from '../../state/actions/dialogs';
 
 // region const ... = lazy(() => import('...'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
@@ -200,8 +200,8 @@ function GlobalDialogManager() {
 				{/* region Item Mega Menu */}
 				<ItemMegaMenu
 					{...state.itemMegaMenu}
-					onClose={createCallback(state.itemMegaMenu.onClose, dispatch)}
-					onClosed={createCallback(state.itemMegaMenu.onClosed, dispatch)}
+					onClose={() => dispatch(state.itemMegaMenu.onClose ?? closeItemMegaMenu())}
+					onClosed={() => dispatch(state.itemMegaMenu.onClosed ?? itemMegaMenuClosed())}
 				/>
 				{/* endregion */}
 
