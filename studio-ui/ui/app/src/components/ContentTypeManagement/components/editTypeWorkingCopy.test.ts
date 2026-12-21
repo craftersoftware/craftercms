@@ -25,6 +25,7 @@ import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
 
 const {
+	applyTypeSectionReorder,
 	assignCreatedTypeTemplate,
 	createTypeWorkingCopy,
 	deleteDataSourceFromType,
@@ -115,6 +116,41 @@ describe('editTypeWorkingCopy', () => {
 		assert.deepEqual(
 			next.sections.map((s) => s.id),
 			['c', 'a', 'b']
+		);
+	});
+
+	it('applies the section reorder through setType and runs handleEditTypeProperties once with the result', () => {
+		const baseType = makeType();
+		const events: string[] = [];
+		const setTypeArgs: object[] = [];
+		const sideEffectArgs: object[] = [];
+
+		const result = applyTypeSectionReorder(baseType, [{ key: 'c' }, { key: 'a' }, { key: 'b' }], {
+			setType: (next) => {
+				events.push('setType');
+				setTypeArgs.push(next);
+			},
+			handleEditTypeProperties: (next) => {
+				events.push('handleEditTypeProperties');
+				sideEffectArgs.push(next);
+			}
+		});
+
+		assert.deepEqual(
+			result.sections.map((s) => s.id),
+			['c', 'a', 'b']
+		);
+		// Exactly one state write and one side effect, both receiving the same reordered type.
+		assert.equal(setTypeArgs.length, 1);
+		assert.equal(sideEffectArgs.length, 1);
+		assert.strictEqual(setTypeArgs[0], result);
+		assert.strictEqual(sideEffectArgs[0], result);
+		// State is written before the side effect runs.
+		assert.deepEqual(events, ['setType', 'handleEditTypeProperties']);
+		// The base type passed in is not mutated.
+		assert.deepEqual(
+			baseType.sections.map((s) => s.id),
+			['a', 'b', 'c']
 		);
 	});
 
