@@ -133,6 +133,17 @@ war {
 	archiveFileName = 'crafter-engine.war'
 }
 
+configurations.named('testRuntimeClasspath') {
+	// opensearch-runner 3.10.0.0's YamlXContent calls TextualTSFactory._createReader from Jackson 3.2.x/3.2.4
+	resolutionStrategy.force(
+		'tools.jackson.core:jackson-core:3.2.4',
+		'tools.jackson.core:jackson-databind:3.2.4',
+		'tools.jackson.dataformat:jackson-dataformat-yaml:3.2.4',
+		'tools.jackson.dataformat:jackson-dataformat-smile:3.2.4',
+		'tools.jackson.dataformat:jackson-dataformat-cbor:3.2.4'
+	)
+}
+
 tasks.named('test') {
 	// SiteSearchCrossSiteIndexTest starts OpenSearch in this JVM.
 	maxHeapSize = '2560m'

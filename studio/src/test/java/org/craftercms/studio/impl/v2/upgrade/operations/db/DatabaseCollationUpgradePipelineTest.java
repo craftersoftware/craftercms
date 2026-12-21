@@ -20,6 +20,7 @@ import org.apache.commons.configuration2.HierarchicalConfiguration;
 import org.apache.commons.io.IOUtils;
 import org.craftercms.commons.upgrade.UpgradeOperation;
 import org.craftercms.commons.upgrade.UpgradePipeline;
+import org.craftercms.commons.entitlements.validator.DbIntegrityValidator;
 import org.craftercms.commons.upgrade.VersionProvider;
 import org.craftercms.commons.upgrade.exception.UpgradeException;
 import org.craftercms.commons.upgrade.impl.UpgradeContext;
@@ -66,11 +67,12 @@ public class DatabaseCollationUpgradePipelineTest {
 
     private static final String PREVIOUS_VERSION = "4.5.1.2";
     private static final String NEXT_VERSION = "4.5.1.3";
+    private static final String LATEST_VERSION = "4.5.1.4";
     private static final String PIPELINE_NAME = "system";
     private static final String PIPELINE_PREFIX = "pipelines.";
     private static final String OPERATION_TYPE = "databaseCollationUpgrader";
     private static final String CREATE_DDL_VERSION =
-        "INSERT INTO _meta (version, studio_id) VALUES ('" + NEXT_VERSION + "', UUID())";
+        "INSERT INTO _meta (version, studio_id) VALUES ('" + LATEST_VERSION + "', UUID())";
 
     @Test
     public void collationStepIsTheLastSystemUpgrade() throws Exception {
@@ -97,12 +99,17 @@ public class DatabaseCollationUpgradePipelineTest {
             @SuppressWarnings("unchecked")
             List<UpgradeOperation<String>> operations = (List<UpgradeOperation<String>>)
                 ReflectionTestUtils.getField(pipeline, "operations");
-            assertEquals(2, operations.size());
+            assertEquals(4, operations.size());
             assertTrue(operations.get(0) instanceof DatabaseCollationUpgradeOperation);
             assertEquals(PREVIOUS_VERSION, ReflectionTestUtils.getField(operations.get(0), "currentVersion"));
             assertEquals(NEXT_VERSION, ReflectionTestUtils.getField(operations.get(0), "nextVersion"));
             assertTrue(operations.get(1) instanceof UpdateVersionUpgradeOperation);
             assertEquals(NEXT_VERSION, ReflectionTestUtils.getField(operations.get(1), "nextVersion"));
+            assertTrue(operations.get(2) instanceof DbScriptUpgradeOperation);
+            assertEquals(NEXT_VERSION, ReflectionTestUtils.getField(operations.get(2), "currentVersion"));
+            assertEquals(LATEST_VERSION, ReflectionTestUtils.getField(operations.get(2), "nextVersion"));
+            assertTrue(operations.get(3) instanceof UpdateVersionUpgradeOperation);
+            assertEquals(LATEST_VERSION, ReflectionTestUtils.getField(operations.get(3), "nextVersion"));
         }
     }
 
@@ -129,14 +136,15 @@ public class DatabaseCollationUpgradePipelineTest {
         assertEquals(1, operations.size());
         assertEquals(OPERATION_TYPE, operations.get(0).getString(CONFIG_KEY_TYPE));
 
-        assertEquals(NEXT_VERSION, versions.get(versions.size() - 1).getString(CONFIG_KEY_NEXT_VERSION));
+        assertEquals(LATEST_VERSION, versions.get(versions.size() - 1).getString(CONFIG_KEY_NEXT_VERSION));
         nextVersions.removeAll(currentVersions);
-        assertEquals(Collections.singleton(NEXT_VERSION), nextVersions);
+        assertEquals(Collections.singleton(LATEST_VERSION), nextVersions);
     }
 
     private static GenericApplicationContext upgradeContext() {
         GenericApplicationContext context = new GenericApplicationContext();
         context.getBeanFactory().registerSingleton("studioConfiguration", mock(StudioConfiguration.class));
+        context.getBeanFactory().registerSingleton("crafter.databaseValidator", mock(DbIntegrityValidator.class));
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(context);
         reader.loadBeanDefinitions(new ClassPathResource("crafter/studio/studio-upgrade-context.xml"));
         for (String name : context.getBeanDefinitionNames()) {

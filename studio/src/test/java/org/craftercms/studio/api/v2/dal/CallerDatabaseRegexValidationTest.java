@@ -42,7 +42,7 @@ public class CallerDatabaseRegexValidationTest {
 
 	private static final String SITE_ID = "editorial";
 	private static final String NESTED_PATTERN = "^(a+)+$";
-	private static final String VALID_PATH = "/site/website/index\.xml";
+	private static final String VALID_PATH = "/site/website/index\\.xml";
 
 	private ItemServiceInternal itemServiceInternal;
 	private PublishServiceInternal publishServiceInternal;

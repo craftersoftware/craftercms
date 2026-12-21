@@ -22,7 +22,7 @@ import static org.junit.Assert.assertThrows;
 
 public class ConfiguredAccessTokenPasswordProviderTest {
 
-	private static final String VALID_SIGN = "0123456789abcdef0123456789abcdef";
+	private static final String VALID_SIGN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 	private static final String VALID_ENCRYPT = "fedcba9876543210fedcba9876543210";
 
 	@Test
@@ -34,12 +34,17 @@ public class ConfiguredAccessTokenPasswordProviderTest {
 	}
 
 	@Test
-	public void rejectsBlankShortOrLegacyDefaultPasswords() {
+	public void rejectsBlankShortOrUnresolvedSignPassword() {
 		for (String invalid : new String[]{null, "", "   ", "short", "${env:STUDIO_JWT_SIGN_PASSWORD}"}) {
 			ConfiguredAccessTokenPasswordProvider badSign =
 				new ConfiguredAccessTokenPasswordProvider(invalid, VALID_ENCRYPT);
 			assertThrows(IllegalStateException.class, badSign::getSignPassword);
+		}
+	}
 
+	@Test
+	public void rejectsBlankOrUnresolvedEncryptPassword() {
+		for (String invalid : new String[]{null, "", "   ", "${env:STUDIO_JWT_ENCRYPT_PASSWORD}"}) {
 			ConfiguredAccessTokenPasswordProvider badEnc =
 				new ConfiguredAccessTokenPasswordProvider(VALID_SIGN, invalid);
 			assertThrows(IllegalStateException.class, badEnc::getEncryptPassword);

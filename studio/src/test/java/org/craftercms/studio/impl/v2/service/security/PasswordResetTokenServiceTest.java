@@ -30,7 +30,7 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
-import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.SECURITY_FORGOT_PASSWORD_TOKEN_TIMEOUT;
 import static org.junit.Assert.*;
@@ -57,11 +57,11 @@ public class PasswordResetTokenServiceTest {
 			((Runnable) inv.getArgument(0)).run();
 			return null;
 		}).when(retryingFacade).retry(any(Runnable.class));
-		doAnswer(inv -> ((Callable<?>) inv.getArgument(0)).call())
-			.when(retryingFacade).retry(any(Callable.class));
+		doAnswer(inv -> ((Supplier<?>) inv.getArgument(0)).get())
+			.when(retryingFacade).retry(any(Supplier.class));
 
 		userServiceInternal = spy(new UserServiceInternalImpl(
-			null, userDao, studioConfiguration, null, null, retryingFacade, null, null));
+			userDao, null, studioConfiguration, null, null, retryingFacade, null, null));
 		userService = new UserServiceImpl();
 		userService.setStudioConfiguration(studioConfiguration);
 		userService.setUserServiceInternal(userServiceInternal);

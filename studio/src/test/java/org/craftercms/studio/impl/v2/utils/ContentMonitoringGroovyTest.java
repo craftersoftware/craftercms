@@ -20,7 +20,7 @@ import groovy.lang.GroovyClassLoader;
 import org.craftercms.studio.api.v1.service.configuration.ServicesConfig;
 import org.craftercms.studio.api.v2.service.config.ConfigurationService;
 import org.craftercms.studio.api.v2.service.notification.NotificationService;
-import org.craftercms.studio.api.v2.service.search.internal.SearchServiceInternal;
+import org.craftercms.studio.api.v2.service.search.SearchService;
 import org.craftercms.studio.model.search.SearchParams;
 import org.craftercms.studio.model.search.SearchResult;
 import org.craftercms.studio.model.search.SearchResultItem;
@@ -51,7 +51,7 @@ public class ContentMonitoringGroovyTest {
 			Class<?> clazz = loader.parseClass(script);
 			Method method = clazz.getMethod("doContentMonitoringForSite", Object.class, Object.class, Object.class);
 
-			SearchServiceInternal searchService = mock(SearchServiceInternal.class);
+			SearchService searchService = mock(SearchService.class);
 			NotificationService notificationService = mock(NotificationService.class);
 			ServicesConfig servicesConfig = mock(ServicesConfig.class);
 			ConfigurationService configurationService = mock(ConfigurationService.class);

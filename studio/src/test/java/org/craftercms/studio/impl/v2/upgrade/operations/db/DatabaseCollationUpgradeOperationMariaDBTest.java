@@ -348,7 +348,7 @@ public class DatabaseCollationUpgradeOperationMariaDBTest {
             WHERE table_schema = ?
               AND collation_name IS NOT NULL
             """));
-        assertEquals("4.5.1.3", scalar("SELECT version FROM `" + FRESH_DATABASE + "`._meta"));
+        assertEquals("4.5.1.4", scalar("SELECT version FROM `" + FRESH_DATABASE + "`._meta"));
 
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {

@@ -28,6 +28,7 @@ import org.craftercms.studio.api.v2.dal.SecurityDAO;
 import org.craftercms.studio.api.v2.dal.User;
 import org.craftercms.studio.api.v2.service.audit.internal.AuditServiceInternal;
 import org.craftercms.studio.api.v2.service.security.SecurityService;
+import org.craftercms.studio.api.v2.service.security.AccessTokenPasswordProvider;
 import org.craftercms.studio.api.v2.service.security.internal.AccessTokenServiceInternal;
 import org.craftercms.studio.api.v2.service.system.InstanceService;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
@@ -150,8 +151,8 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
     protected final TextEncryptor previewTokenEncryptor;
 
     @ConstructorProperties({"issuer", "validIssuers", "accessTokenExpiration", "passwordProvider",
-            "sessionTimeout", "inactivityTimeout", "securityDao", "instanceService", "auditService",
-            "studioConfiguration", "siteService", "retryingDatabaseOperationFacade", "systemStatusProvider",
+            "sessionTimeout", "inactivityTimeout", "securityMapper", "instanceService", "auditServiceInternal",
+            "studioConfiguration", "cstudioSiteServiceSimple", "retryingDatabaseOperationFacade", "systemStatusProvider",
             "previewTokenEncryptor", "securityService"})
     public AccessTokenServiceInternalImpl(String issuer, String[] validIssuers, int accessTokenExpiration,
                                           AccessTokenPasswordProvider passwordProvider, int sessionTimeout,

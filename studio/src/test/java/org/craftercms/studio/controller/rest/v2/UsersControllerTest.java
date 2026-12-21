@@ -83,7 +83,7 @@ public class UsersControllerTest {
 		user.setId(1L);
 		user.setUsername("jwick");
 		user.setEnabled(true);
-		when(userService.setPassword("valid-token", "new-password-123")).thenReturn(user);
+		when(userService.setPassword("valid-token", "new-password-123")).thenReturn(new UserResponse(user));
 
 		ResultOne<UserResponse> result = usersController.setPassword(response, request);
 

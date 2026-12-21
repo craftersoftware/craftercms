@@ -56,12 +56,6 @@
         <result property="value" column="property_value"/>
     </resultMap>
 
-	<resultMap id="PasswordResetTokenMap" type="org.craftercms.studio.api.v2.dal.PasswordResetToken">
-		<id property="tokenHash" column="token_hash"/>
-		<result property="username" column="username"/>
-		<result property="expiresAt" column="expires_at"/>
-	</resultMap>
-
     <resultMap id="PasswordResetTokenMap" type="org.craftercms.studio.api.v2.dal.PasswordResetToken">
         <id property="tokenHash" column="token_hash"/>
         <result property="username" column="username"/>
