@@ -363,7 +363,7 @@ export const systemValidationsKeysMap = {
 /**
  * Properties normalized into `field.validations` for every field by property name, whatever its control type
  * (craftersoftware/craftercms#9776). The type switch in parseLegacyFormDefinitionFields only covers some controls, so
- * input-email/link/phone and plugin controls never got `maxLength` from it. Keys are in systemValidationsKeysMap.
+ * unlisted and plugin controls never got `maxLength` from it. Keys are in systemValidationsKeysMap.
  */
 export const typeAgnosticValidationsNames = ['maxlength'];
 
