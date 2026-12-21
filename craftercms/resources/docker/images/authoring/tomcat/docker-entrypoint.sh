@@ -62,7 +62,7 @@ export CRAFTER_HOME=$(cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd)
 export CRAFTER_BIN_DIR=$CRAFTER_HOME/bin
 export CRAFTER_BACKUPS_DIR=$CRAFTER_HOME/backups
 
-. "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+. "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 # Fix for volume permissions
 if [ -d $MARIADB_HOME ]; then

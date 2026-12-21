@@ -24,7 +24,7 @@ export ENVIRONMENT_NAME="@ENV@"
 export OLD_VERSION="{{oldVersion}}"
 export NEW_VERSION="{{newVersion}}"
 
-. "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+. "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 # Execute Groovy scripts
 "$CRAFTER_BIN_DIR/groovy/bin/groovy" -cp "$CRAFTER_BIN_DIR" -Dgrape.root="$CRAFTER_BIN_DIR" "$UPGRADE_HOME/post-upgrade.groovy" "$OLD_VERSION" "$NEW_VERSION" "$ENVIRONMENT_NAME"
