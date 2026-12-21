@@ -17,19 +17,20 @@
 package org.craftercms.engine.scripting.impl;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.craftercms.core.exception.CrafterException;
 import org.craftercms.core.service.ContentStoreService;
 import org.craftercms.engine.model.SiteItem;
 import org.craftercms.engine.scripting.SiteItemScriptResolver;
-import org.craftercms.engine.service.ContentPathPolicy;
 import org.craftercms.engine.service.context.SiteContext;
 
 /**
@@ -64,7 +65,7 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
         this.contentTypePattern = Pattern.compile(contentTypePattern);
         this.scriptUrlFormat = scriptUrlFormat;
         this.scriptsXPathQuery = scriptsXPathQuery;
-		this.allowedScriptPaths = ContentPathPolicy.parseAllowedPaths(allowedScriptPaths);
+		this.allowedScriptPaths = parseAllowedPaths(allowedScriptPaths);
     }
 
     @Override
@@ -121,7 +122,7 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
 	 * Callers must execute the returned URL, not the original value from the descriptor.
 	 */
 	protected String getAllowedScriptUrl(SiteItem item, String scriptUrl) {
-		String normalized = ContentPathPolicy.normalize(StringUtils.strip(scriptUrl));
+		String normalized = normalizePath(StringUtils.strip(scriptUrl));
 		if (normalized == null) {
 			return null;
 		}
@@ -133,7 +134,7 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
 		}
 
 		for (String allowedPath : allowedScriptPaths) {
-			if (!withoutTrailingSeparator.equals(allowedPath) && ContentPathPolicy.isUnder(normalized, allowedPath)) {
+			if (!withoutTrailingSeparator.equals(allowedPath) && isPathUnder(normalized, allowedPath)) {
 				return normalized;
 			}
 		}
@@ -154,5 +155,65 @@ public class SiteItemScriptResolverImpl implements SiteItemScriptResolver {
             return null;
         }
     }
+
+	private static final String PATH_SEPARATOR = "/";
+	private static final String LIST_SEPARATOR = ",";
+
+	private static String normalizePath(String path) {
+		if (StringUtils.isBlank(path)) {
+			return null;
+		}
+		String normalized = path.replaceAll("/{2,}", PATH_SEPARATOR);
+		if (!normalized.startsWith(PATH_SEPARATOR)) {
+			normalized = PATH_SEPARATOR + normalized;
+		}
+		return normalized;
+	}
+
+	private static boolean isPathUnder(String path, String prefix) {
+		if (path == null || prefix == null || hasIllegalCharacter(path) || hasHiddenSegment(path)) {
+			return false;
+		}
+		if (PATH_SEPARATOR.equals(prefix) || path.equals(prefix)) {
+			return true;
+		}
+		return path.startsWith(prefix + PATH_SEPARATOR);
+	}
+
+	private static boolean hasIllegalCharacter(String path) {
+		return path != null && path.chars().anyMatch(c -> c == '\\' || Character.isISOControl(c));
+	}
+
+	private static boolean hasHiddenSegment(String path) {
+		if (path == null) {
+			return false;
+		}
+		for (String segment : StringUtils.split(path, PATH_SEPARATOR)) {
+			if (segment.startsWith(".")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static List<String> parseAllowedPaths(String... values) {
+		List<String> paths = new ArrayList<>();
+		if (values != null) {
+			for (String value : values) {
+				for (String token : StringUtils.split(StringUtils.defaultString(value), LIST_SEPARATOR)) {
+					String prefix = normalizePath(token.strip());
+					if (prefix != null) {
+						if (prefix.length() > 1 && prefix.endsWith(PATH_SEPARATOR)) {
+							prefix = Strings.CS.removeEnd(prefix, PATH_SEPARATOR);
+						}
+						if (!paths.contains(prefix)) {
+							paths.add(prefix);
+						}
+					}
+				}
+			}
+		}
+		return Collections.unmodifiableList(paths);
+	}
 
 }
