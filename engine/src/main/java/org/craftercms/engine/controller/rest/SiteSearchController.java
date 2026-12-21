@@ -78,7 +78,8 @@ public class SiteSearchController extends RestControllerBase {
             "reduce_script",
             "bucket_script",
             "bucket_selector",
-            "runtime_mappings"
+            "runtime_mappings",
+            "minimum_should_match_script"
     );
 
     protected final SiteAwareOpenSearchService searchService;
