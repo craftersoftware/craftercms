@@ -26,6 +26,7 @@ import org.craftercms.studio.api.v1.dal.SiteFeed;
 import org.craftercms.studio.api.v1.exception.ContentNotFoundException;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v1.service.configuration.ServicesConfig;
 import org.craftercms.studio.api.v1.service.dependency.DependencyService;
@@ -73,6 +74,7 @@ import static org.craftercms.studio.api.v2.dal.Workflow.STATE_OPENED;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.REPO_PUBLISHED_LIVE;
 import static org.craftercms.studio.impl.v2.utils.DateUtils.getCurrentTime;
 import static org.craftercms.studio.permissions.CompositePermissionResolverImpl.PATH_LIST_RESOURCE_ID;
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.permissions.StudioPermissionsConstants.*;
 
 @RequireSiteReady
@@ -101,7 +103,8 @@ public class WorkflowServiceImpl implements WorkflowService, ApplicationContextA
     @RequireSiteExists
     @HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
     public int getItemStatesTotal(@SiteId String siteId,
-                                  @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states) throws SiteNotFoundException {
+                                  @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states) throws SiteNotFoundException, InvalidParametersException {
+        validateDatabaseRegex("path", path);
         return itemServiceInternal.getItemStatesTotal(siteId, path, states, null);
     }
 
@@ -110,7 +113,8 @@ public class WorkflowServiceImpl implements WorkflowService, ApplicationContextA
     @HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
     public List<SandboxItem> getItemStates(@SiteId String siteId,
                                            @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states,
-                                           int offset, int limit) throws SiteNotFoundException {
+                                           int offset, int limit) throws SiteNotFoundException, InvalidParametersException {
+        validateDatabaseRegex("path", path);
         return itemServiceInternal.getItemStates(siteId, path, states, null, null, offset, limit).stream()
                 .map(SandboxItem::getInstance)
                 .collect(toList());
@@ -130,7 +134,8 @@ public class WorkflowServiceImpl implements WorkflowService, ApplicationContextA
     @HasPermission(type = DefaultPermission.class, action = PERMISSION_SET_ITEM_STATES)
     public void updateItemStatesByQuery(@SiteId String siteId, @ProtectedResourceId(PATH_RESOURCE_ID) String path,
                                         Long states, boolean clearSystemProcessing,
-                                        boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException {
+                                        boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException, InvalidParametersException {
+        validateDatabaseRegex("path", path);
         itemServiceInternal.updateItemStatesByQuery(siteId, path, states, clearSystemProcessing, clearUserLocked,
                 live, staged, isNew, modified);
     }
