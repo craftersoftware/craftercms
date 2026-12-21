@@ -48,7 +48,7 @@ public final class AwsUtils {
 	/**
 	 * Builder for the Netty HTTP client of {@link S3AsyncClient}s. Uses Netty's pooled allocator instead of the
 	 * Netty 4.2 default {@code AdaptiveByteBufAllocator}, whose pooled segments can overrun into neighboring
-	 * buffers under concurrent allocation and release (CVE-2026-147409).
+	 * buffers under concurrent allocation and release.
 	 */
 	public static NettyNioAsyncHttpClient.Builder nettyHttpClientBuilder() {
 		return NettyNioAsyncHttpClient.builder()
