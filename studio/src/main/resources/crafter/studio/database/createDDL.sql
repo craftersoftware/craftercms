@@ -217,7 +217,7 @@ CREATE TABLE _meta (
 	PRIMARY KEY (`version`)
 ) ;
 
-INSERT INTO _meta (version, studio_id) VALUES ('5.0.0.31', UUID()) ;
+INSERT INTO _meta (version, studio_id) VALUES ('5.0.0.32', UUID()) ;
 
 CREATE TABLE IF NOT EXISTS `audit` (
 	`id`                        BIGINT(20)    NOT NULL AUTO_INCREMENT,
@@ -531,6 +531,18 @@ CREATE TABLE IF NOT EXISTS `access_token`
 	`last_updated_on` TIMESTAMP,
 	`created_on` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 	`expires_at` TIMESTAMP NULL DEFAULT NULL
+)
+	ENGINE = InnoDB
+	ROW_FORMAT = DYNAMIC ;
+
+CREATE TABLE IF NOT EXISTS `password_reset_token`
+(
+	`token_hash` VARCHAR(64)  NOT NULL,
+	`username`   VARCHAR(255) NOT NULL,
+	`expires_at` TIMESTAMP    NOT NULL,
+	PRIMARY KEY (`token_hash`),
+	INDEX `password_reset_token_ix_username` (`username`),
+	INDEX `password_reset_token_ix_expires_at` (`expires_at`)
 )
 	ENGINE = InnoDB
 	ROW_FORMAT = DYNAMIC ;
