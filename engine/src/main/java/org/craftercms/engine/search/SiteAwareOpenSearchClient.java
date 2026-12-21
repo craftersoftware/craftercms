@@ -303,3 +303,55 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 			}
 		} else {
 			logger.debug("Filtering search to show only public items");
+		}
+
+		updates.setQuery(q -> q.bool(b -> {
+			if (existingQuery != null) {
+				b.must(existingQuery);
+			} else {
+				b.must(m -> m.matchAll(ma -> ma));
+			}
+			b.filter(securityQuery.build().toQuery())
+					.filter(getDefaultFiltersQuery().build().toQuery());
+			return b;
+		}));
+	}
+
+	/**
+	 * Returns the role field name ensuring it ends with ".keyword"
+	 *
+	 * @return the role field name with ".keyword" suffix for exact matching
+	 */
+	private String roleFieldNameWithKeyword() {
+		return SecurityUtils.getRoleFieldNameWithKeyword(roleFieldName);
+	}
+
+	/**
+	 * Builds the default filters query to be applied to all searches
+	 * if {@link #enableDefaultFilters} is set to {@code true}.
+	 *
+	 * @return the default filters query
+	 */
+	protected BoolQuery.Builder getDefaultFiltersQuery() {
+		BoolQuery.Builder defaultFiltersQuery = new BoolQuery.Builder();
+		if (enableDefaultFilters) {
+			logger.debug("Adding default filters to search query");
+			defaultFiltersQuery
+					.mustNot(b -> b
+							.term(t -> t
+									.field(DISABLED_FIELD_NAME)
+									.value(v -> v.booleanValue(true))
+							)
+					)
+					.mustNot(b ->
+							b.range(r -> r
+									.field(EXPIRED_FIELD_NAME)
+									.lte(JsonData.of(NOW))
+							)
+					);
+		} else {
+			logger.debug("Default filters are disabled, not adding them to the search query");
+		}
+		return defaultFiltersQuery;
+	}
+}

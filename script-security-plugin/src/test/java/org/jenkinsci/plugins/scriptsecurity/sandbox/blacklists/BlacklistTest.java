@@ -162,7 +162,7 @@ public class BlacklistTest {
 		assertFalse(blacklist.permitsStaticMethod(forNameWithLoader,
 			new Object[]{"java.lang.String", true, getClass().getClassLoader()}));
 		assertFalse(blacklist.permitsStaticMethod(forNameWithModule, new Object[]{String.class.getModule(), "java.lang.String"}));
-		assertTrue(blacklist.permitsStaticMethod(Class.class.getMethod("forPrimitiveName", String.class), new Object[]{"int"}));
+		assertTrue(blacklist.permitsMethod(Class.class.getMethod("getName"), String.class, new Object[0]));
 	}
 
 	@Test

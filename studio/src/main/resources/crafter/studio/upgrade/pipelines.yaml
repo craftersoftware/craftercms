@@ -1503,3 +1503,140 @@ configurations:
             template: crafter/studio/upgrade/4.0.x/config/resolver-config/resolver-config-v3.xslt
             commitDetails: Add new dependencies for content-types
       # Switch to the new version schema
+      - currentVersion: 3
+        nextVersion: 4.0.1
+      - currentVersion: 4.0.1
+        nextVersion: 4.0.1.1
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.0.x/config/resolver-config/resolver-config-v4.xslt
+            commitDetails: Add view templates and controllers as content-type dependencies
+      - currentVersion: 4.0.1.1
+        nextVersion: 4.5.1.0
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.5.x/config/resolver-config/resolver-config-v4.5.1.0.xslt
+            commitDetails: Tweak dependency resolver config to exclude backward slash in escaped json pattern
+
+  engine-site-config:
+    module: engine
+    path: site-config.xml
+    pipeline:
+      requires: '>=2'
+      versions:
+       # Switch to the new version schema
+       - currentVersion: 2
+         nextVersion: 4.0.1
+
+  proxy-config:
+    module: engine
+    path: proxy-config.xml
+    pipeline:
+      requires: '>=3'
+      versions:
+        # Switch to the new version schema
+        - currentVersion: 3
+          nextVersion: 4.0.1
+
+  urlrewrite:
+    module: engine
+    path: urlrewrite.xml
+    pipeline:
+      - currentVersion: 1
+        nextVersion: 2
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/copy.xslt
+            commitDetails: Remove doctype declaration
+      # Switch to the new version schema
+      - currentVersion: 2
+        nextVersion: 4.0.1
+
+  ui:
+    module: studio
+    path: ui.xml
+    pipeline:
+      - currentVersion: 4.0.1
+        nextVersion: 4.0.2
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.0.x/config/ui/ui-v4.0.2.xslt
+            commitDetails: Rename Remote Repositories
+      - currentVersion: 4.0.2
+        nextVersion: 4.0.3
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.0.x/config/ui/ui-v4.0.3.xslt
+            commitDetails: Update path to use /index.xml
+      - currentVersion: 4.0.3
+        nextVersion: 4.0.4
+        operations:
+          - type: findAndReplaceUpgrader
+            includedPaths:
+              - config/studio/ui.xml
+            pattern: "craftercms\\.components\\.ItemStatesManagement"
+            replacement: "craftercms.components.WorkflowStateManagement"
+            commitDetails: Rename component
+      - currentVersion: 4.0.4
+        nextVersion: 4.0.5
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.0.x/config/ui/ui-v4.0.5.xslt
+            commitDetails: Added the PaddingModeSwitchListItem widget
+      - currentVersion: 4.0.5
+        nextVersion: 4.0.6
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.0.x/config/ui/ui-v4.0.6.xslt
+            commitDetails: Update the UI with new Dashlets to replace 'AwaitingApprovalDashlet'
+      - currentVersion: 4.0.6
+        nextVersion: 4.1.0
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.1.x/config/ui/ui-v4.1.0.xslt
+            commitDetails: Update the UI to use 'PathNavigatorTree' and new Dashboard widgets
+      - currentVersion: 4.1.0
+        nextVersion: 4.1.1
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.1.x/config/ui/ui-v4.1.1.xslt
+            commitDetails:
+      - currentVersion: 4.1.1
+        nextVersion: 4.2-t
+      - currentVersion: 4.1.3.0
+        nextVersion: 4.2-t
+      - currentVersion: 4.1.3.1
+        nextVersion: 4.2-t
+      - currentVersion: 4.2-t
+        nextVersion: 4.2.0
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.2.x/config/ui/ui-v4.2.0.0.xslt
+            commitDetails: Update the UI to remove 'xbDetectionTimeoutMs'
+      - currentVersion: 4.2.0
+        nextVersion: 4.2.0.1
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.2.x/config/ui/ui-v4.2.0.1.xslt
+            commitDetails: Update the UI to change 'Site Tools' to 'Project Tools'
+      - currentVersion: 4.2.0.1
+        nextVersion: 4.2.0.2
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.2.x/config/ui/ui-v4.2.0.2.xslt
+            commitDetails: Update 'Add Components' widget
+      - currentVersion: 4.2.0.2
+        nextVersion: 4.2.0.3
+        operations:
+          - type: findAndReplaceUpgrader
+            includedPaths:
+              - config/studio/ui.xml
+            pattern: "formatselect"
+            replacement: "blocks"
+            commitDetails: Update the RTE configuration to work with TinyMCE 7
+      - currentVersion: 4.2.0.3
+        nextVersion: 4.5.0.0
+        operations:
+          - type: xsltFileUpgrader
+            template: crafter/studio/upgrade/4.5.x/config/ui/ui-v4.5.0.0.xslt
+            commitDetails: Add i18n to PathNavigator/PathNavigatorTree
