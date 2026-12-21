@@ -24,6 +24,7 @@ import ListSubheader from '@mui/material/ListSubheader';
 import Skeleton from '@mui/material/Skeleton';
 import { useDataSourceListOptions, type DataSourceListOptionGroup } from '../dataSourceHooks/useDataSourceListOptions';
 import { getNumericValidationValue, getPropertyValue, isFieldReadOnly } from '../lib/formUtils';
+import { useIntl } from 'react-intl';
 
 export type DropdownProps = ControlProps<string>;
 
@@ -37,6 +38,7 @@ export function Dropdown(props: DropdownProps) {
 	const a11y = useFieldControlA11y(field, fieldDescribedById(labelId, controlId));
 	const readonly: boolean = isFieldReadOnly(field, formReadonly);
 	const allowEmptyValue = Boolean(getPropertyValue(field.properties, 'emptyvalue', false));
+	const { formatMessage } = useIntl();
 	if (!optionGroups) {
 		return (
 			<FormsEngineField field={field} labelId={labelId} max={maxLength} length={value.length}>
@@ -62,7 +64,7 @@ export function Dropdown(props: DropdownProps) {
 				aria-describedby={a11y['aria-describedby']}
 			>
 				{allowEmptyValue && (
-					<MenuItem value="" aria-label="Empty">
+					<MenuItem value="" aria-label={formatMessage({ defaultMessage: 'Empty' })}>
 						{'\u00A0'}
 					</MenuItem>
 				)}
