@@ -27,6 +27,7 @@ import org.junit.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -141,6 +142,41 @@ public class HasPermissionAnnotationHandlerTest {
         RequestContext.setCurrent(current);
 
         assertNotNull(service.doSomethingWithManagementToken());
+    }
+
+    @Test(expected = PermissionException.class)
+    public void testManagementTokenLegacyDefaultConfiguredToken() {
+        HasPermissionAnnotationHandler legacyHandler =
+            new HasPermissionAnnotationHandler(Collections.<Class<?>, PermissionEvaluator<?, ?>>singletonMap(DefaultPermission.class, createTestPermissionEvaluator()),
+                "defaultManagementToken");
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new MockSecuredServiceImpl());
+        proxyFactory.addAspect(legacyHandler);
+        MockSecuredService legacyService = proxyFactory.getProxy();
+
+        RequestContext current = mock(RequestContext.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameter(TOKEN_PARAMETER)).thenReturn("defaultManagementToken");
+        when(current.getRequest()).thenReturn(request);
+        RequestContext.setCurrent(current);
+
+        legacyService.doSomethingWithManagementToken();
+    }
+
+    @Test(expected = PermissionException.class)
+    public void testManagementTokenBlankConfiguredToken() {
+        HasPermissionAnnotationHandler blankHandler =
+            new HasPermissionAnnotationHandler(Collections.<Class<?>, PermissionEvaluator<?, ?>>singletonMap(DefaultPermission.class, createTestPermissionEvaluator()), "");
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(new MockSecuredServiceImpl());
+        proxyFactory.addAspect(blankHandler);
+        MockSecuredService blankService = proxyFactory.getProxy();
+
+        RequestContext current = mock(RequestContext.class);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameter(TOKEN_PARAMETER)).thenReturn("");
+        when(current.getRequest()).thenReturn(request);
+        RequestContext.setCurrent(current);
+
+        blankService.doSomethingWithManagementToken();
     }
 
     @Test(expected = PermissionException.class)
