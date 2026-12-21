@@ -49,12 +49,13 @@ public class ProxyServiceImpl implements ProxyService {
     public ResponseEntity<Object> getSiteLogEvents(final String body,
                                                    @SiteId final String siteId,
                                                    final HttpServletRequest request) throws URISyntaxException, SiteNotFoundException {
-        return proxyEngine(body, siteId, request);
+		return proxyServiceInternal.getSiteLogEvents(body, siteId, request);
     }
 
     @Override
     @Valid
     @RequireSiteReady
+	@HasPermission(type = DefaultPermission.class, action = StudioPermissionsConstants.PERMISSION_CONTENT_READ)
     public ResponseEntity<Object> proxyEngine(final String body, @NotEmpty @SiteId final String siteId,
                                               final HttpServletRequest request) throws URISyntaxException, SiteNotFoundException {
         return proxyServiceInternal.proxyEngine(body, siteId, request);
