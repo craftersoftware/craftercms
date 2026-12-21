@@ -73,10 +73,17 @@ function studioUI() {
 
 	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push(`import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';`);
+	// Legacy `services` keys whose module lives in another file: `services.content` is `services/contentApi`, which
+	// re-exports `services/content` and `services/contentUpload`. The key and its module stay as plugins have always had
+	// them, and the upload code (Uppy) stays behind contentApi's lazy import instead of becoming a startup import
+	// (#9667, #9680).
 	const serviceAliases = { content: 'contentApi', contentUpload: 'contentApi' };
-	// Split out of services/plugin.ts so they are not published on craftercms.services. pluginLoaderEnv exports an
-	// object, which CodebaseBridge.services rejects.
-	const unpublishedServices = new Set(['pluginLoaderEnv.ts', 'pluginStamp.ts']);
+	// Internal `services` modules that are not part of the legacy `craftercms.services` global. pluginLoaderEnv and
+	// pluginStamp were split out of services/plugin.ts (pluginLoaderEnv exports an object, which
+	// CodebaseBridge.services rejects). uppyLoader is the internal on-demand loader for Uppy (#9667). studioUI.ts is
+	// imported at startup and, since #9680, its keys are also legacy paths of `craftercms.modules` and `contract.json`,
+	// so publishing one of these would grow the startup graph and the legacy plugin surface without a decision (#9731).
+	const unpublishedServices = new Set(['pluginLoaderEnv.ts', 'pluginStamp.ts', 'uppyLoader.ts']);
 	fs.readdirSync(`${appSrcPath}/services`, { withFileTypes }).forEach((file) => {
 		if (
 			!file.isDirectory() &&
@@ -93,6 +100,36 @@ function studioUI() {
 			}
 		}
 	});
+	// Internal `utils` modules that are not part of the legacy `craftercms.utils` global: v5 plugin runtime and
+	// contract helpers (definePlugin is served by the contract, contractModules.generated.ts), dialog stack, form,
+	// startup and UI helpers added since studioUI.ts was last maintained by hand. None of them was ever on the global.
+	// dialogs imports the store, and the contract module table imports it directly. Same reasons as
+	// `unpublishedServices` above: studioUI.ts is imported at startup, and #9680 turns its keys into legacy paths of
+	// `craftercms.modules` and `contract.json`; new plugin APIs go through the contract (#9655), and the legacy lists
+	// are frozen by #9731.
+	const unpublishedUtils = new Set([
+		'additionalFields.ts',
+		'authTokenQueue.ts',
+		'clientLocalExpiry.ts',
+		'color.ts',
+		'contentFormLaunch.ts',
+		'countLimits.ts',
+		'definePlugin.ts',
+		'deprecated.ts',
+		'dialogSessions.ts',
+		'dialogs.ts',
+		'globalMenuIconIds.ts',
+		'itemList.ts',
+		'pluginBuild.ts',
+		'pluginErrors.ts',
+		'pluginExport.ts',
+		'pluginFileUrl.ts',
+		'singletonKeys.ts',
+		'storage.ts',
+		'studioDocumentTitle.ts',
+		'treeKeyboard.ts',
+		'workerConstants.ts'
+	]);
 	fs.readdirSync(`${appSrcPath}/utils`, { withFileTypes }).forEach((file) => {
 		if (
 			!file.isDirectory() &&
@@ -112,10 +149,9 @@ function studioUI() {
 				'mui.ts',
 				'xml.ts',
 				'resource.ts',
-				'lazyWithRetry.ts',
-				// Imports the store. The contract module table imports it directly.
-				'dialogs.ts'
-			].includes(file.name)
+				'lazyWithRetry.ts'
+			].includes(file.name) &&
+			!unpublishedUtils.has(file.name)
 		) {
 			const name = file.name.replace(/(\.ts|\.tsx)$/, '');
 			utils.push(name);
