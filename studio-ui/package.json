@@ -61,7 +61,8 @@
 	},
 	"resolutions": {
 		"clsx": "^2.0.0",
-		"preact": "^11.0.0"
+		"preact": "^11.0.0",
+		"monaco-editor": "0.57.0"
 	},
 	"packageManager": "yarn@4.2.2",
 	"scripts": {
