@@ -3329,7 +3329,7 @@ __metadata:
     graphql-language-service: "npm:^6.0.2"
     jsonc-parser: "npm:^3.3.1"
     markdown-it: "npm:^15.0.3"
-    monaco-editor: "npm:>=0.56.0 <0.59.0"
+    monaco-editor: "npm:>=0.56.0 <0.58.0"
     monaco-graphql: "npm:^2.0.1"
     prettier: "npm:^3.10.1"
     react-compiler-runtime: "npm:^1.0.0"
@@ -7116,13 +7116,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vscode/diff@npm:0.0.2-145":
-  version: 0.0.2-145
-  resolution: "@vscode/diff@npm:0.0.2-145"
-  checksum: 10/bfb5d6a75b7e0392e452cf326fc3d5eef8afaa9cb0c9ef336a9a55b92b901245997445800e86376b6cc156f16f619a8a240ce20669e3dca57c51942e9ff9265d
-  languageName: node
-  linkType: hard
-
 "@webassemblyjs/ast@npm:1.14.1, @webassemblyjs/ast@npm:^1.14.1":
   version: 1.14.1
   resolution: "@webassemblyjs/ast@npm:1.14.1"
@@ -8804,18 +8797,6 @@ __metadata:
     "@types/trusted-types":
       optional: true
   checksum: 10/159f592307578405c5217ba40ab467d4ac35f23eb20abc7f32b85698b8c1aff92f71b00c80779f891a8e463edafab05d9a4db53052d5c67005240ac4fff7fc72
-  languageName: node
-  linkType: hard
-
-"dompurify@npm:3.4.17":
-  version: 3.4.17
-  resolution: "dompurify@npm:3.4.17"
-  dependencies:
-    "@types/trusted-types": "npm:^2.0.7"
-  dependenciesMeta:
-    "@types/trusted-types":
-      optional: true
-  checksum: 10/ae03c068bd351d1201a24a9667cb302c65939f45a0c357edec8b84133108e19ac74f355c2d8b0f30baadadd7f0be2db300d269aa80d3ee15872712ca9ff4e1a8
   languageName: node
   linkType: hard
 
@@ -12587,24 +12568,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"monaco-editor@npm:0.57.0":
+"monaco-editor@npm:0.57.0, monaco-editor@npm:>=0.56.0 <0.58.0":
   version: 0.57.0
   resolution: "monaco-editor@npm:0.57.0"
   dependencies:
     dompurify: "npm:3.4.15"
     marked: "npm:14.0.0"
   checksum: 10/190a681cb01c8b862875803ca4fedcd6a945c90c09dad3c8c8932d37b9510ccb82991cab0177b8c98be7deb74d49e4727fb6d43c2fc6ed94f712beb9fb1ccec3
-  languageName: node
-  linkType: hard
-
-"monaco-editor@npm:>=0.56.0 <0.59.0":
-  version: 0.58.0
-  resolution: "monaco-editor@npm:0.58.0"
-  dependencies:
-    "@vscode/diff": "npm:0.0.2-145"
-    dompurify: "npm:3.4.17"
-    marked: "npm:14.0.0"
-  checksum: 10/71859a69faf76bb11777fdc043d250eadb013283ab31d1bcaa1e943ae7cec460e2186609e05bb9bbbd1193a578a61fb274b1913cfa00e99d05442d225fb0782c
   languageName: node
   linkType: hard
 
