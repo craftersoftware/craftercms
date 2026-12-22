@@ -295,23 +295,6 @@ public interface GitContentRepository extends ContentRepository {
 	boolean isFolder(String siteId, String path);
 
 	/**
-	 * lock an item
-	 * NOTE: site will be removed from this interface
-	 *
-	 * @param site site id where the operation will be executed
-	 * @param path path of the item
-	 */
-	void lockItem(String site, String path) throws RepositoryException; // TODO: SJ: Change to have a return
-
-	/**
-	 * unlock an item
-	 *
-	 * @param site site id where the operation will be executed
-	 * @param path path of the item
-	 */
-	void unlockItem(String site, String path) throws RepositoryException;
-
-	/**
 	 * Deletes the underlying git repositories for a site
 	 *
 	 * @param siteId the id of the site
