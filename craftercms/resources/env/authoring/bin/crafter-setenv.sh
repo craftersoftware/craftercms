@@ -123,6 +123,11 @@ export CATALINA_TMPDIR=${CATALINA_TMPDIR:="$CRAFTER_TEMP_DIR/tomcat"}
 export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 
 # -------------------- Per-installation generated values --------------------
+# A leftover lock directory is stale after 5 seconds. The waiter retries for 8 seconds
+# so a start that finds a recent leftover lock waits until it is stale and clears it.
+_CRAFTER_LOCK_STALE_SECONDS=5
+_CRAFTER_LOCK_WAIT_TRIES=80
+
 # Generates <bytes> random bytes as lowercase hex.
 _crafter_random_hex() {
   local bytes="$1"
@@ -168,13 +173,15 @@ _crafter_ensure_env_file() {
     chmod 600 "$tmpFile" || { rm -f "$tmpFile"; exit 1; }
     if [ -e "$filePath" ] && [ ! -s "$filePath" ]; then
       tries=0
+      _crafter_clear_stale_lock "$lockDir"
       while ! mkdir "$lockDir" 2>/dev/null; do
         if [ -s "$filePath" ]; then
           rm -f "$tmpFile"
           exit 0
         fi
+        _crafter_clear_stale_lock "$lockDir"
         tries=$((tries + 1))
-        if [ "$tries" -gt 50 ]; then
+        if [ "$tries" -gt "$_CRAFTER_LOCK_WAIT_TRIES" ]; then
           rm -f "$tmpFile"
           exit 1
         fi
@@ -220,6 +227,31 @@ _crafter_read_env_value() {
   sed -n "s/^${key}=//p" "$filePath" | head -n 1
 }
 
+# Backup and restore set this so a fresh data directory can be archived or restored
+# before generated tokens and encryption values are present.
+_crafter_defer_secret_setup() {
+  [ "${CRAFTER_DEFER_SECRET_SETUP:-}" = "true" ]
+}
+
+# A lock directory left behind by a killed process is treated as stale after
+# $_CRAFTER_LOCK_STALE_SECONDS seconds.
+_crafter_lock_is_stale() {
+  local lockDir="$1"
+  local now mtime
+  [ -d "$lockDir" ] || return 1
+  now=$(date +%s)
+  mtime=$(stat -c %Y "$lockDir" 2>/dev/null || stat -f %m "$lockDir" 2>/dev/null || echo "$now")
+  [ $((now - mtime)) -ge "$_CRAFTER_LOCK_STALE_SECONDS" ]
+}
+
+_crafter_clear_stale_lock() {
+  local lockDir="$1"
+  if _crafter_lock_is_stale "$lockDir"; then
+    echo "WARNING: Removing stale lock directory $lockDir" >&2
+    rmdir "$lockDir" 2>/dev/null || rm -rf "$lockDir"
+  fi
+}
+
 # -------------------- Management tokens ----------------
 # Send these values in the X-Crafter-Management-Token header.
 # Studio, Engine and Deployer management APIs still accept ?token=.
@@ -228,7 +260,7 @@ _crafter_read_env_value() {
 # are generated once on first start and stored in CRAFTER_MANAGEMENT_TOKENS_FILE (mode 0600).
 export CRAFTER_MANAGEMENT_TOKENS_FILE=${CRAFTER_MANAGEMENT_TOKENS_FILE:="$CRAFTER_DATA_DIR/security/management-tokens.env"}
 if [ -z "${STUDIO_MANAGEMENT_TOKEN:-}" ] || [ -z "${STUDIO_SITE_MANAGEMENT_TOKEN:-}" ] || [ -z "${ENGINE_MANAGEMENT_TOKEN:-}" ] || [ -z "${DEPLOYER_MANAGEMENT_TOKEN:-}" ]; then
-  if [ ! -s "$CRAFTER_MANAGEMENT_TOKENS_FILE" ]; then
+  if [ ! -s "$CRAFTER_MANAGEMENT_TOKENS_FILE" ] && ! _crafter_defer_secret_setup; then
     _studio_mgmt=$(_crafter_random_hex 32) &&
     _studio_site_mgmt=$(_crafter_random_hex 32) &&
     _engine_mgmt=$(_crafter_random_hex 32) &&
@@ -243,11 +275,13 @@ if [ -z "${STUDIO_MANAGEMENT_TOKEN:-}" ] || [ -z "${STUDIO_SITE_MANAGEMENT_TOKEN
     [ -z "${DEPLOYER_MANAGEMENT_TOKEN:-}" ] && DEPLOYER_MANAGEMENT_TOKEN=$(_crafter_read_env_value "$CRAFTER_MANAGEMENT_TOKENS_FILE" DEPLOYER_MANAGEMENT_TOKEN)
   fi
 fi
-for _token_var in STUDIO_MANAGEMENT_TOKEN STUDIO_SITE_MANAGEMENT_TOKEN ENGINE_MANAGEMENT_TOKEN DEPLOYER_MANAGEMENT_TOKEN; do
-  if [ -z "${!_token_var:-}" ]; then
-    echo "WARNING: $_token_var is empty; management requests for that component will be rejected." >&2
-  fi
-done
+if ! _crafter_defer_secret_setup; then
+  for _token_var in STUDIO_MANAGEMENT_TOKEN STUDIO_SITE_MANAGEMENT_TOKEN ENGINE_MANAGEMENT_TOKEN DEPLOYER_MANAGEMENT_TOKEN; do
+    if [ -z "${!_token_var:-}" ]; then
+      echo "WARNING: $_token_var is empty; management requests for that component will be rejected." >&2
+    fi
+  done
+fi
 unset _token_var
 export STUDIO_MANAGEMENT_TOKEN STUDIO_SITE_MANAGEMENT_TOKEN ENGINE_MANAGEMENT_TOKEN DEPLOYER_MANAGEMENT_TOKEN
 
@@ -258,7 +292,9 @@ export STUDIO_MANAGEMENT_TOKEN STUDIO_SITE_MANAGEMENT_TOKEN ENGINE_MANAGEMENT_TO
 export CRAFTER_ENCRYPTION_FILE=${CRAFTER_ENCRYPTION_FILE:="$CRAFTER_DATA_DIR/security/configuration-encryption.env"}
 if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]; then
   if [ ! -s "$CRAFTER_ENCRYPTION_FILE" ]; then
-    if [ -d "$CRAFTER_DATA_DIR/repos" ]; then
+    if _crafter_defer_secret_setup; then
+      :
+    elif [ -d "$CRAFTER_DATA_DIR/repos" ]; then
       echo "WARNING: Existing installation data detected at $CRAFTER_DATA_DIR/repos without $CRAFTER_ENCRYPTION_FILE." >&2
       echo "WARNING: Writing previous default configuration encryption key and salt to $CRAFTER_ENCRYPTION_FILE to preserve existing encrypted values. Set CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT explicitly (and share them with delivery) when rotating keys." >&2
       _crafter_ensure_env_file "$CRAFTER_ENCRYPTION_FILE" "$(printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s' 'zEtRii1jWUuUUB0W' 'DgGN9xhq3GOn6zxg')"
@@ -275,8 +311,12 @@ if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]
   fi
 fi
 if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]; then
-  echo "ERROR: CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT must be non-empty. Check permissions on $CRAFTER_ENCRYPTION_FILE or set the environment variables." >&2
-  return 1 2>/dev/null || exit 1
+  if _crafter_defer_secret_setup; then
+    echo "WARNING: CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT are not set; continuing because backup and restore do not require them." >&2
+  else
+    echo "ERROR: CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT must be non-empty. Check permissions on $CRAFTER_ENCRYPTION_FILE or set the environment variables." >&2
+    return 1 2>/dev/null || exit 1
+  fi
 fi
 export CRAFTER_ENCRYPTION_KEY CRAFTER_ENCRYPTION_SALT
 
@@ -288,7 +328,7 @@ export CRAFTER_SYSTEM_ENCRYPTION_SALT=${CRAFTER_SYSTEM_ENCRYPTION_SALT:="DgGN9xh
 # In clustered authoring deployments, inject shared values via environment variables or a cluster secret.
 export CRAFTER_PREVIEW_TOKEN_FILE=${CRAFTER_PREVIEW_TOKEN_FILE:="$CRAFTER_DATA_DIR/security/preview-token.env"}
 if [ -z "${CRAFTER_PREVIEW_TOKEN_KEY:-}" ] || [ -z "${CRAFTER_PREVIEW_TOKEN_SALT:-}" ]; then
-  if [ ! -s "$CRAFTER_PREVIEW_TOKEN_FILE" ]; then
+  if [ ! -s "$CRAFTER_PREVIEW_TOKEN_FILE" ] && ! _crafter_defer_secret_setup; then
     _pt_key=$(_crafter_random_hex 32) &&
     _pt_salt=$(_crafter_random_hex 16) &&
     _crafter_ensure_env_file "$CRAFTER_PREVIEW_TOKEN_FILE" "$(printf 'CRAFTER_PREVIEW_TOKEN_KEY=%s\nCRAFTER_PREVIEW_TOKEN_SALT=%s' "$_pt_key" "$_pt_salt")"
@@ -299,7 +339,7 @@ if [ -z "${CRAFTER_PREVIEW_TOKEN_KEY:-}" ] || [ -z "${CRAFTER_PREVIEW_TOKEN_SALT
     [ -z "${CRAFTER_PREVIEW_TOKEN_SALT:-}" ] && CRAFTER_PREVIEW_TOKEN_SALT=$(_crafter_read_env_value "$CRAFTER_PREVIEW_TOKEN_FILE" CRAFTER_PREVIEW_TOKEN_SALT)
   fi
 fi
-if [ "${#CRAFTER_PREVIEW_TOKEN_KEY}" -lt 32 ] || [ "${#CRAFTER_PREVIEW_TOKEN_SALT}" -lt 16 ]; then
+if ! _crafter_defer_secret_setup && { [ "${#CRAFTER_PREVIEW_TOKEN_KEY}" -lt 32 ] || [ "${#CRAFTER_PREVIEW_TOKEN_SALT}" -lt 16 ]; }; then
   echo "WARNING: CRAFTER_PREVIEW_TOKEN_KEY must be at least 32 characters and CRAFTER_PREVIEW_TOKEN_SALT at least 16 characters; preview requests will be refused until updated." >&2
 fi
 export CRAFTER_PREVIEW_TOKEN_KEY CRAFTER_PREVIEW_TOKEN_SALT
@@ -348,7 +388,7 @@ export STUDIO_TOKEN_TIMEOUT=${STUDIO_TOKEN_TIMEOUT:=5}
 # In clustered authoring deployments, inject shared values via environment variables or a cluster secret.
 export CRAFTER_STUDIO_ACCESS_TOKENS_FILE=${CRAFTER_STUDIO_ACCESS_TOKENS_FILE:="$CRAFTER_DATA_DIR/security/studio-access-tokens.env"}
 if [ -z "${STUDIO_TOKEN_SIGN_PASSWORD:-}" ] || [ -z "${STUDIO_TOKEN_ENCRYPT_PASSWORD:-}" ]; then
-  if [ ! -s "$CRAFTER_STUDIO_ACCESS_TOKENS_FILE" ]; then
+  if [ ! -s "$CRAFTER_STUDIO_ACCESS_TOKENS_FILE" ] && ! _crafter_defer_secret_setup; then
     _sign_pw=$(_crafter_random_hex 64) &&
     _enc_pw=$(_crafter_random_hex 32) &&
     _crafter_ensure_env_file "$CRAFTER_STUDIO_ACCESS_TOKENS_FILE" "$(printf 'STUDIO_TOKEN_SIGN_PASSWORD=%s\nSTUDIO_TOKEN_ENCRYPT_PASSWORD=%s' "$_sign_pw" "$_enc_pw")"
@@ -363,8 +403,12 @@ if [ "${STUDIO_TOKEN_SIGN_PASSWORD:-}" = "E1oEGMMEaxvUQJTFePPyniOLNxVLHuoPHGaedq
   echo "WARNING: STUDIO_TOKEN_SIGN_PASSWORD or STUDIO_TOKEN_ENCRYPT_PASSWORD uses a legacy default value. Replace both with unique per-installation values." >&2
 fi
 if [ -z "${STUDIO_TOKEN_SIGN_PASSWORD:-}" ] || [ -z "${STUDIO_TOKEN_ENCRYPT_PASSWORD:-}" ]; then
-  echo "ERROR: STUDIO_TOKEN_SIGN_PASSWORD and STUDIO_TOKEN_ENCRYPT_PASSWORD must be non-empty. Check permissions on $CRAFTER_STUDIO_ACCESS_TOKENS_FILE or set the environment variables." >&2
-  return 1 2>/dev/null || exit 1
+  if _crafter_defer_secret_setup; then
+    echo "WARNING: STUDIO_TOKEN_SIGN_PASSWORD and STUDIO_TOKEN_ENCRYPT_PASSWORD are not set; continuing because backup and restore do not require them." >&2
+  else
+    echo "ERROR: STUDIO_TOKEN_SIGN_PASSWORD and STUDIO_TOKEN_ENCRYPT_PASSWORD must be non-empty. Check permissions on $CRAFTER_STUDIO_ACCESS_TOKENS_FILE or set the environment variables." >&2
+    return 1 2>/dev/null || exit 1
+  fi
 fi
 export STUDIO_TOKEN_SIGN_PASSWORD STUDIO_TOKEN_ENCRYPT_PASSWORD
 # Name of the cookie to store the refresh token

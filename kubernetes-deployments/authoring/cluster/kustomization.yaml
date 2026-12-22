@@ -27,8 +27,10 @@ secretGenerator:
   - name: crafter-tokens-and-keys
     literals:
       # Replace every CHANGE_ME value with a generated random value before applying (or use an external secrets manager).
-      # CHANGE_ME is intentionally too short for the configured length checks so an unedited apply does not start with
-      # known values. Every authoring pod in a cluster must share these values so preview tokens, access tokens, and
+      # CHANGE_ME is a placeholder. Length checks refuse it for STUDIO_SITE_MANAGEMENT_TOKEN, preview token key/salt,
+      # and STUDIO_TOKEN_SIGN_PASSWORD. Studio, Engine, and Deployer management tokens and the configuration encryption
+      # key/salt currently accept any non-blank value, so replace every CHANGE_ME entry before applying.
+      # Every authoring pod in a cluster must share these values so preview tokens, access tokens, and
       # encrypted config work consistently across pods. Delivery must also share CRAFTER_ENCRYPTION_KEY,
       # CRAFTER_ENCRYPTION_SALT, and STUDIO_SITE_MANAGEMENT_TOKEN.
       - STUDIO_MANAGEMENT_TOKEN=CHANGE_ME

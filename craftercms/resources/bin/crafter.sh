@@ -561,7 +561,7 @@ function doBackup() {
   if [ -d "$CRAFTER_DATA_DIR/security" ]; then
    banner "Backing up security data"
    cd "$CRAFTER_DATA_DIR/security"
-   runCmd "tar cvf \"$tempFolder/security.tar\" ."
+   runCmd "tar cvf \"$tempFolder/security.tar\" --exclude='*.lock' ."
    abortOnError
   fi
 
@@ -688,6 +688,8 @@ function doRestore() {
     abortOnError
     chmod 700 "$CRAFTER_DATA_DIR/security"
     find "$CRAFTER_DATA_DIR/security" -type f -exec chmod 600 {} \;
+  else
+    cecho "Backup archive does not contain security.tar. If this backup predates inclusion of security/, copy the original security/ directory before starting so encrypted configuration values keep the matching key and salt.\n" "warning"
   fi
 
   # Restore DB
@@ -1455,6 +1457,13 @@ esac
 # Export our coordinates
 export CRAFTER_BIN_DIR=${CRAFTER_BIN_DIR:=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )}
 export CRAFTER_HOME=${CRAFTER_HOME:=$( cd "$CRAFTER_BIN_DIR/.." && pwd )}
+
+# Backup and restore must run on a fresh data directory before tokens and encryption values exist.
+case "${1:-}" in
+  backup|restore)
+    export CRAFTER_DEFER_SECRET_SETUP=true
+    ;;
+esac
 
 # Set up the environment
 source "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1

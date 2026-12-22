@@ -40,4 +40,6 @@ Delivery deployments must receive the same `CRAFTER_ENCRYPTION_KEY`, `CRAFTER_EN
 3. Start the environment. The restored `configuration-encryption.env` supplies the key and salt used by the restored repositories.
 4. Configure delivery with the same `CRAFTER_ENCRYPTION_KEY` and `CRAFTER_ENCRYPTION_SALT` as the restored authoring environment.
 
-If a backup was created before `security/` was included, copy the original `security/` directory onto the new host before the first start so the restored repositories keep the matching configuration encryption key and salt.
+If a backup was created before `security/` was included, copy the original `security/` directory onto the new host before the first start so the restored repositories keep the matching configuration encryption key and salt. Restore prints a warning when the archive has no `security.tar`.
+
+Startup scripts stop when `crafter-setenv.sh` returns a non-zero status. Upgrades keep an existing `crafter-setenv.sh` by default. If a kept file ends with a failing command, startup stops until that file is updated.
