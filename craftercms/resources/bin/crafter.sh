@@ -557,6 +557,14 @@ function doBackup() {
    abortOnError
   fi
 
+  # ZIP generated tokens and encryption keys
+  if [ -d "$CRAFTER_DATA_DIR/security" ]; then
+   banner "Backing up security data"
+   cd "$CRAFTER_DATA_DIR/security"
+   runCmd "tar cvf \"$tempFolder/security.tar\" ."
+   abortOnError
+  fi
+
   # ZIP everything (without compression)
   banner "Packaging everything"
   cd "$tempFolder"
@@ -669,6 +677,17 @@ function doRestore() {
     banner "Restoring SSH data"
     runCmd "tar xvf \"$tempFolder/ssh.tar\" -C \"$CRAFTER_SSH_CONFIG\""
     abortOnError
+  fi
+
+  # UNZIP generated tokens and encryption keys
+  if [ -f "$tempFolder/security.tar" ]; then
+    banner "Restoring security data"
+    rmDirContents "$CRAFTER_DATA_DIR/security"
+    mkdir -p "$CRAFTER_DATA_DIR/security"
+    runCmd "tar xvf \"$tempFolder/security.tar\" -C \"$CRAFTER_DATA_DIR/security\""
+    abortOnError
+    chmod 700 "$CRAFTER_DATA_DIR/security"
+    find "$CRAFTER_DATA_DIR/security" -type f -exec chmod 600 {} \;
   fi
 
   # Restore DB

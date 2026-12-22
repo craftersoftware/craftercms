@@ -136,12 +136,15 @@ _crafter_random_hex() {
 }
 
 # Atomically creates <filePath> with <content> under mode 0600 inside a mode 0700 directory
-# without overwriting an existing file, so concurrent first starts share one set of values.
+# without overwriting a non-empty file, so concurrent first starts share one set of values.
+# An existing empty file is replaced.
 _crafter_ensure_env_file() {
   local filePath="$1"
   local content="$2"
   local dir
+  local lockDir
   dir=$(dirname "$filePath")
+  lockDir="${filePath}.lock"
   if [ ! -d "$CRAFTER_DATA_DIR" ]; then
     mkdir -p "$CRAFTER_DATA_DIR" || {
       echo "ERROR: Unable to create data directory $CRAFTER_DATA_DIR" >&2
@@ -155,23 +158,55 @@ _crafter_ensure_env_file() {
     echo "ERROR: Unable to create or set permissions on $dir" >&2
     return 1
   }
-  if [ ! -s "$filePath" ]; then
-    (
-      umask 077
-      tmpFile="$filePath.tmp.$.${RANDOM:-0}"
-      printf '%s\n' "$content" > "$tmpFile" || exit 1
-      if ! ln "$tmpFile" "$filePath" 2>/dev/null; then
-        if [ ! -s "$filePath" ]; then
-          mv -n "$tmpFile" "$filePath" || { rm -f "$tmpFile"; exit 1; }
-        fi
-      fi
-      rm -f "$tmpFile"
-      [ -s "$filePath" ] || exit 1
-    ) || {
-      echo "ERROR: Unable to write $filePath" >&2
-      return 1
-    }
+  if [ -s "$filePath" ]; then
+    return 0
   fi
+  (
+    umask 077
+    tmpFile="$filePath.tmp.$.${RANDOM:-0}"
+    printf '%s\n' "$content" > "$tmpFile" || exit 1
+    chmod 600 "$tmpFile" || { rm -f "$tmpFile"; exit 1; }
+    if [ -e "$filePath" ] && [ ! -s "$filePath" ]; then
+      tries=0
+      while ! mkdir "$lockDir" 2>/dev/null; do
+        if [ -s "$filePath" ]; then
+          rm -f "$tmpFile"
+          exit 0
+        fi
+        tries=$((tries + 1))
+        if [ "$tries" -gt 50 ]; then
+          rm -f "$tmpFile"
+          exit 1
+        fi
+        sleep 0.1
+      done
+      if [ -s "$filePath" ]; then
+        rmdir "$lockDir" 2>/dev/null
+        rm -f "$tmpFile"
+        exit 0
+      fi
+      if [ -e "$filePath" ] && [ ! -s "$filePath" ]; then
+        rm -f "$filePath"
+      fi
+    fi
+    if [ -s "$filePath" ]; then
+      rmdir "$lockDir" 2>/dev/null
+      rm -f "$tmpFile"
+      exit 0
+    fi
+    if ! ln "$tmpFile" "$filePath" 2>/dev/null; then
+      if [ ! -s "$filePath" ]; then
+        mv -n "$tmpFile" "$filePath" || { rm -f "$tmpFile"; rmdir "$lockDir" 2>/dev/null; exit 1; }
+      fi
+    fi
+    rm -f "$tmpFile"
+    rmdir "$lockDir" 2>/dev/null
+    [ -s "$filePath" ] || exit 1
+    chmod 600 "$filePath" || exit 1
+  ) || {
+    echo "ERROR: Unable to write $filePath" >&2
+    return 1
+  }
 }
 
 # Reads <key>=<value> from <filePath>.
@@ -295,8 +330,8 @@ export CRAFTER_SSH_CONFIG=${CRAFTER_SSH_CONFIG:="$CRAFTER_DATA_DIR/ssh"}
 # -------------------- Studio's access tokens ---------------------
 # *************************************************************************************
 # ************************* IMPORTANT *************************************************
-# The following variables are used to control the access tokens used for Studio's API,
-# please replace all default values to properly secure your installation
+# The following variables control the access tokens used for Studio's API.
+# When unset, unique per-installation passwords are generated on first start.
 # *************************************************************************************
 
 # Issuer for the generated access tokens

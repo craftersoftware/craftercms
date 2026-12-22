@@ -55,9 +55,12 @@ public class RequiredSecretTextEncryptor implements TextEncryptor {
 		String trimmedSalt = trimToEmpty(salt);
 		if (isUnresolved(trimmedPassword) || trimmedPassword.length() < minPasswordLength ||
 				isUnresolved(trimmedSalt) || trimmedSalt.length() < minSaltLength) {
-			logger.error("The {} key and salt are not configured or are too short (the key needs at least {} " +
-					"characters and the salt at least {}). Set a unique random key and salt for this installation; " +
-					"until then every {} operation will be refused.", name, minPasswordLength, minSaltLength, name);
+			boolean unused = isBlank(trimmedPassword) && isBlank(trimmedSalt);
+			if (!unused) {
+				logger.error("The {} key and salt are not configured or are too short (the key needs at least {} " +
+						"characters and the salt at least {}). Set a unique random key and salt for this installation; " +
+						"until then every {} operation will be refused.", name, minPasswordLength, minSaltLength, name);
+			}
 			actualTextEncryptor = null;
 		} else {
 			actualTextEncryptor = new PbkAesTextEncryptor(trimmedPassword, trimmedSalt, noEncodePrefix);

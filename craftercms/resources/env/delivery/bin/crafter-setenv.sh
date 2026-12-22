@@ -101,12 +101,15 @@ _crafter_random_hex() {
 }
 
 # Atomically creates <filePath> with <content> under mode 0600 inside a mode 0700 directory
-# without overwriting an existing file, so concurrent first starts share one set of values.
+# without overwriting a non-empty file, so concurrent first starts share one set of values.
+# An existing empty file is replaced.
 _crafter_ensure_env_file() {
   local filePath="$1"
   local content="$2"
   local dir
+  local lockDir
   dir=$(dirname "$filePath")
+  lockDir="${filePath}.lock"
   if [ ! -d "$CRAFTER_DATA_DIR" ]; then
     mkdir -p "$CRAFTER_DATA_DIR" || {
       echo "ERROR: Unable to create data directory $CRAFTER_DATA_DIR" >&2
@@ -120,23 +123,55 @@ _crafter_ensure_env_file() {
     echo "ERROR: Unable to create or set permissions on $dir" >&2
     return 1
   }
-  if [ ! -s "$filePath" ]; then
-    (
-      umask 077
-      tmpFile="$filePath.tmp.$.${RANDOM:-0}"
-      printf '%s\n' "$content" > "$tmpFile" || exit 1
-      if ! ln "$tmpFile" "$filePath" 2>/dev/null; then
-        if [ ! -s "$filePath" ]; then
-          mv -n "$tmpFile" "$filePath" || { rm -f "$tmpFile"; exit 1; }
-        fi
-      fi
-      rm -f "$tmpFile"
-      [ -s "$filePath" ] || exit 1
-    ) || {
-      echo "ERROR: Unable to write $filePath" >&2
-      return 1
-    }
+  if [ -s "$filePath" ]; then
+    return 0
   fi
+  (
+    umask 077
+    tmpFile="$filePath.tmp.$.${RANDOM:-0}"
+    printf '%s\n' "$content" > "$tmpFile" || exit 1
+    chmod 600 "$tmpFile" || { rm -f "$tmpFile"; exit 1; }
+    if [ -e "$filePath" ] && [ ! -s "$filePath" ]; then
+      tries=0
+      while ! mkdir "$lockDir" 2>/dev/null; do
+        if [ -s "$filePath" ]; then
+          rm -f "$tmpFile"
+          exit 0
+        fi
+        tries=$((tries + 1))
+        if [ "$tries" -gt 50 ]; then
+          rm -f "$tmpFile"
+          exit 1
+        fi
+        sleep 0.1
+      done
+      if [ -s "$filePath" ]; then
+        rmdir "$lockDir" 2>/dev/null
+        rm -f "$tmpFile"
+        exit 0
+      fi
+      if [ -e "$filePath" ] && [ ! -s "$filePath" ]; then
+        rm -f "$filePath"
+      fi
+    fi
+    if [ -s "$filePath" ]; then
+      rmdir "$lockDir" 2>/dev/null
+      rm -f "$tmpFile"
+      exit 0
+    fi
+    if ! ln "$tmpFile" "$filePath" 2>/dev/null; then
+      if [ ! -s "$filePath" ]; then
+        mv -n "$tmpFile" "$filePath" || { rm -f "$tmpFile"; rmdir "$lockDir" 2>/dev/null; exit 1; }
+      fi
+    fi
+    rm -f "$tmpFile"
+    rmdir "$lockDir" 2>/dev/null
+    [ -s "$filePath" ] || exit 1
+    chmod 600 "$filePath" || exit 1
+  ) || {
+    echo "ERROR: Unable to write $filePath" >&2
+    return 1
+  }
 }
 
 # Reads <key>=<value> from <filePath>.
@@ -182,7 +217,8 @@ export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:=""}
 # -------------------- Encryption variables --------------------
 # These variables are used to encrypt and decrypt values inside the configuration files.
 # Delivery must use the same CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT as authoring to decrypt shared values.
-# When unset, a random key and salt are generated once on fresh installs and stored in CRAFTER_ENCRYPTION_FILE.
+# Fresh delivery installs leave these unset until they are provided. Existing installs with $CRAFTER_DATA_DIR/repos
+# and no configuration-encryption.env keep the previous default values.
 export CRAFTER_ENCRYPTION_FILE=${CRAFTER_ENCRYPTION_FILE:="$CRAFTER_DATA_DIR/security/configuration-encryption.env"}
 if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]; then
   if [ ! -s "$CRAFTER_ENCRYPTION_FILE" ]; then
@@ -191,10 +227,11 @@ if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]
       echo "WARNING: Writing previous default configuration encryption key and salt to $CRAFTER_ENCRYPTION_FILE to preserve existing encrypted values. Set CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT explicitly to match authoring when rotating keys." >&2
       _crafter_ensure_env_file "$CRAFTER_ENCRYPTION_FILE" "$(printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s' 'zEtRii1jWUuUUB0W' 'DgGN9xhq3GOn6zxg')"
     else
-      _enc_key=$(_crafter_random_hex 32) &&
-      _enc_salt=$(_crafter_random_hex 16) &&
-      _crafter_ensure_env_file "$CRAFTER_ENCRYPTION_FILE" "$(printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s' "$_enc_key" "$_enc_salt")"
-      unset _enc_key _enc_salt
+      echo "ERROR: CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT are not set on this fresh delivery installation." >&2
+      echo "ERROR: Delivery must use the same configuration encryption key and salt as authoring." >&2
+      echo "ERROR: Set CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT as environment variables, or copy authoring's values into $CRAFTER_ENCRYPTION_FILE with mode 0600." >&2
+      echo "ERROR: Authoring stores generated values in \$CRAFTER_DATA_DIR/security/configuration-encryption.env." >&2
+      return 1 2>/dev/null || exit 1
     fi
   fi
   if [ -r "$CRAFTER_ENCRYPTION_FILE" ]; then
@@ -208,8 +245,9 @@ if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]
 fi
 export CRAFTER_ENCRYPTION_KEY CRAFTER_ENCRYPTION_SALT
 
-# Delivery does not issue preview tokens; pass through CRAFTER_PREVIEW_TOKEN_KEY if provided.
+# Delivery does not issue preview tokens; pass through preview token values if provided.
 export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:=""}
+export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:=""}
 
 # -------------------- Configuration variables --------------------
 export CRAFTER_ENVIRONMENT=${CRAFTER_ENVIRONMENT:=default}

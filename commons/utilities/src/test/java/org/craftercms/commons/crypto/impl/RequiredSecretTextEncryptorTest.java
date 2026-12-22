@@ -46,6 +46,7 @@ public class RequiredSecretTextEncryptorTest {
 		assertRefused(new RequiredSecretTextEncryptor("test", null, CONFIGURED_SALT, PREFIX));
 		assertRefused(new RequiredSecretTextEncryptor("test", CONFIGURED_KEY, "", PREFIX));
 		assertRefused(new RequiredSecretTextEncryptor("test", "   ", "  ", PREFIX));
+		assertRefused(new RequiredSecretTextEncryptor("test", "", "", PREFIX));
 	}
 
 	@Test

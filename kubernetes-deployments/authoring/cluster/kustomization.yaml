@@ -26,17 +26,18 @@ secretGenerator:
       - password=crafter
   - name: crafter-tokens-and-keys
     literals:
-      # Replace all placeholder values with generated random values in production (or use an external secrets manager).
-      # Every authoring pod in a cluster must share these values so preview tokens, access tokens, and encrypted config
-      # work consistently across pods. Delivery must also share CRAFTER_ENCRYPTION_KEY, CRAFTER_ENCRYPTION_SALT, and
-      # STUDIO_SITE_MANAGEMENT_TOKEN.
-      - STUDIO_MANAGEMENT_TOKEN=replace-with-64-char-random-studio-management-token-0123456789ab
-      - STUDIO_SITE_MANAGEMENT_TOKEN=replace-with-64-char-random-site-management-token-0123456789abcd
-      - ENGINE_MANAGEMENT_TOKEN=replace-with-64-char-random-engine-management-token-0123456789ab
-      - DEPLOYER_MANAGEMENT_TOKEN=replace-with-64-char-random-deployer-management-token-0123456789
-      - CRAFTER_ENCRYPTION_KEY=replace-with-64-char-random-config-encryption-key-0123456789abcd
-      - CRAFTER_ENCRYPTION_SALT=replace-with-32-char-random-salt
-      - CRAFTER_PREVIEW_TOKEN_KEY=replace-with-64-char-random-preview-token-key-0123456789abcdef01
-      - CRAFTER_PREVIEW_TOKEN_SALT=replace-with-32-char-random-salt
-      - STUDIO_TOKEN_SIGN_PASSWORD=replace-with-at-least-64-byte-random-access-token-signing-password-0123456789abcdef
-      - STUDIO_TOKEN_ENCRYPT_PASSWORD=replace-with-64-char-random-access-token-encrypt-password-012345
+      # Replace every CHANGE_ME value with a generated random value before applying (or use an external secrets manager).
+      # CHANGE_ME is intentionally too short for the configured length checks so an unedited apply does not start with
+      # known values. Every authoring pod in a cluster must share these values so preview tokens, access tokens, and
+      # encrypted config work consistently across pods. Delivery must also share CRAFTER_ENCRYPTION_KEY,
+      # CRAFTER_ENCRYPTION_SALT, and STUDIO_SITE_MANAGEMENT_TOKEN.
+      - STUDIO_MANAGEMENT_TOKEN=CHANGE_ME
+      - STUDIO_SITE_MANAGEMENT_TOKEN=CHANGE_ME
+      - ENGINE_MANAGEMENT_TOKEN=CHANGE_ME
+      - DEPLOYER_MANAGEMENT_TOKEN=CHANGE_ME
+      - CRAFTER_ENCRYPTION_KEY=CHANGE_ME
+      - CRAFTER_ENCRYPTION_SALT=CHANGE_ME
+      - CRAFTER_PREVIEW_TOKEN_KEY=CHANGE_ME
+      - CRAFTER_PREVIEW_TOKEN_SALT=CHANGE_ME
+      - STUDIO_TOKEN_SIGN_PASSWORD=CHANGE_ME
+      - STUDIO_TOKEN_ENCRYPT_PASSWORD=CHANGE_ME
