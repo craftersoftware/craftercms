@@ -16,11 +16,10 @@
 
 // craftersoftware/craftercms#9776: the legacy form-definition parser must map the `maxlength` property to
 // `field.validations.maxLength` for every control type, not only the ones in its type switch. Before the fix,
-// input-email/link/phone and plugin controls never got it, so Max Length was silently not enforced. These tests cover
-// the three built-in controls the ticket reports (input-email, input-link, input-phone), one of them nested in a repeat
-// group (the parser's recursive call), a plugin control type (including one with a non-JSON width property that
-// must not be parsed), a control already covered (input, unchanged from #9333/#9390) and an unusable value (#9403:
-// kept as-is and warned about once at parse time).
+// unlisted and plugin controls never got it, so Max Length was silently not enforced. These tests cover an unlisted
+// control type (acme-unlisted), one nested in a repeat group (the parser's recursive call), a plugin control type
+// (acme-url-slug, including one with a non-JSON width property that must not be parsed), a control already covered
+// (input, unchanged from #9333/#9390) and an unusable value (#9403: kept as-is and warned about once at parse time).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -60,14 +59,14 @@ function parseField(type: string, value: string, extra: Record<string, unknown> 
 }
 
 describe('maxlength mapping for every control type', () => {
-	for (const type of ['input-email', 'input-link', 'input-phone']) {
+	for (const type of ['acme-unlisted']) {
 		it(`maps maxlength on ${type}`, () => {
 			const v = parseField(type, '10').validations.maxLength;
 			assert.deepEqual(v, { id: 'maxLength', value: 10, level: 'required' });
 		});
 	}
 
-	it('maps maxlength on an input-email nested in a repeat group', () => {
+	it('maps maxlength on an unlisted control nested in a repeat group', () => {
 		// Repeat items are parsed by the recursive parseLegacyFormDefinitionFields call, which must normalize them too.
 		const fields = parseFields('repeat', '', {
 			id: 'r',
@@ -77,7 +76,7 @@ describe('maxlength mapping for every control type', () => {
 					id: 'f',
 					title: 'F',
 					description: '',
-					type: 'input-email',
+					type: 'acme-unlisted',
 					properties: { property: { name: 'maxlength', value: '10', type: 'int' } }
 				}
 			}
@@ -111,7 +110,7 @@ describe('maxlength mapping for every control type', () => {
 		assert.deepEqual(v, { id: 'maxLength', value: 50, level: 'required' });
 	});
 
-	for (const type of ['input-phone', 'input']) {
+	for (const type of ['acme-unlisted', 'input']) {
 		// 'input' is also handled by the type switch, so its maxlength is parsed twice; it must still warn only once.
 		it(`keeps an unusable value on ${type} and warns once`, () => {
 			const warnings: string[] = [];

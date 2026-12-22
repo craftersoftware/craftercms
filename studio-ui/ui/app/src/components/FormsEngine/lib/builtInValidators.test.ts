@@ -88,19 +88,6 @@ describe('built-in validators on the new signature', () => {
 		);
 	});
 
-	it('email, link and phone use their own pattern message', async () => {
-		const pattern = { pattern: '^never$' };
-		assert.deepEqual(texts((await validateFieldValue(field('input-email', 'a_s', pattern), 'a', meta)).messages), [
-			'Please enter a valid email address.'
-		]);
-		assert.deepEqual(texts((await validateFieldValue(field('input-link', 'a_s', pattern), 'a', meta)).messages), [
-			'Please enter a valid URL.'
-		]);
-		assert.deepEqual(texts((await validateFieldValue(field('input-phone', 'a_s', pattern), 'a', meta)).messages), [
-			'Please enter a valid phone number.'
-		]);
-	});
-
 	it('numeric input: type, pattern, max, then min', async () => {
 		const result = await validateFieldValue(
 			field('numeric-input', 'n_i', { pattern: '^9', maxValue: 3, minValue: 8 }),

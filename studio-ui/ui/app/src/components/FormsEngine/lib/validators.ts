@@ -237,9 +237,6 @@ const validatorsMap: Partial<Record<BuiltInControlType | DescriptorControlType, 
 	'video-picker': undefined,
 	colorPicker: undefined,
 	'date-time-expression-input': dateTimeExpressionInputValidator,
-	'input-email': inputEmailValidator,
-	'input-link': inputLinkValidator,
-	'input-phone': inputPhoneValidator,
 	'path-with-macro-creator': pathWithMacroValidator,
 	variable: variableValidator,
 	'json-custom-value': jsonCustomValueValidator
@@ -781,15 +778,10 @@ export async function repeatGroupValidator(
  *
  * @param {string} currentValue - The current value of the field to validate.
  * @param {ValidatorContext} ctx - The field being validated, including its validation rules.
- * @param customValidationMessages - An optional lookup table of custom validation messages for specific validation rules.
  * @returns {ValidatorResult} - Valid when the input value is valid; otherwise invalid with the reasons.
  *
  */
-export function inputValidator(
-	currentValue: string,
-	ctx: ValidatorContext,
-	customValidationMessages?: LookupTable<MessageDescriptor>
-): ValidatorResult {
+export function inputValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
 	const { field } = ctx;
 	const messages: FieldValidityMessage[] = [];
 	// Skip validation if value is empty and field is not required
@@ -800,10 +792,7 @@ export function inputValidator(
 	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	// If there's a pattern and it doesn't match, it's invalid.
 	if (pattern && !String(currentValue).match(pattern)) {
-		messages.push([
-			customValidationMessages?.['pattern'] ??
-				defineMessage({ defaultMessage: 'The value does not match the required pattern.' })
-		]);
+		messages.push(defineMessage({ defaultMessage: 'The value does not match the required pattern.' }));
 	}
 
 	if (nnou(maxLength) && currentValue.length > maxLength) {
@@ -982,27 +971,6 @@ export function checkboxValidator(currentValue: boolean, ctx: ValidatorContext):
 		return { valid: false, messages: [defineMessage({ defaultMessage: 'This checkbox must be checked.' })] };
 	}
 	return { valid: true };
-}
-
-/** Validates an email input field using a predefined email pattern message. */
-function inputEmailValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid email address.' })
-	});
-}
-
-/** Validates a link (URL) input field using a predefined URL pattern message. */
-function inputLinkValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid URL.' })
-	});
-}
-
-/** Validates a phone number input field using a predefined phone number pattern message. */
-function inputPhoneValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid phone number.' })
-	});
 }
 
 function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
