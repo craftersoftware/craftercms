@@ -30,24 +30,6 @@ export function reorderTypeSections(currentType: ContentType, sections: Array<{ 
 	};
 }
 
-/**
- * Applies a section reorder to the working type and runs the follow-up side effect exactly once,
- * with the reordered type. Callers pass the state setter and side effect in so the sequence can be tested.
- */
-export function applyTypeSectionReorder(
-	baseType: ContentType,
-	sections: Array<{ key: string }>,
-	effects: {
-		setType: (next: ContentType) => void;
-		handleEditTypeProperties: (overrideType: ContentType) => unknown;
-	}
-): ContentType {
-	const nextType = reorderTypeSections(baseType, sections);
-	effects.setType(nextType);
-	effects.handleEditTypeProperties(nextType);
-	return nextType;
-}
-
 type DatasourceProperty = { type?: string; value?: unknown };
 
 function isDatasourceProperty(property: unknown): property is DatasourceProperty {

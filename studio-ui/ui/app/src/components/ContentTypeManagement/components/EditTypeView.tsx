@@ -97,11 +97,11 @@ import { getRootPath } from '../../../utils/path';
 import { showHistoryDialog } from '../../../state/actions/dialogs';
 import { XmlViewerDialog } from './XmlViewerDialog';
 import {
-	applyTypeSectionReorder,
 	assignCreatedTypeTemplate,
 	createTypeWorkingCopy,
 	deleteDataSourceFromType,
 	insertDataSourceIntoType,
+	reorderTypeSections,
 	typeTemplatePathFromCreatedItem
 } from './editTypeWorkingCopy';
 import useEnhancedDialogState from '../../../hooks/useEnhancedDialogState';
@@ -1127,7 +1127,9 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		if (!(await performCurrentFormErrorCheckAndWarning())) return;
 		onUpdateHasPendingChanges(true);
 		const baseType = commitOpenFormChanges() ?? typeRef.current;
-		applyTypeSectionReorder(baseType, sections, { setType, handleEditTypeProperties });
+		const nextType = reorderTypeSections(baseType, sections);
+		setType(nextType);
+		handleEditTypeProperties(nextType);
 	};
 	// endregion
 
