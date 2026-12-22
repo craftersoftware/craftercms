@@ -38,7 +38,9 @@ const { combineEpics, createEpicMiddleware } = await import('redux-observable');
 const { default: dialogStack } = await import('../reducers/dialogStack.ts');
 const { default: itemMegaMenu } = await import('../reducers/dialogs/itemMegaMenu.ts');
 const { default: mappedDialogs } = await import('./mappedDialogs.ts');
-const { showItemMenu, closeItemMenu } = await import('../actions/dialogs.ts');
+const { showItemMenu, closeItemMenu, showItemMegaMenu, closeItemMegaMenu, itemMegaMenuClosed } =
+	await import('../actions/dialogs.ts');
+const { batchActions, dispatchDOMEvent } = await import('../actions/misc.ts');
 
 function createStore() {
 	const epicMiddleware = createEpicMiddleware({
@@ -79,5 +81,23 @@ describe('SHOW_ITEM_MENU', () => {
 		assert.deepEqual(closed.dialogStack.ids, []);
 		assert.equal(closed.itemMegaMenu.open, false);
 		assert.equal(closed.itemMegaMenu.path, '/site/website/index.xml');
+	});
+
+	it('drops a previous onClosed override when the menu is shown again before the slice resets', () => {
+		const store = createStore();
+		const previewOnClosed = batchActions([itemMegaMenuClosed(), dispatchDOMEvent({ id: 'xbItemMegaMenuClosed' })]);
+		store.dispatch(
+			showItemMegaMenu({
+				path: '/site/website/index.xml',
+				onClosed: previewOnClosed
+			})
+		);
+		assert.equal(store.getState().itemMegaMenu.onClosed, previewOnClosed);
+
+		store.dispatch(closeItemMegaMenu());
+		store.dispatch(showItemMegaMenu({ path: '/site/website/about.xml' }));
+		assert.equal(store.getState().itemMegaMenu.open, true);
+		assert.equal(store.getState().itemMegaMenu.path, '/site/website/about.xml');
+		assert.equal(store.getState().itemMegaMenu.onClosed, undefined);
 	});
 });
