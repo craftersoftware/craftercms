@@ -17,7 +17,7 @@
 import { DialogStackItem } from '../../models';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { useDispatch } from 'react-redux';
-import React, { createElement, ElementType, Suspense, useMemo, useState } from 'react';
+import React, { createElement, ElementType, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { components } from '../../utils/constants';
 import AlertDialog from '../AlertDialog';
 import infoImgUrl from '../../assets/information.svg';
@@ -38,11 +38,16 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 	const DialogComponent = useMemo(() => pickDialogComponent(component), [component]);
 	const callbackProps = useCreateCallbackProps(props, isUnknownComponent);
 	const [attempt, setAttempt] = useState(0);
+	const mountedRef = useRef(false);
 	const open = props.props?.open ?? true;
 	const handlePop = () => {
-		// The dialog never mounted, so run the caller's close path (e.g. resolve the RTE picker, reset pending flags).
+		// Close on the error dialog: always run onClose and pop. Call onClosed only when the dialog never mounted
+		// (failed chunk, or a throw on the first render). After a later crash the dialog already unmounted, so its
+		// own onClosed has run (e.g. EnhancedDialog's OnClosedInvoker).
 		callbackProps.onClose?.({}, 'escapeKeyDown');
-		props.props?.onClosed?.();
+		if (!mountedRef.current) {
+			props.props?.onClosed?.();
+		}
 		dispatch(popDialog({ id }));
 	};
 
@@ -84,10 +89,19 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 			}
 		>
 			<Suspense fallback={open ? <DialogLoadingIndicator onCancel={handlePop} /> : null}>
-				{createElement(DialogComponent, { ...props.props, ...callbackProps })}
+				<DialogMountTracker mountedRef={mountedRef}>
+					{createElement(DialogComponent, { ...props.props, ...callbackProps })}
+				</DialogMountTracker>
 			</Suspense>
 		</LoadFailureBoundary>
 	);
+}
+
+function DialogMountTracker({ mountedRef, children }: { mountedRef: { current: boolean }; children: ReactNode }) {
+	useEffect(() => {
+		mountedRef.current = true;
+	}, [mountedRef]);
+	return children;
 }
 
 function pickDialogComponent(component: string | ElementType) {

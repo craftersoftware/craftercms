@@ -75,30 +75,32 @@ async function renderContainer(
 	const host = document.createElement('div');
 	document.body.appendChild(host);
 	const root = createRoot(host);
-	await act(async () => {
-		root.render(
-			React.createElement(
-				Provider,
-				{ store: store as never },
+	const render = () =>
+		act(async () => {
+			root.render(
 				React.createElement(
-					IntlProvider,
-					{ locale: 'en', messages: {} },
+					Provider,
+					{ store: store as never },
 					React.createElement(
-						ThemeProvider,
-						{ theme },
-						React.createElement(DialogStackItemContainer, {
-							id,
-							component,
-							props: { open: true, ...props }
-						})
+						IntlProvider,
+						{ locale: 'en', messages: {} },
+						React.createElement(
+							ThemeProvider,
+							{ theme },
+							React.createElement(DialogStackItemContainer, {
+								id,
+								component,
+								props: { open: true, ...props }
+							})
+						)
 					)
 				)
-			)
-		);
-	});
+			);
+		});
+	await render();
 	mounted.push({ unmount: () => root.unmount(), host });
 	const settle = () => act(async () => void (await new Promise<void>((resolve) => setTimeout(resolve, 0))));
-	return { dispatched, settle };
+	return { dispatched, settle, rerender: render };
 }
 
 describe('DialogStackItemContainer load failure handling', () => {
@@ -208,5 +210,44 @@ describe('DialogStackItemContainer load failure handling', () => {
 			dispatched.some((a) => a.type === popDialog.type && (a.payload as { id: string }).id === 'crash-1'),
 			'popDialog should be dispatched for the crashed dialog id'
 		);
+	});
+
+	it('runs onClosed once when a mounted dialog throws on a later render', async () => {
+		mock.method(console, 'error', () => {});
+		let closeds = 0;
+		let shouldThrow = false;
+		const Dialog = (dialogProps: { onClosed?: () => void }) => {
+			const onClosedRef = React.useRef(dialogProps.onClosed);
+			onClosedRef.current = dialogProps.onClosed;
+			React.useEffect(() => () => onClosedRef.current?.(), []);
+			if (shouldThrow) throw new Error('render failed');
+			return React.createElement('div', { 'data-testid': 'mounted-dialog' }, 'Mounted');
+		};
+
+		const { settle, rerender } = await renderContainer(Dialog, 'crash-later', {
+			onClosed: () => {
+				closeds += 1;
+			}
+		});
+		await settle();
+
+		assert.ok(document.querySelector('[data-testid="mounted-dialog"]'), 'Dialog should mount before the later throw');
+		assert.equal(closeds, 0);
+
+		shouldThrow = true;
+		await rerender();
+		await settle();
+
+		assert.ok(document.body.textContent.includes('This dialog encountered an error.'));
+		assert.equal(closeds, 1, 'unmounting the crashed dialog should run onClosed');
+
+		const closeButton = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Close');
+		assert.ok(closeButton, 'Close button should be rendered');
+
+		await act(async () => {
+			closeButton.click();
+		});
+
+		assert.equal(closeds, 1, 'Close should not run onClosed again after the dialog already unmounted');
 	});
 });
