@@ -1957,7 +1957,7 @@ __metadata:
     "@rollup/plugin-json": "npm:^6.1.0"
     "@rollup/plugin-swc": "npm:^0.5.1"
     "@swc/core": "npm:^1.16.21"
-    "@types/jquery": "npm:^4.0.1"
+    "@types/jquery": "npm:^3.5.34"
     "@types/js-cookie": "npm:^3.0.6"
     "@types/jsdom": "npm:^30"
     "@types/prop-types": "npm:^15.7.15"
@@ -1967,7 +1967,7 @@ __metadata:
     eslint: "npm:^10.13.0"
     eslint-plugin-jsx-a11y: "npm:^6.10.2"
     js-cookie: "npm:^3.0.8"
-    jsdom: "npm:^31.3.0"
+    jsdom: "npm:^30.1.3"
     npm-run-all: "npm:^4.1.5"
     postcss: "npm:^8.5.32"
     prop-types: "npm:^15.8.1"
@@ -2147,7 +2147,7 @@ __metadata:
     marked: "npm:^18.1.2"
     marked-highlight: "npm:^2.2.4"
     moment-timezone: "npm:^0.6.6"
-    monaco-editor: "npm:0.58.0"
+    monaco-editor: "npm:0.57.0"
     monaco-graphql: "npm:2.0.1"
     nanoid: "npm:^6.0.2"
     ncp: "npm:^2.0.0"
@@ -5903,13 +5903,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/jquery@npm:^4.0.1":
-  version: 4.0.1
-  resolution: "@types/jquery@npm:4.0.1"
-  checksum: 10/b98d863761b51f2346f870eb7022977f47afa7040594aaf9e72ed9261dab57077a5b79c034a263d17441b2c9b7a6157e73ee2380f2859b682bc49c9ff47e72d7
-  languageName: node
-  linkType: hard
-
 "@types/js-cookie@npm:^3.0.6":
   version: 3.0.6
   resolution: "@types/js-cookie@npm:3.0.6"
@@ -7788,24 +7781,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bcp-47-match@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "bcp-47-match@npm:3.0.0"
-  checksum: 10/b083083f3c52dedeb56603ca462fdd9cc1583f4626d63445121b2df3c2070bd69ed8c01b75441b7d4d52d25e32a14681694690f247aeeda0d368e87bcc41d5d0
-  languageName: node
-  linkType: hard
-
-"bcp-47@npm:^3.0.1":
-  version: 3.0.1
-  resolution: "bcp-47@npm:3.0.1"
-  dependencies:
-    is-alphabetical: "npm:^2.0.0"
-    is-alphanumerical: "npm:^2.0.0"
-    is-decimal: "npm:^2.0.0"
-  checksum: 10/aba40510fa493ca72af313a2432be920bbc4f79c5feaafc0d00101a2b15c18bf1b6c08d07a2a5277cf08b5d6eb2e3b434784a186bc136eeb2ffabcb72c0a22f3
-  languageName: node
-  linkType: hard
-
 "bidi-js@npm:^1.1.0":
   version: 1.1.0
   resolution: "bidi-js@npm:1.1.0"
@@ -8073,13 +8048,6 @@ __metadata:
   version: 6.0.0
   resolution: "chalk@npm:6.0.0"
   checksum: 10/bdcb895b9c848ddbce38f38df5a10a3e272d6c04d759161789c4a2fa5a1fa78bf9eecf4eef73433a2a3be7324d6da96c3c9baf5c80862f37683cc0b890597831
-  languageName: node
-  linkType: hard
-
-"character-entities@npm:^2.0.2":
-  version: 2.0.2
-  resolution: "character-entities@npm:2.0.2"
-  checksum: 10/c8dd1f4bf1a92fccf7d2fad9673660a88b37854557d30f6076c32fedfb92d1420208298829ff1d3b6b4fa1c7012e8326c45e7f5c3ed1e9a09ec177593c521b2f
   languageName: node
   linkType: hard
 
@@ -11031,23 +10999,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"is-alphabetical@npm:^2.0.0":
-  version: 2.0.1
-  resolution: "is-alphabetical@npm:2.0.1"
-  checksum: 10/56207db8d9de0850f0cd30f4966bf731eb82cedfe496cbc2e97e7c3bacaf66fc54a972d2d08c0d93bb679cb84976a05d24c5ad63de56fabbfc60aadae312edaa
-  languageName: node
-  linkType: hard
-
-"is-alphanumerical@npm:^2.0.0":
-  version: 2.0.1
-  resolution: "is-alphanumerical@npm:2.0.1"
-  dependencies:
-    is-alphabetical: "npm:^2.0.0"
-    is-decimal: "npm:^2.0.0"
-  checksum: 10/87acc068008d4c9c4e9f5bd5e251041d42e7a50995c77b1499cf6ed248f971aadeddb11f239cabf09f7975ee58cac7a48ffc170b7890076d8d227b24a68663c9
-  languageName: node
-  linkType: hard
-
 "is-array-buffer@npm:^3.0.1":
   version: 3.0.1
   resolution: "is-array-buffer@npm:3.0.1"
@@ -11187,13 +11138,6 @@ __metadata:
     call-bound: "npm:^1.0.2"
     has-tostringtag: "npm:^1.0.2"
   checksum: 10/3a811b2c3176fb31abee1d23d3dc78b6c65fd9c07d591fcb67553cab9e7f272728c3dd077d2d738b53f9a2103255b0a6e8dfc9568a7805c56a78b2563e8d1dec
-  languageName: node
-  linkType: hard
-
-"is-decimal@npm:^2.0.0":
-  version: 2.0.1
-  resolution: "is-decimal@npm:2.0.1"
-  checksum: 10/97132de7acdce77caa7b797632970a2ecd649a88e715db0e4dbc00ab0708b5e7574ba5903962c860cd4894a14fd12b100c0c4ac8aed445cf6f55c6cf747a4158
   languageName: node
   linkType: hard
 
@@ -11750,38 +11694,6 @@ __metadata:
     canvas:
       optional: true
   checksum: 10/7721063de9bffdf1b721c6bffc70ce83e77c50c145322d788d26bea84f7ef1f355f29a92d43cec935a79406d82507bddab64b5dc94d248e7f98a2cf8059232cd
-  languageName: node
-  linkType: hard
-
-"jsdom@npm:^31.3.0":
-  version: 31.3.0
-  resolution: "jsdom@npm:31.3.0"
-  dependencies:
-    "@exodus/bytes": "npm:^1.16.0"
-    bcp-47: "npm:^3.0.1"
-    bcp-47-match: "npm:^3.0.0"
-    character-entities: "npm:^2.0.2"
-    data-urls: "npm:^8.0.0"
-    decimal.js: "npm:^10.6.0"
-    html-encoding-sniffer: "npm:^7.0.0"
-    is-potential-custom-element-name: "npm:^1.0.1"
-    lru-cache: "npm:^11.6.0"
-    parse5: "npm:^8.1.1"
-    parse5-parser-stream: "npm:^8.1.1"
-    saxes: "npm:^6.0.0"
-    tough-cookie: "npm:^6.1.1"
-    undici: "npm:^8.14.1"
-    w3c-xmlserializer: "npm:^6.0.0"
-    webidl-conversions: "npm:^8.0.1"
-    whatwg-mimetype: "npm:^5.0.0"
-    whatwg-url: "npm:^17.3.2"
-    xml-name-validator: "npm:^5.0.0"
-  peerDependencies:
-    "@napi-rs/canvas": ^1.0.13
-  peerDependenciesMeta:
-    "@napi-rs/canvas":
-      optional: true
-  checksum: 10/9da07d5957b67761e0065e7e27214fe5b62e1fdbcfe870597ee217e205759637b9eac4448af4bdebb800d78555cacd73f69a873bc5f409b87fc740cb682c6d68
   languageName: node
   linkType: hard
 
@@ -12685,7 +12597,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"monaco-editor@npm:0.58.0, monaco-editor@npm:>=0.56.0 <0.59.0":
+"monaco-editor@npm:>=0.56.0 <0.59.0":
   version: 0.58.0
   resolution: "monaco-editor@npm:0.58.0"
   dependencies:
@@ -13225,15 +13137,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"parse5-parser-stream@npm:^8.1.1":
-  version: 8.1.1
-  resolution: "parse5-parser-stream@npm:8.1.1"
-  dependencies:
-    parse5: "npm:^8.1.1"
-  checksum: 10/28b9633c11c8c1b2dd06367c238297a9d214cdb1a64ce64dbf038475dc2fe937a76cca84c67b75f807d7c1c2fb145e86a99daf85811998df6dd065d84d969aba
-  languageName: node
-  linkType: hard
-
 "parse5@npm:^8.0.0":
   version: 8.0.1
   resolution: "parse5@npm:8.0.1"
@@ -13243,7 +13146,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"parse5@npm:^8.0.1, parse5@npm:^8.1.1":
+"parse5@npm:^8.0.1":
   version: 8.1.1
   resolution: "parse5@npm:8.1.1"
   dependencies:
@@ -16021,7 +15924,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tough-cookie@npm:^6.0.2, tough-cookie@npm:^6.1.1":
+"tough-cookie@npm:^6.0.2":
   version: 6.1.1
   resolution: "tough-cookie@npm:6.1.1"
   dependencies:
@@ -16378,7 +16281,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici@npm:^8.12.1, undici@npm:^8.14.1":
+"undici@npm:^8.12.1":
   version: 8.14.1
   resolution: "undici@npm:8.14.1"
   checksum: 10/1a45107ebb486f4ed6061952b16416c5c5a2f18f117a866af7e00fc1e4b6c2a18f20f1f19785c45bd6160ffa2ac63b52495eceb64f64528e1cb70982e704f513
@@ -17000,7 +16903,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"whatwg-url@npm:^17.2.0, whatwg-url@npm:^17.3.2":
+"whatwg-url@npm:^17.2.0":
   version: 17.3.2
   resolution: "whatwg-url@npm:17.3.2"
   dependencies:
