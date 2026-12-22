@@ -104,6 +104,8 @@ public class RegexPatternUtilsTest {
 				{"\\N{LATIN SMALL LETTER A}+".repeat(3), false, "too many unbounded repetitions"},
 				{"\\x{61}+".repeat(3), false, "too many unbounded repetitions"},
 				{"\\b{g}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\b{2,}".repeat(3), false, "too many unbounded repetitions"},
+				{"\\b{0,1}".repeat(12) + "b".repeat(12), false, "too many optional elements or alternation groups"},
 				{"\\p{L}?".repeat(12) + "\\p{L}".repeat(12), false, "too many optional elements or alternation groups"},
 				{"\\p{L}??".repeat(12) + "\\p{L}".repeat(12), false, "too many optional elements or alternation groups"},
 				{"^\\p{L}+\\p{L}*$", true, null},

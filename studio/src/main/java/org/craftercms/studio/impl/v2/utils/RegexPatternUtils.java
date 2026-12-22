@@ -292,11 +292,18 @@ public final class RegexPatternUtils {
 		}
 
 		/**
-		 * Skips the <code>{...}</code> argument of a <code>\p</code>, <code>\P</code>, <code>\N</code>,
-		 * <code>\x</code> or <code>\b</code> escape so it is not read as a quantifier.
+		 * Skips the <code>{...}</code> argument of a <code>\p</code>, <code>\P</code>, <code>\N</code> or
+		 * <code>\x</code> escape, or the <code>{g}</code> of <code>\b{g}</code>, so it is not read as a quantifier.
+		 * A brace after a plain <code>\b</code> is a quantifier and is left for {@link #quantifier()}.
 		 */
 		private void skipBraceEscapeArgument(char escaped) {
-			if ("pPxNb".indexOf(escaped) < 0 || pos >= pattern.length() || pattern.charAt(pos) != '{') {
+			if (escaped == 'b') {
+				if (pattern.startsWith("{g}", pos)) {
+					pos += 3;
+				}
+				return;
+			}
+			if ("pPxN".indexOf(escaped) < 0 || pos >= pattern.length() || pattern.charAt(pos) != '{') {
 				return;
 			}
 			int end = pattern.indexOf('}', pos + 1);
