@@ -431,7 +431,7 @@ Do **not** use a bare `<script src>` against that API (auth token / cookies); FE
 
 #### Module format (FE2 only)
 
-Export an ESM module. Default export (or named `formController`) is a `FormController` object — **not** a YUI class and **not** a `PluginDescriptor`.
+Export an ESM module. The default export is a `FormController` object (named exports are ignored) — **not** a YUI class and **not** a `PluginDescriptor`.
 
 All hooks may be sync or async. Host always `await`s them. Contract version: [Plugin API versioning](type-builder-forms-engine-plugins.md#10-plugin-api-versioning).
 
@@ -499,7 +499,7 @@ export default {
  *   /config/studio/content-types/{contentTypeId}/form-controller.js
  * and set <controller>true</controller> (hasJsController) on the type.
  *
- * Export a FormController as the default export (or named `formController`).
+ * Export a FormController as the default export.
  * The host fetches the authenticated form_controller API and Blob-imports this
  * file. Do not register via craftercms.define / importPlugin.
  * Blob import has no module base path: keep this a single standalone file.
@@ -587,7 +587,7 @@ Helper: `getFormControllerUrl(site, contentTypeId)` in `services/contentTypes.ts
 1. Form opens; content type is available. If `!contentType.hasJsController` → skip (no network call).
 2. Loader calls the form_controller API for `{ siteId, contentTypeId }` (cache hit → reuse).
 3. Response text → `Blob` (`application/javascript`) → object URL → `import(/* @vite-ignore */ blobUrl)` as ESM → revoke URL. The Blob URL has no module base, so `form-controller.js` must be one standalone file. Relative imports are unsupported; bundle dependencies into that file.
-4. Resolve `module.default ?? module.formController`; validate `apiVersion` (`1` or missing-as-1). Rules: [Plugin API versioning](type-builder-forms-engine-plugins.md#10-plugin-api-versioning).
+4. Resolve `module.default`; validate `apiVersion` (`1` or missing-as-1). Rules: [Plugin API versioning](type-builder-forms-engine-plugins.md#10-plugin-api-versioning).
 5. Cache by `siteId + contentTypeId` for the session. A failed load only evicts its own cache entry, so a concurrent reload is not discarded.
 6. `await isFieldRelevant(field, snapshot)` per field, on a read-only snapshot of the values as loaded; store the deny-list.
 7. Build the live context, `await initialize(ctx)`; keep returned cleanup on the form stack entry.
@@ -911,6 +911,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
+- **2026-12-22** — Pre-GA FE2 API cleanup. `form-controller.js` is read from its default export only; the named `formController` fallback is gone. `craftercms.formsEngine.formControllers` no longer has `__internal` (it exposes `apiVersion` only). The deprecated `DataSourceServices.pushForm` is removed; use `createContent`. API versions stay at 1.
 - **2026-12-16** — [#9655](https://github.com/craftersoftware/craftercms/issues/9655) (B16): plugins can read the item a form edits. `craftercms.formsEngine.controls.useFormItemInfo()` and the plugin validator's `ctx.item` give a frozen `{ path, pathInSite, mode }` (`FormItemInfo`, lib/formItemInfo.ts), derived from the form's item meta by the form controllers' path/mode rules; the meta now records `mode` where it is built. `pathInSite` is normalized for plugins (`toPathInSite`): a create form's meta holds the full `/site/website/...` create path, an edit form's the in-site folder, and plugins get `/articles/2020/6/` in both. Installed like `useFieldValue` (lazyHostMembers / hostMembersImpl).
 - **2026-12-16** — Documented descriptor `metadata/nativeUndo` in §5.4. A control with its own Ctrl+Z sets `<nativeUndo>true</nativeUndo>` (a boolean through fast-xml-parser, kept by `...descriptor.metadata`). Without it the field menu offers Undo last change, one step per burst of writes.
 - **2026-12-14** — [#9656](https://github.com/craftersoftware/craftercms/issues/9656): control `<plugin>` entries without a `pluginId` (type, name and filename only, as in FE1 and the backend) are preloaded by Forms Engine and offered by Type Builder's palette. Preload identifies a plugin by its file URL (`_` as the id segment), the same identity render uses, so `collectControlPluginLocators` and `collectAffectedPluginControlFields` take `siteId`. Rendering FE1 controls is not supported: a control whose module rejects on import or has no `PluginDescriptor` export shows the in-place field error saying it was built for the previous forms engine and must be migrated, and the rest of the form renders. A file that can't be fetched keeps the generic load error (told apart by the browser's dynamic-import `TypeError` message, see `classifyControlPluginImportFailure`). The save block for controls that failed to load is unchanged. There is no migration guide link in the message yet; the docs are tracked on the ticket.
