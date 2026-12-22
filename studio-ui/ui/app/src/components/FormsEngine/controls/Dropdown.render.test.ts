@@ -14,6 +14,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * A dropdown whose field-level Read Only is on must disable its combobox, and Allow Empty Value (emptyvalue)
+ * must prepend a blank option that clears the value back to ''.
+ */
+
 import '../../../../test/stringListDomSetup.mjs';
 import '../../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
