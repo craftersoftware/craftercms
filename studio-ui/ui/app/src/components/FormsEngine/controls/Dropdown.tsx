@@ -63,7 +63,15 @@ export function Dropdown(props: DropdownProps) {
 				autoFocus={autoFocus}
 				aria-describedby={a11y['aria-describedby']}
 			>
-				{allowEmptyValue && <MenuItem value="" aria-label={formatMessage({ defaultMessage: 'Empty' })} />}
+				{allowEmptyValue && (
+					<MenuItem
+						value=""
+						aria-label={formatMessage({ defaultMessage: 'Empty' })}
+						// MUI resets MenuItem's minHeight to `auto` from the `sm` breakpoint up, so a blank item needs a line of
+						// text to match the height of the others.
+						sx={{ '&::before': { content: '"\\00a0"' } }}
+					/>
+				)}
 				{optionGroups.length === 0
 					? null
 					: optionGroups.length > 1
