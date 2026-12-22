@@ -244,8 +244,6 @@
 		<constructor-arg name="entitlementValidator" ref="crafter.entitlementValidator"/>
 		<constructor-arg name="studioConfiguration" ref="studioConfiguration"/>
 		<constructor-arg name="auditService" ref="auditServiceInternal"/>
-		<constructor-arg name="instanceService" ref="instanceService"/>
-		<constructor-arg name="encryptor" ref="internalTextEncryptor"/>
 		<constructor-arg name="forgotPasswordTaskFactory" ref="forgotPasswordTaskFactory"/>
 		<constructor-arg name="taskExecutor" ref="forgotPasswordTaskExecutor"/>
 	</bean>
