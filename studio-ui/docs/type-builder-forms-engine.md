@@ -570,7 +570,7 @@ That is the authoring artifact TB creates/edits. It is **not** under `static-ass
 GET /studio/api/2/configuration/content_types/{site}/form_controller?contentTypeId={contentTypeId}
 ```
 
-Helper: `getFormControllerUrl(site, contentTypeId)` in `services/contentTypes.ts` (`getFetchLegacyFormControllerUrl` is a deprecated alias). Body is the raw JS source of `form-controller.js`.
+Helper: `getFormControllerUrl(site, contentTypeId)` in `services/contentTypes.ts`. Body is the raw JS source of `form-controller.js`.
 
 **In FE2 code:**
 
@@ -911,7 +911,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
-- **2026-12-22** — Pre-GA FE2 API cleanup. `form-controller.js` is read from its default export only; the named `formController` fallback is gone. `craftercms.formsEngine.formControllers` no longer has `__internal` (it exposes `apiVersion` only). The deprecated `DataSourceServices.pushForm` is removed; use `createContent`. API versions stay at 1.
+- **2026-12-22** — Pre-GA FE2 API cleanup. `form-controller.js` is read from its default export only; the named `formController` fallback is gone. `craftercms.formsEngine.formControllers` no longer has `__internal` (it exposes `apiVersion` only). The deprecated `DataSourceServices.pushForm` is removed; use `createContent`. The FE1-era `getFetchLegacyFormControllerUrl` alias is removed; use `getFormControllerUrl`. API versions stay at 1.
 - **2026-12-16** — [#9655](https://github.com/craftersoftware/craftercms/issues/9655) (B16): plugins can read the item a form edits. `craftercms.formsEngine.controls.useFormItemInfo()` and the plugin validator's `ctx.item` give a frozen `{ path, pathInSite, mode }` (`FormItemInfo`, lib/formItemInfo.ts), derived from the form's item meta by the form controllers' path/mode rules; the meta now records `mode` where it is built. `pathInSite` is normalized for plugins (`toPathInSite`): a create form's meta holds the full `/site/website/...` create path, an edit form's the in-site folder, and plugins get `/articles/2020/6/` in both. Installed like `useFieldValue` (lazyHostMembers / hostMembersImpl).
 - **2026-12-16** — Documented descriptor `metadata/nativeUndo` in §5.4. A control with its own Ctrl+Z sets `<nativeUndo>true</nativeUndo>` (a boolean through fast-xml-parser, kept by `...descriptor.metadata`). Without it the field menu offers Undo last change, one step per burst of writes.
 - **2026-12-14** — [#9656](https://github.com/craftersoftware/craftercms/issues/9656): control `<plugin>` entries without a `pluginId` (type, name and filename only, as in FE1 and the backend) are preloaded by Forms Engine and offered by Type Builder's palette. Preload identifies a plugin by its file URL (`_` as the id segment), the same identity render uses, so `collectControlPluginLocators` and `collectAffectedPluginControlFields` take `siteId`. Rendering FE1 controls is not supported: a control whose module rejects on import or has no `PluginDescriptor` export shows the in-place field error saying it was built for the previous forms engine and must be migrated, and the rest of the form renders. A file that can't be fetched keeps the generic load error (told apart by the browser's dynamic-import `TypeError` message, see `classifyControlPluginImportFailure`). The save block for controls that failed to load is unchanged. There is no migration guide link in the message yet; the docs are tracked on the ticket.
