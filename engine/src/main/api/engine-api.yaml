@@ -1274,6 +1274,8 @@ paths:
                 Performs a search operation in the OpenSearch index of the current site resolved for the request and optional other indexes. See <a class="reference external" href="https://craftercms.com/docs/current/reference/api/search.html#search-multi-index-query" rel="noopener noreferrer" target="_blank">Multi-index Query</a> for more information on performing a multiple index search. <br><br> <i>Note:</i> <br> <i>The request body must be a valid OpenSearch JSON query as described in the</i> <a class="reference external" href="https://opensearch.org/docs/latest/api-reference/search/" rel="noopener noreferrer" target="_blank">official docs</a>
                 <br><br>
                 Restricted keys: object keys that match Engine's <code>crafter.engine.search.restricted.key.patterns</code> (comma-separated regexes; default: <code>script</code>) are not allowed anywhere in the request body, including nested objects and arrays. A matching key returns HTTP 400.
+                <br><br>
+                The following keys are always rejected, wherever they appear in the request body, and cannot be allowed by changing <code>crafter.engine.search.restricted.key.patterns</code>: <code>wrapper</code>, <code>script</code>, <code>script_score</code>, <code>script_fields</code>, <code>scripted_metric</code>, <code>init_script</code>, <code>map_script</code>, <code>combine_script</code>, <code>reduce_script</code>, <code>bucket_script</code>, <code>bucket_selector</code>, <code>runtime_mappings</code>, <code>minimum_should_match_script</code>. A request containing any of them returns HTTP 400.
             parameters:
                 -   name: index
                     in: query
