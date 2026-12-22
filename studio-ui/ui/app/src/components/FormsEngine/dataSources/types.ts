@@ -17,7 +17,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { ContentType, ContentTypeField, DataSource } from '../../../models/ContentType';
 import type LookupTable from '../../../models/LookupTable';
-import type { FormsEngineProps } from '../FormsEngine';
 
 /**
  * FE2 data-source module contract. One positive integer, not semver.
@@ -155,8 +154,6 @@ export interface DataSourceServices {
 	/** Opens ExternalAssetUploadDialog for S3/WebDAV; cancel resolves to `null`. */
 	uploadExternalAssets(request: DataSourceUploadExternalRequest): Promise<unknown | null>;
 	createContent(request: DataSourceCreateRequest): Promise<DataSourceItemSelection | null>;
-	/** @deprecated Use createContent so the action can return the created selection. */
-	pushForm(props: FormsEngineProps): void;
 }
 
 /**
