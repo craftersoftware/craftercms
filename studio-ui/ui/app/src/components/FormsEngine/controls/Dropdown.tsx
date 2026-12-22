@@ -63,11 +63,7 @@ export function Dropdown(props: DropdownProps) {
 				autoFocus={autoFocus}
 				aria-describedby={a11y['aria-describedby']}
 			>
-				{allowEmptyValue && (
-					<MenuItem value="" aria-label={formatMessage({ defaultMessage: 'Empty' })}>
-						{'\u00A0'}
-					</MenuItem>
-				)}
+				{allowEmptyValue && <MenuItem value="" aria-label={formatMessage({ defaultMessage: 'Empty' })} />}
 				{optionGroups.length === 0
 					? null
 					: optionGroups.length > 1
