@@ -25,6 +25,7 @@ import org.craftercms.commons.validation.annotations.param.SqlSort;
 import org.craftercms.commons.validation.annotations.param.ValidSiteId;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v2.dal.PublishStatus;
@@ -147,7 +148,7 @@ public class PublishController {
 											   defaultValue = "0") @PositiveOrZero int offset,
 										   @RequestParam(name = REQUEST_PARAM_LIMIT, required = false,
 											   defaultValue = "10") @PositiveOrZero int limit)
-		throws PublishPackageNotFoundException, SiteNotFoundException {
+		throws PublishPackageNotFoundException, SiteNotFoundException, InvalidParametersException {
 		Collection<PublishItemWithMetadata> items = emptyList();
 		int totalItemCount = publishService.getPublishPackageItemCount(siteId, packageId, path, systemTypes, internalName);
 		if (totalItemCount > 0) {

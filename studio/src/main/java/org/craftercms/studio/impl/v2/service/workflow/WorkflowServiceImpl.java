@@ -22,6 +22,7 @@ import org.craftercms.commons.security.permissions.annotations.ProtectedResource
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteExists;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteReady;
 import org.craftercms.studio.api.v2.annotation.publish.PackageIds;
@@ -36,6 +37,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.permissions.StudioPermissionsConstants.*;
 
 @RequireSiteReady
@@ -51,7 +53,9 @@ public class WorkflowServiceImpl implements WorkflowService {
 	@RequireSiteExists
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public int getItemStatesTotal(@SiteId String siteId,
-				      @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states) throws SiteNotFoundException {
+				      @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states)
+		throws SiteNotFoundException, InvalidParametersException {
+		validateDatabaseRegex("path", path);
 		return workflowServiceInternal.getItemStatesTotal(siteId, path, states);
 	}
 
@@ -59,7 +63,7 @@ public class WorkflowServiceImpl implements WorkflowService {
 	@RequireSiteExists
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public int getItemStatesTotal(@SiteId String siteId, Long states) throws SiteNotFoundException {
-		return workflowServiceInternal.getItemStatesTotal(siteId, null, states);
+		return workflowServiceInternal.getItemStatesTotal(siteId, states);
 	}
 
 	@Override
@@ -67,7 +71,8 @@ public class WorkflowServiceImpl implements WorkflowService {
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public List<ContentItem> getItemsByStates(@SiteId String siteId,
 											  @ProtectedResourceId(PATH_RESOURCE_ID) String path, Long states,
-											  int offset, int limit) throws SiteNotFoundException {
+											  int offset, int limit) throws SiteNotFoundException, InvalidParametersException {
+		validateDatabaseRegex("path", path);
 		return workflowServiceInternal.getItemsByStates(siteId, path, states, offset, limit);
 	}
 
@@ -75,7 +80,7 @@ public class WorkflowServiceImpl implements WorkflowService {
 	@RequireSiteExists
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public List<ContentItem> getItemsByStates(@SiteId String siteId, Long states, int offset, int limit) throws SiteNotFoundException {
-		return workflowServiceInternal.getItemsByStates(siteId, null, states, offset, limit);
+		return workflowServiceInternal.getItemsByStates(siteId, states, offset, limit);
 	}
 
 	@Override
@@ -92,7 +97,9 @@ public class WorkflowServiceImpl implements WorkflowService {
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_SET_ITEM_STATES)
 	public void updateItemStatesByQuery(@SiteId String siteId, @ProtectedResourceId(PATH_RESOURCE_ID) String path,
 					    Long states, boolean clearSystemProcessing,
-					    boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException {
+					    boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified)
+		throws SiteNotFoundException, InvalidParametersException {
+		validateDatabaseRegex("path", path);
 		workflowServiceInternal.updateItemStatesByQuery(siteId, path, states, clearSystemProcessing, clearUserLocked,
 			live, staged, isNew, modified);
 	}
