@@ -50,14 +50,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -101,14 +101,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -152,14 +152,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -203,14 +203,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -254,14 +254,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -298,14 +298,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -349,7 +349,7 @@ paths:
                     required: true
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -440,14 +440,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -503,14 +503,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1571,14 +1571,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1639,14 +1639,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1692,14 +1692,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -1744,14 +1744,14 @@ paths:
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
                 - name: token
                   in: query
                   description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -1828,14 +1828,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true

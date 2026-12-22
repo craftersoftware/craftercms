@@ -21,11 +21,15 @@ import org.junit.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class ManagementTokenUtilsTest {
 
 	private static final String CONFIGURED_TOKEN = "configured-token";
+	private static final String LEGACY_DEFAULT_TOKEN = "defaultManagementToken";
+	private static final String LEGACY_DEFAULT_SITE_TOKEN = "defaultSiteManagementToken";
 
 	@Test
 	public void headerMatchIsAccepted() throws InvalidManagementTokenException {
@@ -82,14 +86,47 @@ public class ManagementTokenUtilsTest {
 
 	@Test
 	public void nullConfiguredTokenIsRejected() {
+		assertFalse(ManagementTokenUtils.isUsableConfiguredToken(null));
+		assertFalse(ManagementTokenUtils.matches("x", null));
 		assertThrows(InvalidManagementTokenException.class,
 			() -> ManagementTokenUtils.validateToken("x", null));
 	}
 
 	@Test
-	public void emptyConfiguredTokenIsRejected() {
+	public void emptyOrBlankConfiguredTokenIsRejected() {
+		assertFalse(ManagementTokenUtils.isUsableConfiguredToken(""));
+		assertFalse(ManagementTokenUtils.isUsableConfiguredToken("   "));
+		assertFalse(ManagementTokenUtils.matches("", ""));
+		assertFalse(ManagementTokenUtils.matches("   ", "   "));
 		assertThrows(InvalidManagementTokenException.class,
 			() -> ManagementTokenUtils.validateToken("x", ""));
+		assertThrows(InvalidManagementTokenException.class,
+			() -> ManagementTokenUtils.validateToken("   ", "   "));
+	}
+
+	@Test
+	public void shippedDefaultTokensAreRejected() {
+		for (String legacy : new String[]{
+			LEGACY_DEFAULT_TOKEN,
+			" " + LEGACY_DEFAULT_TOKEN + " ",
+			"\t" + LEGACY_DEFAULT_TOKEN + "\n",
+			LEGACY_DEFAULT_SITE_TOKEN,
+			" " + LEGACY_DEFAULT_SITE_TOKEN + " ",
+			"\t" + LEGACY_DEFAULT_SITE_TOKEN + "\n"
+		}) {
+			assertFalse(ManagementTokenUtils.isUsableConfiguredToken(legacy));
+			assertFalse(ManagementTokenUtils.matches(legacy, legacy));
+			assertThrows(InvalidManagementTokenException.class,
+				() -> ManagementTokenUtils.validateToken(legacy, legacy));
+		}
+	}
+
+	@Test
+	public void customConfiguredTokenIsAccepted() throws InvalidManagementTokenException {
+		String custom = "per-install-custom-management-token-0123456789";
+		assertTrue(ManagementTokenUtils.isUsableConfiguredToken(custom));
+		assertTrue(ManagementTokenUtils.matches(custom, custom));
+		ManagementTokenUtils.validateToken(custom, custom);
 	}
 
 	@Test

@@ -22,6 +22,9 @@ import org.craftercms.commons.http.NamedCookieManager;
 import org.craftercms.studio.api.v2.dal.RetryingDatabaseOperationFacade;
 import org.craftercms.studio.api.v2.dal.SecurityDAO;
 import org.craftercms.studio.api.v2.dal.User;
+import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.service.audit.AuditService;
+import org.craftercms.studio.api.v2.service.site.SitesService;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
 import org.junit.Test;
 import org.springframework.security.core.Authentication;
@@ -36,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,6 +54,8 @@ import static org.mockito.Mockito.when;
 public class AccessTokenServiceInternalImplTest {
 
 	private static final long USER_ID = 7;
+	private static final String TOKEN_ISSUER = "Crafter Studio";
+	private static final String VALID_SIGN_PASSWORD = "sign-password-long-enough-for-hmac-sha-512-key-size-at-least-64-bytes-long!!";
 	private static final int MAX_EXTENSIONS = 10;
 
 	private final SecurityDAO securityDao = mock(SecurityDAO.class);
@@ -70,6 +76,60 @@ public class AccessTokenServiceInternalImplTest {
 		var service = new AccessTokenServiceInternalImpl(null, null, 5, "sign-password-long-enough-for-hmac-sha-512-key-size-at-least-64-bytes-long!!", "encrypt", sessionTimeout,
 			inactivityTimeout, MAX_EXTENSIONS, securityDao, null, null, studioConfiguration, null, retryingFacade, null,
 			null, null);
+		service.afterPropertiesSet();
+		return service;
+	}
+
+	@Test
+	public void missingShortOrPlaceholderTokenPasswordsPreventStartup() {
+		var blankSign = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords("", "encrypt"));
+		assertTrue(blankSign.getMessage().contains(ConfiguredAccessTokenPasswordProvider.SIGN_PASSWORD_PROPERTY));
+
+		var shortSign = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords("too-short-sign-password", "encrypt"));
+		assertTrue(shortSign.getMessage().contains(ConfiguredAccessTokenPasswordProvider.SIGN_PASSWORD_PROPERTY));
+
+		var placeholderSign = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords("${env:STUDIO_TOKEN_SIGN_PASSWORD}-padding-to-exceed-64-bytes-length!!", "encrypt"));
+		assertTrue(placeholderSign.getMessage().contains(ConfiguredAccessTokenPasswordProvider.SIGN_PASSWORD_PROPERTY));
+
+		var blankEncrypt = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords(VALID_SIGN_PASSWORD, ""));
+		assertTrue(blankEncrypt.getMessage().contains(ConfiguredAccessTokenPasswordProvider.ENCRYPT_PASSWORD_PROPERTY));
+
+		var whitespaceEncrypt = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords(VALID_SIGN_PASSWORD, "   "));
+		assertTrue(whitespaceEncrypt.getMessage().contains(ConfiguredAccessTokenPasswordProvider.ENCRYPT_PASSWORD_PROPERTY));
+
+		var placeholderEncrypt = assertThrows(IllegalStateException.class,
+			() -> createServiceWithPasswords(VALID_SIGN_PASSWORD, "${env:STUDIO_TOKEN_ENCRYPT_PASSWORD}"));
+		assertTrue(placeholderEncrypt.getMessage().contains(ConfiguredAccessTokenPasswordProvider.ENCRYPT_PASSWORD_PROPERTY));
+	}
+
+	@Test
+	public void configuredTokenPasswordsAreUsedAcrossInstances() throws Exception {
+		var first = createServiceWithPasswords(VALID_SIGN_PASSWORD, "placeholder-encrypt-password");
+		var second = createServiceWithPasswords(VALID_SIGN_PASSWORD, "placeholder-encrypt-password");
+		var now = Instant.now();
+		var token = first.createToken(now, now.plus(5, ChronoUnit.MINUTES), "admin", null);
+
+		assertEquals("admin", second.getUsername(token));
+	}
+
+	private AccessTokenServiceInternalImpl createServiceWithPasswords(String signPassword, String encryptPassword) {
+		var studioConfiguration = mock(StudioConfiguration.class);
+		when(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).thenReturn("maximumSize=10");
+		var sitesService = mock(SitesService.class);
+		try {
+			when(sitesService.getSite(any())).thenThrow(new SiteNotFoundException());
+		} catch (SiteNotFoundException e) {
+			throw new IllegalStateException(e);
+		}
+		var service = new AccessTokenServiceInternalImpl(TOKEN_ISSUER, new String[]{TOKEN_ISSUER}, 5,
+			signPassword, encryptPassword, 480, 30, MAX_EXTENSIONS, securityDao, null, mock(AuditService.class),
+			studioConfiguration, sitesService, retryingFacade, null, null, null);
+		service.setAudience("test-instance");
 		service.afterPropertiesSet();
 		return service;
 	}

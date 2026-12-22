@@ -78,6 +78,9 @@ background (and `docker compose logs -f` to tail the logs).
 
 # Start Delivery Environment
 
+Delivery must use the same `CRAFTER_ENCRYPTION_KEY` and `CRAFTER_ENCRYPTION_SALT` as authoring. A fresh delivery install does not generate its own values. After authoring has started, copy the key and salt from the authoring data volume (`security/configuration-encryption.env`) and set them on the delivery Tomcat and Deployer containers, or copy that file into the delivery data volume as `security/configuration-encryption.env` with mode `0600`.
+
+
 ## Start with script
 
 ```
@@ -152,6 +155,10 @@ start with a fresh install.
 2. `./restore <ENVIRONMENT> <BACKUP_FOLDER> <BACKUP_FILE>` (remember to replace `<ENVIRONMENT>` (authoring or delivery), `<BACKUP_FOLDER>` and `<BACKUP_FILE>`). E.g. `./restore authoring C:/Users/jdoe/Documents/Backups crafter-authoring-backup.2019-03-28-00-58-33.zip`
 
 **NOTE:** In Windows and Mac, make sure `/host/path/to/backups` points to a path in a shared drive (check Docker Desktop's Settings > Shared Drives). To avoid issues when executing this script, enclose in double quotes (`""`) the path to your `<BACKUP_FOLDER>` in case it contains spaces. E.g. avoid `backup.bat authoring "C:/Users/John Doe/Documents/Backups"`.
+
+Backup archives include `$CRAFTER_DATA_DIR/security/`. When restoring onto a new host or a fresh volume, restore before the first start so `configuration-encryption.env` is present. Confirm the restored `security/` directory is mode `0700` and the `.env` files are mode `0600`. If the backup predates inclusion of `security/`, copy the original `security/` directory into the restored data volume before starting. Restore prints a warning when the archive has no `security.tar`.
+
+Startup scripts stop when `crafter-setenv.sh` returns a non-zero status. Upgrades keep an existing `crafter-setenv.sh` by default. If a kept file ends with a failing command, startup stops until that file is updated.
 
 # Run a command inside a running container
 

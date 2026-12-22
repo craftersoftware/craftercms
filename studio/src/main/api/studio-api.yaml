@@ -1912,14 +1912,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2681,7 +2681,7 @@ paths:
             parameters:
                 -   name: X-Crafter-Management-Token
                     in: header
-                    description: Management token. Must match studio.configuration.management.siteManagementToken. A token query parameter is ignored.
+                    description: Management token. Must match studio.configuration.management.siteManagementToken, which must be set to at least 32 characters. A token query parameter is ignored.
                     required: true
                     schema:
                         type: string
@@ -2721,14 +2721,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2760,14 +2760,14 @@ paths:
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
                 - name: token
                   in: query
                   description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2799,14 +2799,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2849,14 +2849,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2895,14 +2895,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2940,14 +2940,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -4426,14 +4426,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
