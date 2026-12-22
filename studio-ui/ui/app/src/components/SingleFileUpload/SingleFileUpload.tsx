@@ -133,10 +133,10 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 		showProgressBar = true,
 		disabled = false
 	} = props;
-	const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-	const defaultFormId = `asset_upload_form_${instanceId}`;
+	const id = useId();
+	const defaultFormId = `asset_upload_form_${id}`;
 	const resolvedFormTarget = formTarget ?? `#${defaultFormId}`;
-	const fileInputId = `contained-button-file_${instanceId}`;
+	const fileInputId = `contained-button-file_${id}`;
 	const progressBarRef = useRef<HTMLDivElement>(null);
 	const { formatMessage } = useIntl();
 	const dispatch = useDispatch();

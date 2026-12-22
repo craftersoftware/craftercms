@@ -84,7 +84,8 @@ function ExternalAssetUploadDialogBody(props: ExternalAssetUploadDialogBodyProps
 		},
 		[onUploadComplete, updateSubmittingOrHasPendingChanges]
 	);
-	const formId = `external_asset_upload_form_${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+	const id = useId();
+	const formId = `external_asset_upload_form_${id}`;
 
 	return (
 		<>

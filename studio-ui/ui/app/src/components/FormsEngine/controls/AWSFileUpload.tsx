@@ -49,7 +49,8 @@ export function AwsFileUpload(props: AwsFileUploadProps) {
 
 	const profileId = getPropertyValue(field.properties, 'profile_id') as string;
 	const readonly = isFieldReadOnly(field, formReadonly);
-	const formId = `aws_upload_form_${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+	const id = useId();
+	const formId = `aws_upload_form_${id}`;
 
 	const handleFileUploaded = (result: FileUploadResult) => {
 		if (result.failed.length) {
