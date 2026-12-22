@@ -35,7 +35,7 @@ export interface TypeCardProps extends Omit<CardProps, 'onClick'> {
 }
 
 const compactSxOverrides: Record<'actionArea' | 'cardMedia', BoxProps['sx']> = {
-	actionArea: { display: 'flex', flexDirection: 'row-reverse', justifyContent: 'left' },
+	actionArea: { display: 'flex', flexDirection: 'row-reverse', justifyContent: 'left', height: '100%' },
 	cardMedia: { height: '80px', width: '100px' }
 };
 
