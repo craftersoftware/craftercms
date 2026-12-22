@@ -111,7 +111,7 @@
 		"marked": "^18.1.2",
 		"marked-highlight": "^2.2.4",
 		"moment-timezone": "^0.6.6",
-		"monaco-editor": "0.58.0",
+		"monaco-editor": "0.57.0",
 		"monaco-graphql": "2.0.1",
 		"nanoid": "^6.0.2",
 		"notistack": "3.0.2",
