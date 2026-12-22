@@ -32,7 +32,6 @@ import org.craftercms.studio.api.v1.to.ContentItemTO;
 import org.craftercms.studio.api.v1.to.ResultTO;
 import org.craftercms.studio.api.v2.dal.Item;
 import org.craftercms.studio.api.v2.exception.RepositoryLockedException;
-import org.craftercms.studio.api.v2.repository.ContentRepository;
 import org.craftercms.studio.api.v2.service.item.internal.ItemServiceInternal;
 import org.craftercms.studio.impl.v1.util.ContentFormatUtils;
 import org.craftercms.studio.impl.v1.util.ContentUtils;
@@ -60,9 +59,7 @@ public class FormDmContentProcessor extends PathMatchProcessor implements DmCont
     protected ContentService contentService;
     protected WorkflowService workflowService;
     protected ServicesConfig servicesConfig;
-    protected ContentRepository contentRepository;
     protected ItemServiceInternal itemServiceInternal;
-    protected org.craftercms.studio.api.v1.repository.ContentRepository contentRepositoryV1;
     protected org.craftercms.studio.api.v2.service.content.ContentService contentServiceV2;
 
     /**
@@ -206,13 +203,6 @@ public class FormDmContentProcessor extends PathMatchProcessor implements DmCont
             Item parent = itemServiceInternal.getItem(site, parentItemPath, true);
             itemServiceInternal.persistItemAfterCreate(site, itemPath, user, commitId, unlock, parent.getId());
             contentService.notifyContentEvent(site, itemPath);
-
-            // unlock the content upon save
-            if (unlock) {
-                contentRepositoryV1.unLockItem(site, itemPath);
-            } else {
-                contentRepository.lockItem(site, itemPath);
-            }
         } catch (Exception e) {
             logger.error("Failed to create a new file in site '{}' name '{}'", site, fileName, e);
             throw new ServiceLayerException(format("Failed to create a new file in site '%s' name '%s'", site, fileName), e);
@@ -257,13 +247,6 @@ public class FormDmContentProcessor extends PathMatchProcessor implements DmCont
             // TODO: get local code with API 2
             itemServiceInternal.persistItemAfterWrite(site, path, user, commitId, unlock);
             contentService.notifyContentEvent(site, path);
-        }
-
-        // unlock the content upon save if the flag is true
-        if (unlock) {
-            contentRepositoryV1.unLockItem(site, path);
-        } else {
-            contentRepository.lockItem(site, path);
         }
     }
 
@@ -368,16 +351,8 @@ public class FormDmContentProcessor extends PathMatchProcessor implements DmCont
         this.servicesConfig = servicesConfig;
     }
 
-    public void setContentRepository(ContentRepository contentRepository) {
-        this.contentRepository = contentRepository;
-    }
-
     public void setItemServiceInternal(ItemServiceInternal itemServiceInternal) {
         this.itemServiceInternal = itemServiceInternal;
-    }
-
-    public void setContentRepositoryV1(org.craftercms.studio.api.v1.repository.ContentRepository contentRepositoryV1) {
-        this.contentRepositoryV1 = contentRepositoryV1;
     }
 
     public void setContentServiceV2(org.craftercms.studio.api.v2.service.content.ContentService contentServiceV2) {

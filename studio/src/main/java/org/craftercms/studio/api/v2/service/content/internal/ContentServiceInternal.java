@@ -163,22 +163,6 @@ public interface ContentServiceInternal {
     boolean isEditable(String itemPath, String itemMimeType);
 
     /**
-     * Lock item by path for given site
-     *
-     * @param siteId site identifier
-     * @param path   item path to lock
-     */
-    void itemLockByPath(String siteId, String path);
-
-    /**
-     * Unlock item by path for given site
-     *
-     * @param siteId site identifier
-     * @param path   item path
-     */
-    void itemUnlockByPath(String siteId, String path);
-
-    /**
      * Get content for commit id
      *
      * @param siteId   site identifier

@@ -49,14 +49,12 @@ import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.RefNotFoundException;
-import org.eclipse.jgit.internal.storage.file.LockFile;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.treewalk.filter.PathFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -691,90 +689,6 @@ public class GitContentRepository implements ContentRepository, ServletContextAw
         }
 
         return toReturn;
-    }
-
-    @Override
-    public void lockItemForPublishing(String site, String path) {
-        String gitLockKey = helper.getPublishedRepoLockKey(site);
-        Repository repo = helper.getRepository(site, PUBLISHED);
-        generalLockService.lock(gitLockKey);
-        try (TreeWalk tw = new TreeWalk(repo)) {
-            RevTree tree = helper.getTreeForLastCommit(repo);
-            tw.addTree(tree); // tree ‘0’
-            tw.setRecursive(false);
-            tw.setFilter(PathFilter.create(path));
-
-            if (!tw.next()) {
-                return;
-            }
-
-            File repoRoot = repo.getWorkTree();
-            Paths.get(repoRoot.getPath(), tw.getPathString());
-            File file = new File(tw.getPathString());
-            LockFile lock = new LockFile(file);
-            lock.lock();
-
-        } catch (IOException e) {
-            logger.error("Failed to lock the item at site '{}' path '{}'", site, path, e);
-        } finally {
-            generalLockService.unlock(gitLockKey);
-        }
-    }
-
-    @Override
-    public void unLockItem(String site, String path) {
-        String gitLockKey = helper.getSandboxRepoLockKey(site, true);
-        Repository repo = helper.getRepository(site, StringUtils.isEmpty(site) ? GLOBAL : SANDBOX);
-        generalLockService.lock(gitLockKey);
-        try (TreeWalk tw = new TreeWalk(repo)) {
-            RevTree tree = helper.getTreeForLastCommit(repo);
-            tw.addTree(tree); // tree ‘0’
-            tw.setRecursive(false);
-            tw.setFilter(PathFilter.create(path));
-
-            if (!tw.next()) {
-                return;
-            }
-
-            File repoRoot = repo.getWorkTree();
-            Paths.get(repoRoot.getPath(), tw.getPathString());
-            File file = new File(tw.getPathString());
-            LockFile lock = new LockFile(file);
-            lock.unlock();
-
-        } catch (IOException e) {
-            logger.error("Failed to unlock the item at site '{}' path '{}'", site, path, e);
-        } finally {
-            generalLockService.unlock(gitLockKey);
-        }
-    }
-
-    @Override
-    public void unLockItemForPublishing(String site, String path) {
-        String gitLockKey = helper.getPublishedRepoLockKey(site);
-        Repository repo = helper.getRepository(site, PUBLISHED);
-        generalLockService.lock(gitLockKey);
-        try (TreeWalk tw = new TreeWalk(repo)) {
-            RevTree tree = helper.getTreeForLastCommit(repo);
-            tw.addTree(tree); // tree ‘0’
-            tw.setRecursive(false);
-            tw.setFilter(PathFilter.create(path));
-
-            if (!tw.next()) {
-                return;
-            }
-
-            File repoRoot = repo.getWorkTree();
-            Paths.get(repoRoot.getPath(), tw.getPathString());
-            File file = new File(tw.getPathString());
-            LockFile lock = new LockFile(file);
-            lock.unlock();
-
-        } catch (IOException e) {
-            logger.error("Failed to unlock the item at site '{}' path '{}'", site, path, e);
-        } finally {
-            generalLockService.unlock(gitLockKey);
-        }
     }
 
     /**

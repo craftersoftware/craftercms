@@ -215,12 +215,6 @@ public class AssetDmContentProcessor extends FormDmContentProcessor {
             itemServiceInternal.persistItemAfterWrite(site, relativePath, user, commitId, unlock);
             contentService.notifyContentEvent(site, relativePath);
         }
-
-        if (unlock) {
-            contentRepositoryV1.unLockItem(site, relativePath);
-        } else {
-            contentRepository.lockItem(site, relativePath);
-        }
     }
 
 }

@@ -1159,9 +1159,7 @@
         <property name="workflowService" ref="cstudioWorkflowService" />
         <property name="contentService" ref="cstudioContentService" />
         <property name="servicesConfig" ref="cstudioServicesConfig" />
-        <property name="contentRepository" ref="contentRepository"/>
         <property name="itemServiceInternal" ref="itemServiceInternal" />
-        <property name="contentRepositoryV1" ref="contentRepository" />
     </bean>
 
     <bean id="cstudioPostActivityProcessor" class="org.craftercms.studio.impl.v1.content.pipeline.PostActivityProcessor">
@@ -1184,9 +1182,7 @@
         <property name="contentService" ref="cstudioContentService"/>
         <property name="servicesConfig" ref="cstudioServicesConfig"/>
         <property name="workflowService" ref="cstudioWorkflowService"/>
-        <property name="contentRepository" ref="contentRepository"/>
         <property name="itemServiceInternal" ref="itemServiceInternal" />
-        <property name="contentRepositoryV1" ref="contentRepository" />
         <property name="contentServiceV2" ref="contentService"/>
     </bean>
 
