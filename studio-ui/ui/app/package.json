@@ -84,7 +84,7 @@
 		"@mui/x-data-grid": "^9.17.0",
 		"@mui/x-date-pickers": "^9.17.0",
 		"@mui/x-tree-view": "^9.17.0",
-		"@prettier/plugin-xml": "3.4.2",
+		"@prettier/plugin-xml": "3.3.0",
 		"@reduxjs/toolkit": "^2.13.0",
 		"@stomp/stompjs": "^7.5.0",
 		"@tinymce/tinymce-react": "^6.3.1",
