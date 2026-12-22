@@ -595,7 +595,7 @@ Helper: `getFormControllerUrl(site, contentTypeId)` in `services/contentTypes.ts
 
 Why Blob instead of pointing `<script>` / `import()` at the API URL: that endpoint requires auth; a raw script/module request does not reliably carry the same credentials FE1 needed — hence authenticated `getText` then Blob module (same constraint as FE1’s loader, [Appendix A.4](#a4-fe1-form-controllers)).
 
-`window.craftercms.formsEngine.formControllers.apiVersion` is the form-controller contract integer. The public host does not expose the loader. `load`, `getCached` and `clearCache` live under an undocumented `__internal` key for tests and console debugging; Studio code imports `formControllers/loader.ts` directly.
+`window.craftercms.formsEngine.formControllers.apiVersion` is the form-controller contract integer. The public host does not expose the loader; Studio code and tests import `formControllers/loader.ts` directly.
 
 #### `FormControllerContext` (host-provided)
 
