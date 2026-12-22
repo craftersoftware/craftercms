@@ -66,6 +66,8 @@ public class RegexPatternUtilsTest {
 				{"a|b|c|d|e|f|g|h|i|j|k|l|m|n", true, null},
 				{"a.*b.*c", false, "too many unbounded repetitions"},
 				{"^a*b*$", true, null},
+				{"\\Aa*b*", true, null},
+				{"\\Aa*b*c*", false, "too many unbounded repetitions"},
 				{"^a*b*c*$", false, "too many unbounded repetitions"},
 				{"(a|b)?(c|d)?", true, null},
 				{"a?".repeat(RegexPatternUtils.MAX_CHOICE_POINTS) + "a".repeat(RegexPatternUtils.MAX_CHOICE_POINTS), true, null},
@@ -92,6 +94,20 @@ public class RegexPatternUtilsTest {
 				{"a{0,1}".repeat(12) + "a".repeat(12), false, "too many optional elements or alternation groups"},
 				{"(a|b)?".repeat(6), false, "too many optional elements or alternation groups"},
 				{"x(a|aa)".repeat(11), false, "too many optional elements or alternation groups"},
+
+				// Brace-form escapes followed by a quantifier
+				{"\\p{L}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\p{L}*".repeat(3), false, "too many unbounded repetitions"},
+				{"\\P{L}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\p{L}{2,}".repeat(3), false, "too many unbounded repetitions"},
+				{"\\p{L}+?".repeat(3), false, "too many unbounded repetitions"},
+				{"\\N{LATIN SMALL LETTER A}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\x{61}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\b{g}+".repeat(3), false, "too many unbounded repetitions"},
+				{"\\p{L}?".repeat(12) + "\\p{L}".repeat(12), false, "too many optional elements or alternation groups"},
+				{"\\p{L}??".repeat(12) + "\\p{L}".repeat(12), false, "too many optional elements or alternation groups"},
+				{"^\\p{L}+\\p{L}*$", true, null},
+				{"\\p{L}?\\p{L}", true, null},
 
 				// Unbounded repetitions in sequence
 				{".*.*.*", false, "too many unbounded repetitions"},

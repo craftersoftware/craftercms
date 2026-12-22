@@ -239,6 +239,7 @@ public class CallerDatabaseRegexValidationTest {
 		});
 		try {
 			pending.get(BOUND_MILLIS, TimeUnit.MILLISECONDS);
+			fail(operation + " completed without rejecting the caller pattern");
 		} catch (TimeoutException timeout) {
 			cancelActiveStatement();
 			pending.cancel(true);

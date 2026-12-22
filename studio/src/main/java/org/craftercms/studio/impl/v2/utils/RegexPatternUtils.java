@@ -103,7 +103,8 @@ public final class RegexPatternUtils {
 			while (pos < pattern.length()) {
 				char c = pattern.charAt(pos);
 				if (branchStart && frames.size() == 1) {
-					boolean anchored = c == '^' || pattern.startsWith(".*", pos) || pattern.startsWith(".+", pos);
+					boolean anchored = c == '^' || pattern.startsWith("\\A", pos)
+							|| pattern.startsWith(".*", pos) || pattern.startsWith(".+", pos);
 					if (!anchored) {
 						top.current++;
 					}
@@ -121,6 +122,7 @@ public final class RegexPatternUtils {
 								pos = end < 0 ? pattern.length() : end + 2;
 							} else {
 								pos += 2;
+								skipBraceEscapeArgument(next);
 							}
 						} else {
 							pos++;
@@ -287,6 +289,18 @@ public final class RegexPatternUtils {
 				i++;
 			}
 			return -1;
+		}
+
+		/**
+		 * Skips the <code>{...}</code> argument of a <code>\p</code>, <code>\P</code>, <code>\N</code>,
+		 * <code>\x</code> or <code>\b</code> escape so it is not read as a quantifier.
+		 */
+		private void skipBraceEscapeArgument(char escaped) {
+			if ("pPxNb".indexOf(escaped) < 0 || pos >= pattern.length() || pattern.charAt(pos) != '{') {
+				return;
+			}
+			int end = pattern.indexOf('}', pos + 1);
+			pos = end < 0 ? pattern.length() : end + 1;
 		}
 
 		private void skipCharacterClass() {
