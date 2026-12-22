@@ -350,12 +350,15 @@ function xbReactIndex() {
 	const path = `${rootPath}/ui/guest/src/react`;
 	const builder = [];
 	const createExport = (name) => `export * from './${name}';`;
+	// Internal to ExperienceBuilder.tsx. XB-enabled sites import the public `@craftercms/experience-builder/react`
+	// surface; they do not import these modules directly.
+	const internalXbReact = new Set(['I18nProvider.tsx', 'IceKeyboardControls.tsx']);
 
 	builder.push(fs.readFileSync('./copyright.js'));
 	builder.push('\n');
 
 	fs.readdirSync(path).forEach((file) => {
-		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file)) {
+		if (isTypeScriptModule(file) && file !== 'index.ts' && !isTestFile(file) && !internalXbReact.has(file)) {
 			builder.push(createExport(file.replace(/(\.ts|\.tsx)$/, '')));
 		}
 	});
