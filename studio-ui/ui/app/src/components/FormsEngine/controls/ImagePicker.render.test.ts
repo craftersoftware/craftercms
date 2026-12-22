@@ -14,6 +14,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+/**
+ * Covers the loading, error and empty states, the default value, the preview and metadata, Delete,
+ * Download and Read Only, and selecting an image that meets or fails the restrictions.
+ */
+
 import '../../../../test/stringListDomSetup.mjs';
 import '../../../../test/registerTsLoader.mjs';
 import assert from 'node:assert/strict';
