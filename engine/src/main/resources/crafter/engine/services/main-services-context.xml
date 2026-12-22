@@ -746,6 +746,7 @@
 		<constructor-arg name="indexIdFormat" value="${crafter.engine.search.index.format}"/>
 		<constructor-arg name="enableTranslation" value="${crafter.engine.translation.enable}"/>
 		<property name="filterQueries" value="${crafter.engine.search.filters}"/>
+		<property name="additionalIndices" value="${crafter.engine.search.additionalIndices:}"/>
 	</bean>
 	<alias name="crafter.searchService" alias="crafter.elasticsearchService"/>
 	<alias name="crafter.searchClient" alias="crafter.elasticsearchClient"/>
@@ -768,6 +769,7 @@
 		<constructor-arg name="enableTranslation" value="${crafter.engine.translation.enable}"/>
 		<constructor-arg name="failOnPartialShardFailure" value="${crafter.engine.search.failOnPartialShardFailure}"/>
 		<property name="filterQueries" value="${crafter.engine.search.filters}"/>
+		<property name="additionalIndices" value="${crafter.engine.search.additionalIndices:}"/>
 	</bean>
 
 	<!-- ////////////////////////////////// -->
