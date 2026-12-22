@@ -31,7 +31,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import { FormsEngineField } from '../components/FormsEngineField';
 import { ControlProps, type JotaiStore } from '../types';
-import type { ContentItem, MediaItem, Primitive } from '../../../models';
+import type { ContentItem, Primitive } from '../../../models';
 import List from '@mui/material/List';
 import ListItemText from '@mui/material/ListItemText';
 import { FormattedMessage, useIntl } from 'react-intl';
@@ -55,7 +55,6 @@ import Menu from '@mui/material/Menu';
 import MenuItem, { menuItemClasses } from '@mui/material/MenuItem';
 import LookupTable from '../../../models/LookupTable';
 import AllowedContentTypesData from '../../../models/AllowedContentTypesData';
-import { asArray } from '../../../utils/array';
 import ListItemIcon, { listItemIconClasses } from '@mui/material/ListItemIcon';
 import TravelExploreOutlined from '@mui/icons-material/TravelExploreOutlined';
 import { svgIconClasses } from '@mui/material/SvgIcon';
@@ -77,15 +76,14 @@ import SecondaryButton from '../../SecondaryButton';
 import { DialogBody } from '../../DialogBody';
 import Typography from '@mui/material/Typography';
 import { useDispatch } from 'react-redux';
-import { nanoid } from 'nanoid';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useFetchContentItems from '../../../hooks/useFetchContentItems';
 import useItemsByPaths from '../../../hooks/useItemsByPaths';
 import ItemDisplay from '../../ItemDisplay';
 import useActiveUser from '../../../hooks/useActiveUser';
 import { getFileExtension, processPathMacros } from '../../../utils/path';
-import { ensureSingleSlash, isEmpty } from '../../../utils/string';
-import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
+import { isEmpty } from '../../../utils/string';
+import { pushDialog } from '../../../state/actions/dialogStack';
 import FieldBox from '../components/FieldBox';
 import {
 	destinationIndex,
@@ -106,11 +104,8 @@ import SortableListSkeleton from '../components/SortableListSkeleton';
 import { EmptyState } from '../../EmptyState';
 import { xmlDataSourceAttribute, XmlKeys } from '../lib/formConsts';
 import { withDataSourceId } from '../lib/withDataSourceId';
-import { showBrowseFilesDialog, showSearchDialog } from '../lib/mediaDialogs';
 import { Dispatch as ReduxDispatch } from 'redux';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
-import type { FileUploadResult } from '../../SingleFileUpload';
-import type { SingleFileUploadDialogProps } from '../../SingleFileUploadDialog';
 import { showCodeEditorDialog } from '../../../state/actions/dialogs';
 import { getEditorMode, isAudio, isEditableAsset, isPdfDocument, isVideo } from '../../../utils/content';
 import { createComponentId, showContentForm } from '../../../utils/system';
@@ -610,86 +605,15 @@ function NodeSelector(props: NodeSelectorProps) {
 		const processPath = (path: string) =>
 			processPathMacros({ path, objectId: id, fullParentPath: getContextItemPath() });
 		switch (optionType) {
-			case 'browse': {
+			case 'browse':
+			case 'search':
+			case 'upload': {
 				const pickerChoice = choice as AllowedPathsData;
 				if (pickerChoice.actionChoice && dataSources?.context) {
 					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
 						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
 						.catch(console.error);
-					break;
 				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showBrowseFilesDialog({
-					dispatch,
-					path: processPath(pickerChoice.path),
-					contentTypes: pickerChoice.allowedContentTypes,
-					preselectedPaths: allowDuplicates ? [] : value.map((item) => item.key).filter(Boolean),
-					initialParameters: {
-						sortBy: pickerChoice.options?.sortBy,
-						sortOrder: pickerChoice.options?.sortOrder
-					},
-					onSuccess(items: MediaItem | MediaItem[]) {
-						const newNodeSelectorItems = [];
-						asArray(items).forEach((item) => {
-							const fileType = getFileExtension(item.name);
-							newNodeSelectorItems.push({
-								key: item.path,
-								value: item.name,
-								include: item.path,
-								disableFlattening,
-								...(fileType ? getFileMetaData({ fileType, useSingleValueFilename, useMVS }) : {})
-							});
-						});
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-					}
-				});
-				break;
-			}
-			case 'search': {
-				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
-					break;
-				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showSearchDialog({
-					dispatch,
-					path: ensureSingleSlash(`${processPath(pickerChoice.path)}/.+`),
-					contentTypes: pickerChoice.allowedContentTypes,
-					preselectedPaths: value.map((item) => item.key).filter(Boolean),
-					initialParameters: {
-						sortBy: pickerChoice.options?.sortBy,
-						sortOrder: pickerChoice.options?.sortOrder
-					},
-					onAcceptSelection(paths, items) {
-						const newNodeSelectorItems = [];
-						items?.forEach((item) => {
-							newNodeSelectorItems.push({
-								key: item.path,
-								value: item.name,
-								include: item.path,
-								disableFlattening
-							});
-						});
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-					}
-				});
 				break;
 			}
 			case 'create': {
@@ -732,47 +656,6 @@ function NodeSelector(props: NodeSelectorProps) {
 						setValue(validItems);
 						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
 						return Promise.resolve({ close: true });
-					}
-				});
-				break;
-			}
-			case 'upload': {
-				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
-					break;
-				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showUploadDialog({
-					dispatch,
-					path: processPath(choice.path),
-					siteId,
-					onUploadComplete: (result: FileUploadResult) => {
-						if (result.successful.length) {
-							const newNodeSelectorItems = [];
-							asArray(result.successful).forEach((item) => {
-								const fileType = item.extension;
-								const fileSize = item.size;
-								const value = ensureSingleSlash(`${item.meta.path}/${item.meta.name}`);
-								newNodeSelectorItems.push({
-									key: value,
-									value: item.meta.name,
-									include: value,
-									disableFlattening,
-									...(fileType ? getFileMetaData({ fileType, fileSize, useSingleValueFilename, useMVS }) : {})
-								});
-							});
-							const { validItems, duplicateItems } = validateNewItems(
-								withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-								value,
-								allowDuplicates
-							);
-							endMoveUndo();
-							setValue(validItems);
-							if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-						}
 					}
 				});
 				break;
@@ -1846,34 +1729,6 @@ function createAddMenuOptions({
 	}
 
 	return { menuOptions, availableOptions };
-}
-
-function showUploadDialog({
-	dispatch,
-	path,
-	siteId,
-	onUploadComplete
-}: {
-	dispatch: ReduxDispatch;
-	path: string;
-	siteId: string;
-	onUploadComplete: SingleFileUploadDialogProps['onUploadComplete'];
-}) {
-	const id = nanoid();
-	dispatch(
-		pushDialog({
-			id,
-			component: 'craftercms.components.SingleFileUploadDialog',
-			props: {
-				site: siteId,
-				path,
-				onUploadComplete: (result: FileUploadResult) => {
-					onUploadComplete(result);
-					dispatch(popDialog({ id }));
-				}
-			} as SingleFileUploadDialogProps
-		})
-	);
 }
 
 type FileMetadata = {
