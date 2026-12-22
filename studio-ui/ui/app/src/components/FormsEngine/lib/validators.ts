@@ -778,15 +778,10 @@ export async function repeatGroupValidator(
  *
  * @param {string} currentValue - The current value of the field to validate.
  * @param {ValidatorContext} ctx - The field being validated, including its validation rules.
- * @param customValidationMessages - An optional lookup table of custom validation messages for specific validation rules.
  * @returns {ValidatorResult} - Valid when the input value is valid; otherwise invalid with the reasons.
  *
  */
-export function inputValidator(
-	currentValue: string,
-	ctx: ValidatorContext,
-	customValidationMessages?: LookupTable<MessageDescriptor>
-): ValidatorResult {
+export function inputValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
 	const { field } = ctx;
 	const messages: FieldValidityMessage[] = [];
 	// Skip validation if value is empty and field is not required
@@ -797,10 +792,7 @@ export function inputValidator(
 	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	// If there's a pattern and it doesn't match, it's invalid.
 	if (pattern && !String(currentValue).match(pattern)) {
-		messages.push([
-			customValidationMessages?.['pattern'] ??
-				defineMessage({ defaultMessage: 'The value does not match the required pattern.' })
-		]);
+		messages.push(defineMessage({ defaultMessage: 'The value does not match the required pattern.' }));
 	}
 
 	if (nnou(maxLength) && currentValue.length > maxLength) {
