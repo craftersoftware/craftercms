@@ -181,4 +181,32 @@ describe('DialogStackItemContainer load failure handling', () => {
 		assert.equal(closes, 1);
 		assert.equal(closeds, 1);
 	});
+
+	it('shows a render-error dialog, without Retry, when a loaded dialog throws', async () => {
+		mock.method(console, 'error', () => {});
+		const CrashingDialog = () => {
+			throw new Error('render failed');
+		};
+
+		const { dispatched, settle } = await renderContainer(CrashingDialog, 'crash-1');
+		await settle();
+
+		assert.ok(document.body.textContent.includes('This dialog encountered an error.'));
+		assert.equal(document.body.textContent.includes('This dialog could not be loaded.'), false);
+
+		const retryButton = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Retry');
+		assert.equal(retryButton, undefined);
+
+		const closeButton = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Close');
+		assert.ok(closeButton, 'Close button should be rendered');
+
+		await act(async () => {
+			closeButton.click();
+		});
+
+		assert.ok(
+			dispatched.some((a) => a.type === popDialog.type && (a.payload as { id: string }).id === 'crash-1'),
+			'popDialog should be dispatched for the crashed dialog id'
+		);
+	});
 });

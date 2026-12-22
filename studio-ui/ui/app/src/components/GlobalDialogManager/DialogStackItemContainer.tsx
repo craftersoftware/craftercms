@@ -29,6 +29,7 @@ import { displayWithPendingChangesConfirm } from '../../utils/ui';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import LoadFailureBoundary from '../ErrorBoundary/LoadFailureBoundary';
 import DialogLoadingIndicator from '../DialogLoadingIndicator/DialogLoadingIndicator';
+import { isFailedLoad } from '../../utils/lazyWithRetry';
 
 export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogProps>) {
 	const { id, component } = props;
@@ -49,24 +50,37 @@ export function DialogStackItemContainer(props: DialogStackItem<EnhancedDialogPr
 		<LoadFailureBoundary
 			key={attempt}
 			retryWhen={open}
-			fallback={
-				<AlertDialog
-					open={open}
-					onClose={handlePop}
-					body={
-						<FormattedMessage defaultMessage="This dialog could not be loaded. Check your connection and try again." />
-					}
-					buttons={
-						<>
-							<PrimaryButton fullWidth onClick={() => setAttempt((n) => n + 1)}>
-								<FormattedMessage id="words.retry" defaultMessage="Retry" />
-							</PrimaryButton>
-							<SecondaryButton fullWidth onClick={handlePop}>
+			fallback={(error) =>
+				isFailedLoad(error) ? (
+					<AlertDialog
+						open={open}
+						onClose={handlePop}
+						body={
+							<FormattedMessage defaultMessage="This dialog could not be loaded. Check your connection and try again." />
+						}
+						buttons={
+							<>
+								<PrimaryButton fullWidth onClick={() => setAttempt((n) => n + 1)}>
+									<FormattedMessage id="words.retry" defaultMessage="Retry" />
+								</PrimaryButton>
+								<SecondaryButton fullWidth onClick={handlePop}>
+									<FormattedMessage id="words.close" defaultMessage="Close" />
+								</SecondaryButton>
+							</>
+						}
+					/>
+				) : (
+					<AlertDialog
+						open={open}
+						onClose={handlePop}
+						body={<FormattedMessage defaultMessage="This dialog encountered an error." />}
+						buttons={
+							<PrimaryButton fullWidth onClick={handlePop}>
 								<FormattedMessage id="words.close" defaultMessage="Close" />
-							</SecondaryButton>
-						</>
-					}
-				/>
+							</PrimaryButton>
+						}
+					/>
+				)
 			}
 		>
 			<Suspense fallback={open ? <DialogLoadingIndicator onCancel={handlePop} /> : null}>

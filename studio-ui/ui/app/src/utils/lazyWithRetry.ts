@@ -27,6 +27,11 @@ export function retryFailedLoad(error: unknown): void {
 	if (typeof error === 'object' && error !== null) retryByError.get(error)?.();
 }
 
+/** True when `error` was thrown by a `lazyWithRetry` component whose chunk failed to load. */
+export function isFailedLoad(error: unknown): boolean {
+	return typeof error === 'object' && error !== null && retryByError.has(error);
+}
+
 /**
  * Like `lazy()`, but a failed load (e.g. a chunk request that failed because of a transient network error) can be
  * retried. React keeps the rejection of a lazy component forever, so a plain `lazy()` would throw the same error every
