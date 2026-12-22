@@ -41,10 +41,10 @@ import org.springframework.web.servlet.HandlerMapping;
  *     ({@link org.springframework.web.servlet.resource.ResourceHttpRequestHandler} sends that one with
  *     {@code sendError} and returns normally, so no exception reaches {@link #handleRequest}). The cache interceptor of
  *     rendering-overlay-context.xml has already set its policy ({@code studio.cache.assets.maxAge}, by default
- *     {@code max-age=3600, must-revalidate}) when the handler runs, and without this an error response would carry
+ *     {@code max-age=0, must-revalidate}) when the handler runs, and without this an error response would carry
  *     whatever policy was set when it failed. A 404 is thrown before the handler applies its own {@code cacheControl},
  *     so it would keep the interceptor's revalidating policy: a browser that asks a node still on the previous build
- *     for a new file (e.g. during a cluster upgrade) would reuse that 404 for up to an hour. A read failure and the 416
+ *     for a new file (e.g. during a cluster upgrade) would reuse that 404 until {@code maxAge} expires. A read failure and the 416
  *     come after the handler has applied {@code max-age=31536000, immutable} (ResourceHttpRequestHandler applies it
  *     before it writes the body or resolves the range), so those would be reused for up to a year, and Studio would
  *     fail to load for that long. {@code no-store} covers every case, whatever order the inherited handler uses.</li>
