@@ -26,7 +26,7 @@ export const repeatDescriptor: DescriptorContentType = {
 		createVirtualSection({
 			id: 'properties',
 			title: defineMessage({ defaultMessage: 'Options' }),
-			fields: ['minOccurs', 'maxOccurs']
+			fields: ['minOccurs', 'maxOccurs', 'itemTitle', 'itemSummary']
 		})
 	],
 	fields: {
@@ -55,6 +55,28 @@ export const repeatDescriptor: DescriptorContentType = {
 			validations: {
 				itemCount: createValidation('itemCount', { role: 'max', partner: 'minOccurs' })
 			}
+		},
+		itemTitle: {
+			id: 'itemTitle',
+			type: 'string',
+			name: defineMessage({ defaultMessage: 'Item Title' }),
+			description: defineMessage({
+				defaultMessage:
+					"Template for the main line of each item, e.g. '{name_s}'. Use the variable names of the fields in the group. Write \\'{' for a literal brace."
+			}),
+			defaultValue: '',
+			validations: immutableEmptyObject
+		},
+		itemSummary: {
+			id: 'itemSummary',
+			type: 'string',
+			name: defineMessage({ defaultMessage: 'Item Summary' }),
+			description: defineMessage({
+				defaultMessage:
+					'Comma-separated variable names of the fields to show on the second line of each item, e.g. url_s, active_b.'
+			}),
+			defaultValue: '',
+			validations: immutableEmptyObject
 		},
 		defaultValue: {
 			id: 'defaultValue',
