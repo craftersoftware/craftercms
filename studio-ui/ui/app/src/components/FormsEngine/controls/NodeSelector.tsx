@@ -81,7 +81,7 @@ import useFetchContentItems from '../../../hooks/useFetchContentItems';
 import useItemsByPaths from '../../../hooks/useItemsByPaths';
 import ItemDisplay from '../../ItemDisplay';
 import useActiveUser from '../../../hooks/useActiveUser';
-import { getFileExtension, processPathMacros } from '../../../utils/path';
+import { getFileExtension } from '../../../utils/path';
 import { isEmpty } from '../../../utils/string';
 import { pushDialog } from '../../../state/actions/dialogStack';
 import FieldBox from '../components/FieldBox';
@@ -247,6 +247,7 @@ interface CreateDataSourcePickerData {
 	strategy: ContentCreationStrategy;
 	contentTypeId: string;
 	actionKey?: string;
+	actionChoice?: DataSourceActionChoice;
 }
 
 const oppositeStrategy: Record<ContentCreationStrategy, ContentCreationStrategy> = {
@@ -602,8 +603,6 @@ function NodeSelector(props: NodeSelectorProps) {
 		optionType: DataSourcePickerType,
 		choice: AllowedPathsData | CreateDataSourcePickerData
 	) => {
-		const processPath = (path: string) =>
-			processPathMacros({ path, objectId: id, fullParentPath: getContextItemPath() });
 		switch (optionType) {
 			case 'browse':
 			case 'search':
@@ -618,46 +617,33 @@ function NodeSelector(props: NodeSelectorProps) {
 			}
 			case 'create': {
 				const pickerChoice = choice as CreateDataSourcePickerData;
-				const isEmbedded = pickerChoice.strategy === 'embedded';
-				const owner = findCreateAction(dataSources?.actions ?? [], pickerChoice);
-				if (owner && dataSources?.context) {
-					invokeResolvedAction(owner, dataSources.context, {
-						type: 'create',
-						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : pickerChoice.path,
-						strategy: pickerChoice.strategy
-					})
-						.then((selection) => applyDataSourceSelection(selection, owner.dataSourceId, pickerChoice))
-						.catch(console.error);
+				const actionChoice = pickerChoice.actionChoice;
+				if (!actionChoice || !dataSources?.context) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage(
+								{
+									defaultMessage: 'Unable to create content: no data source of {fieldName} can create "{contentType}"'
+								},
+								{
+									fieldName: field.name,
+									contentType: contentTypes?.[pickerChoice.contentTypeId]?.name ?? pickerChoice.contentTypeId
+								}
+							),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('No data source owns the create choice:', pickerChoice);
 					break;
 				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				// Push to form stack a new form in create mode with the selected content type
-				api.pushForm({
-					create: {
-						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : processPath(pickerChoice.path),
-						embedded: isEmbedded
-					},
-					onSave(result) {
-						const key = isEmbedded ? (result.values.objectId as string) : result.path;
-						const newItem: NodeSelectorItem = {
-							key,
-							value: (result.values[XmlKeys.internalName] as string | undefined) ?? '',
-							[isEmbedded ? 'component' : 'include']: isEmbedded ? (result.values as LookupTable<Primitive>) : key,
-							disableFlattening
-						};
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId([newItem], owner?.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-						return Promise.resolve({ close: true });
-					}
-				});
+				invokeResolvedAction(actionChoice.action, dataSources.context, {
+					type: 'create',
+					contentTypeId: pickerChoice.contentTypeId,
+					path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : pickerChoice.path,
+					strategy: pickerChoice.strategy
+				})
+					.then((selection) => applyDataSourceSelection(selection, actionChoice.action.dataSourceId, pickerChoice))
+					.catch(console.error);
 				break;
 			}
 		}
@@ -707,11 +693,14 @@ function NodeSelector(props: NodeSelectorProps) {
 				) {
 					const strategy = allowedCreateTypes[contentTypeId].embedded ? 'embedded' : 'shared';
 					// Open create dialog
-					executeDataSourceOption('create', {
-						path: strategy === 'embedded' ? '' : allowedCreateTypes[contentTypeId].createPaths?.[0],
-						strategy: strategy,
-						contentTypeId
-					});
+					executeDataSourceOption(
+						'create',
+						bindCreateAction(createActions, {
+							path: strategy === 'embedded' ? '' : allowedCreateTypes[contentTypeId].createPaths?.[0],
+							strategy: strategy,
+							contentTypeId
+						})
+					);
 				} else {
 					// Open create picker
 					setPickerType('create');
@@ -739,7 +728,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				setPickerDialogOpen(false);
 				break;
 			case 'create':
-				setCreatePickerChoice(choice as CreateDataSourcePickerData);
+				setCreatePickerChoice(choice && bindCreateAction(createActions, choice as CreateDataSourcePickerData));
 				break;
 		}
 	};
@@ -1617,12 +1606,16 @@ function DataSourcePicker(props: { allowedPaths: AllowedPathsData[]; onChange(e,
 	);
 }
 
-function findCreateAction(
+function bindCreateAction(
 	actions: readonly ResolvedDataSourceAction[],
 	choice: CreateDataSourcePickerData
-): ResolvedDataSourceAction | undefined {
+): CreateDataSourcePickerData {
 	const matches = findCreateActions(actions, choice);
-	return matches.find((action) => action.actionKey === choice.actionKey) ?? matches[0];
+	const action = matches.find((match) => match.actionKey === choice.actionKey) ?? matches[0];
+	return {
+		...choice,
+		actionChoice: action && { key: action.actionKey, label: action.dataSourceTitle || action.label, action }
+	};
 }
 
 function findCreateActions(
@@ -1635,7 +1628,7 @@ function findCreateActions(
 			(target) =>
 				target.contentTypeId === choice.contentTypeId &&
 				target.strategy === choice.strategy &&
-				(choice.strategy === 'embedded' || target.path === choice.path)
+				(choice.strategy === 'embedded' || (target.path ?? '') === (choice.path ?? ''))
 		);
 		const matchesCreatePath =
 			choice.strategy === 'shared' && action.meta?.createPaths?.some((path) => path === choice.path);
