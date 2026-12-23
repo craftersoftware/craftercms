@@ -300,17 +300,6 @@ export function mapUploadResultToVariants(result: unknown): DataSourceVariantsSe
 }
 
 /**
- * Hard-fail stub for S3/WebDAV ops not yet on `DataSourceServices`.
- * Keeps remote modules loadable without fake success.
- */
-export function unsupportedRemoteError(type: string, operation: string): never {
-	throw new Error(
-		`Data source "${type}" ${operation} is not yet supported by FormsEngine DataSourceServices. ` +
-			`Remote S3/WebDAV ${operation} requires dedicated platform services.`
-	);
-}
-
-/**
  * Factory for a standard browse action: expands path, calls host services, maps results to item or
  * asset selections. Prefer this over ad-hoc `run` so controls can group/consolidate uniformly.
  */
@@ -585,29 +574,6 @@ export function createCreateAction(options: {
 				contentTypeId: target.contentTypeId,
 				embedded: target.strategy === 'embedded'
 			});
-		}
-	};
-}
-
-/**
- * Action that always throws via {@link unsupportedRemoteError}.
- * Use for remote DS types until platform services exist.
- */
-export function createRemoteStubAction(options: {
-	id: string;
-	kind: DataSourceAction['kind'];
-	label: string;
-	type: string;
-	operation: string;
-	meta?: DataSourceActionMeta;
-}): DataSourceAction {
-	return {
-		id: options.id,
-		kind: options.kind,
-		label: options.label,
-		meta: options.meta,
-		async run() {
-			unsupportedRemoteError(options.type, options.operation);
 		}
 	};
 }
