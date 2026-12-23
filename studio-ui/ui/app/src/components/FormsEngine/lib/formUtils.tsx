@@ -1061,14 +1061,6 @@ export function invalidFieldIdsAtom(
 	return idsAtom;
 }
 
-export function getValidationAtomsExcludingIrrelevant(
-	validationByFieldId: LookupTable<Atom<Promise<FieldValidityState>>>,
-	irrelevantFieldPaths: ReadonlySet<string> | null | undefined,
-	parentPath?: string
-): Array<Atom<Promise<FieldValidityState>>> {
-	return relevantFieldValidations(validationByFieldId, irrelevantFieldPaths, parentPath).map(({ atom }) => atom);
-}
-
 /**
  * Retrieves all the data requirements to show an update form
  * TODO: Create a backend API to fetch this data at once.
