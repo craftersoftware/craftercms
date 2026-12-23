@@ -334,19 +334,13 @@ public class StaticAssetsCacheControlTest {
 	}
 
 	/**
-	 * craftersoftware/craftercms#9684: unhashed static files, the login page and an API URL go through the
-	 * production secure header filter. The static file must carry only the asset handler's Cache-Control; login
-	 * and the API must keep Cache-Control, Pragma and Expires from the no-cache writer.
+	 * craftersoftware/craftercms#9684: the login page and an API URL go through the production secure header filter
+	 * and must keep Cache-Control, Pragma and Expires from the no-cache writer, which only skips
+	 * {@code /static-assets/**} (covered by {@link #unhashedFilesKeepRevalidating}).
 	 */
 	@Test
-	public void staticAssetLoginAndApiCacheHeaders() throws Exception {
+	public void loginAndApiKeepNoCacheHeaders() throws Exception {
 		start();
-		String staticAsset = "/static-assets/app/shared-worker.js";
-		MockHttpServletResponse asset = get(staticAsset);
-		assertEquals(staticAsset, 200, asset.getStatus());
-		assertEquals(staticAsset, REVALIDATE, asset.getHeader("Cache-Control"));
-		assertNoPragmaOrExpires(staticAsset, asset);
-
 		assertNoCacheHeaders("/login", getThroughHeaderFilter("/login"));
 		assertNoCacheHeaders("/api/2/users/me", getThroughHeaderFilter("/api/2/users/me"));
 	}
@@ -358,6 +352,21 @@ public class StaticAssetsCacheControlTest {
 		MockHttpServletResponse response = get(path);
 		assertEquals(path, "max-age=3600, must-revalidate", response.getHeader("Cache-Control"));
 		assertNoPragmaOrExpires(path, response);
+	}
+
+	@Test
+	public void missingUnhashedFileIsNotCachedWithRaisedMaxAge() throws Exception {
+		start(Map.of("studio.cache.assets.maxAge", "3600"));
+		// A missing unhashed file fails with a 404 before the handler applies its cacheControl, so it would otherwise
+		// keep the cache interceptor's max-age=3600, must-revalidate, and with no Pragma/Expires a browser could reuse
+		// that 404 for an hour. It is no-store, as a missing hashed file is.
+		for (String path : new String[] {"/static-assets/app/missing-worker.js", "/static-assets/images/missing.svg",
+				"/static-assets/app/assets/missing-AAAAAAAA.js"}) {
+			MockHttpServletResponse response = get(path);
+			assertEquals(path, 404, response.getStatus());
+			assertEquals(path, NO_STORE, response.getHeader("Cache-Control"));
+			assertNoPragmaOrExpires(path, response);
+		}
 	}
 
 	@Test

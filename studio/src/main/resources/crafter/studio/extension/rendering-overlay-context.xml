@@ -65,7 +65,12 @@
 		</bean>
 	</mvc:interceptors>
 
-	<bean id="crafter.staticAssetsRequestHandler" class="org.craftercms.engine.controller.StaticAssetsRequestHandler">
+	<!-- Studio's static assets handler sends failed requests (a missing file, a read that fails, an unsatisfiable
+	     Range) with Cache-Control: no-store, like the hashed files below. A 404 fails before the handler applies its
+	     cacheControl, so it would otherwise keep the cache interceptor's studio.cache.assets.maxAge, and since the
+	     no-cache header writer in security/common.xml skips every /static-assets/** response (#9684), a raised maxAge
+	     would let browsers cache that 404. See StaticAssetsNoStoreOnErrorRequestHandler. -->
+	<bean id="crafter.staticAssetsRequestHandler" class="org.craftercms.studio.impl.v2.utils.spring.StaticAssetsNoStoreOnErrorRequestHandler">
 		<constructor-arg name="contentStoreService" ref="crafter.contentStoreService"/>
 		<constructor-arg name="disableCaching" value="${crafter.engine.staticAssets.disableCaching}"/>
 		<property name="cacheControl" ref="cacheControl"/>
@@ -96,7 +101,8 @@
 		<property name="immutable" value="true"/>
 	</bean>
 
-	<!-- Same handler as crafter.staticAssetsRequestHandler (HashedBuildFilesRequestHandler extends it, see its javadoc),
+	<!-- Same handler as crafter.staticAssetsRequestHandler, plus the 404 for the assets folder itself
+	     (HashedBuildFilesRequestHandler extends StaticAssetsNoStoreOnErrorRequestHandler, see its javadoc),
 	     mapped to the more specific /static-assets/app/assets/** below so only its Cache-Control differs. The handler is
 	     used instead of a WebContentInterceptor mapping because the handler applies its own cacheControl after
 	     interceptors run, and overlapping interceptor patterns have no defined order (WebContentInterceptor keeps them
