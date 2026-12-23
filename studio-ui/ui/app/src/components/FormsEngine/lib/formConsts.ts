@@ -72,3 +72,6 @@ export const preservedElements: string[] = [XmlKeys.groupId, XmlKeys.orderDefaul
 
 /** The node-selector item `datasource` attribute key in the values object. */
 export const xmlDataSourceAttribute = `${XML_ATTRIBUTE_PREFIX}datasource` as const;
+
+export const localizationDocsUrl =
+	'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration';

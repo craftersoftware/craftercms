@@ -44,7 +44,7 @@ public class ConditionalHeaderWriterFilter extends HeaderWriterFilter {
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) throws ServletException {
-		return !enabled && super.shouldNotFilter(request);
+		return !enabled || super.shouldNotFilter(request);
 	}
 
 }
