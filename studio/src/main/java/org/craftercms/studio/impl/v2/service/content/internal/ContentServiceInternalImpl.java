@@ -2196,7 +2196,6 @@ public class ContentServiceInternalImpl implements ContentService, ApplicationEv
 				throw new ContentLockedByAnotherUserException(item.getLockOwner().getUsername());
 			}
 
-			contentRepository.lockItem(siteId, path);
 			itemService.lockItemByPath(siteId, path, username);
 			eventPublisher.publishEvent(
 					new LockContentEvent(getAuthentication(), siteId, path, true));
@@ -2219,7 +2218,6 @@ public class ContentServiceInternalImpl implements ContentService, ApplicationEv
 				logger.warn("Skipping unlock operation for item in site '{}' at path '{}': Item is already unlocked.", siteId, path);
 				return;
 			}
-			contentRepository.unlockItem(siteId, path);
 			itemService.unlockItemByPath(siteId, path);
 			logger.debug("Item in site '{}' path '{}' successfully unlocked", siteId, path);
 			eventPublisher.publishEvent(

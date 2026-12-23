@@ -565,11 +565,6 @@ public class BlobAwareContentRepository implements StudioBlobAwareContentReposit
 	}
 
 	@Override
-	public void lockItem(String site, String path) throws RepositoryException {
-		localRepository.lockItem(site, path);
-	}
-
-	@Override
 	public boolean isFolder(String siteId, String path) {
 		return localRepository.isFolder(siteId, path);
 	}
@@ -668,11 +663,6 @@ public class BlobAwareContentRepository implements StudioBlobAwareContentReposit
 								ThrowingConsumer<String> directoryProcessor,
 								ThrowingConsumer<String> fileProcessor) throws Exception {
 		localRepository.forAllSitePaths(siteId, directoryProcessor, f -> fileProcessor.acceptWithException(getOriginalPath(f)));
-	}
-
-	@Override
-	public void unlockItem(String site, String path) throws RepositoryException {
-		localRepository.unlockItem(site, path);
 	}
 
 	@Override
