@@ -508,26 +508,6 @@ public class BlobAwareContentRepository implements ContentRepository, StudioBlob
     }
 
     @Override
-    public void lockItem(String site, String path) {
-        localRepositoryV2.lockItem(site, path);
-    }
-
-    @Override
-    public void lockItemForPublishing(String site, String path) {
-        localRepositoryV1.lockItemForPublishing(site, path);
-    }
-
-    @Override
-    public void unLockItem(String site, String path) {
-        localRepositoryV1.unLockItem(site, path);
-    }
-
-    @Override
-    public void unLockItemForPublishing(String site, String path) {
-        localRepositoryV1.unLockItemForPublishing(site, path);
-    }
-
-    @Override
     public boolean isFolder(String siteId, String path) {
         return localRepositoryV1.isFolder(siteId, path);
     }
@@ -741,11 +721,6 @@ public class BlobAwareContentRepository implements ContentRepository, StudioBlob
     @Override
     public String getPreviousCommitId(String siteId, String commitId) {
         return localRepositoryV2.getPreviousCommitId(siteId, commitId);
-    }
-
-    @Override
-    public void itemUnlock(String site, String path) {
-        localRepositoryV2.itemUnlock(site, path);
     }
 
     @Override
