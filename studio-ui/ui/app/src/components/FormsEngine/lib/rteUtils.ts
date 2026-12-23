@@ -199,44 +199,6 @@ export function getTinyMceInitOptions(
 						});
 						cb('');
 					}
-					//   // meta contains info about type (image, media, etc). Used to properly add DS to dialogs.
-					//   // meta.filetype === 'file | image | media'
-					//   const datasources = {};
-					//   Object.values(field.validations).forEach((validation) => {
-					//     if (
-					//       [
-					//         'allowImageUpload',
-					//         'allowImagesFromRepo',
-					//         'allowVideoUpload',
-					//         'allowVideosFromRepo',
-					//         'allowAudioUpload',
-					//         'allowAudioFromRepo'
-					//       ].includes(validation.id)
-					//     ) {
-					//       datasources[validation.id] = validation;
-					//     }
-					//   });
-					//   const browseBtn = document.querySelector('.tox-dialog .tox-browse-url');
-					//
-					//   // post(
-					//   //   showRtePickerActions({
-					//   //     datasources,
-					//   //     model,
-					//   //     type: meta.filetype,
-					//   //     rect: browseBtn.getBoundingClientRect()
-					//   //   })
-					//   // );
-					//
-					//   // message$
-					//   //   .pipe(
-					//   //     filter((e) => e.type === rtePickerActionResult.type),
-					//   //     take(1)
-					//   //   )
-					//   //   .subscribe(({ payload }) => {
-					//   //     if (payload) {
-					//   //       cb(payload.path, { alt: payload.name });
-					//   //     }
-					//   //   });
 				}),
 		setup(editor) {
 			installTinyMceKeyboard(editor);
@@ -248,15 +210,6 @@ export function getTinyMceInitOptions(
 				if (e.target.nodeName === 'IMG') {
 					window.tinymce.activeEditor.execCommand('mceImage');
 				}
-			});
-
-			// editor.on('click', (e) => {
-			//   e.preventDefault();
-			//   e.stopPropagation();
-			// });
-
-			editor.on('paste', () => {
-				// console.log('content', getContent());
 			});
 
 			// Register 'templates_css' for a set of custom css styles (files) that will apply to the templates content
