@@ -19,6 +19,7 @@ import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.configuration2.HierarchicalConfiguration;
 import org.apache.commons.configuration2.tree.ImmutableNode;
 import org.apache.commons.lang3.ArrayUtils;
+import org.craftercms.commons.aws.AbstractAwsClientCachingFactory.ClientLease;
 import org.craftercms.commons.aws.AwsUtils;
 import org.craftercms.commons.config.ConfigurationException;
 import org.craftercms.commons.file.blob.Blob;
@@ -37,6 +38,7 @@ import org.craftercms.studio.impl.v2.utils.PublishUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
@@ -44,6 +46,7 @@ import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
 import java.beans.ConstructorProperties;
 import java.io.InputStream;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -72,11 +75,37 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 
 	protected boolean readOnly;
 
+	protected Duration copyItemTimeout = AwsUtils.DEFAULT_COPY_ITEM_TIMEOUT;
+
+	protected Duration copyApiCallAttemptTimeout = AwsUtils.DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT;
+
 	private final ThreadPoolTaskExecutor taskExecutor;
 
 	@ConstructorProperties({"taskExecutor"})
 	public StudioAwsS3BlobStore(final ThreadPoolTaskExecutor taskExecutor) {
 		this.taskExecutor = taskExecutor;
+	}
+
+	public void setCopyItemTimeoutSeconds(long copyItemTimeoutSeconds) {
+		if (copyItemTimeoutSeconds <= 0) {
+			throw new IllegalArgumentException("copyItemTimeoutSeconds must be positive");
+		}
+		this.copyItemTimeout = Duration.ofSeconds(copyItemTimeoutSeconds);
+	}
+
+	public void setCopyApiCallAttemptTimeoutSeconds(long copyApiCallAttemptTimeoutSeconds) {
+		if (copyApiCallAttemptTimeoutSeconds <= 0) {
+			throw new IllegalArgumentException("copyApiCallAttemptTimeoutSeconds must be positive");
+		}
+		this.copyApiCallAttemptTimeout = Duration.ofSeconds(copyApiCallAttemptTimeoutSeconds);
+	}
+
+	protected void setCopyItemTimeout(Duration copyItemTimeout) {
+		this.copyItemTimeout = copyItemTimeout;
+	}
+
+	protected void setCopyApiCallAttemptTimeout(Duration copyApiCallAttemptTimeout) {
+		this.copyApiCallAttemptTimeout = copyApiCallAttemptTimeout;
 	}
 
 	@Override
@@ -450,9 +479,12 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			.toList();
 
 		if (isNotEmpty(updatedPaths)) {
-			AwsUtils.copyObjectsResultAware(getAsyncClient(), taskExecutor.getThreadPoolExecutor(),
-				previewMapping.target, previewMapping.prefix,
-				targetMapping.target, targetMapping.prefix, updatedPaths);
+			try (ClientLease<S3AsyncClient> lease = acquireAsyncClient()) {
+				AwsUtils.copyObjectsResultAware(lease.getClient(), taskExecutor.getThreadPoolExecutor(),
+					previewMapping.target, previewMapping.prefix,
+					targetMapping.target, targetMapping.prefix, updatedPaths,
+					copyItemTimeout, copyApiCallAttemptTimeout);
+			}
 		}
 		logger.info("Completed Publish for site '{}', package '{}' to target '{}'", siteId, publishPackage.getId(), publishingTarget);
 		return new PublishChangeSet<>(subtract(blobStoreItems, failedItems), failedItems);
@@ -505,10 +537,13 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			logger.info("Source and target mappings are the same, skipping copy operation");
 			return;
 		}
-		AwsUtils.copyObjects(getAsyncClient(), taskExecutor.getThreadPoolExecutor(),
-			sourceMapping.target, sourceMapping.prefix,
-			targetMapping.target, targetMapping.prefix, items,
-			AwsUtils.ignoreMissingObject());
+		try (ClientLease<S3AsyncClient> lease = acquireAsyncClient()) {
+			AwsUtils.copyObjects(lease.getClient(), taskExecutor.getThreadPoolExecutor(),
+				sourceMapping.target, sourceMapping.prefix,
+				targetMapping.target, targetMapping.prefix, items,
+				AwsUtils.ignoreMissingObject(),
+				copyItemTimeout, copyApiCallAttemptTimeout);
+		}
 	}
 
 	/**
