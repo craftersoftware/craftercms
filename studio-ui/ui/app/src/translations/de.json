@@ -1805,5 +1805,6 @@
 	"ssyQFl": "Weitere Aktionen rechts in der Werkzeugleiste",
 	"fR05cC": "Sie haben keine Berechtigung, dieses Element nach \"{path}\" umzubenennen oder zu verschieben.",
 	"nGvC9U": "Ungültiges Element",
-	"Qv97pC": "Ungültiges Element{br}{details}"
+	"Qv97pC": "Ungültiges Element{br}{details}",
+	"aMyKK4": "Inhalt kann nicht erstellt werden: Keine Datenquelle von {fieldName} kann \"{contentType}\" erstellen"
 }
