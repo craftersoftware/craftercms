@@ -47,16 +47,15 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			) {
 				const payloadProps = payload.props as CodeEditorDialogProps;
 				const dialogState = Object.values(state.byId).find((dialog) => {
+					if (dialog.component !== component) return false;
 					if (dialog.component === 'craftercms.components.FormsEngineDialog') {
 						const incomingTarget = formTargetOf(payload.props as FormsEngineDialogProps);
 						return (
-							dialog.component === component &&
-							incomingTarget !== undefined &&
-							formTargetOf(dialog.props as FormsEngineDialogProps) === incomingTarget
+							incomingTarget !== undefined && formTargetOf(dialog.props as FormsEngineDialogProps) === incomingTarget
 						);
 					} else {
 						const dialogProps = dialog.props as CodeEditorDialogProps;
-						return dialog.component === component && dialogProps.path === payloadProps.path;
+						return dialogProps.path === payloadProps.path;
 					}
 				});
 				if (dialogState) {

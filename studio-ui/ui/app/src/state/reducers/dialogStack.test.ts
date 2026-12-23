@@ -68,4 +68,14 @@ describe('dialogStack: a second form for the same target', () => {
 		const state = stackOf(edit('a', '/site/website'), create('b', '/site/website', '/page/article'));
 		assert.deepEqual(state.ids, ['a', 'b']);
 	});
+
+	it('stacks a CodeEditorDialog while a FormsEngineDialog is open without throwing', () => {
+		const codeEditor = pushDialog({
+			id: 'code',
+			component: 'craftercms.components.CodeEditorDialog',
+			props: { path: '/scripts/rest/hello.get.groovy' }
+		});
+		const state = stackOf(edit('form', '/site/website/a.xml'), codeEditor);
+		assert.deepEqual(state.ids, ['form', 'code']);
+	});
 });
