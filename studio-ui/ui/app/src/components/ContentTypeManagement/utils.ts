@@ -432,10 +432,12 @@ export type DescriptorContentTypeMetadata = {
 	nativeUndo?: boolean;
 	/** When true, control may only be inserted at the content-type root (not inside repeats/nested fields). E.g. placeInNav / orderDefault_f should not be nested/ */
 	rootOnly?: boolean;
+	docsUrl?: string;
 };
 
 export type PartialContentType = Pick<ContentType, 'id' | 'name' | 'description' | 'sections' | 'fields'> & {
 	dataSources?: DataSource[];
+	metadata?: DescriptorContentTypeMetadata;
 };
 
 export type DescriptorContentType = Pick<ContentType, 'id'> & {

@@ -27,8 +27,10 @@ import Skeleton from '@mui/material/Skeleton';
 import { ApiResponse } from '../../../models';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
 import { FormattedMessage } from 'react-intl';
 import { isFieldReadOnly } from '../lib/formUtils';
+import { localizationDocsUrl } from '../lib/formConsts';
 import { fieldDescribedById, useFieldControlA11y } from '../lib/fieldA11y';
 import { Subscription } from 'rxjs';
 
@@ -36,7 +38,7 @@ export type LocaleSelectorProps = ControlProps<string>;
 
 export function LocaleSelector(props: LocaleSelectorProps) {
 	const { field, value, setValue, autoFocus, readonly: formReadonly, inputId, labelId } = props;
-	const [isFetching, setIsFetching] = useState(false);
+	const [isFetching, setIsFetching] = useState(true);
 	const [localeData, setLocaleData] = useState<{
 		localeCodes: {
 			code: string;
@@ -94,8 +96,6 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 		};
 	}, [fetchLocales]);
 
-	if (!isFetching && !localeData && !error) return null;
-
 	return (
 		<FormsEngineField field={field} controlId={controlId} labelId={labelId}>
 			{isFetching ? (
@@ -113,6 +113,19 @@ export function LocaleSelector(props: LocaleSelectorProps) {
 				>
 					{error.message || <FormattedMessage defaultMessage="Unable to load locales." />}
 					{error.remedialAction ? `${error.message ? '. ' : ' '}${error.remedialAction}` : ''}
+				</Alert>
+			) : !localeData ? (
+				<Alert variant="outlined" severity="info" sx={{ border: 'none' }}>
+					<FormattedMessage
+						defaultMessage="No locales are configured for this project. See the <a>documentation</a> for details."
+						values={{
+							a: (msg) => (
+								<Link href={localizationDocsUrl} underline="hover" target="_blank" rel="noopener noreferrer">
+									{msg}
+								</Link>
+							)
+						}}
+					/>
 				</Alert>
 			) : (
 				<Select
