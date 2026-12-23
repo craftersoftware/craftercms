@@ -434,7 +434,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 		Mapping previewMapping = getMapping(publishingTargetResolver.getPublishingTarget());
 		Mapping targetMapping = getMapping(publishingTarget);
 
-		logger.info("Perform Publish for site '{}' to target '{}'", siteId, targetMapping);
+		logger.info("Perform Publish for site '{}' to target '{}'", siteId, publishingTarget);
 
 		Map<PublishItem.Action, List<T>> itemsByAction = blobStoreItems.stream().collect(groupingBy(PublishItemTO::getAction, Collectors.toList()));
 		Collection<T> failedItems = new ArrayList<>();
