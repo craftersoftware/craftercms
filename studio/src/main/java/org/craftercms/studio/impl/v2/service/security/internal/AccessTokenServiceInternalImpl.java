@@ -28,6 +28,7 @@ import org.craftercms.studio.api.v2.dal.RetryingDatabaseOperationFacade;
 import org.craftercms.studio.api.v2.dal.SecurityDAO;
 import org.craftercms.studio.api.v2.dal.User;
 import org.craftercms.studio.api.v2.service.audit.AuditService;
+import org.craftercms.studio.api.v2.service.security.AccessTokenPasswordProvider;
 import org.craftercms.studio.api.v2.service.security.AccessTokenService;
 import org.craftercms.studio.api.v2.service.security.UserService;
 import org.craftercms.studio.api.v2.service.site.SitesService;
@@ -129,14 +130,9 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	protected final int accessTokenExpiration;
 
 	/**
-	 * The password for signing the access tokens
+	 * Provider for the signing and encryption passwords for access tokens
 	 */
-	protected final String signPassword;
-
-	/**
-	 * The password for encrypting the access tokens
-	 */
-	protected final String encryptPassword;
+	protected final AccessTokenPasswordProvider passwordProvider;
 
 	/**
 	 * Time in minutes after which active users will be required to login again
@@ -174,12 +170,12 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	protected final SystemStatusProvider systemStatusProvider;
 	protected final TextEncryptor previewTokenEncryptor;
 
-	@ConstructorProperties({"issuer", "validIssuers", "accessTokenExpiration", "signPassword", "encryptPassword",
+	@ConstructorProperties({"issuer", "validIssuers", "accessTokenExpiration", "passwordProvider",
 		"sessionTimeout", "inactivityTimeout", "sessionMaxExtensions", "securityDao", "instanceService", "auditService",
 		"studioConfiguration", "siteService", "retryingDatabaseOperationFacade", "systemStatusProvider",
 		"previewTokenEncryptor", "userService"})
 	public AccessTokenServiceInternalImpl(String issuer, String[] validIssuers, int accessTokenExpiration,
-										  String signPassword, String encryptPassword, int sessionTimeout,
+										  AccessTokenPasswordProvider passwordProvider, int sessionTimeout,
 										  int inactivityTimeout, int sessionMaxExtensions, SecurityDAO securityDao,
 										  InstanceService instanceService, AuditService auditService,
 										  StudioConfiguration studioConfiguration, SitesService siteService,
@@ -189,8 +185,7 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 		this.issuer = issuer;
 		this.validIssuers = validIssuers;
 		this.accessTokenExpiration = accessTokenExpiration;
-		this.signPassword = signPassword;
-		this.encryptPassword = encryptPassword;
+		this.passwordProvider = passwordProvider;
 		this.sessionTimeout = sessionTimeout;
 		this.inactivityTimeout = inactivityTimeout;
 		this.sessionMaxExtensions = sessionMaxExtensions;
@@ -205,6 +200,20 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 		this.userService = userService;
 	}
 
+	public AccessTokenServiceInternalImpl(String issuer, String[] validIssuers, int accessTokenExpiration,
+										  String signPassword, String encryptPassword, int sessionTimeout,
+										  int inactivityTimeout, int sessionMaxExtensions, SecurityDAO securityDao,
+										  InstanceService instanceService, AuditService auditService,
+										  StudioConfiguration studioConfiguration, SitesService siteService,
+										  RetryingDatabaseOperationFacade retryingDatabaseOperationFacade,
+										  SystemStatusProvider systemStatusProvider, TextEncryptor previewTokenEncryptor,
+										  UserService userService) {
+		this(issuer, validIssuers, accessTokenExpiration,
+			new ConfiguredAccessTokenPasswordProvider(signPassword, encryptPassword), sessionTimeout,
+			inactivityTimeout, sessionMaxExtensions, securityDao, instanceService, auditService, studioConfiguration,
+			siteService, retryingDatabaseOperationFacade, systemStatusProvider, previewTokenEncryptor, userService);
+	}
+
 	public void setAudience(String audience) {
 		this.audience = audience;
 	}
@@ -212,6 +221,8 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 	@Override
 	public void afterPropertiesSet() {
 		userActivity = CacheBuilder.from(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).build();
+		String signPassword = passwordProvider.getSignPassword();
+		String encryptPassword = passwordProvider.getEncryptPassword();
 		jwtSignKey = new HmacKey(signPassword.getBytes(UTF_8));
 		jwtEncryptKey = new PbkdfKey(encryptPassword);
 	}
@@ -424,10 +435,6 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 		var accessToken = new AccessToken();
 		accessToken.setToken(token);
 		accessToken.setExpiresAt(expireAt);
-		// Seconds remaining are counted on this clock so the UI can count down without comparing these instants to
-		// the client clock (WCAG 2.1 SC 2.2.1). Truncating to whole seconds opens the warning at most a second early.
-		var responseTime = now();
-		accessToken.setExpiresIn(secondsRemaining(expireAt, responseTime));
 		var userId = getUserId(auth);
 		// Warning values. A limit of 20 hours or more is omitted here and from canExtendSession, so the button matches
 		// the warning. Extending uses the configured deadline instead.
@@ -437,8 +444,13 @@ public class AccessTokenServiceInternalImpl implements AccessTokenService, Initi
 			accessToken.setSessionExpiresAt(sessionLimit == null || (inactivityLimit != null &&
 				inactivityLimit.isBefore(sessionLimit)) ? inactivityLimit : sessionLimit);
 		}
-		accessToken.setSessionExpiresIn(secondsRemaining(accessToken.getSessionExpiresAt(), responseTime));
 		accessToken.setCanExtendSession(canExtendSession(userId, sessionLimit, inactivityLimit));
+		// Seconds remaining are counted on this clock so the UI can count down without comparing these instants to
+		// the client clock (WCAG 2.1 SC 2.2.1). The instant is taken after the deadline lookups, so the time they took
+		// is not left in the countdowns. Truncating to whole seconds opens the warning at most a second early.
+		var responseTime = now();
+		accessToken.setExpiresIn(secondsRemaining(expireAt, responseTime));
+		accessToken.setSessionExpiresIn(secondsRemaining(accessToken.getSessionExpiresAt(), responseTime));
 
 		return accessToken;
 	}

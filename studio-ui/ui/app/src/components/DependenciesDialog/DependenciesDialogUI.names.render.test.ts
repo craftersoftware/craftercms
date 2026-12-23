@@ -101,7 +101,7 @@ describe('dependencies type filter options', () => {
 	it('names the listbox and keeps each option radio presentational, with aria-selected on the option', async () => {
 		const host = await render();
 		const combobox = [...host.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
-			(node) => accessibleName(node) === 'Reference type'
+			(node) => accessibleName(node) === 'Reference Type'
 		);
 		assert.ok(combobox, 'the reference type combobox is missing');
 		await act(async () => {
@@ -109,7 +109,7 @@ describe('dependencies type filter options', () => {
 		});
 		const listbox = document.querySelector<HTMLElement>('[role="listbox"]');
 		assert.ok(listbox, 'the reference type listbox did not open');
-		assert.equal(accessibleName(listbox), 'Reference type');
+		assert.equal(accessibleName(listbox), 'Reference Type');
 		const radios = [...listbox.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
 		assert.equal(radios.length, 4, 'each type option still paints a radio');
 		for (const radio of radios) {

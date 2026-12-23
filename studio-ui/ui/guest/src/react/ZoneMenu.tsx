@@ -67,7 +67,7 @@ import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import { unlockItem } from '@craftercms/studio-ui/state/actions/content';
 import { showItemMegaMenu } from '@craftercms/studio-ui/state/actions/dialogs';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, MessageValue, useIntl } from 'react-intl';
 import { announceGuestStatus } from '../utils/guestAnnounce';
 import {
 	clearZoneOpenedFromKeyboard,
@@ -109,11 +109,24 @@ const zoneActionLabels = defineMessages({
 	cancelName: { id: 'zoneMenu.cancelName', defaultMessage: 'Cancel' }
 });
 
-const zoneMenuMessages = defineMessages({
-	actionForZone: { id: 'zoneMenu.actionForZone', defaultMessage: '{action}, {zone}' },
-	moved: { id: 'ice.moved', defaultMessage: 'Moved {label}.' },
-	untitledZone: { id: 'ice.untitledZone', defaultMessage: 'Content zone' }
-});
+const zoneMenuMessages = {
+	...defineMessages({
+		untitledZone: { id: 'ice.untitledZone', defaultMessage: 'Content zone' }
+	}),
+	...defineMessages<{
+		actionForZone: { action: MessageValue; zone: MessageValue };
+		moved: { label: MessageValue };
+	}>({
+		actionForZone: {
+			id: 'zoneMenu.actionForZone',
+			defaultMessage: '{action}, {zone}'
+		},
+		moved: {
+			id: 'ice.moved',
+			defaultMessage: 'Moved {label}.'
+		}
+	})
+};
 
 type ZoneAction = keyof typeof zoneActionLabels;
 
@@ -276,7 +289,7 @@ export function ZoneMenu(props: ZoneMenuProps) {
 			const { maxCount, minCount } = containerCountLimits(containerField);
 			const trashableValidation = minCount == null || minCount < numOfItemsInContainerCollection;
 			const duplicateValidation =
-				permissions.includes('content_create') && (maxCount == null || maxCount > numOfItemsInContainerCollection);
+				permissions.includes('content_write') && (maxCount == null || maxCount > numOfItemsInContainerCollection);
 
 			// The trash/duplicate are not applicable outside of item selector or repeat group type fields:
 			if (

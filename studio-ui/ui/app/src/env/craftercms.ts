@@ -28,6 +28,7 @@ import { CrafterCMSStore, getStore, getStoreSync } from '../state/store';
 import { registerPlugin } from '../services/plugin';
 import { PluginDescriptor } from '../models/PluginDescriptor';
 import { components, icons, services, utils } from './studioUI';
+import { modules, PluginModuleRegistry } from './modules';
 import { Observable } from 'rxjs';
 import { formsEngineControlsHost, formsEngineDataSourcesHost } from '../components/FormsEngine/dataSources/host';
 import { formsEngineFormControllersHost } from '../components/FormsEngine/formControllers/host';
@@ -41,12 +42,6 @@ import { formsEngineFormControllersHost } from '../components/FormsEngine/formCo
 //  ).subscribe((targetingModel) => {
 //    // Do something with `targetingModel`
 //  });
-
-declare global {
-	interface Window {
-		craftercms: CrafterCMSGlobal;
-	}
-}
 
 export interface CrafterCMSGlobal {
 	libs: {
@@ -72,6 +67,11 @@ export interface CrafterCMSGlobal {
 		'@emotion/css/create-instance': typeof createEmotion;
 		'@reduxjs/toolkit': { createAction: typeof createAction };
 	};
+	/**
+	 * What `@craftercms/vite-plugin-studio` reads Studio's shared libraries and contract modules from (spec W4, #9655; see
+	 * env/modules.ts). Unlike `libs` and the namespaces below, it is the supported way to reach them.
+	 */
+	modules: PluginModuleRegistry;
 	components: typeof components;
 	icons: typeof icons;
 	utils: typeof utils;
@@ -119,7 +119,7 @@ export const libs: CrafterCMSGlobal['libs'] = {
 // UMD builds wouldn't give the chance to track the file builder the plugin loads from
 // unless the plugin descriptor provided the site, type, name & file args.
 // An option would be including a query argument on the URL of the plugin with the expected ID e.g.
-// `.../plugin/file?site=mySite&type=myType&name=myName&fileName=myFile&expectedPluginId=org.craftercms.samplePlugin`
+// `/studio/1/plugin/mySite/file/_/myType/myName/myFile?expectedPluginId=org.craftercms.samplePlugin`
 // Upon receiving a call to `craftercms.define` and invoking the factory to get the plugin descriptor, get the id and
 // try to find a script which matches `expectedPluginId=${pluginDescriptor.id}`. This might mean having to drop the
 // use of dynamic import and use regular scripts as dynamic imports don't add a script to the DOM we could go find.
@@ -154,6 +154,7 @@ define.amd = true;
 
 export const craftercms: CrafterCMSGlobal = {
 	libs,
+	modules,
 	define,
 	getStore: getStoreSync,
 	components,

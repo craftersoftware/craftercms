@@ -18,8 +18,7 @@ import { DialogHeaderStateAction } from '../DialogHeader';
 import StandardAction from '../../models/StandardAction';
 import ApiResponse from '../../models/ApiResponse';
 import { ItemHistoryEntry, VersionsStateProps } from '../../models/Version';
-import { EntityState } from '../../models/EntityState';
-import ContentType, { ContentTypeField } from '../../models/ContentType';
+import { ContentTypeField } from '../../models/ContentType';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { EnhancedDialogState } from '../../hooks/useEnhancedDialogState';
 import { DialogHeaderActionProps } from '../DialogHeaderAction';
@@ -62,7 +61,6 @@ export interface CompareVersionsDialogProps extends CompareVersionsDialogBasePro
 		b: SelectionContentVersion;
 	};
 	fields?: LookupTable<ContentTypeField>;
-	contentTypesBranch?: EntityState<ContentType>;
 	leftActions?: DialogHeaderActionProps[];
 	rightActions?: DialogHeaderActionProps[];
 	TransitionComponent?: React.ElementType;
@@ -81,13 +79,7 @@ export interface CompareVersionsDialogContainerProps
 		CompareVersionsDialogBaseProps,
 		Pick<
 			CompareVersionsDialogProps,
-			| 'contentTypesBranch'
-			| 'versionsBranch'
-			| 'selectedA'
-			| 'selectedB'
-			| 'disableItemSwitching'
-			| 'selectionContent'
-			| 'fields'
+			'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
 		> {
 	compareXml: boolean;
 }

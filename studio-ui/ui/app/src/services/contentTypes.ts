@@ -31,7 +31,9 @@ import {
 } from '../models/ContentType';
 import { LookupTable } from '../models/LookupTable';
 import { camelize, capitalize, ensureSingleSlash, isBlank, toColor } from '../utils/string';
-import { defer, Observable, of, Subscription, throwError } from 'rxjs';
+// `from` (not rxjs/internal/observable/innerFrom's `fromPromise`): Studio serves rxjs and only some subpaths to plugins,
+// so a plugin bundling this module would fail to load the internal one (#9655). `from(promise)` is that same function.
+import { defer, from, Observable, of, Subscription, throwError } from 'rxjs';
 import { CONTENT_TYPE_JSON, get, getBinary, getGlobalHeaders, post } from '../utils/ajax';
 import { catchError, finalize, map, switchMap } from 'rxjs/operators';
 import { createLookupTable, nou, toQueryString } from '../utils/object';
@@ -49,25 +51,27 @@ import { fetchConfigurationDOM, writeConfiguration } from './configuration';
 import { beautify, deserialize, entityEncodingTagValueProcessor, serialize } from '../utils/xml';
 import { Api2ResponseFormat } from '../models/ApiResponse';
 import { asArray, immutableEmptyArray } from '../utils/array';
-import { fromPromise } from 'rxjs/internal/observable/innerFrom';
 import AllowedContentTypesData from '../models/AllowedContentTypesData';
 import {
 	createFormDefinitionPathFromTypeId,
 	normalizeThumbnailFileName,
 	systemValidationsKeysMap,
-	systemValidationsNames
+	systemValidationsNames,
+	typeAgnosticValidationsNames
 } from '../utils/contentType';
 import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
 import { ajax, AjaxError, AjaxResponse } from 'rxjs/ajax';
 import { DEFAULT_CONTENT_TYPE_PREVIEW_IMAGE_URL } from '../utils/constants';
 
-// FE2 TODO: Verify removal
-// const typeMap = {
-//   input: 'text',
-//   rte: 'html',
-//   checkbox: 'boolean',
-//   'image-picker': 'image'
-// };
+/**
+ * Remaps legacy form-definition control types to FE2 built-ins at parse time (#9293).
+ * `link-input`, `link-textarea` and `linked-dropdown` are intentionally not remapped: they never worked in 4.x and
+ * were dropped (decision on #9293), so stored fields of those types render as UnknownControl.
+ */
+const legacyTypeRemap: Record<string, string> = {
+	disabled: 'checkbox',
+	'internal-name': 'input'
+};
 
 function bestGuessParse(value: unknown): unknown {
 	if (nou(value)) {
@@ -330,7 +334,7 @@ function applyCountLimits(
 	legacyField: LegacyFormDefinitionField,
 	contentTypeId?: string
 ): void {
-	const storage = getCountLimitStorage(legacyField.type);
+	const storage = getCountLimitStorage(field.type);
 	if (!storage) return;
 	for (const name of storage.stripConstraints) {
 		delete field.validations[name as keyof typeof field.validations];
@@ -366,6 +370,7 @@ function parseLegacyFormDefinitionFields(
 		// FE2 TODO: Changed the camelizing of file-name and internal-name
 		// const fieldId = ['file-name', 'internal-name'].includes(legacyField.id) ? camelize(legacyField.id) : legacyField.id;
 		const fieldId = legacyField.id;
+		const type = legacyTypeRemap[legacyField.type] ?? legacyField.type;
 
 		sectionFieldIds?.push(fieldId);
 
@@ -375,8 +380,8 @@ function parseLegacyFormDefinitionFields(
 			name: legacyField.title,
 			description: legacyField.description,
 			helpText: legacyField.help,
-			type: legacyField.type, // FE2 TODO: Changed from `type: typeMap[legacyField.type] || legacyField.type,`
-			sortable: legacyField.type === 'node-selector' || legacyField.type === 'repeat',
+			type,
+			sortable: type === 'node-selector' || type === 'repeat',
 			validations: {},
 			properties: {},
 			defaultValue: legacyField.defaultValue,
@@ -444,7 +449,20 @@ function parseLegacyFormDefinitionFields(
 		});
 
 		const propertyProp = legacyField.properties?.property;
-		switch (legacyField.type) {
+
+		// craftersoftware/craftercms#9776: normalize by property name, not control type. The type switch below only covers
+		// some controls, so unlisted and plugin controls never received maxLength. Going through getFieldValidations (with
+		// only these properties, since it JSON.parses width/height and could throw on arbitrary plugin props) keeps the key
+		// from #9390 and the value parsing from #9403. Covered controls get the identical entry again from the switch (a
+		// harmless overwrite).
+		const typeAgnosticProps = asArray<LegacyFormDefinitionProperty>(propertyProp).filter((prop) =>
+			typeAgnosticValidationsNames.includes(prop.name)
+		);
+		if (typeAgnosticProps.length) {
+			field.validations = { ...field.validations, ...getFieldValidations(typeAgnosticProps) };
+		}
+
+		switch (type) {
 			case 'repeat': {
 				// Nested fields only. Count limits come from countLimitStorage below.
 				field.fields = {};
@@ -827,9 +845,7 @@ function associateTemplateNow(site: string, contentTypeId: string, displayTempla
 	return fetchConfigurationDOM(site, path, 'studio').pipe(
 		switchMap((doc) => {
 			setDisplayTemplateOnFormDefinition(doc, displayTemplate);
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }
@@ -885,9 +901,7 @@ function setJsControllerEnabledNow(site: string, contentTypeId: string, enabled:
 				form.insertBefore(controller, form.firstChild);
 			}
 			controller.textContent = enabled ? 'true' : 'false';
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }
@@ -904,9 +918,7 @@ function dissociateTemplateNow(site: string, contentTypeId: string): Observable<
 			if (!clearDisplayTemplateOnFormDefinition(doc)) {
 				return of(false);
 			}
-			return fromPromise(beautify(serialize(doc))).pipe(
-				switchMap((xml) => writeConfiguration(site, path, module, xml))
-			);
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeConfiguration(site, path, module, xml)));
 		})
 	);
 }

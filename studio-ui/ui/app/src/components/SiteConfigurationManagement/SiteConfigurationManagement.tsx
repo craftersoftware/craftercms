@@ -64,7 +64,7 @@ import { useActiveSiteId } from '../../hooks/useActiveSiteId';
 import { useMount } from '../../hooks/useMount';
 import { ConfirmDialogProps } from '../ConfirmDialog';
 import { onSubmittingAndOrPendingChangeProps } from '../../hooks/useEnhancedDialogState';
-import { findPendingEncryption } from './utils';
+import { findPendingEncryption, getConfigFileTargetKey } from './utils';
 import { getConfigFileHeadings, selectConfigFilePromptComponent } from './headings';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import { MAX_CONFIG_SIZE, UNDEFINED } from '../../utils/constants';
@@ -80,6 +80,17 @@ import { SiteToolsContext } from '../SiteTools/siteToolsContext';
 import { nanoid } from 'nanoid';
 import { popDialog } from '../../state/actions/dialogStack';
 import { pushConfirmDialog, pushErrorDialog } from '../../utils/system';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Switch from '@mui/material/Switch';
+import Paper from '@mui/material/Paper';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import useSitesBranch from '../../hooks/useSitesBranch';
+import Checkbox from '@mui/material/Checkbox';
+import CircularProgress from '@mui/material/CircularProgress';
+import Link from '@mui/material/Link';
+import { enableStaging } from '../../services/sites';
+import { fetchSites } from '../../state/actions/sites';
+import { extractErrorPayload } from '../../utils/ajax';
 
 const SKELETON_ROW_COUNT = 15;
 
@@ -88,20 +99,52 @@ interface SiteConfigurationManagementProps {
 	showAppsButton?: boolean;
 	isSubmitting?: boolean;
 	onSubmittingAndOrPendingChange?(value: onSubmittingAndOrPendingChangeProps): void;
+	/** Config file id to select on load (e.g. `studio/site-config.xml`). */
+	selectedConfigFileId?: string;
+}
+
+// Ace reserves the scrollbar space only while its vertical scrollbar is visible.
+function trackScrollbarWidth(editor: AceAjax.Editor, onChange: (width: number) => void) {
+	// `scrollBarV` is public in Ace but missing from the typings.
+	const renderer = editor.renderer as unknown as {
+		scrollBarV: { isVisible: boolean; getWidth(): number };
+		on(eventName: string, callback: () => void): void;
+	};
+	const update = () => onChange(renderer.scrollBarV.isVisible ? renderer.scrollBarV.getWidth() : 0);
+	renderer.on('scrollbarVisibilityChanged', update);
+	renderer.on('resize', update);
+	update();
 }
 
 export function SiteConfigurationManagement(props: SiteConfigurationManagementProps) {
-	const { embedded, showAppsButton, onSubmittingAndOrPendingChange, isSubmitting } = props;
+	const { embedded, showAppsButton, onSubmittingAndOrPendingChange, isSubmitting, selectedConfigFileId } = props;
 	const site = useActiveSiteId();
+	const { byId: sitesById } = useSitesBranch();
+	const stagingEnabled = Boolean(sitesById?.[site]?.stagingEnabled);
 	const { username } = useActiveUser();
+	const [enableStagingConfirm, setEnableStagingConfirm] = useState({
+		open: false,
+		checked: false,
+		submitting: false
+	});
+	const [stagingInfoDialogOpen, setStagingInfoDialogOpen] = useState(false);
 	const sessionStorageKey = `craftercms.${username}.projectToolsConfigurationData.${site}`;
 	const baseUrl = useSelection<string>((state) => state.env.authoringBase);
 	const { formatMessage } = useIntl();
 	const [environment, setEnvironment] = useState<string>();
 	const [files, setFiles] = useState<SiteConfigurationFileWithId[]>();
-	const [selectedConfigFile, setSelectedConfigFile] = useState<SiteConfigurationFileWithId>(
-		() => JSON.parse(sessionStorage.getItem(sessionStorageKey))?.selectedConfigFile ?? null
-	);
+	const [selectedConfigFile, setSelectedConfigFile] = useState<SiteConfigurationFileWithId>(() => {
+		const sessionFile = JSON.parse(sessionStorage.getItem(sessionStorageKey))?.selectedConfigFile ?? null;
+		if (!sessionFile) {
+			return null;
+		}
+		// Use the session file when opening the tool normally, or when it is the same file as selectedConfigFileId.
+		// If selectedConfigFileId points at a different file, skip restore here so sessionStorage stays available later.
+		if (!selectedConfigFileId || sessionFile.id === selectedConfigFileId) {
+			return sessionFile;
+		}
+		return null;
+	});
 	const [changesRecoveredOnMount] = useState<boolean>(() => selectedConfigFile !== null);
 	const ignoreEnv = selectedConfigFile?.path === 'site-policy-config.xml';
 	const [selectedConfigFileXml, setSelectedConfigFileXml] = useState(null);
@@ -118,12 +161,32 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	const [disabledSaveButton, setDisabledSaveButton] = useState(true);
 	const [confirmDialogProps, setConfirmDialogProps] = useState<ConfirmDialogProps>(null);
 	const [keyword, setKeyword] = useState('');
+	// Key of the site, file and environment whose XML is in the editor. Null until that XML loads.
+	const [loadedTargetKey, setLoadedTargetKey] = useState<string>(null);
+	const currentTargetKey =
+		selectedConfigFile && environment
+			? getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment)
+			: null;
+	const editorMatchesSelection = loadedTargetKey !== null && loadedTargetKey === currentTargetKey;
+	// Counts the times the editor content was reset to load a site, file or environment. A save completion belongs to
+	// the session that started it, even when the same target is selected again by the time it completes.
+	const editorSessionRef = useRef(0);
+	// Content the server holds when it differs from `selectedConfigFileXml`, the editor's value. That happens when the
+	// author kept typing while a write was pending: the editor keeps its text, so its bound value stays the pre-save one.
+	const savedXmlRef = useRef<string>(null);
+	// The editing session of the write that is in flight, or null. Saves of that session are serialized, including the Ace
+	// keyboard shortcut, which does not look at the button, so the responses of two writes cannot arrive out of order and
+	// replace a newer baseline with an older one. Another file or a reload is a new session and can save meanwhile.
+	const writeInFlightRef = useRef<number>(null);
+	// Counts completed writes, so a baseline fetched in the background is not applied over one a write just set.
+	const writesCompletedRef = useRef(0);
 	const dispatch = useDispatch();
 	const setTool = useContext(SiteToolsContext)?.setTool;
 	const refs = useUpdateRefs({
 		disabledSaveButton,
 		selectedConfigFile,
-		setTool
+		setTool,
+		currentTargetKey
 	});
 	const functionRefs = useUpdateRefs({
 		onSubmittingAndOrPendingChange
@@ -132,6 +195,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		container: null
 	});
 	const [contentSize, setContentSize] = useState(0);
+	// Width of the Ace editor's vertical scrollbar (0 when hidden or when the OS uses overlay scrollbars).
+	const [editorScrollbarWidth, setEditorScrollbarWidth] = useState(0);
+	const [sampleEditorScrollbarWidth, setSampleEditorScrollbarWidth] = useState(0);
 
 	useMount(() => {
 		if (changesRecoveredOnMount) {
@@ -208,27 +274,77 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		if (site && environment !== UNDEFINED) {
 			fetchSiteConfigurationFiles(site, environment).subscribe({
 				next(files) {
-					setFiles(files.map((file) => ({ ...file, id: `${file.module}/${file.path}` })));
+					const configFiles = files.map((file) => ({ ...file, id: `${file.module}/${file.path}` }));
+					setFiles(configFiles);
+					if (selectedConfigFileId) {
+						setSelectedConfigFile(
+							(current) => current ?? configFiles.find((f) => f.id === selectedConfigFileId) ?? null
+						);
+					}
 				},
 				error({ response }) {
 					dispatch(pushErrorDialog({ props: { error: response.response } }));
 				}
 			});
 		}
-	}, [environment, site, dispatch]);
+	}, [environment, site, dispatch, selectedConfigFileId]);
 
 	useEffect(() => {
 		if (selectedConfigFile && environment) {
+			const targetKey = getConfigFileTargetKey(site, selectedConfigFile.id, ignoreEnv ? null : environment);
+			// Drop the previous XML so it cannot be saved to another site, file or environment while this one loads.
+			editorSessionRef.current += 1;
+			savedXmlRef.current = null;
+			setLoadedTargetKey(null);
+			setSelectedConfigFileXml(null);
+			setContentSize(0);
+			setDisabledSaveButton(true);
+			functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: false });
 			setConfigError(null);
 			const sessionData = JSON.parse(sessionStorage.getItem(sessionStorageKey));
-			if (sessionData?.content) {
+			const sessionMatchesSelection = sessionData?.selectedConfigFile?.id === selectedConfigFile.id;
+			if (sessionMatchesSelection && sessionData?.content) {
 				setSelectedConfigFileXml(sessionData.content);
 				setContentSize(sessionData.content.length);
 				setDisabledSaveButton(false);
+				setLoadedTargetKey(targetKey);
 				sessionStorage.removeItem(sessionStorageKey);
 				setLoadingXml(false);
+				// The restored text is unsaved, so the baseline for pending changes is what the server holds, not that text.
+				// Otherwise editing and going back to the restored text would report no changes, and closing the tool would
+				// skip the recovery copy. When the server XML cannot be read, the restored text stays the baseline.
+				const session = editorSessionRef.current;
+				const writesCompleted = writesCompletedRef.current;
+				const applyServerBaseline = (xml: string) => {
+					if (editorSessionRef.current === session && writesCompletedRef.current === writesCompleted) {
+						savedXmlRef.current = xml;
+						// The author may have edited before the server text arrived, so the pending state was computed against
+						// the restored text. Compute it again against the baseline that applies now.
+						const current = editorRef.current?.getValue?.();
+						if (typeof current === 'string') {
+							const pending = current !== xml;
+							setDisabledSaveButton(!pending);
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: pending });
+						}
+					}
+				};
+				const baselineSubscription = fetchConfigurationXML(
+					site,
+					selectedConfigFile.path,
+					selectedConfigFile.module,
+					ignoreEnv ? null : environment
+				).subscribe({
+					next: (xml) => applyServerBaseline(xml ?? ''),
+					error: ({ response }) => {
+						if (response?.response?.code === 7000) {
+							applyServerBaseline('');
+						}
+					}
+				});
+				return () => baselineSubscription.unsubscribe();
 			} else {
-				fetchConfigurationXML(
+				setLoadingXml(true);
+				const subscription = fetchConfigurationXML(
 					site,
 					selectedConfigFile.path,
 					selectedConfigFile.module,
@@ -237,20 +353,23 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					next(xml) {
 						setSelectedConfigFileXml(xml ?? '');
 						setContentSize(xml?.length ?? 0);
+						setLoadedTargetKey(targetKey);
 						setLoadingXml(false);
 					},
 					error({ response }) {
 						if (response.response.code === 7000) {
 							setSelectedConfigFileXml('');
+							setLoadedTargetKey(targetKey);
 						} else {
 							setConfigError(response.response);
 						}
 						setLoadingXml(false);
 					}
 				});
+				return () => subscription.unsubscribe();
 			}
 		}
-	}, [selectedConfigFile, environment, site, ignoreEnv, refs, sessionStorageKey]);
+	}, [selectedConfigFile, environment, site, ignoreEnv, refs, functionRefs, sessionStorageKey]);
 
 	// Item Revert Propagation
 	useEffect(() => {
@@ -443,7 +562,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 
 	const onEditorChanges = () => {
 		const currentEditorValue = editorRef.current.getValue();
-		if (selectedConfigFileXml !== currentEditorValue) {
+		if ((savedXmlRef.current ?? selectedConfigFileXml) !== currentEditorValue) {
 			setDisabledSaveButton(false);
 			functionRefs.current.onSubmittingAndOrPendingChange?.({ hasPendingChanges: true });
 		} else {
@@ -491,6 +610,12 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	};
 
 	const onSave = () => {
+		// The editor may still hold the XML of a previous site, file or environment while the current one loads.
+		if (!editorMatchesSelection || writeInFlightRef.current === editorSessionRef.current) {
+			return;
+		}
+		const savedTargetKey = loadedTargetKey;
+		const savedEditorSession = editorSessionRef.current;
 		const content = editorRef.current.getValue();
 		const doc = parseValidateDocument(content);
 		if (typeof doc === 'string') {
@@ -517,6 +642,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		} else {
 			if (unencryptedItems.length === 0) {
 				functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: true });
+				writeInFlightRef.current = savedEditorSession;
 				writeConfiguration(
 					site,
 					selectedConfigFile.path,
@@ -525,19 +651,45 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 					ignoreEnv ? null : environment
 				).subscribe({
 					next: () => {
-						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
+						if (writeInFlightRef.current === savedEditorSession) writeInFlightRef.current = null;
+						writesCompletedRef.current += 1;
 						dispatch(
 							showSystemNotification({
 								message: formatMessage(translations.configSaved)
 							})
 						);
-
-						setDisabledSaveButton(true);
-						setSelectedConfigFileXml(content);
+						// The completion applies only to the editing session that started the write. A different file may have been
+						// selected, or loaded again, while the write was in progress. The editor may also have been edited since,
+						// and those edits stay in the editor and stay pending.
+						const sameSession =
+							editorSessionRef.current === savedEditorSession && refs.current.currentTargetKey === savedTargetKey;
+						if (sameSession && editorRef.current?.getValue?.() === content) {
+							savedXmlRef.current = null;
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: false });
+							setDisabledSaveButton(true);
+							setSelectedConfigFileXml(content);
+						} else {
+							// Edits made since stay in the editor and stay pending. Going back to the pre-save text is still a
+							// change from what the server holds. The baseline moves to the saved content, and the editor differs
+							// from it, so the editor is pending even if it matched the previous baseline.
+							if (sameSession) {
+								savedXmlRef.current = content;
+								setDisabledSaveButton(false);
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false, hasPendingChanges: true });
+							} else if (writeInFlightRef.current === null) {
+								// A write of a newer editing session may still be in flight, which keeps the tool submitting.
+								functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+							}
+						}
 					},
-					error: ({ response: { response } }) => {
-						functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
-						dispatch(pushErrorDialog({ props: { error: response } }));
+					error: (error) => {
+						// Reset before anything that can throw. A gateway error or a network failure has no parsed body.
+						if (writeInFlightRef.current === savedEditorSession) writeInFlightRef.current = null;
+						if (writeInFlightRef.current === null) {
+							functionRefs.current.onSubmittingAndOrPendingChange?.({ isSubmitting: false });
+						}
+						// Without a parsed body this is still an error with the status, so the dialog says that the save failed.
+						dispatch(pushErrorDialog({ props: { error: extractErrorPayload(error) } }));
 					}
 				});
 			} else {
@@ -574,6 +726,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		}
 	};
 
+	// The Ace save command is bound once per editor, so it calls the latest save handler through this ref.
+	const onSaveRef = useUpdateRefs(onSave);
+
 	const bold = {
 		bold: (msg) => (
 			<strong key={msg} className="bold">
@@ -593,15 +748,59 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 		id: 'siteConfigurationManagement.showConfigurationFiles',
 		defaultMessage: 'Show configuration files'
 	});
+	const isProjectConfigurationXml =
+		selectedConfigFile?.module === 'studio' && selectedConfigFile?.path === 'site-config.xml';
+
+	const onEnableStagingSwitch = (_: React.ChangeEvent<HTMLInputElement>, checked: boolean) => {
+		if (checked) {
+			setEnableStagingConfirm({ open: true, checked: false, submitting: false });
+		}
+	};
+
+	// Shared by the cancel button, Escape and backdrop click. Dismissal is ignored while enabling staging.
+	const onDismissEnableStagingConfirm = () => {
+		if (!enableStagingConfirm.submitting) {
+			setEnableStagingConfirm({ open: false, checked: false, submitting: false });
+		}
+	};
+
+	const onConfirmEnableStaging = () => {
+		setEnableStagingConfirm((state) => ({ ...state, submitting: true }));
+		dispatch(
+			showSystemNotification({
+				message: formatMessage({ defaultMessage: 'Enabling staging… this can take several minutes' })
+			})
+		);
+		enableStaging(site).subscribe({
+			next() {
+				dispatch(
+					batchActions([
+						showSystemNotification({
+							message: formatMessage({ defaultMessage: 'Staging enabled' })
+						}),
+						fetchSites()
+					])
+				);
+				setEnableStagingConfirm({ open: false, checked: false, submitting: false });
+			},
+			error(error) {
+				setEnableStagingConfirm((state) => ({ ...state, submitting: false }));
+				dispatch(pushErrorDialog({ props: { error: extractErrorPayload(error) } }));
+			}
+		});
+	};
 
 	const onAceInit = (editor: AceAjax.Editor) => {
 		editor.commands.addCommand({
 			name: 'saveToCrafter',
 			bindKey: { win: 'Ctrl-S', mac: 'Command-S' },
-			exec: () => onSave(),
+			exec: () => onSaveRef.current(),
 			readOnly: false
 		});
+		trackScrollbarWidth(editor, setEditorScrollbarWidth);
 	};
+
+	const onSampleAceInit = (editor: AceAjax.Editor) => trackScrollbarWidth(editor, setSampleEditorScrollbarWidth);
 
 	return (
 		<Box
@@ -620,13 +819,13 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				/>
 			)}
 			<ResizeableDrawer
-				belowToolbar
+				belowToolbar={!embedded}
 				open={openDrawer}
 				width={width}
 				sxs={{
 					drawerPaper: {
 						position: 'absolute',
-						...(embedded ? { top: 0 } : {})
+						...(embedded && { top: 0 })
 					}
 				}}
 				onWidthChange={setWidth}
@@ -795,8 +994,9 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 						<>
 							<GlobalAppToolbar
 								sxs={{
-									appBar: { paddingRight: '14.4px' },
-									toolbar: { '& > section': {} }
+									appBar: { pr: 0, overflow: 'visible' },
+									toolbar: { pr: '0px !important', overflow: 'visible', '& > section': { overflow: 'visible' } },
+									rightContent: { overflow: 'visible' }
 								}}
 								showHamburgerMenuButton={false}
 								showAppsButton={false}
@@ -814,35 +1014,88 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 								subtitle={getTranslation(selectedConfigFile.description, translations, formatMessage)}
 								rightContent={
 									<>
-										<ButtonGroup variant="outlined" sx={{ marginRight: '15px' }}>
-											<SecondaryButton disabled={encrypting} onClick={onEncryptClick} loading={encrypting}>
-												{formatMessage(translations.encryptMarked)}
+										<Box sx={{ display: 'flex', alignItems: 'center', position: 'relative', pr: 2 }}>
+											<ButtonGroup variant="outlined" sx={{ marginRight: '15px' }}>
+												<SecondaryButton disabled={encrypting} onClick={onEncryptClick} loading={encrypting}>
+													{formatMessage(translations.encryptMarked)}
+												</SecondaryButton>
+												<Button
+													size="small"
+													onClick={onEncryptHelpClick}
+													aria-label={formatMessage({
+														id: 'siteConfigurationManagement.encryptionHelp',
+														defaultMessage: 'Encryption help'
+													})}
+												>
+													<HelpOutlineRoundedIcon />
+												</Button>
+											</ButtonGroup>
+											<SecondaryButton onClick={onViewSampleClick}>
+												{showSampleEditor ? (
+													<FormattedMessage id="siteConfigurationManagement.hideSample" defaultMessage="Hide Sample" />
+												) : (
+													<FormattedMessage id="siteConfigurationManagement.viewSample" defaultMessage="View Sample" />
+												)}
 											</SecondaryButton>
-											<Button
-												size="small"
-												onClick={onEncryptHelpClick}
-												aria-label={formatMessage({
-													id: 'siteConfigurationManagement.encryptionHelp',
-													defaultMessage: 'Encryption help'
-												})}
+										</Box>
+										{isProjectConfigurationXml && (
+											<Paper
+												elevation={0}
+												sx={{
+													position: 'absolute',
+													top: '100%',
+													right: `${showSampleEditor ? sampleEditorScrollbarWidth : editorScrollbarWidth}px`,
+													zIndex: 2,
+													display: 'flex',
+													alignItems: 'center',
+													py: 1,
+													px: 2.5,
+													borderRadius: 0,
+													borderBottomLeftRadius: 4,
+													bgcolor: 'background.paper',
+													borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+													borderLeft: (theme) => `1px solid ${theme.palette.divider}`,
+													boxShadow: 'none'
+												}}
 											>
-												<HelpOutlineRoundedIcon />
-											</Button>
-										</ButtonGroup>
-										<SecondaryButton onClick={onViewSampleClick}>
-											{showSampleEditor ? (
-												<FormattedMessage id="siteConfigurationManagement.hideSample" defaultMessage="Hide Sample" />
-											) : (
-												<FormattedMessage id="siteConfigurationManagement.viewSample" defaultMessage="View Sample" />
-											)}
-										</SecondaryButton>
+												{stagingEnabled ? (
+													<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+														<Typography color="textSecondary">
+															<FormattedMessage defaultMessage="Staging is enabled" />
+														</Typography>
+														<Tooltip title={<FormattedMessage defaultMessage="Learn more about staging" />}>
+															<IconButton
+																size="small"
+																aria-label={formatMessage({ defaultMessage: 'Staging info' })}
+																onClick={() => setStagingInfoDialogOpen(true)}
+															>
+																<InfoOutlinedIcon fontSize="small" />
+															</IconButton>
+														</Tooltip>
+													</Box>
+												) : (
+													<FormControlLabel
+														sx={{
+															mr: 0,
+															gap: 1,
+															'& .MuiFormControlLabel-label': { color: 'text.secondary' }
+														}}
+														control={
+															<Switch size="small" sx={{ ml: 0.5 }} checked={false} onChange={onEnableStagingSwitch} />
+														}
+														label={<FormattedMessage defaultMessage="Enable Staging" />}
+													/>
+												)}
+											</Paper>
+										)}
 									</>
 								}
 							/>
 							<Box
 								sx={{
 									display: 'flex',
-									flexGrow: 1
+									flexGrow: 1,
+									position: 'relative'
 								}}
 							>
 								<AceEditor
@@ -904,6 +1157,7 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 												autoFocus={false}
 												readOnly={true}
 												value={selectedSampleConfigFileXml}
+												onInit={onSampleAceInit}
 											/>
 										) : (
 											<></>
@@ -919,7 +1173,13 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 									<FormattedMessage id="words.cancel" defaultMessage="Cancel" />
 								</SecondaryButton>
 								<PrimaryButton
-									disabled={disabledSaveButton || encrypting || isSubmitting || contentSize > MAX_CONFIG_SIZE}
+									disabled={
+										disabledSaveButton ||
+										!editorMatchesSelection ||
+										encrypting ||
+										isSubmitting ||
+										contentSize > MAX_CONFIG_SIZE
+									}
 									onClick={onSave}
 								>
 									<FormattedMessage id="words.save" defaultMessage="Save" />
@@ -959,6 +1219,104 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 				</Box>
 			)}
 			<ConfirmDialog open={false} {...confirmDialogProps} />
+			<ConfirmDialog
+				open={enableStagingConfirm.open}
+				disableBackdropClick={enableStagingConfirm.submitting}
+				disableEscapeKeyDown={enableStagingConfirm.submitting}
+				body={
+					enableStagingConfirm.submitting ? (
+						<Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+							<CircularProgress size={24} />
+							<Typography>
+								<FormattedMessage defaultMessage="Enabling staging… this can take several minutes" />
+							</Typography>
+						</Box>
+					) : (
+						<>
+							<Typography>
+								<FormattedMessage
+									defaultMessage="Enable staging for “{siteId}”. This cannot be undone."
+									values={{ siteId: site }}
+								/>
+							</Typography>
+							<Box component="ul" sx={{ mt: 2, pl: 1, textAlign: 'left', listStylePosition: 'inside' }}>
+								<Typography>
+									<li>
+										<FormattedMessage defaultMessage="If the project is already published, live content and assets are copied into staging first. On large projects this can take several minutes and use additional storage." />
+									</li>
+									<li>
+										<FormattedMessage defaultMessage="With serverless delivery, a staging target and cloud storage are also provisioned." />
+									</li>
+									<li>
+										<FormattedMessage defaultMessage="Removing staging later means recreating the project." />
+									</li>
+								</Typography>
+							</Box>
+							<Alert severity="warning" icon={false} sx={{ mt: 3 }}>
+								<FormControlLabel
+									sx={{ textAlign: 'left' }}
+									control={
+										<Checkbox
+											color="primary"
+											checked={enableStagingConfirm.checked}
+											onChange={() => setEnableStagingConfirm((state) => ({ ...state, checked: !state.checked }))}
+										/>
+									}
+									label={<FormattedMessage defaultMessage="I understand enabling staging is irreversible." />}
+								/>
+							</Alert>
+						</>
+					)
+				}
+				okButtonText={<FormattedMessage defaultMessage="Enable Staging" />}
+				disableOkButton={!enableStagingConfirm.checked || enableStagingConfirm.submitting}
+				disableCancelButton={enableStagingConfirm.submitting}
+				onOk={onConfirmEnableStaging}
+				onCancel={onDismissEnableStagingConfirm}
+				onClose={onDismissEnableStagingConfirm}
+			/>
+			<ConfirmDialog
+				open={stagingInfoDialogOpen}
+				body={
+					<Box sx={{ textAlign: 'left' }}>
+						<Typography>
+							<FormattedMessage defaultMessage="Staging cannot be turned off later — removing it means recreating the project." />
+						</Typography>
+						<Box component="ul" sx={{ m: 0, mt: 1.5, p: 0, pl: '1.25em' }}>
+							<Typography>
+								<li>
+									<FormattedMessage defaultMessage="Staging publishing becomes available." />
+								</li>
+								<li>
+									<FormattedMessage defaultMessage="If the project is already published, live content and assets are copied into staging first. On large projects this can take several minutes and use additional storage." />
+								</li>
+								<li>
+									<FormattedMessage defaultMessage="With serverless delivery, a staging target and cloud storage are also provisioned." />
+								</li>
+							</Typography>
+						</Box>
+						<Typography sx={{ mt: 2 }}>
+							<FormattedMessage
+								defaultMessage="For more details, see the <a>staging documentation</a>."
+								values={{
+									a: (msg) => (
+										<Link
+											href="https://craftercms.com/docs/current/by-role/common/staging.html"
+											underline="hover"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											{msg}
+										</Link>
+									)
+								}}
+							/>
+						</Typography>
+					</Box>
+				}
+				onOk={() => setStagingInfoDialogOpen(false)}
+				onClose={() => setStagingInfoDialogOpen(false)}
+			/>
 		</Box>
 	);
 }

@@ -39,14 +39,12 @@ import GlobalStyles from '../GlobalStyles';
 import ErrorState from '../ErrorState/ErrorState';
 import NotistackVariant, { NotistackDefaultVariant } from '../NotistackVariant';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
-const LegacyConcierge = lazy(() => import('../LegacyConcierge/LegacyConcierge'));
 const GlobalDialogManager = lazy(() => import('../GlobalDialogManager/GlobalDialogManager'));
 
 export function CrafterCMSNextBridge(
 	props: PropsWithChildren<{
 		mountGlobalDialogManager?: boolean;
 		mountSnackbarProvider?: boolean;
-		mountLegacyConcierge?: boolean;
 		mountCssBaseline?: boolean;
 		suspenseFallback?: ReactNode;
 		themeOptions?: ThemeOptions;
@@ -61,8 +59,7 @@ export function CrafterCMSNextBridge(
 		suspenseFallback = '',
 		mountCssBaseline = true,
 		mountGlobalDialogManager = true,
-		mountSnackbarProvider = true,
-		mountLegacyConcierge = false
+		mountSnackbarProvider = true
 	} = props;
 	const SnackbarOrFragment: ElementType = mountSnackbarProvider ? SnackbarProvider : Fragment;
 	const snackbarOrFragmentProps = mountSnackbarProvider
@@ -106,11 +103,6 @@ export function CrafterCMSNextBridge(
 							{mountGlobalDialogManager && (
 								<Suspense fallback="">
 									<GlobalDialogManager />
-								</Suspense>
-							)}
-							{mountLegacyConcierge && (
-								<Suspense fallback="">
-									<LegacyConcierge />
 								</Suspense>
 							)}
 						</StoreProvider>

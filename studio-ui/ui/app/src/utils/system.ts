@@ -77,9 +77,10 @@ export function withMonaco(onReady: (api: Monaco) => void): void {
 		monaco$ = new ReplaySubject(1);
 		const script = document.createElement('script');
 		// The version in this file name is the monaco-editor version built into the bundle by ui/npm-content. Bump these together:
-		// the monaco-editor devDependency in ui/app/package.json (types only), the monaco-editor dependency in
+		// the monaco-editor dependency in ui/app/package.json (the types, plus the json/editor workers setupGraphiQLWorkers.ts
+		// bundles; keep it inside @graphiql/react's monaco-editor range), the monaco-editor dependency in
 		// ui/npm-content/package.json (the code that gets served) and this file name.
-		script.src = '/studio/static-assets/libs/monaco/monaco.0.54.0.js';
+		script.src = '/studio/static-assets/libs/monaco/monaco.0.57.0.js';
 		script.onload = () => {
 			// @ts-ignore
 			monaco$.next(window.monaco);
@@ -128,14 +129,28 @@ export interface ShowContentFormProps {
 		/** Set on repository writes. From the close/minimize checkboxes. */
 		action?: ContentFormSaveAction;
 	}): any;
+	/**
+	 * Called once, when the form dialog leaves the dialog stack (closed by the user, by the form after a save, or by
+	 * anything else that pops it). Not called while the dialog is minimized. `showEditDialog`'s `onClose` maps here
+	 * (#9655, spec W13).
+	 */
+	onClosed?(): void;
 }
 
-export function showContentFormAction(props: ShowContentFormProps) {
+/**
+ * The action that opens the content form (`craftercms.components.FormsEngineDialog`) on the dialog stack. Dispatch it on
+ * Studio's store. Plugins that copied 4.x code dispatch `showEditDialog` instead, which the dialogs epic maps to this
+ * (#9655, spec W13); plugins that want the result use `openContentForm` from `utils/dialogs` (spec W5).
+ */
+export function showContentForm(props: ShowContentFormProps) {
 	return pushDialog({
 		component: createComponentId('FormsEngineDialog'),
 		allowFullScreen: true,
 		allowMinimize: true,
 		props: {
+			// EnhancedDialog calls onClosed when its content unmounts, which is when the stack pops the dialog. A minimized
+			// dialog stays mounted (keepMounted), so minimizing does not call it.
+			onClosed: props.onClosed,
 			formProps: {
 				...formsEnginePropsFromLaunch(props),
 				onSave(result) {

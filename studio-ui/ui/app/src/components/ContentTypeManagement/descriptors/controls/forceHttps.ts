@@ -34,7 +34,7 @@ export const forceHttpsDescriptor: DescriptorContentType = {
 			id: 'id',
 			type: 'variable',
 			name: defineMessage({ defaultMessage: 'Variable Name' }),
-			defaultValue: 'forceHttps',
+			defaultValue: 'force-https',
 			validations: {
 				required: { id: 'required', level: 'required', value: true }
 			},

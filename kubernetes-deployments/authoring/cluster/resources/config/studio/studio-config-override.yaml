@@ -75,11 +75,13 @@ studio.preview.repoUrl: ${env:CRAFTER_DATA_DIR}/repos/sites/{siteName}/sandbox
 # Crafter DB schema name
 studio.db.schema: ${env:MARIADB_SCHEMA}
 # Crafter DB connection string
-studio.db.url: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}
+# sslMode=disable disables TLS for the embedded server. An external TLS server must set sslMode
+# itself (e.g. verify-full or verify-ca, plus serverSslCert or trustStore).
+studio.db.url: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}&sslMode=disable
 # Crafter DB connection string for the script runner
-studio.db.scriptRunnerUrl: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}&allowMultiQueries=true
+studio.db.scriptRunnerUrl: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}/${env:MARIADB_SCHEMA}?user=${env:MARIADB_USER}&password=${env:MARIADB_PASSWD}&socketTimeout=${env:MARIADB_SOCKET_TIMEOUT}&allowMultiQueries=true&sslMode=disable
 # Connection string used to initialize database. This creates the `crafter` schema, the `crafter` user and/or upgrades the database
-studio.db.initializer.url: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}?user=${env:MARIADB_ROOT_USER}&password=${env:MARIADB_ROOT_PASSWD}
+studio.db.initializer.url: jdbc:mariadb://${env:MARIADB_HOST}:${env:MARIADB_PORT}?user=${env:MARIADB_ROOT_USER}&password=${env:MARIADB_ROOT_PASSWD}&sslMode=disable
 # Port number for the embedded database (note this must match what's in the connection URLs in this config file)
 studio.db.port: ${env:MARIADB_PORT}
 # Data folder for the embedded database
@@ -187,6 +189,7 @@ studio.security.encryption.key: ${env:CRAFTER_ENCRYPTION_KEY}
 # The salt used for encryption of configuration properties
 studio.security.encryption.salt: ${env:CRAFTER_ENCRYPTION_SALT}
 # The key used for encryption of preview tokens
+# Must be shared across all authoring cluster pods (injected via Kubernetes Secret)
 studio.security.preview.token.key: ${env:CRAFTER_PREVIEW_TOKEN_KEY}
 # The salt used for encryption of preview tokens
 studio.security.preview.token.salt: ${env:CRAFTER_PREVIEW_TOKEN_SALT}
@@ -455,7 +458,7 @@ studio.security.token.validIssuers: ${env:STUDIO_TOKEN_VALID_ISSUERS}
 studio.security.token.audience: ${env:STUDIO_TOKEN_AUDIENCE}
 # Time in minutes for the expiration of the access tokens
 studio.security.token.timeout: ${env:STUDIO_TOKEN_TIMEOUT}
-# Password for signing the access tokens (needs to be equal or greater than 512 bits in length)
+# Password for signing the access tokens (needs to be equal or greater than 512 bits in length; share across cluster pods via Kubernetes Secret)
 studio.security.token.password.sign: ${env:STUDIO_TOKEN_SIGN_PASSWORD}
 # Password for encrypting the access tokens
 studio.security.token.password.encrypt: ${env:STUDIO_TOKEN_ENCRYPT_PASSWORD}

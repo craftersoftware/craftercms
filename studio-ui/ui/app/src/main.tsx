@@ -14,8 +14,5 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-if (import.meta.env.MODE === 'production' || import.meta.env.VITE_MAIN === undefined) {
-	import('./main.prod');
-} else {
-	import(/* @vite-ignore */ import.meta.env.VITE_MAIN);
-}
+// `studio-main` is an alias defined in vite.config.mts: src/main.prod.tsx, or VITE_MAIN in the dev server when set.
+import 'studio-main';

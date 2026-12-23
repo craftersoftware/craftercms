@@ -29,7 +29,7 @@ export CRAFTER_BIN_DIR=$( cd "$UPGRADE_HOME/.." && pwd )
 export CRAFTER_HOME=$( cd "$CRAFTER_BIN_DIR/.." && pwd )
 export ENVIRONMENT_NAME="@ENV@"
 
-. "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+. "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 # Execute Groovy scripts
 "$CRAFTER_BIN_DIR/groovy/bin/groovy" -cp "$CRAFTER_BIN_DIR" -Dgrape.root="$CRAFTER_BIN_DIR" "$UPGRADE_HOME/upgrade-target.groovy" "$@"

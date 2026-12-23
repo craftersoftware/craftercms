@@ -17,7 +17,6 @@
 
 <page>
 	<content-type>/page/item-explorer</content-type>
-	<placeInNav>true</placeInNav>
 	<display-template>/templates/web/item-explorer.ftl</display-template>
 	<merge-strategy>inherit-levels</merge-strategy>
 	<placeInNav>false</placeInNav>

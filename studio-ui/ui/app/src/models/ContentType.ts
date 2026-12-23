@@ -79,7 +79,6 @@ export interface ContentTypeField {
 			| 'size'
 			| 'maxlength'
 			| 'readonly'
-			| 'allowEditWithoutWarning'
 			| 'tokenized'
 			| 'escapeContent'
 			| 'minSize'
@@ -136,6 +135,8 @@ export interface ContentTypeField {
 	fields?: LookupTable<ContentTypeField>;
 	values?: { label: string; value: string }[];
 	helpText?: string;
+	/** Companion XML property ids declared by the control (e.g. `date_dt_tz`, `backUpInput_s_bk`). */
+	additionalFields?: string[];
 	/**
 	 * Constraints as parsed (name, value, type, label). Save writes them in their original order,
 	 * updating the ones Type Builder edits in place. Item-count constraints stay with countLimits.
@@ -162,7 +163,11 @@ export interface FormDefinitionPlugin {
 	type: string;
 	name: string;
 	filename: string;
-	pluginId: string;
+	/**
+	 * Optional: plugins installed without an id live in the site's plugin folder and are addressed with `_` in the
+	 * plugin file URL. Forms Engine v1 and the backend always accepted entries without it. See #9656.
+	 */
+	pluginId?: string;
 }
 
 export interface DataSource {

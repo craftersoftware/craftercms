@@ -1,0 +1,126 @@
+/*
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as published by
+ * the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Fails the build when a library pinned in the version catalogs resolves to a different version on a
+ * module's runtime classpath. Spring Boot's dependency management (io.spring.dependency-management) applies the
+ * spring-boot-dependencies BOM to every configuration, so it can silently replace a catalog pin with its own
+ * version, unless that version is overridden with ext['<property>.version'].
+ *
+ * Usage, in a module that applies the Spring Boot plugin:
+ *
+ *   ext.allowedVersionDifferences = ['group:name': 'reason this module accepts a version other than the catalog pin']
+ *   apply from: "${rootDir}/gradle/verify-pinned-versions.gradle"
+ *
+ * Which catalog entries are checked:
+ *   - Every library with a version: matched by group:name.
+ *   - Every library whose artifact ends in -bom: matched by group (including sub-groups), for the artifacts that
+ *     the catalog does not list itself.
+ *   - Optional ext.pinnedVersionGroups = ['group.prefix': libs.versions.<name>.get()]: the same group matching, for
+ *     families that have no BOM entry in the catalog (for example org.apache.tomcat).
+ *   An exact entry always wins over a group entry.
+ * Libraries without a version in the catalog (managed by a BOM) are not checked.
+ *
+ * Only versions replaced by a resolution rule (which is how the dependency management plugin applies Boot's BOM) are
+ * reported. A different version chosen by Gradle's normal conflict resolution, or a catalog entry that the module
+ * never requests, is not Spring Boot overriding a pin and is ignored.
+ */
+
+def exactPins = [:] as TreeMap<String, String>
+def groupPins = [:] as TreeMap<String, String>
+extensions.getByType(VersionCatalogsExtension).each { catalog ->
+	catalog.libraryAliases.each { alias ->
+		def dependency = catalog.findLibrary(alias).get().get()
+		def constraint = dependency.versionConstraint
+		def pinned = constraint.strictVersion ?: constraint.requiredVersion
+		if (!pinned) {
+			return
+		}
+		def group = dependency.module.group
+		def name = dependency.module.name
+		exactPins["${group}:${name}".toString()] = pinned
+		if (name.endsWith('-bom')) {
+			groupPins[group] = pinned
+		}
+	}
+}
+
+def modulePath = project.path
+def moduleName = project.name
+groupPins.putAll((project.findProperty('pinnedVersionGroups') ?: [:]) as Map<String, String>)
+def allowed = (project.findProperty('allowedVersionDifferences') ?: [:]) as Map<String, String>
+def resolvedRoot = configurations.named('runtimeClasspath').flatMap { it.incoming.resolutionResult.rootComponent }
+
+def verifyPinnedVersions = tasks.register('verifyPinnedVersions') {
+	group = 'verification'
+	description = 'Fails if a library pinned in the version catalogs resolves to a different version.'
+	inputs.property('pins', exactPins.toString() + groupPins.toString())
+	inputs.property('allowed', allowed.toString())
+	doLast {
+		def pins = exactPins
+		def boms = groupPins
+		def seen = [] as Set
+		def queue = [resolvedRoot.get()]
+		def offenders = new TreeMap<String, String>()
+		def used = [] as Set
+		while (queue) {
+			def component = queue.pop()
+			if (!seen.add(component.id)) {
+				continue
+			}
+			def module = component.moduleVersion
+			if (component.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && module) {
+				def key = "${module.group}:${module.name}".toString()
+				// The most specific group wins: the exact group, or else the longest dotted prefix of the module group
+				def pinned = pins[key] ?: boms.findAll { group, version ->
+					module.group == group || module.group.startsWith("${group}.")
+				}.max { it.key.length() }?.value
+				def byRule = component.selectionReason.descriptions.any {
+					it.cause == org.gradle.api.artifacts.result.ComponentSelectionCause.SELECTED_BY_RULE
+				}
+				if (pinned && byRule && module.version != pinned) {
+					if (allowed.containsKey(key)) {
+						used << key
+					} else {
+						offenders[key] = "resolves to ${module.version}, catalog pins ${pinned}".toString()
+					}
+				}
+			}
+			component.dependencies.each {
+				if (it instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult) {
+					queue << it.selected
+				}
+			}
+		}
+		(allowed.keySet() - used).each {
+			logger.warn("${modulePath}: allowedVersionDifferences entry '${it}' is not needed anymore, remove it")
+		}
+		if (offenders) {
+			throw new GradleException(
+				"${modulePath}: ${offenders.size()} runtime dependencies do not use the version pinned in " +
+				"the version catalogs:\n" + offenders.collect { "  ${it.key} ${it.value}" }.join('\n') +
+				"\nSpring Boot's dependency management probably replaced the pin. Override it with " +
+				"ext['<property>.version'] = libs.versions.<name>.get() in ${moduleName}/build.gradle, or add the " +
+				"module to allowedVersionDifferences with a reason.")
+		}
+		logger.lifecycle("${modulePath}: all pinned runtime dependencies match the version catalogs")
+	}
+}
+
+tasks.named('check') { dependsOn verifyPinnedVersions }
+plugins.withId('org.springframework.boot') {
+	tasks.named('bootJar') { dependsOn verifyPinnedVersions }
+}

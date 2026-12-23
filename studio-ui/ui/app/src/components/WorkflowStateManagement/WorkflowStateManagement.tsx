@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ApiResponse from '../../models/ApiResponse';
 import { fetchItemStates, setItemStates, setItemStatesByQuery, StatesToUpdate } from '../../services/workflow';
 import GlobalAppToolbar from '../GlobalAppToolbar';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { FormattedMessage, useIntl, defineMessages } from 'react-intl';
 import ItemStatesGridUI, { ItemStatesGridSkeletonTable } from '../ItemStatesGrid';
 import SetItemStateDialog from '../SetWorkflowStateDialog';
 import Button from '@mui/material/Button';
@@ -58,7 +58,9 @@ import { EmptyState } from '../EmptyState';
 import { pushErrorDialog } from '../../utils/system';
 import { extractErrorPayload } from '../../utils/ajax';
 
-const workflowStateManagementMessages = defineMessages({
+const workflowStateManagementMessages = defineMessages<{
+	statesUpdatedMessage: { count: number | bigint };
+}>({
 	statesUpdatedMessage: {
 		id: 'workflowStateManagementMessages.statesUpdatedMessage',
 		defaultMessage: 'State for {count} {count, plural, one {item} other {items}} updated successfully'
@@ -130,7 +132,12 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 		let stateBitmap = getStateBitmap(filtersLookup as ItemStateMap);
 
 		setFetching(true);
-		fetchItemStates(siteId, debouncePathRegex, stateBitmap ? stateBitmap : null, { limit, offset }).subscribe({
+		fetchItemStates(
+			siteId,
+			debouncePathRegex.trim() ? debouncePathRegex : undefined,
+			stateBitmap ? stateBitmap : null,
+			{ limit, offset }
+		).subscribe({
 			next(states) {
 				setItems(states);
 				setFetching(false);
@@ -202,6 +209,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 	};
 
 	const onClearFilters = () => {
+		clearSelectedItems();
 		setOffset(0);
 		setFiltersLookup(createPresenceTable(states, false));
 		setDebouncePathRegex('');
@@ -242,7 +250,6 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 			setOpenSetStateDialog(true);
 		} else if (option === 'clearSelected') {
 			clearSelectedItems();
-			setIsSelectedItemsOnAllPages(false);
 		} else if (option === 'selectAll') {
 			clearSelectedItems();
 			setIsSelectedItemsOnAllPages(true);
@@ -251,6 +258,7 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 
 	const clearSelectedItems = () => {
 		setSelectedItems({});
+		setIsSelectedItemsOnAllPages(false);
 	};
 
 	const onToggleSelectAllItems = () => {
@@ -291,7 +299,12 @@ export function WorkflowStateManagement(props: WorkflowStateManagementProps) {
 			});
 		} else if (isSelectedItemsOnAllPages) {
 			let stateBitmap = getStateBitmap(filtersLookup as ItemStateMap);
-			setItemStatesByQuery(siteId, stateBitmap ? stateBitmap : null, update, debouncePathRegex).subscribe({
+			setItemStatesByQuery(
+				siteId,
+				stateBitmap ? stateBitmap : null,
+				update,
+				debouncePathRegex.trim() ? debouncePathRegex : undefined
+			).subscribe({
 				next: () => {
 					fetchStates();
 					showStatesUpdatedNotification();

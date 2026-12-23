@@ -87,3 +87,16 @@ export function formsEnginePropsFromLaunch(props: ContentFormLaunchInput): Forms
 	}
 	return { ...targeting, update: { path: props.path, changeTypeId: props.changeTemplate } };
 }
+
+/**
+ * The `showEditDialog` payload for a `SHOW_EDIT_DIALOG` message posted to the preview window (the guest-to-host bus),
+ * which `PreviewConcierge` forwards to the store so the dialogs epic is its single handler, as for a Redux dispatch
+ * (#9655, spec W13; ledger L57). Only data fields are kept: a message from the preview page does not get to have Studio
+ * dispatch actions of its choosing as callbacks. Without a path it opens the previewed page.
+ */
+export function editDialogRequestFromGuest(
+	payload: { path?: string; readonly?: boolean; selectedFields?: string[] } | undefined,
+	previewedPath: string
+): { path: string; readonly?: boolean; selectedFields?: string[] } {
+	return { path: payload?.path ?? previewedPath, readonly: payload?.readonly, selectedFields: payload?.selectedFields };
+}

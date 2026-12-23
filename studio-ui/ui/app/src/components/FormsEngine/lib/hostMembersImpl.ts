@@ -15,8 +15,8 @@
  */
 
 import { FormsEngineField } from '../components/FormsEngineField';
-import { useFieldValue } from './formsEngineContext';
+import { useFieldValue, useFormItemInfo } from './formsEngineContext';
 import { installHostMembers } from './lazyHostMembers';
 
 // Evaluating this module (statically from `renderControl`, or lazily from `lazyHostMembers`) publishes the real members.
-installHostMembers({ FormsEngineField, useFieldValue });
+installHostMembers({ FormsEngineField, useFieldValue, useFormItemInfo });

@@ -50,14 +50,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -101,14 +101,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -152,14 +152,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -203,14 +203,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -254,14 +254,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -298,14 +298,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -349,7 +349,7 @@ paths:
                     required: true
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -440,14 +440,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -503,14 +503,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1143,6 +1143,8 @@ paths:
                                     url: /style
                                     active: false
                                     subItem: null
+                '403':
+                    $ref: '#/components/responses/NavigationPathForbidden'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -1211,6 +1213,8 @@ paths:
                                         url: /technology
                                         active: false
                                         subItem: [ ]
+                '403':
+                    $ref: '#/components/responses/NavigationPathForbidden'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -1270,6 +1274,8 @@ paths:
                 Performs a search operation in the OpenSearch index of the current site resolved for the request and optional other indexes. See <a class="reference external" href="https://craftercms.com/docs/current/reference/api/search.html#search-multi-index-query" rel="noopener noreferrer" target="_blank">Multi-index Query</a> for more information on performing a multiple index search. <br><br> <i>Note:</i> <br> <i>The request body must be a valid OpenSearch JSON query as described in the</i> <a class="reference external" href="https://opensearch.org/docs/latest/api-reference/search/" rel="noopener noreferrer" target="_blank">official docs</a>
                 <br><br>
                 Restricted keys: object keys that match Engine's <code>crafter.engine.search.restricted.key.patterns</code> (comma-separated regexes; default: <code>script</code>) are not allowed anywhere in the request body, including nested objects and arrays. A matching key returns HTTP 400.
+                <br><br>
+                The following keys are always rejected, wherever they appear in the request body, and cannot be allowed by changing <code>crafter.engine.search.restricted.key.patterns</code>: <code>wrapper</code>, <code>script</code>, <code>script_score</code>, <code>script_fields</code>, <code>scripted_metric</code>, <code>init_script</code>, <code>map_script</code>, <code>combine_script</code>, <code>reduce_script</code>, <code>bucket_script</code>, <code>bucket_selector</code>, <code>runtime_mappings</code>, <code>minimum_should_match_script</code>. A request containing any of them returns HTTP 400.
             parameters:
                 -   name: index
                     in: query
@@ -1565,14 +1571,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1633,14 +1639,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1686,14 +1692,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -1738,14 +1744,14 @@ paths:
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
                 - name: token
                   in: query
                   description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -1822,14 +1828,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: crafterSite
                     in: query
                     required: true
@@ -1957,6 +1963,10 @@ paths:
                                 </div>
                                 </article>
                                 <!-- /Feature Component -->
+                '403':
+                    description: |
+                        Forbidden. The path is not under the component render allowed paths
+                        (`crafter.engine.componentRender.allowedPaths`, default `/site/components`).
 
 components:
     schemas:
@@ -2040,6 +2050,18 @@ components:
 
 
     responses:
+        NavigationPathForbidden:
+            description: |
+                Forbidden. The path is not under the navigation allowed paths
+                (`crafter.engine.navigation.allowedPaths`, default `/site/website`).
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            message:
+                                type: string
+                                example: Access denied to path /site/items
         NotFound:
             description: Resource not found
             content:

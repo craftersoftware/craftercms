@@ -73,7 +73,7 @@ export function CommitResolutionDialogContainer(props: CommitResolutionDialogCon
 			<DialogBody>
 				<TextField
 					autoFocus
-					label={<FormattedMessage id="repositories.messageLabel" defaultMessage="Conflict resolution message" />}
+					label={<FormattedMessage id="repositories.messageLabel" defaultMessage="Conflict Resolution Message" />}
 					multiline
 					fullWidth
 					rows={4}

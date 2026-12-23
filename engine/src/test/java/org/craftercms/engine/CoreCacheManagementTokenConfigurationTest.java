@@ -34,7 +34,7 @@ public class CoreCacheManagementTokenConfigurationTest {
 
 	private static final String CORE_TOKEN = "crafter.core.rest.management.authorizationToken";
 	private static final String ENGINE_TOKEN = "crafter.engine.management.authorizationToken";
-	private static final String SHIPPED_TOKEN = "defaultManagementToken";
+	private static final String SHIPPED_TOKEN = "";
 
 	private final PropertyPlaceholderHelper placeholders = new PropertyPlaceholderHelper("${", "}");
 

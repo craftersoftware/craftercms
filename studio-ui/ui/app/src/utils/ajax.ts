@@ -20,7 +20,7 @@ import { reversePluckProps } from './object';
 import { Observable, ObservableInput, of } from 'rxjs';
 import { sessionTimeout } from '../state/actions/user';
 import StandardAction from '../models/StandardAction';
-import { UNDEFINED } from './constants';
+import { UNDEFINED } from './workerConstants';
 import { ApiResponse } from '../models';
 
 type Headers = Record<string, any>;

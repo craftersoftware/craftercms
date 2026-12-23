@@ -30,6 +30,7 @@ import React, {
 	PropsWithChildren,
 	ReactNode,
 	SyntheticEvent,
+	useCallback,
 	useContext,
 	useEffect,
 	useId,
@@ -54,9 +55,15 @@ import {
 	useStableFormContext,
 	useStableGlobalApiContext
 } from '../lib/formsEngineContext';
-import { useAtomValue, useStore as useJotaiStore } from 'jotai';
+import { atom, useAtomValue, useStore as useJotaiStore } from 'jotai';
 import { isScopeActive, revealField } from '../lib/formVisibility';
-import { changedFieldAtom, commitFormVisibility, getAdditionalFieldIds, useStackSubmitting } from '../lib/formUtils';
+import {
+	changedFieldAtom,
+	commitFormVisibility,
+	controlHasNativeUndo,
+	getAdditionalFieldIds,
+	useStackSubmitting
+} from '../lib/formUtils';
 import { FieldValidityMessages, translateValidityMessage } from './FieldValidityMessages';
 import { FieldDescribedByProvider } from './useControlAria';
 import { XmlKeys } from '../lib/formConsts';
@@ -67,6 +74,9 @@ import { useDispatch } from 'react-redux';
 import useSelection from '../../../hooks/useSelection';
 import { pushDialog } from '../../../state/actions/dialogStack';
 import { createComponentId } from '../../../utils/system';
+import { clearFieldUndo, duringRollback, fieldMoveUndo, type FieldMoveUndo } from '../lib/fieldUndo';
+
+const EMPTY_ADDITIONAL_VALUES: Record<string, unknown> = {};
 
 /** Whether `node` is the button or comes after it in document order. The portal menu renders at the end of the body. */
 function isButtonOrFollows(button: Node | null | undefined, node: Node) {
@@ -229,7 +239,28 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	}, [menu, showHelp, menuId]);
 	const customControls = useSelection((state) => state.uiConfig?.controls);
 	const additionalFieldIds = useMemo(() => getAdditionalFieldIds(field, customControls), [field, customControls]);
+	const hasNativeUndo = useMemo(() => controlHasNativeUndo(field.type, customControls), [field.type, customControls]);
 	const hasChanges = useAtomValue(changedFieldAtom(changedFieldIds, field.id, additionalFieldIds));
+	const additionalValuesAtom = useMemo(
+		() =>
+			additionalFieldIds.length
+				? atom((get) => {
+						const values: Record<string, unknown> = {};
+						for (const id of additionalFieldIds) {
+							const fieldAtom = atoms.valueByFieldId[id];
+							if (fieldAtom) values[id] = get(fieldAtom);
+						}
+						return values;
+					})
+				: atom(EMPTY_ADDITIONAL_VALUES),
+		[additionalFieldIds, atoms.valueByFieldId]
+	);
+	const additionalValues = useAtomValue(additionalValuesAtom);
+	const [undoEntry, setUndoEntry] = useState<
+		{ type: 'value'; previous: unknown; additional: Record<string, unknown> } | FieldMoveUndo | null
+	>(null);
+	// The move itself is deleted from the registry. A field that still holds it shows nothing once it renders.
+	const visibleUndo = undoEntry?.type === 'move' ? (fieldMoveUndo(stableForm, fieldId) ?? null) : undoEntry;
 	const hasHelpText = Boolean(field.helpText);
 	const hasDescription = Boolean(field.description);
 	const lengthBlock = createLengthBlock({ length, max });
@@ -246,32 +277,92 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 	// first blur after an edit still sees it. Controller setValue and rollback tag the write and are ignored.
 	const editedRef = useRef(false);
 	const committedValueRef = useRef(value);
+	const committedAdditionalRef = useRef(additionalValues);
 	const systemWriteRef = useRef(false);
+	// One undo step per gesture. The snapshot is the value before the first write. Later writes in the
+	// burst keep it. The burst ends when focus leaves the field, or after a second with no writes.
+	const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const endBurst = useCallback(() => {
+		if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+		burstTimerRef.current = null;
+	}, []);
+	useEffect(() => () => endBurst(), [endBurst]);
 	const fieldUpdates$ = stableForm.fieldUpdates$;
+	const trackedFieldIds = useMemo(() => new Set([fieldId, ...additionalFieldIds]), [fieldId, additionalFieldIds]);
 	useLayoutEffect(() => {
 		if (!fieldUpdates$) return undefined;
 		const subscription = fieldUpdates$.subscribe((update) => {
-			if (update.fieldId !== fieldId) return;
+			if (!trackedFieldIds.has(update.fieldId)) return;
 			// The latest write decides. A same-value controller setValue or rollback still emits, and the
 			// value effect does not run, so leaving the flag true would swallow the author's next edit.
 			systemWriteRef.current = Boolean(update.origin);
 		});
 		return () => subscription.unsubscribe();
-	}, [fieldUpdates$, fieldId]);
+	}, [fieldUpdates$, trackedFieldIds]);
 	useLayoutEffect(() => {
-		if (Object.is(committedValueRef.current, value)) return;
+		const valueChanged = !Object.is(committedValueRef.current, value);
+		const additionalChanged = additionalFieldIds.some(
+			(id) => !Object.is(committedAdditionalRef.current[id], additionalValues[id])
+		);
+		if (!valueChanged && !additionalChanged) return;
+		const previous = committedValueRef.current;
+		const previousAdditional = committedAdditionalRef.current;
 		committedValueRef.current = value;
+		committedAdditionalRef.current = additionalValues;
+		// If the write is internal (a rollback or controller), clear the undo entry and the flag.
 		if (systemWriteRef.current) {
 			systemWriteRef.current = false;
+			endBurst();
+			clearFieldUndo(stableForm, fieldId);
+			setUndoEntry(null);
 			return;
 		}
 		editedRef.current = true;
-	}, [value]);
+		// While a move is registered, this value update is that move. Another action removes it first.
+		const move = fieldMoveUndo(stableForm, fieldId);
+		if (move) {
+			endBurst();
+			setUndoEntry(move);
+			return;
+		}
+		if (hasNativeUndo) {
+			endBurst();
+			clearFieldUndo(stableForm, fieldId);
+			setUndoEntry(null);
+			return;
+		}
+		// The first write of a gesture takes the snapshot. Writes that follow keep it.
+		if (!burstTimerRef.current) setUndoEntry({ type: 'value', previous, additional: previousAdditional });
+		if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+		burstTimerRef.current = setTimeout(endBurst, 1000);
+	}, [value, additionalValues, additionalFieldIds, stableForm, fieldId, hasNativeUndo, endBurst]);
 	// The label id is the group name. A control with no label id passes the id `useFieldControlA11y` uses.
 	const describedByBase = fieldDescribedById(labelId, htmlFor || controlIdProp || generatedId);
 	const menuButtonId = `${generatedId}-options-button`;
 	const handleCloseMenu = () => setOpenMenu(false);
-	const handleRollback = () => formApi.rollbackField(field.id);
+	const handleRollback = () => {
+		if (stackSubmitting) return;
+		formApi.rollbackField(field.id);
+	};
+	const handleUndo = () => {
+		if (stackSubmitting || !visibleUndo) return;
+		endBurst();
+		if (visibleUndo.type === 'move') {
+			setUndoEntry(null);
+			visibleUndo.run();
+			return;
+		}
+		const { previous, additional } = visibleUndo;
+		setUndoEntry(null);
+		duringRollback([stableForm], () => {
+			const fieldAtom = atoms.valueByFieldId[fieldId];
+			if (fieldAtom) jotai.set(fieldAtom, previous);
+			for (const id of additionalFieldIds) {
+				const additionalAtom = atoms.valueByFieldId[id];
+				if (additionalAtom && id in additional) jotai.set(additionalAtom, additional[id]);
+			}
+		});
+	};
 	const isInMenu = (node: Node) => Boolean(document.getElementById(menuId)?.contains(node));
 	const handleFieldFocus = (event: React.FocusEvent<HTMLDivElement>) =>
 		setHasFocusWithin(isButtonOrFollows(menuButtonRef.current, event.target) || isInMenu(event.target));
@@ -284,6 +375,8 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 			nextNode != null && inside && (isButtonOrFollows(menuButtonRef.current, nextNode) || isInMenu(nextNode))
 		);
 		if (inside) return;
+		// A blur that starts in the control's own portal (a popover or picker) stays in the gesture. The idle timeout ends it.
+		if (event.currentTarget.contains(event.target)) endBurst();
 		if (isValid || validityData.state !== 'hasData') return;
 		const errorText = (validityData.data?.messages ?? [])
 			.map((messageData) => translateValidityMessage(messageData, formatMessage))
@@ -420,14 +513,21 @@ export const FormsEngineField = forwardRef<HTMLDivElement, FormsEngineFieldProps
 											</ListItemText>
 										</MenuItem>
 									)}
-									{hasChanges && [
-										<Divider key="rollback-divider" />,
-										<MenuItem key="rollback-action" onClick={handleRollback}>
+									{(visibleUndo || hasChanges) && <Divider />}
+									{visibleUndo && (
+										<MenuItem disabled={stackSubmitting} onClick={handleUndo}>
 											<ListItemText>
-												<FormattedMessage defaultMessage="Rollback changes" />
+												<FormattedMessage defaultMessage="Undo last change" />
 											</ListItemText>
 										</MenuItem>
-									]}
+									)}
+									{hasChanges && (
+										<MenuItem disabled={stackSubmitting} onClick={handleRollback}>
+											<ListItemText>
+												<FormattedMessage defaultMessage="Reset changes" />
+											</ListItemText>
+										</MenuItem>
+									)}
 									{menuOptions && <Divider />}
 									{menuOptions?.map((option, index) =>
 										option === 'divider' ? (

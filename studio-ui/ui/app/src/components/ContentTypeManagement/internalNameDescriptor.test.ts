@@ -334,9 +334,24 @@ describe('extractPluginLocatorFromConfigEntry', () => {
 		);
 	});
 
+	// Plugins installed without an id are addressed with `_` in the plugin file URL. See #9656 (W10).
+	it('offers an entry without pluginId, in both forms', () => {
+		const withoutId = { type: 'control', name: 'my-control', filename: 'main.js' };
+		assert.deepEqual(extractPluginLocatorFromConfigEntry({ plugin: withoutId }), withoutId);
+		assert.deepEqual(
+			extractPluginLocatorFromConfigEntry({ plugin: { type: 'control', name: 'my-control', fileName: 'main.js' } }),
+			withoutId
+		);
+		assert.deepEqual(extractPluginLocatorFromConfigEntry({ plugin: { ...withoutId, id: '' } }), withoutId);
+	});
+
 	it('returns undefined when the locator is missing or incomplete', () => {
 		assert.equal(extractPluginLocatorFromConfigEntry(undefined), undefined);
 		assert.equal(extractPluginLocatorFromConfigEntry({}), undefined);
 		assert.equal(extractPluginLocatorFromConfigEntry({ plugin: { type: 'control', name: 'x' } }), undefined);
+		assert.equal(
+			extractPluginLocatorFromConfigEntry({ plugin: { type: 'control', filename: 'x.js', id: 'a.b' } }),
+			undefined
+		);
 	});
 });

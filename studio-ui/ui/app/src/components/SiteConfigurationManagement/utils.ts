@@ -21,3 +21,11 @@ export function findPendingEncryption(tags): { tag: Element; text: string }[] {
 	});
 	return items;
 }
+
+/**
+ * Identifies the configuration file of a site in an environment. The editor saves only when the key of the XML it
+ * loaded matches the key of the current selection. The environment is null for files that ignore it.
+ */
+export function getConfigFileTargetKey(site: string, fileId: string, environment: string | null): string {
+	return JSON.stringify([site, fileId, environment ?? null]);
+}

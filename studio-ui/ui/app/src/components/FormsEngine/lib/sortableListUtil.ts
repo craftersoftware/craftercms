@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessage, useIntl, type MessageValue } from 'react-intl';
 import { ListItemButtonProps } from '@mui/material/ListItemButton';
 
 export type KeyDownEvent = Parameters<ListItemButtonProps['onKeyDown']>[0];
@@ -113,9 +113,11 @@ export function sortableListActionProcessor<T = unknown>(
 	onChange(newList);
 }
 
-const reorderMessages = defineMessages({
-	moved: { defaultMessage: 'Moved {name} to position {position} of {total}' }
-});
+const movedMessage = defineMessage<{
+	readonly name: MessageValue;
+	readonly position: MessageValue;
+	readonly total: MessageValue;
+}>({ defaultMessage: 'Moved {name} to position {position} of {total}' });
 
 /** Time the live region stays empty before a repeated message is set again, as in FormValidationLiveRegion. */
 const REPEAT_ANNOUNCEMENT_DELAY = 40;
@@ -123,8 +125,10 @@ const REPEAT_ANNOUNCEMENT_DELAY = 40;
 /**
  * After a reorder, focus the control that belongs to the moved item. With a `name`, `remember` also sets
  * `announcement`, the text for a polite live region (see ReorderAnnouncement), since the new position is not read
- * otherwise. A sentence identical to the previous one (rows named by position, or an item listed twice) clears the
- * text first and sets it again, because a live region only speaks when its text changes.
+ * otherwise. `announce` writes that same region for a sentence that is not a reorder, such as a move to another
+ * field, and it does not move focus. A sentence identical to the previous one (rows named by position, an item
+ * listed twice, or the same move repeated) clears the text first and sets it again, because a live region only
+ * speaks when its text changes. An empty message clears the region and does not schedule that repeat.
  */
 export function useReorderFocus<T>(list: T[]) {
 	const { formatMessage } = useIntl();
@@ -159,22 +163,24 @@ export function useReorderFocus<T>(list: T[]) {
 	);
 	const announce = (message: string) => {
 		if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
-		if (message !== lastAnnouncedRef.current) {
-			lastAnnouncedRef.current = message;
-			setAnnouncement(message);
+		if (message === lastAnnouncedRef.current) {
+			// Empty is already silent. Scheduling the repeat would only set the same blank text.
+			if (message === '') return;
+			setAnnouncement('');
+			announceTimerRef.current = setTimeout(() => setAnnouncement(message), REPEAT_ANNOUNCEMENT_DELAY);
 			return;
 		}
-		setAnnouncement('');
-		announceTimerRef.current = setTimeout(() => setAnnouncement(message), REPEAT_ANNOUNCEMENT_DELAY);
+		lastAnnouncedRef.current = message;
+		setAnnouncement(message);
 	};
 	/** `name` is the moved item's label. Leave it out when nothing moved (a remove). A move keeps the list length. */
 	const remember = (index: number, control: string, name?: string) => {
 		pendingRef.current = { index, control };
 		if (name !== undefined) {
-			announce(formatMessage(reorderMessages.moved, { name, position: index + 1, total: list.length }));
+			announce(formatMessage(movedMessage, { name, position: index + 1, total: list.length }));
 		}
 	};
-	return { rootRef, remember, announcement };
+	return { rootRef, remember, announcement, announce };
 }
 
 const occurrenceIds = new WeakMap<object, number>();
@@ -210,11 +216,7 @@ export function useRestoreFocusWhenEmpty<T>(list: T[]) {
 	const addButtonRef = useRef<HTMLButtonElement | null>(null);
 	const fallbackRef = useRef<HTMLDivElement | null>(null);
 	const pendingRef = useRef(false);
-	useLayoutEffect(() => {
-		if (!pendingRef.current) {
-			return;
-		}
-		pendingRef.current = false;
+	const focusEmptyField = () => {
 		const addButton = addButtonRef.current;
 		if (addButton && !addButton.disabled) {
 			addButton.focus({ preventScroll: true });
@@ -223,11 +225,18 @@ export function useRestoreFocusWhenEmpty<T>(list: T[]) {
 		// Nothing left can take focus. Park it on the field body (not a tab stop) so the next Tab
 		// starts at this field instead of the document.
 		fallbackRef.current?.focus({ preventScroll: true });
+	};
+	useLayoutEffect(() => {
+		if (!pendingRef.current) {
+			return;
+		}
+		pendingRef.current = false;
+		focusEmptyField();
 	}, [list]);
 	const rememberEmpty = () => {
 		pendingRef.current = true;
 	};
-	return { addButtonRef, fallbackRef, rememberEmpty };
+	return { addButtonRef, fallbackRef, rememberEmpty, focusEmptyField };
 }
 
 export function isTouchDevice() {

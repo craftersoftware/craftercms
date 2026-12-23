@@ -18,6 +18,7 @@ package org.craftercms.studio.model.rest.publish;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.craftercms.commons.validation.annotations.param.EsapiValidatedParam;
@@ -41,7 +42,7 @@ public class PublishPackageRequest {
 	@EsapiValidatedParam(type = ALPHANUMERIC)
 	@Pattern(regexp = ALPHANUMERIC_LOWERCASE_PATTERN)
 	private String publishingTarget;
-	private List<@Valid PublishRequestPath> paths;
+	private List<@NotNull @Valid PublishRequestPath> paths;
 	private List<@NotEmpty String> commitIds;
 	private Instant schedule;
 	private boolean requestApproval;

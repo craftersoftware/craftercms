@@ -23,6 +23,8 @@ export type CredentialsErrorBannerProps = PropsWithChildren<{
 	id?: string;
 	className?: string;
 	sx?: SxProps<Theme>;
+	/** False reserves the box without a live region, so a later mount can announce it. */
+	live?: boolean;
 }>;
 
 /**
@@ -35,11 +37,12 @@ export type CredentialsErrorBannerProps = PropsWithChildren<{
  * There is no border. A border in the text colour is white in light mode and disappears on the fill.
  */
 export function CredentialsErrorBanner(props: CredentialsErrorBannerProps) {
-	const { id, className, sx, children } = props;
+	const { id, className, sx, children, live = true } = props;
 	return (
 		<Typography
 			id={id}
-			role="alert"
+			role={live ? 'alert' : undefined}
+			aria-hidden={live ? undefined : true}
 			variant="body2"
 			className={className}
 			sx={[

@@ -136,13 +136,13 @@ deployer:
             # Deployer management authorization token.
             # Monitoring accepts X-Crafter-Management-Token (preferred) and the token query parameter.
             # Target APIs accept the header only.
-            # Please update this per installation and provide this token to the status monitors.
-            authorizationToken: defaultManagementToken
+            # There is no shipped default: management requests are rejected until this is set per installation.
+            authorizationToken: ""
             # Engine management authorization token sent in X-Crafter-Management-Token by deployment processors.
             # Please update this per installation and provide this token to the status monitors.
-            engineAuthorizationToken: defaultManagementToken
+            engineAuthorizationToken: ""
             # Studio management authorization token sent in X-Crafter-Management-Token by deployment processors.
-            studioAuthorizationToken: defaultManagementToken
+            studioAuthorizationToken: ""
         security:
             encryption:
                 # The key used for encryption of configuration properties

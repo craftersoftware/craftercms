@@ -1,0 +1,30 @@
+{
+	"id": "org.craftercms.plugin.test",
+	"installation": [
+		{
+			"type": "preview-app",
+			"parentXpath": "//widget[@id='craftercms.components.ToolsPanel']/configuration/widgets",
+			"elementXpath": "//plugin[@id='org.craftercms.plugin.test']",
+			"element": {
+				"name": "widget",
+				"attributes": [
+					{
+						"name": "id",
+						"value": "org.craftercms.plugin.test.Panel"
+					}
+				],
+				"children": [
+					{
+						"name": "plugin",
+						"attributes": [
+							{
+								"name": "site",
+								"value": "{site}"
+							}
+						]
+					}
+				]
+			}
+		}
+	]
+}

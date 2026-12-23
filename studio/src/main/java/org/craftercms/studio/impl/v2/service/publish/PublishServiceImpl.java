@@ -23,6 +23,7 @@ import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteExists;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteReady;
 import org.craftercms.studio.api.v2.annotation.publish.PackageId;
@@ -47,6 +48,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.permissions.StudioPermissionsConstants.*;
 
 @RequireSiteReady
@@ -82,7 +84,9 @@ public class PublishServiceImpl implements PublishService {
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_PUBLISH_GET_QUEUE)
 	public Collection<PublishItemWithMetadata> getPublishPackageItems(@SiteId String siteId, @PackageId long packageId,
 																	  String path, Collection<String> systemTypes, String internalName,
-																	  int offset, int limit) {
+																	  int offset, int limit) throws InvalidParametersException {
+		validateDatabaseRegex("path", path);
+		validateDatabaseRegex("internalName", internalName);
 		return publishServiceInternal.getPublishPackageItems(siteId, packageId, path,
 			systemTypes, internalName, offset, limit);
 	}
@@ -91,11 +95,14 @@ public class PublishServiceImpl implements PublishService {
 	@RequirePackageExists
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_PUBLISH_GET_QUEUE)
 	public int getPublishPackageItemCount(@SiteId String siteId, @PackageId long packageId, String path, List<String> systemType, String internalName)
-		throws PublishPackageNotFoundException, SiteNotFoundException {
+		throws PublishPackageNotFoundException, SiteNotFoundException, InvalidParametersException {
+		validateDatabaseRegex("path", path);
+		validateDatabaseRegex("internalName", internalName);
 		return publishServiceInternal.getPublishPackageItemCount(siteId, packageId, path, systemType, internalName);
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	// Notice that here we just validate the user is a member of the site. The actual permission checking will
 	// need to be done in the publish service once the package is entirely calculated.
@@ -108,6 +115,7 @@ public class PublishServiceImpl implements PublishService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	// Notice that here we just validate the user is a member of the site. The actual permission checking will
 	// need to be done in the publish service once the package is entirely calculated.
@@ -212,6 +220,7 @@ public class PublishServiceImpl implements PublishService {
 
 	@Override
 	@RequireSiteExists
+	@RequirePackageExists
 	@PackageSubmitter
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public void updatePublishPackage(@SiteId String site, @PackageId long packageId, Instant schedule,

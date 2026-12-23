@@ -44,9 +44,9 @@ export interface ConsolidatedItemPickerData {
 const standardActionKinds = new Set<DataSourceActionKind>(['browse', 'search', 'upload', 'create']);
 
 const actionKindMessages = defineMessages({
-	browse: { defaultMessage: 'Browse' },
-	search: { defaultMessage: 'Search' },
-	upload: { defaultMessage: 'Upload' },
+	browse: { id: 'words.browse', defaultMessage: 'Browse' },
+	search: { id: 'words.search', defaultMessage: 'Search' },
+	upload: { id: 'words.upload', defaultMessage: 'Upload' },
 	create: { defaultMessage: 'Create' }
 });
 

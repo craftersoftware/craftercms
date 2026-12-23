@@ -29,7 +29,7 @@ type PublishingStatusWidgetProps = {
 export function PublishingStatusWidget(props: PublishingStatusWidgetProps) {
 	const { siteId } = props;
 	const state = useSelection((state) => state.publishing);
-	const { enabled, published, currentTask } = state;
+	const { enabled, published, currentTask, isFetching } = state;
 	const dispatch = useDispatch();
 
 	const onStartStop = () => {
@@ -48,7 +48,7 @@ export function PublishingStatusWidget(props: PublishingStatusWidgetProps) {
 				enabled={enabled}
 				published={published}
 				currentTask={currentTask}
-				isFetching={!state}
+				isFetching={isFetching}
 				onClose={null}
 				onRefresh={onRefresh}
 				onStartStop={onStartStop}

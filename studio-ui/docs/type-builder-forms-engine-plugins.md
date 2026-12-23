@@ -2,7 +2,7 @@
 
 > Companion to [`type-builder-forms-engine.md`](type-builder-forms-engine.md). Read this before designing or changing dynamic controls, data sources, FE form controllers, plugin loading, or TB plugin discovery.
 
-Last updated: 2026-11-18
+Last updated: 2026-12-16
 
 ## 1. Why plugins are part of the core design
 
@@ -53,7 +53,17 @@ Historically:
 - `form-datasource` adds a `<datasource>` there
 - modern UI widgets add `<widget>` declarations to `ui.xml`
 
-This installer contract must evolve with TB's move from `site-config-tools.xml` to `ui.xml`; otherwise existing plugin packages will install successfully but remain invisible to new TB.
+The legacy admin console that read `site-config-tools.xml` (`cstudio-admin/base.js`) has been removed; blueprints no longer ship that file. Since [#9277](https://github.com/craftersoftware/craftercms/issues/9277), `form-control` / `form-datasource` installs wire into the `ui.xml` Type Builder catalog (see below). Entries that earlier installs wrote to `site-config-tools.xml` are not moved, so the new TB doesn't show them until they are migrated.
+
+#### Current wiring targets
+
+- `form-control` appends its element under `//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls` in `ui.xml` (`control.xslt`)
+- `form-datasource` appends its element under `.../configuration/dataSources` in `ui.xml` (`datasource.xslt`)
+- `preview-app` adds `<widget>` declarations to `ui.xml` at the installation `parentXpath` (`ui.xslt`)
+
+`form-control` and `form-datasource` packages omit `parentXpath` (the model default is the string `"null"`). Their transforms therefore choose the catalog parent themselves. The inserted subtree is still the package `element`. Type Builder lists a control or data source from that entry when it has an `id` and a `<descriptor>`, and it reads data-source entries as `dataSource`.
+
+Type Builder looks up that descriptor code-first, for controls and for data sources. `resolveCatalogDescriptor` (`components/ContentTypeManagement/catalogDescriptorLookup.ts`) returns the built-in descriptor when the type id is one Studio ships, and the `ui.xml` descriptor otherwise. A plugin or site config entry cannot override a built-in type. Insert, the properties form, field commit, field-name suffixes, and data-source property serialization all use that lookup (`resolveControlDescriptor` / `resolveDataSourceDescriptor`). Forms Engine control hooks follow the same rule (`resolveControlDescriptors`).
 
 ### 2.2 General modern Studio UI plugin
 
@@ -108,7 +118,7 @@ The `Widget` host:
 
 Registration details:
 
-- plugin descriptors are deduplicated by `PluginDescriptor.id`;
+- descriptors that share an id merge into one record: each file adds its widgets, controls, data sources, locales, scripts and stylesheets (each asset once), and two plugin installs that share an id get one console warning;
 - widgets are deduplicated independently by widget id;
 - relative `scripts` / `stylesheets` resolve beside the imported bundle;
 - locales augment Studio translations;
@@ -132,9 +142,11 @@ Legacy FE plugins (FE1, removed in [#9197](https://github.com/craftersoftware/cr
 </plugin>
 ```
 
-That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file`.
+That locator identifies one implementation file through `/studio/1/plugin/{siteId}/file/{pluginId|_}/{type}/{name}/{file path}` (`buildFileUrl`; `_` for plugins without an id). A locator whose `siteId`, `pluginId`, `type` or `name` is `.` or `..`, or whose file path has such a segment, is refused (`InvalidPluginFileError`): the browser would resolve those as path navigation before sending the request. Loaders treat it as a failed load (generic load error, save blocked).
 
 **FE2** loads the same locator through `importPlugin` and expects a `PluginDescriptor`. Control contributions live on `descriptor.controls` (keyed by `field.type`); DS contributions on `descriptor.dataSources` (keyed by `record.type`). The host registers everything — plugins do not self-register.
+
+`pluginId` is optional in the locator (`type`, `name` and `filename` are enough, as in FE1 and the backend). FE2 does not render FE1 controls: a control module that rejects on import, or has no `PluginDescriptor` export, shows an in-place error in its field saying it was built for the previous forms engine and must be migrated. The rest of the form renders and saving stays blocked while the control is unavailable.
 
 ## 3. Plugin identities are not one thing
 
@@ -291,7 +303,7 @@ export default {
 			dataSourceBindings: [{ propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' }],
 			valueRetriever: (raw, ctx) => /* XML → form value; ctx = { field } */,
 			valueSerializer: (value, ctx) => /* form value → XML-ready shape; ctx = { field, contentTypesById } */,
-			validator: async (value, ctx) => ({ valid: true, messages: [] }) // ctx = { field, signal, siteId, getValue }
+			validator: async (value, ctx) => ({ valid: true, messages: [] }) // ctx = { field, signal, siteId, getValue, item }
 		}
 	}
 };
@@ -351,19 +363,29 @@ function MyPicker({ field, inputId, labelId, value, setValue }) {
 
 The default wrapper takes its `sx` from `fieldSx` on the contribution.
 
-> **Outside a form.** `FormsEngineField` and `useFieldValue` on `craftercms.formsEngine.controls` load their implementation on first use. A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
+> **Outside a form.** `FormsEngineField`, `useFieldValue` and `useFormItemInfo` on `craftercms.formsEngine.controls` load their implementation on first use (`useFormItemInfo` needs a form around it, and throws outside one). A control rendered by a form always has it, so nothing changes for controls. If you render either from somewhere else (for example your own dialog) before any form has been opened, the first render suspends until the code arrives, so put a React `Suspense` boundary above it. Once Forms Engine has loaded (any form has been opened), they render synchronously.
 
 ### Control, hook and XML contracts
 
 Everything below is public contract. `ControlProps` and every hook context may gain members. Existing members and their meaning stay stable. `field` and `contentType` are `Readonly` and, for the hooks, frozen at runtime: assigning to a field definition throws.
 
-The types are exported, type-only, from `@craftercms/studio-ui/models` (and `models/PluginDescriptor`): `ControlProps`, `ControlPluginContribution`, `ValueRetriever`, `ValueSerializer`, `Validator`, `ValidatorContext`, `ValidatorResult`, `FieldValidityMessage` and `FormsEngineFieldPublicProps`. Anything else under `components/FormsEngine` is host-internal.
+The types are exported, type-only, from `@craftercms/studio-ui/models` (and `models/PluginDescriptor`): `ControlProps`, `ControlPluginContribution`, `ValueRetriever`, `ValueSerializer`, `Validator`, `ValidatorContext`, `ValidatorResult`, `FieldValidityMessage`, `FormsEngineFieldPublicProps` and `FormItemInfo`. Anything else under `components/FormsEngine` is host-internal.
 
 ```ts
 import type { ControlProps, Validator } from '@craftercms/studio-ui/models';
 ```
 
 `ControlProps<V = unknown>`: `value: V`, `setValue(newValue: V)`, `field`, `contentType`, `readonly`, `autoFocus`, `inputId`, `labelId`, and optional `dataSources`. Type a control with its value type, for example `ControlProps<string>`. Built-in props follow the same pattern, such as `NodeSelectorProps` for `ControlProps<NodeSelectorItem[]>`.
+
+When the content type sets Max Length on the field (its `maxlength` property), `field.validations.maxLength` holds `{ id: 'maxLength', value, level: 'required' }`, whatever the control type. Without it, the key is absent. The host does not enforce it for plugin controls: apply it in your `Component` and `validator`. A hand-edited form definition can leave an unusable value there (non-numeric, `0`, negative or fractional, such as `'abc'`). Studio logs a console warning for it once when it parses the content type, not on every render, and treats it as no limit, so do the same: use the value only when it is a positive whole number.
+
+`craftercms.formsEngine.controls.useFormItemInfo()` gives a control the item the form edits, as a frozen `FormItemInfo`: `path` (the item's path, `undefined` while it is being created), `pathInSite` (the folder the item is, or will be, in, without the `/site/website` root and with a leading and a trailing slash, such as `/articles/2020/6/`, the same in both modes) and `mode` (`'create'` or `'edit'`). Inside a repeat item or an embedded component it is the item that contains them, and an existing embedded component is `'edit'`, the same rules a form controller gets. It returns the same object while the item stays the same, so it is safe in effect dependencies. Typical use: a URL or slug control that shows a prefix based on `pathInSite`, and whose validator checks that the URL isn't already used by another item. Validators can't call hooks, so they get the same object as `ctx.item`.
+
+```js
+const { useFormItemInfo } = globalThis.craftercms.formsEngine.controls;
+// Inside the plugin control component:
+const { path, pathInSite, mode } = useFormItemInfo();
+```
 
 `ControlPluginContribution<V>` is the typed shape of one `controls` entry: `apiVersion?: 1` (`CONTROL_API_VERSION`, see [§10](#10-plugin-api-versioning)), `Component`, `fieldChrome`, `fieldSx`, `dataSourceBindings`, `valueRetriever`, `valueSerializer` and `validator`. `apiVersion` is typed as `typeof CONTROL_API_VERSION`, so a literal other than the current contract is a compile error for authors who type their entries.
 
@@ -382,18 +404,21 @@ export default {
 };
 ```
 
-| Hook              | Signature                                                             | Context (`ctx`)                       |
-| ----------------- | --------------------------------------------------------------------- | ------------------------------------- |
-| `valueRetriever`  | `(value, ctx) => V`. Synchronous.                                     | `{ field }`                           |
-| `valueSerializer` | `(value, ctx) => unknown`. Synchronous. Returns an XML builder shape. | `{ field, contentTypesById }`         |
-| `validator`       | `(value, ctx) => { valid, messages? }`. May be async.                 | `{ field, signal, siteId, getValue }` |
+| Hook              | Signature                                                             | Context (`ctx`)                             |
+| ----------------- | --------------------------------------------------------------------- | ------------------------------------------- |
+| `valueRetriever`  | `(value, ctx) => V`. Synchronous.                                     | `{ field }`                                 |
+| `valueSerializer` | `(value, ctx) => unknown`. Synchronous. Returns an XML builder shape. | `{ field, contentTypesById }`               |
+| `validator`       | `(value, ctx) => { valid, messages? }`. May be async.                 | `{ field, signal, siteId, getValue, item }` |
 
 A validator returns `{ valid: boolean, messages?: FieldValidityMessage[] }` and never mutates an argument. The field is valid only when `valid === true`. A result of any other shape is reported in the console and treated as invalid. That includes `messages` that is not an array, or an entry that is not one of the message forms below. Messages show under the field in the order given. A `FieldValidityMessage` is a string, a `react-intl` `MessageDescriptor`, or `[MessageDescriptor, values]`.
 
 A string is shown as is. A descriptor is formatted with `react-intl`, and `values` fills its placeholders. Studio's build adds the `id` to descriptors written in its own source, but a plugin bundle may not use that transform, and `react-intl` refuses to format a descriptor with no `id`. So the host accepts a descriptor with a missing or empty `id` as long as it has a `defaultMessage`. It gives the descriptor an `id` derived from the `defaultMessage`, and the user sees the default message with its values filled in. Give the descriptor an `id` of your own to let it be translated. A descriptor with neither a non-empty `id` nor a `defaultMessage`, with a non-string `id` or `defaultMessage`, or a tuple whose `values` is not an object, is malformed. A malformed message never reaches the field. The whole result is treated as a failed validator, described below.
 
+- `ctx.field` is the same field definition the `Component` receives, including `field.validations.maxLength` when Max Length is set (see `ControlProps` above).
 - `ctx.signal` is an `AbortSignal` that aborts when this validation run is superseded before it settles. This can happen when the value changes, when a value read through `getValue` changes, or when the form's relevance changes. So `signal.aborted` can be `true` while your own value is unchanged. Pass it to `fetch` or any abortable call. The result of a superseded run is discarded: the field shows, and a save waits for, the result of the latest run, so a validator that stops when aborted never leaves the field invalid.
+- The validator runs again on every value change, with no debounce from the host. A validator that calls the server should wait for a pause in typing (for example a short timer that `ctx.signal` cancels) before it sends the request, and pass `ctx.signal` to that request.
 - `ctx.getValue(fieldId)` returns the current value of a field that lives next to the one being validated, or `undefined` for an id that level does not have. For a top-level field that is the open form's fields. For a field inside a repeat item it is that item's fields, and for a field inside an embedded component it is that component's fields. A nested field never sees the page's values, so the same data gets the same verdict whether the item is validated from its parent or in its own form. Reading a field makes this field validate again when that field changes. The file name is the `file-name` field, so `ctx.getValue('file-name')` returns it in a top-level form, and editing it validates only the validators that read it this way.
+- `ctx.item` is the item the field belongs to, `{ path, pathInSite, mode }`, read only and frozen: the same object `useFormItemInfo()` returns (see above). Use it to tell a new item from an existing one, for example to skip the item's own `path` when checking that a value isn't already used by another item. When the parent form validates a repeat item or an embedded component in place, `ctx.item` is the parent's item, its `mode` included; only a component opened in its own form gets that form's `mode`.
 - A validator that throws, rejects, or returns a malformed result is treated as invalid, so a failed request does not break form validation. The detail goes to the console and the user sees a generic message under the field: "This value couldn't be validated. Try again or contact your administrator." An intentional `{ valid: false }` is not a failure and shows only the messages you return. A validator that fails with an `AbortError` while `ctx.signal` is aborted is neither logged nor shown: that run was superseded and its outcome is discarded. In every other case the host logs the failure and shows the message, including a validator that aborts its own controller, and an `AbortError` while `ctx.signal` is not aborted.
 - A `valueRetriever` that throws is reported in the console, naming the plugin and the field, and that field alone gets its raw value, so the rest of the form still loads. A `valueSerializer` that throws is not recovered from, because a fallback would write XML that does not hold what the author entered: the save stops with an error that names the field and the plugin.
 - The `field` a hook receives, and the `contentTypesById` a serializer receives, are frozen. The host objects published on `craftercms.formsEngine` (`controls`, `dataSources`, `formControllers`) are frozen too, and `getControl`, `getDataSourceBindings` and `dataSources.get` / `getAll` return read-only entries, so one plugin cannot change what another plugin or a built-in sees.
@@ -420,12 +445,11 @@ Missing for a complete extension contract:
 
 ### TB2 controls: plugin coordinates on insert
 
-TB2 reads control entries/descriptors from the `ContentTypeManagement` widget in `ui.xml`. When inserting a field or data source from a catalog entry that includes `<plugin>`, `EditTypeView` copies coordinates onto `field.properties.plugin` or `DataSource.plugin` (mapping `id`→`pluginId`, `fileName`→`filename`).
+TB2 reads control entries/descriptors from the `ContentTypeManagement` widget in `ui.xml`. When inserting a field or data source from a catalog entry that includes `<plugin>`, `EditTypeView` copies coordinates onto `field.properties.plugin` or `DataSource.plugin` (mapping `id`→`pluginId`, `fileName`→`filename`). Descriptor lookup is code-first on every path: a built-in type wins over a plugin or site config entry with the same id (see [§2.1](#21-project-plugin-package)).
 
 Remaining gaps:
 
-- existing package installers may still wire `form-control` into legacy `site-config-tools.xml`;
-- descriptor merge/precedence remains inconsistent across some edit/serialize helpers;
+- package installers write `form-control` and `form-datasource` entries into the `ui.xml` catalog; an entry still needs an `id` and a `<descriptor>` before Type Builder offers it, and a legacy `<datasource>` element name is not `dataSource`;
 - a general `PluginDescriptor.widgets` control is not connected to FE's control resolver.
 
 ### FE2 data sources: runtime + built-in modules
@@ -485,7 +509,7 @@ Remote S3/WebDAV modules that lack platform services throw visibly via `unsuppor
 
 ## 7. Design requirements derived from the plugin ecosystem
 
-1. **Installation and runtime must agree.** Update plugin auto-wiring targets when TB catalog configuration moves from `site-config-tools.xml` to `ui.xml`, with upgrade compatibility.
+1. **Installation and runtime must agree.** `form-control` and `form-datasource` auto-wiring writes into the `ui.xml` Type Builder catalog. Entries already stored in `site-config-tools.xml` are not moved by installation.
 2. **Keep package, asset, runtime, and type identities explicit.** Persist a normalized locator rather than relying on naming coincidence.
 3. **Use one modern plugin format.** Every authoring extension (widgets, libs, FE controls, FE data sources) is a `PluginDescriptor` bundle loaded through `importPlugin` / `registerPlugin`. Do not invent a parallel “DS module file” or “control component file” packaging model; contributions are fields on the descriptor (see §9).
 4. **Preserve Studio host externals.** Publish the supported host API surface and avoid bundling duplicate React/MUI/Redux.
@@ -495,7 +519,7 @@ Remote S3/WebDAV modules that lack platform services throw visibly via `unsuppor
 8. **Version contracts.** See [§10](#10-plugin-api-versioning). Each FE contract version is a single integer, separate from the package's `crafterCmsVersions` range.
 9. **Failure isolation and cache invalidation.** Plugins need load/runtime error boundaries and a development-time way to refresh cached modules.
 10. **Security.** Plugin code executes with Studio privileges; installation permissions, asset origin, CSP, auth, and trust boundaries are architectural concerns.
-11. **Migration.** Existing FE1 control/DS packages and `site-config-tools.xml` auto-wiring need an explicit compatibility or conversion story.
+11. **Migration.** FE1 control/DS packages whose installation element has no catalog `id` or `<descriptor>`, and sites that already have those entries only in `site-config-tools.xml`, still need a conversion story.
 12. **Support lib-style plugins.** Bundles that contribute `utils` / shared runtime APIs must load and publish without requiring a rendered widget (see §9).
 
 ## 8. Key source paths
@@ -576,7 +600,7 @@ interface ControlPluginContribution<V = unknown> {
 	fieldSx?: SxProps<Theme>; // optional sx for the default wrapper
 	valueRetriever?: ValueRetriever<V>; // optional XML → form value: (value, { field }) => V. `value` is a string (never auto-typed), an object for elements with children, or undefined when absent with no default
 	valueSerializer?: ValueSerializer<V>; // optional form value → XML shape: (value, { field, contentTypesById }) => unknown
-	validator?: Validator<V>; // optional type-specific: (value, { field, signal, siteId, getValue }) => { valid, messages? }
+	validator?: Validator<V>; // optional type-specific: (value, { field, signal, siteId, getValue, item }) => { valid, messages? }
 }
 ```
 

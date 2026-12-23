@@ -16,8 +16,8 @@
 
 ########################################################################################################################
 ################################################ GLOBALS ###############################################################
-REQUIRED_JAVA_VERSION=21
-MIN_JAVA_VERSION=21.0.13.1
+REQUIRED_JAVA_VERSION=25
+MIN_JAVA_VERSION=25.0.5.1
 REQUIRED_GIT_VERSION=2.15.0
 
 ################################################ COMMONS ###############################################################
@@ -126,11 +126,12 @@ function preFlightCheck() {
 		exit 4
 	fi
 
-	# Older patch builds of the required major still start. Warn, and do not exit.
-	# An empty parse is skipped so the message is not printed with a blank version.
+	# Do not start on a JDK older than the minimum supported version.
+	# An empty parse is skipped so a blank version string does not abort after the major check.
 	full_version=$("$_java" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	if [[ -n "$full_version" ]] && ! javaVersionAtLeast "$full_version" "$MIN_JAVA_VERSION"; then
-		cecho "The detected JDK version $full_version should be upgraded to >= $MIN_JAVA_VERSION. Older JDK 21 builds have the Base64 intrinsic bug (JDK-8393212), so keep -XX:-UseBASE64Intrinsics until you upgrade.\n" "warning"
+		cecho "The detected JDK version $full_version is below the minimum supported version $MIN_JAVA_VERSION, aborting.\n" "error"
+		exit 4
 	fi
 
 	# Check if JAVA_HOME is set, and set to the correct Java version
@@ -147,13 +148,14 @@ function preFlightCheck() {
 		exit 6
 	fi
 
-	# Same warning for the JAVA_HOME JDK. Do not exit. Skip an empty parse, and
-	# skip when this is the same binary or the same version already checked above.
+	# Same refusal for a different JAVA_HOME JDK. Skip an empty parse, and skip when
+	# this is the same binary or the same version already checked above.
 	javahome_full_version=$("$_java_in_javahome" -version 2>&1 | awk -F '"' '/version/ {print $2; exit}')
 	path_java=$(type -p java)
 	if [[ "$path_java" != "$_java_in_javahome" && "$javahome_full_version" != "$full_version" ]]; then
 		if [[ -n "$javahome_full_version" ]] && ! javaVersionAtLeast "$javahome_full_version" "$MIN_JAVA_VERSION"; then
-			cecho "The detected JDK version $javahome_full_version should be upgraded to >= $MIN_JAVA_VERSION. Older JDK 21 builds have the Base64 intrinsic bug (JDK-8393212), so keep -XX:-UseBASE64Intrinsics until you upgrade.\n" "warning"
+			cecho "The detected JDK version $javahome_full_version is below the minimum supported version $MIN_JAVA_VERSION, aborting.\n" "error"
+			exit 4
 		fi
 	fi
 
@@ -555,6 +557,14 @@ function doBackup() {
    abortOnError
   fi
 
+  # ZIP generated tokens and encryption keys
+  if [ -d "$CRAFTER_DATA_DIR/security" ]; then
+   banner "Backing up security data"
+   cd "$CRAFTER_DATA_DIR/security"
+   runCmd "tar cvf \"$tempFolder/security.tar\" --exclude='*.lock' ."
+   abortOnError
+  fi
+
   # ZIP everything (without compression)
   banner "Packaging everything"
   cd "$tempFolder"
@@ -669,6 +679,19 @@ function doRestore() {
     abortOnError
   fi
 
+  # UNZIP generated tokens and encryption keys
+  if [ -f "$tempFolder/security.tar" ]; then
+    banner "Restoring security data"
+    rmDirContents "$CRAFTER_DATA_DIR/security"
+    mkdir -p "$CRAFTER_DATA_DIR/security"
+    runCmd "tar xvf \"$tempFolder/security.tar\" -C \"$CRAFTER_DATA_DIR/security\""
+    abortOnError
+    chmod 700 "$CRAFTER_DATA_DIR/security"
+    find "$CRAFTER_DATA_DIR/security" -type f -exec chmod 600 {} \;
+  else
+    cecho "Backup archive does not contain security.tar. If this backup predates inclusion of security/, copy the original security/ directory before starting so encrypted configuration values keep the matching key and salt.\n" "warning"
+  fi
+
   # Restore DB
   if [ -f "$tempFolder/crafter.sql" ]; then
     mkdir -p "$MARIADB_DATA_DIR"
@@ -698,9 +721,91 @@ function doRestore() {
   cecho "> Restore complete, you may now start the system\n" "strong"
 }
 
+# Wait until the embedded DB port is open, or until MARIADB_TCP_TIMEOUT
+# seconds elapse. wait-for-it.sh needs GNU/BusyBox timeout, which stock macOS
+# does not ship; fall back to a bounded /dev/tcp loop in that case.
+function waitForMariaDbPort() {
+  if command -v timeout >/dev/null 2>&1; then
+    "$CRAFTER_BIN_DIR"/wait-for-it.sh -h "$MARIADB_HOST" -p "$MARIADB_PORT" -t $MARIADB_TCP_TIMEOUT
+    return $?
+  fi
+
+  if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ]; then
+    cecho "Waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "info"
+  else
+    cecho "Waiting for $MARIADB_HOST:$MARIADB_PORT without a timeout\n" "info"
+  fi
+  local start_ts end_ts now_ts
+  start_ts=$(date +%s)
+  while :; do
+    (echo -n > /dev/tcp/"$MARIADB_HOST"/"$MARIADB_PORT") >/dev/null 2>&1
+    if [ $? -eq 0 ]; then
+      end_ts=$(date +%s)
+      cecho "$MARIADB_HOST:$MARIADB_PORT is available after $((end_ts - start_ts)) seconds\n" "info"
+      return 0
+    fi
+    now_ts=$(date +%s)
+    if [ "$MARIADB_TCP_TIMEOUT" -gt 0 ] && [ $((now_ts - start_ts)) -ge "$MARIADB_TCP_TIMEOUT" ]; then
+      cecho "Timeout after waiting $MARIADB_TCP_TIMEOUT seconds for $MARIADB_HOST:$MARIADB_PORT\n" "error"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 ########################################################################################################################
 ################################################### DB #################################################################
+# Wait until nothing listens on the embedded DB port and none of the PIDs in $2 is alive, up to $1 seconds
+# (default 120). Returns 1 on timeout.
+function waitForMariaDbPortToClose() {
+  local timeout=${1:-120}
+  local pids=$2
+  local waited=0
+  local pid
+  local alive
+  while true; do
+    alive=false
+    for pid in $pids; do
+      if kill -0 "$pid" 2>/dev/null; then
+        alive=true
+      fi
+    done
+    if [ "$alive" = false ] && [ -z "$(getPidByPort "$MARIADB_PORT")" ]; then
+      return 0
+    fi
+    if [ $waited -ge $timeout ]; then
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+# Stop the temporary DB started by doUpgradeDB. The port can close before the process exits, so wait for both,
+# up to 120 seconds in total, then fall back to killProcess.
+function stopTemporaryDb() {
+  local pid=$1
+  local timeout=120
+  local waited=0
+  banner "Stopping DB"
+  kill "$pid" 2>/dev/null
+  while [ -n "$(getPidByPort "$MARIADB_PORT")" ] || kill -0 "$pid" 2>/dev/null; do
+    if [ $waited -ge $timeout ]; then
+      cecho "The embedded DB (PID $pid) did not stop within $timeout seconds, killing it\n" "warning"
+      killProcess "$pid"
+      return
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
 function doUpgradeDB() {
+  local DB_STARTED=false
+  local DB_PID=""
+  local UPGRADE_EXIT_CODE=0
+  local WAIT_EXIT_CODE=0
+
   banner "Starting upgrade of embedded database $MARIADB_DATA_DIR"
 
   # Upgrade database
@@ -711,7 +816,15 @@ function doUpgradeDB() {
       mkdir -p "$CRAFTER_BIN_DIR/dbms"
       banner "Starting DB"
       java -jar -DmariaDB4j.port=$MARIADB_PORT -DmariaDB4j.baseDir="$CRAFTER_BIN_DIR/dbms" -DmariaDB4j.dataDir="$MARIADB_DATA_DIR" $CRAFTER_BIN_DIR/mariaDB4j-app.jar &
-      sleep 30
+      DB_PID=$!
+      waitForMariaDbPort
+      WAIT_EXIT_CODE=$?
+      if [ $WAIT_EXIT_CODE != 0 ]; then
+        cecho "The embedded DB did not open port $MARIADB_PORT within $MARIADB_TCP_TIMEOUT seconds, stopping it\n" "error"
+        killProcess "$DB_PID"
+        (exit $WAIT_EXIT_CODE)
+        abortOnError
+      fi
       DB_STARTED=true
     fi
 
@@ -719,14 +832,15 @@ function doUpgradeDB() {
     banner "Upgrading embedded DB"
     export MYSQL_PWD=$MARIADB_ROOT_PASSWD
     $CRAFTER_BIN_DIR/dbms/bin/mariadb-upgrade --user=$MARIADB_ROOT_USER --host=$MARIADB_HOST --port=$MARIADB_PORT --protocol=tcp
-    abortOnError
+    UPGRADE_EXIT_CODE=$?
 
     if [ "$DB_STARTED" = true ]; then
-      # Stop DB
-      banner "Stopping DB"
-      kill $(cat mariadb4j.pid)
-      sleep 10
+      # Stop the DB this function started, also when the upgrade failed, so it doesn't block the next start
+      stopTemporaryDb "$DB_PID"
     fi
+
+    (exit $UPGRADE_EXIT_CODE)
+    abortOnError
 
     cecho "> Upgrade database completed\n" "strong"
   else
@@ -742,13 +856,13 @@ function doUpgradeDBIfNeeded() {
 }
 
 function checkIfDBUpgradeIsNeeded() {
-  if [ ! -f "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info ]; then
+  if [ ! -f "$MARIADB_DATA_DIR"/mariadb_upgrade_info ]; then
   		echo "MariaDB upgrade information missing, assuming required"
   		return 0
   fi
   mariadbVersion="@MARIADB_VERSION@"
 
-  read -r dataCurrentVersion < "$CRAFTER_DATA_DIR"/db/mariadb_upgrade_info || true
+  read -r dataCurrentVersion < "$MARIADB_DATA_DIR"/mariadb_upgrade_info || true
 
   IFS='.-' read -ra newversion <<<"$mariadbVersion"
   IFS='.-' read -ra oldversion <<<"$dataCurrentVersion"
@@ -977,6 +1091,9 @@ function searchStatus() {
 
 function startTomcat() {
   cd $CRAFTER_BIN_DIR
+  # Every path that starts Tomcat (start, restart, start_tomcat, restart_tomcat...) must upgrade the embedded DB
+  # first, otherwise Studio runs new DB binaries on an old data dir. Runs before the DB port check below.
+  doUpgradeDBIfNeeded
   if [[ ! -d "$CRAFTER_BIN_DIR/dbms" ]] || [[ -z $(getPidByPort "$MARIADB_PORT") ]]; then
     module="Tomcat"
     executable="$CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh start"
@@ -1001,6 +1118,8 @@ function startTomcat() {
 
 function debugTomcat() {
   cd $CRAFTER_BIN_DIR
+  # See startTomcat
+  doUpgradeDBIfNeeded
   if [[ ! -d "$CRAFTER_BIN_DIR/dbms" ]] || [[ -z $(getPidByPort "$MARIADB_PORT") ]] ;then
     module="Tomcat"
     executable="$CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh jpda start"
@@ -1027,7 +1146,20 @@ function debugTomcat() {
 }
 
 function stopTomcat() {
+  # Studio's embedded DB keeps shutting down after Tomcat stops. If Tomcat and the DB were up, wait for the DB port
+  # to close and the DB process to exit, so a following start (restart, restart_tomcat, stop then start) doesn't see
+  # a live DB.
+  local waitForDb=false
+  local dbPids=""
+  if [ -d "$CRAFTER_BIN_DIR/dbms" ] && [ -n "$MARIADB_PORT" ] && [ -n "$(getPidByPort "$MARIADB_PORT")" ] \
+    && { [ -s "$CATALINA_PID" ] || [ -n "$(getPidByPort "$TOMCAT_HTTP_PORT")" ]; }; then
+    waitForDb=true
+    dbPids=$(getPidByPort "$MARIADB_PORT")
+  fi
 	stopModule "Tomcat" "$TOMCAT_HTTP_PORT" "$CATALINA_PID" "\$0/apache-tomcat/bin/shutdown.sh 50 -force" "$CRAFTER_BIN_DIR"
+  if [ "$waitForDb" = true ] && ! waitForMariaDbPortToClose 120 "$dbPids"; then
+    cecho "The embedded DB did not stop within 120 seconds after stopping Tomcat\n" "warning"
+  fi
 }
 
 function skipSearch() {
@@ -1082,6 +1214,9 @@ function tailTomcatLog() {
 }
 
 function start() {
+  # Upgrade the embedded DB before starting anything, so a failed upgrade doesn't leave Deployer and Search running.
+  # startTomcat checks again, which is a no-op after a successful upgrade.
+  doUpgradeDBIfNeeded
   startDeployer
 
   if ! skipSearch "$@"; then
@@ -1098,6 +1233,8 @@ function start() {
 }
 
 function debug() {
+  # See start
+  doUpgradeDBIfNeeded
   debugDeployer
   if ! skipSearch "$@"; then
     debugSearch
@@ -1169,13 +1306,11 @@ function executeAction() {
     debug)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       debug "$@"
     ;;
     start)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       start "$@"
     ;;
     stop)
@@ -1224,13 +1359,11 @@ function executeAction() {
     debug_tomcat)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       debugTomcat
     ;;
     start_tomcat)
       splash
       warnIfExternalDb
-      doUpgradeDBIfNeeded $2
       startTomcat start
     ;;
     stop_tomcat)
@@ -1325,8 +1458,15 @@ esac
 export CRAFTER_BIN_DIR=${CRAFTER_BIN_DIR:=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )}
 export CRAFTER_HOME=${CRAFTER_HOME:=$( cd "$CRAFTER_BIN_DIR/.." && pwd )}
 
+# Backup and restore must run on a fresh data directory before tokens and encryption values exist.
+case "${1:-}" in
+  backup|restore)
+    export CRAFTER_DEFER_SECRET_SETUP=true
+    ;;
+esac
+
 # Set up the environment
-source "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+source "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 preFlightCheck
 

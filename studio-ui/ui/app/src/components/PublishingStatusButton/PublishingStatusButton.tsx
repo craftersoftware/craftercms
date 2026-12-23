@@ -34,7 +34,7 @@ export const PublishingStatusButton = forwardRef<HTMLButtonElement, PublishingSt
 			enabled={enabled}
 			published={published}
 			currentTask={currentTask}
-			isFetching={isFetching}
+			isFetching={isFetching && enabled === null}
 			onClick={onShowDialog}
 		/>
 	);

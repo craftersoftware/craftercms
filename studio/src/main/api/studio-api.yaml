@@ -1912,14 +1912,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2255,6 +2255,45 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '500':
+                    $ref: '#/components/responses/InternalServerError'
+
+    /api/2/sites/{siteId}/enable_staging:
+        post:
+            tags:
+                - sites
+            summary: Enable staging for a site
+            description: |
+                    Module: Studio <br>
+                    Required Permission: "edit_site" <br>
+                    Staging stays off until this is called. There is no disable operation. If the site is already published to live, the staging branch and blob-store assets are copied from live. Serverless delivery creates a staging target.
+            operationId: enableStaging
+            parameters:
+                -   name: siteId
+                    in: path
+                    schema:
+                        type: string
+                    required: true
+            responses:
+                '200':
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    response:
+                                        $ref: '#/components/schemas/ApiResponse'
+                '400':
+                    $ref: '#/components/responses/BadRequest'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '409':
+                    $ref: '#/components/responses/Conflict'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -2642,7 +2681,7 @@ paths:
             parameters:
                 -   name: X-Crafter-Management-Token
                     in: header
-                    description: Management token. Must match studio.configuration.management.siteManagementToken. A token query parameter is ignored.
+                    description: Management token. Must match studio.configuration.management.siteManagementToken, which must be set to at least 32 characters. A token query parameter is ignored.
                     required: true
                     schema:
                         type: string
@@ -2682,14 +2721,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2721,14 +2760,14 @@ paths:
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
                 - name: token
                   in: query
                   description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                   required: false
                   schema:
                       type: string
-                  example: defaultManagementToken
+                  example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2760,14 +2799,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2810,14 +2849,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2856,14 +2895,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -2901,14 +2940,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -4123,7 +4162,7 @@ paths:
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
-    /api/2/plugin/{siteId}/file:
+    /plugin/{siteId}/file/{pluginId}/{filePath}:
         # Override the server to change the prefix
         servers:
             -   url: http://localhost:8080/studio/1
@@ -4133,11 +4172,87 @@ paths:
             tags:
                 - plugin
             summary: Get a file for a given plugin
-            description: "Module: Studio"
+            description: |-
+                Module: Studio
+
+                The file path is part of the URL path, so the relative references inside a file (like ES module
+                imports or CSS assets) are resolved against the folder of the file.
+
+                The file path is relative to the root folder of the plugin, so it can be a file at the root (like a
+                chunk shared by several entries of the plugin) or a file of one of the `type`/`name` entries of the
+                plugin (`{type}/{name}/{file}`, for example `control/my-control/index.js`).
             operationId: getPluginFile
             parameters:
                 -   name: siteId
                     in: path
+                    description: The site ID
+                    required: true
+                    schema:
+                        type: string
+                -   name: pluginId
+                    in: path
+                    description: |-
+                        The id of the plugin (e.g. org.craftercms.plugin). Use `_` for plugins that were installed
+                        without an id, those don't have a root folder of their own so the file path must include at
+                        least the `type`, the `name` and the file
+                    required: true
+                    schema:
+                        type: string
+                -   name: filePath
+                    in: path
+                    description: |-
+                        The path of the file relative to the root folder of the plugin, it can include subfolders
+                        (e.g. shared-1a2b3c.mjs, control/custom-input/input.js, control/custom-input/style/main.css)
+                    required: true
+                    schema:
+                        type: string
+            responses:
+                '200':
+                    description: 'OK'
+                    content:
+                        '*/*':
+                            schema:
+                                type: string
+                                format: binary
+                                description: The content of the file
+                    headers:
+                        Content-Type:
+                            description: The MIME type of the file
+                            schema:
+                                type: string
+                        Content-Length:
+                            description: The size in bytes of the file
+                            schema:
+                                type: integer
+                                format: int64
+                '400':
+                    $ref: '#/components/responses/BadRequest'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '500':
+                    $ref: '#/components/responses/InternalServerError'
+
+    /plugin/file:
+        # Override the server to change the prefix
+        servers:
+            -   url: http://localhost:8080/studio/1
+        get:
+            # Override the security because this requires login instead of JWT or Http Basic
+            security: [ ]
+            deprecated: true
+            tags:
+                - plugin
+            summary: Get a file for a given plugin (deprecated)
+            description: |-
+                Module: Studio
+
+                Deprecated, it will be removed in 6.0. Use the URL with the file path instead.
+            operationId: getPluginFileLegacy
+            parameters:
+                -   name: siteId
+                    in: query
                     description: The site ID
                     required: true
                     schema:
@@ -4311,14 +4426,14 @@ paths:
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
                 -   name: token
                     in: query
                     description: Alternative management token, used when the X-Crafter-Management-Token header is absent.
                     required: false
                     schema:
                         type: string
-                    example: defaultManagementToken
+                    example: <management-token>
             responses:
                 '200':
                     description: OK
@@ -6274,7 +6389,7 @@ paths:
                                                       canApprove: false
                                                       canRequestPublish: true
                 '400':
-                    $ref: '#/components/responses/BadRequest'
+                    $ref: '#/components/responses/InvalidPublishTarget'
                 '401':
                     $ref: '#/components/responses/Unauthorized'
                 '403':
@@ -6570,7 +6685,7 @@ paths:
                 '403':
                     $ref: '#/components/responses/Forbidden'
                 '404':
-                    $ref: '#/components/responses/NotFound'
+                    $ref: '#/components/responses/PublishPackageNotFound'
                 '409':
                     $ref: '#/components/responses/InvalidPackageState'
                 '500':
@@ -6765,13 +6880,13 @@ paths:
                                                       canApprove: false
                                                       canRequestPublish: true
                 '400':
-                    $ref: '#/components/responses/BadRequest'
+                    $ref: '#/components/responses/InvalidPublishTarget'
                 '401':
                     $ref: '#/components/responses/Unauthorized'
                 '403':
                     $ref: '#/components/responses/Forbidden'
                 '404':
-                    $ref: '#/components/responses/NotFound'
+                    $ref: '#/components/responses/PublishPackageNotFound'
                 '500':
                     $ref: '#/components/responses/InternalServerError'
 
@@ -8035,7 +8150,10 @@ paths:
                         type: string
                 -   name: path
                     in: query
-                    description: path regex
+                    description: |
+                        Optional regular expression used to filter items by path.
+                        When omitted, no path filter is applied and item states for the whole site are returned.
+                        A blank value or a regular expression that does not compile returns 400.
                     required: false
                     schema:
                         type: string
@@ -8306,7 +8424,10 @@ paths:
             summary: Approve request publish submission
             description: |
                     Module: Studio <br>
-                    Required permission "publish_review"
+                    Required permission "publish_review" <br>
+                    Returns 404 with ApiResponse code 7007 when a package ID does not exist. If peer review is enabled for
+                    the site, package IDs are checked before any permission check. Otherwise they are checked after the
+                    "publish_review" permission check, so a 403 from that check takes precedence.
             operationId: workflowApprove
             parameters:
                 -   name: siteId
@@ -8364,7 +8485,7 @@ paths:
                 '403':
                     $ref: '#/components/responses/Forbidden'
                 '404':
-                    $ref: '#/components/responses/NotFound'
+                    $ref: '#/components/responses/PublishPackageNotFound'
                 '409':
                     $ref: '#/components/responses/InvalidPackageState'
                 '500':
@@ -8786,6 +8907,8 @@ components:
                   * `CODE:` 7002, `MESSAGE:` Content already locked, `REMEDIAL ACTION:` The user that locked the item or the administrator must unlock the item first
                   * `CODE:` 7003, `MESSAGE:` Content already unlocked, `REMEDIAL ACTION:` The item is already unlocked
                   * `CODE:` 7004, `MESSAGE:` Paste destination folder is invalid (did you paste the item onto itself?), `REMEDIAL ACTION:` Try pasting the content to a different folder
+                  * `CODE:` 7007, `MESSAGE:` Publish package not found, `REMEDIAL ACTION:` Check if you sent in the right Publish Package Id
+                  * `CODE:` 7011, `MESSAGE:` Invalid publish target, `REMEDIAL ACTION:` Check if you sent in the right publish target
                   * `CODE:` 8000, `MESSAGE:` Publishing is disabled, `REMEDIAL ACTION:` Advise the user to enable publishing
                   * `CODE:` 9000, `MESSAGE:` Search is unreachable, `REMEDIAL ACTION:` Advise the user that the search engine is not reachable
                   * `CODE:` 10000, `MESSAGE:` LoV not found, `REMEDIAL ACTION:` Check if you sent in the right LoV Id
@@ -9018,6 +9141,9 @@ components:
                 desc:
                     type: string
                     description: Site description
+                stagingEnabled:
+                    type: boolean
+                    description: Indicates if staging is enabled. Staging cannot be disabled once enabled.
             required:
                 - siteId
 
@@ -9056,6 +9182,9 @@ components:
                 publishedRepoCreated:
                     type: boolean
                     description: Indicates if the published repository has been created
+                stagingEnabled:
+                    type: boolean
+                    description: Indicates if staging is enabled. Staging cannot be disabled once enabled.
                 state:
                     type: string
                     description: Current state of the site
@@ -9406,6 +9535,10 @@ components:
                 sandboxBranch:
                     type: string
                     description: Name for sandbox branch (default master)
+                enableStaging:
+                    type: boolean
+                    description: Enable staging for the new site. Defaults to false. Staging cannot be disabled later.
+                    default: false
                 remoteName:
                     type: string
                     description: Remote repository name (default origin)
@@ -9445,6 +9578,10 @@ components:
                 sandboxBranch:
                     type: string
                     description: Name for sandbox branch (default master)
+                enableStaging:
+                    type: boolean
+                    description: Enable staging for the new site. Defaults to false. Staging cannot be disabled later.
+                    default: false
                 siteParams:
                     type: object
                     description: Object containing all parameters for the blueprint. It should include all required parameters from the descriptor
@@ -10475,6 +10612,8 @@ components:
                                 type: boolean
                                 description: include soft dependencies (also includes soft dependencies of children)
                                 default: false
+                        required:
+                            - path
                 commitIds:
                     type: array
                     items:
@@ -11136,6 +11275,10 @@ components:
                     type: boolean
                     description: If true, the blob stores will be read-only in the copied site.
                     default: false
+                enableStaging:
+                    type: boolean
+                    description: Enable staging on the new site. The copy follows this value, not the source site. Defaults to false.
+                    default: false
 
         ContentType:
             type: object
@@ -11405,6 +11548,33 @@ components:
                                 type: integer
                                 format: int64
                                 description: id of the publish package
+        PublishPackageNotFound:
+            description: Site or publish package not found. An unknown publish package returns ApiResponse code 7007 and the id of the package
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            response:
+                                $ref: '#/components/schemas/ApiResponse'
+                            package:
+                                type: integer
+                                format: int64
+                                description: id of the publish package
+        InvalidPublishTarget:
+            description: Invalid request. A publishing target that is not valid for the site returns ApiResponse code 7011 and the valid targets
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            response:
+                                $ref: '#/components/schemas/ApiResponse'
+                            validTargets:
+                                type: array
+                                items:
+                                    type: string
+                                description: publishing targets that are valid for the site
         BadRequest:
             description: Invalid request
             content:

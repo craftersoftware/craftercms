@@ -93,12 +93,10 @@ export const valueSerializersLookup: Record<BuiltInControlType | DescriptorContr
 	'datasource:item:singleSelection': undefined,
 	variable: undefined,
 	'date-time-expression-input': undefined,
-	'input-email': undefined,
-	'input-link': undefined,
-	'input-phone': undefined,
 	'delete-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
 	'copy-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
-	'sort-dropdown': undefined
+	'sort-dropdown': undefined,
+	'json-custom-value': undefined
 };
 
 /**

@@ -65,8 +65,11 @@ def configureMavenPublishing = {
 					version = project.version.toString()
 
 					if (plugins.hasPlugin('war')) {
-						from components.web
-						artifact(tasks.named('classesJar'))
+						// A WAR bundles its libraries, so components.web carries no dependencies. Publish the
+						// classes jar through an adhoc component instead, so consumers get the dependencies.
+						from components.classes
+						artifact(tasks.named('war'))
+						pom.packaging = 'jar'
 					} else if (plugins.hasPlugin('org.springframework.boot')) {
 						artifact(tasks.named('bootJar'))
 					} else {

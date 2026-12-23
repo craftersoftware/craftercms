@@ -14,10 +14,10 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Uppy, XHRUpload, Form } from 'uppy';
 import ProgressBar from '@uppy/progress-bar';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessages, useIntl, type MessageValue } from 'react-intl';
 import 'uppy/dist/uppy.css';
 import '@uppy/progress-bar/dist/style.css';
 import { getGlobalHeaders } from '../../utils/ajax';
@@ -38,35 +38,42 @@ import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import Box from '@mui/material/Box';
 import { pushErrorDialog } from '../../utils/system';
 
-const messages = defineMessages({
-	chooseFile: {
-		id: 'fileUpload.chooseFile',
-		defaultMessage: 'Choose File'
-	},
-	validatingFile: {
-		id: 'fileUpload.validatingFile',
-		defaultMessage: 'Validating File'
-	},
-	uploadingFile: {
-		id: 'fileUpload.uploadingFile',
-		defaultMessage: 'Uploading File'
-	},
-	uploadedFile: {
-		id: 'fileUpload.uploadedFile',
-		defaultMessage: 'Uploaded File'
-	},
-	selectFileMessage: {
-		id: 'fileUpload.selectFileMessage',
-		defaultMessage: 'Please select a file to upload'
-	},
-	policyError: {
-		defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
-	},
-	overwriteConfirm: {
-		id: 'fileUpload.overwriteConfirm',
-		defaultMessage: 'A file named "{fileName}" already exists at this location. Do you want to overwrite it?'
-	}
-});
+const messages = {
+	...defineMessages({
+		chooseFile: {
+			id: 'fileUpload.chooseFile',
+			defaultMessage: 'Choose File'
+		},
+		validatingFile: {
+			id: 'fileUpload.validatingFile',
+			defaultMessage: 'Validating File'
+		},
+		uploadingFile: {
+			id: 'fileUpload.uploadingFile',
+			defaultMessage: 'Uploading File'
+		},
+		uploadedFile: {
+			id: 'fileUpload.uploadedFile',
+			defaultMessage: 'Uploaded File'
+		},
+		selectFileMessage: {
+			id: 'fileUpload.selectFileMessage',
+			defaultMessage: 'Please select a file to upload'
+		}
+	}),
+	...defineMessages<{
+		policyError: { detail: MessageValue; fileName: MessageValue };
+		overwriteConfirm: { fileName: MessageValue };
+	}>({
+		policyError: {
+			defaultMessage: 'File "{fileName}" doesn\'t comply with project policies: {detail}'
+		},
+		overwriteConfirm: {
+			id: 'fileUpload.overwriteConfirm',
+			defaultMessage: 'A file named "{fileName}" already exists at this location. Do you want to overwrite it?'
+		}
+	})
+};
 
 export interface FileUpload {
 	data: File;
@@ -113,7 +120,7 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 	const {
 		site,
 		url = `/studio/api/2/content/${site}`,
-		formTarget = '#asset_upload_form',
+		formTarget,
 		onUploadStart,
 		onComplete,
 		onError,
@@ -126,6 +133,11 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 		showProgressBar = true,
 		disabled = false
 	} = props;
+	const id = useId();
+	const defaultFormId = `asset_upload_form_${id}`;
+	const resolvedFormTarget = formTarget ?? `#${defaultFormId}`;
+	const fileInputId = `contained-button-file_${id}`;
+	const progressBarRef = useRef<HTMLDivElement>(null);
 	const { formatMessage } = useIntl();
 	const dispatch = useDispatch();
 	const [description, setDescription] = useState<string>(formatMessage(messages.selectFileMessage));
@@ -233,14 +245,14 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 	useEffect(() => {
 		const instance = uppy
 			.use(Form, {
-				target: formTarget,
+				target: resolvedFormTarget,
 				getMetaFromForm: true,
 				addResultToForm: true,
 				submitOnSuccess: false,
 				triggerUploadOnSubmit: false
 			})
 			.use(ProgressBar, {
-				target: '.uppy-progress-bar',
+				target: progressBarRef.current,
 				hideAfterFinish: false
 			})
 			.use(XHRUpload, {
@@ -262,7 +274,7 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 			instance.cancelAll();
 			instance.destroy();
 		};
-	}, [uppy, formTarget, url, upload.timeout, path, site, formatMessage, method]);
+	}, [uppy, resolvedFormTarget, url, upload.timeout, path, site, formatMessage, method]);
 
 	useEffect(() => {
 		const onUploadSuccess = () => {
@@ -416,10 +428,16 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 
 	return (
 		<>
-			<form id="asset_upload_form">
-				<input type="hidden" name="site" value={site} />
-			</form>
-			<Box className="uppy-progress-bar" sx={{ display: !showProgressBar || error ? 'none' : null }} />
+			{!formTarget && (
+				<form id={defaultFormId}>
+					<input type="hidden" name="site" value={site} />
+				</form>
+			)}
+			<Box
+				ref={progressBarRef}
+				className="uppy-progress-bar"
+				sx={{ display: !showProgressBar || error ? 'none' : null }}
+			/>
 			<div className="uploaded-files">
 				{error ? (
 					<Alert
@@ -472,13 +490,13 @@ export function SingleFileUpload(props: SingleFileUploadProps) {
 						component="input"
 						accept={fileTypes?.join(',')}
 						sx={{ display: 'none !important' }}
-						id="contained-button-file"
+						id={fileInputId}
 						type="file"
 						onChange={onChange}
 						onClick={onInputClick}
 						disabled={disabled || disableInput}
 					/>
-					<label htmlFor="contained-button-file">
+					<label htmlFor={fileInputId}>
 						<Button variant="outlined" component="span" disabled={disabled || disableInput}>
 							{formatMessage(messages.chooseFile)}
 						</Button>

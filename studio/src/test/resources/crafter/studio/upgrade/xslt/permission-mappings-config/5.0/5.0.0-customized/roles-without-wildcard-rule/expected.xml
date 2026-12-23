@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="author">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="publisher">
+        <rule regex="/site/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex="/site/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

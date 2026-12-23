@@ -26,6 +26,7 @@ import org.mockito.stubbing.Answer;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.craftercms.core.service.CachingOptions.CACHE_OFF_CACHING_OPTIONS;
 import static org.craftercms.core.service.CachingOptions.DEFAULT_CACHING_OPTIONS;
 import static org.craftercms.core.util.CacheUtils.generateKey;
 import static org.junit.Assert.assertEquals;
@@ -67,6 +68,38 @@ public class DefaultCacheTemplateTest {
 
 		verify(cache, atLeast(2)).get(context, key);
 		verify(cache).put(eq(context), eq(key), eq(time1), eq(DEFAULT_CACHING_OPTIONS), any());
+	}
+
+	@Test
+	public void testCachingOffIgnoresCachedValueAndDoesNotStore() {
+		Object key = generateKey(RANDOM_KEY_ELEM);
+		when(cache.get(context, key)).thenReturn(-1L);
+
+		Long value = cacheTemplate.getObject(context, CACHE_OFF_CACHING_OPTIONS, () -> 42L, RANDOM_KEY_ELEM);
+
+		assertEquals(Long.valueOf(42L), value);
+		verify(cache, never()).get(any(), any());
+		verify(cache, never()).put(any(), any(), any(), any(), any());
+	}
+
+	@Test
+	public void testCachedValueIsUsedWhenOptionsAreNull() {
+		Object key = generateKey(RANDOM_KEY_ELEM);
+		when(cache.get(context, key)).thenReturn(-1L);
+
+		Long value = cacheTemplate.getObject(context, null, () -> 42L, RANDOM_KEY_ELEM);
+
+		assertEquals(Long.valueOf(-1L), value);
+	}
+
+	@Test
+	public void testNullOptionsUseDefaultCaching() {
+		Object key = generateKey(RANDOM_KEY_ELEM);
+
+		Long value = cacheTemplate.getObject(context, null, () -> 42L, RANDOM_KEY_ELEM);
+
+		assertEquals(Long.valueOf(42L), value);
+		verify(cache).put(eq(context), eq(key), eq(42L), eq(DEFAULT_CACHING_OPTIONS), any());
 	}
 
 	private void setUpTestContext() {

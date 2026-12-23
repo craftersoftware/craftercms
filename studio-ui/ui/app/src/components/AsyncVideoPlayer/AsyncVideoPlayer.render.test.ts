@@ -15,7 +15,7 @@
  */
 
 /**
- * AsyncVideoPlayer checks that the video exists before showing it. video.js (VideoPlayer) is large, so it must only
+ * AsyncVideoPlayer checks that the video exists before showing it. VideoPlayer (built on @videojs/react) is large, so it must only
  * be requested once the video is known to be playable. VideoPlayer is replaced with a stub that records its evaluation
  * (the chunk download). This file must run in its own process (node:test does that per file) because evaluated modules
  * stay cached.

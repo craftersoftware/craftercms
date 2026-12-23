@@ -84,7 +84,7 @@ export function EditModesSwitcher(props: EditModesSwitcherProps) {
 			</Tooltip>
 			<Tooltip
 				title={
-					disabled ? '' : formatMessage({ id: 'editModesSwitcher.editModeTooltip', defaultMessage: 'Edit mode (e)' })
+					disabled ? '' : formatMessage({ id: 'editModesSwitcher.editModeTooltip', defaultMessage: 'Edit Mode (e)' })
 				}
 			>
 				<IconButton
@@ -96,14 +96,14 @@ export function EditModesSwitcher(props: EditModesSwitcherProps) {
 						borderRadius: 0,
 						...(isAllHighlightMode && commonModeButtonStyle)
 					}}
-					aria-label={formatMessage({ id: 'editModesSwitcher.editModeTooltip', defaultMessage: 'Edit mode (e)' })}
+					aria-label={formatMessage({ id: 'editModesSwitcher.editModeTooltip', defaultMessage: 'Edit Mode (e)' })}
 				>
 					<EditRoundedIcon />
 				</IconButton>
 			</Tooltip>
 			<Tooltip
 				title={
-					disabled ? '' : formatMessage({ id: 'editModesSwitcher.moveModeTooltip', defaultMessage: 'Move mode (m)' })
+					disabled ? '' : formatMessage({ id: 'editModesSwitcher.moveModeTooltip', defaultMessage: 'Move Mode (m)' })
 				}
 			>
 				<IconButton
@@ -116,7 +116,7 @@ export function EditModesSwitcher(props: EditModesSwitcherProps) {
 						borderBottomLeftRadius: 0,
 						...(isMoveHighlightMode && commonModeButtonStyle)
 					}}
-					aria-label={formatMessage({ id: 'editModesSwitcher.moveModeTooltip', defaultMessage: 'Move mode (m)' })}
+					aria-label={formatMessage({ id: 'editModesSwitcher.moveModeTooltip', defaultMessage: 'Move Mode (m)' })}
 				>
 					<DragIndicatorRoundedIcon />
 				</IconButton>

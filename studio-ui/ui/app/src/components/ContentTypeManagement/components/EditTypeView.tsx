@@ -59,11 +59,9 @@ import {
 	TypePropsToEdit,
 	typePropsToEdit
 } from '../utils';
+import { resolveControlDescriptor, resolveDataSourceDescriptor } from '../catalogDescriptorLookup';
 import { EMPTY_CHANGED_FIELD_IDS, extractAtomValues, useShowAlert } from '../../FormsEngine/lib/formUtils';
 import TypeBuilderFormsEngine, { FieldFormViewProps } from './TypeBuilderFormsEngine';
-import controlDescriptors from '../descriptors/controls';
-import dataSourceDescriptors from '../descriptors/dataSources';
-import type { BuiltInControlType } from '../../FormsEngine/lib/controlMap';
 import TypeDetailsView, { TypeDetailsViewProps } from './TypeDetailsView';
 import {
 	FieldUpdate,
@@ -78,7 +76,7 @@ import EditTypeViewLayout, { EditAppLayoutProps } from './EditTypeViewLayout';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useActiveSiteId from '../../../hooks/useActiveSiteId';
 import { JotaiStore } from '../../FormsEngine/types';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { FormattedMessage, useIntl, type MessageValue, defineMessages } from 'react-intl';
 import { createLookupTable, nnou, pluckProps, reversePluckProps } from '../../../utils/object';
 import Box, { BoxProps } from '@mui/material/Box';
 import useEnhancedDialogContext from '../../EnhancedDialog/useEnhancedDialogContext';
@@ -186,7 +184,12 @@ interface EditAppContextProps {
 	validationSeq: number;
 }
 
-const messages = defineMessages({
+const messages = defineMessages<{
+	noFieldControlDescriptor: { name: MessageValue; type: MessageValue };
+	noDataSourceControlDescriptor: { title: MessageValue; type: MessageValue };
+	noFieldTypeDescriptor: { fieldType: MessageValue };
+	noDataSourceDescriptor: { dataSourceType: MessageValue };
+}>({
 	noFieldControlDescriptor: {
 		defaultMessage: 'No control descriptor found for field "{name}" of type "{type}"'
 	},
@@ -345,8 +348,10 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 			updatedType = updateTypeFromSectionUpdate(currentType, stateRef.current.selectedSection, values);
 		} else if (stateRef.current.selectedDataSource) {
 			const currentDataSource = stateRef.current.selectedDataSource;
-			const descriptor =
-				dataSourceDescriptors[currentDataSource.type] ?? config.dataSources?.[currentDataSource.type]?.descriptor;
+			const descriptor = resolveDataSourceDescriptor(
+				currentDataSource.type,
+				config.dataSources?.[currentDataSource.type]?.descriptor
+			);
 			if (!descriptor) {
 				console.error(`No data source descriptor found for type "${currentDataSource.type}"`);
 				return type;
@@ -479,7 +484,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 
 		const controlDescriptor = resolveFieldControlDescriptor(
 			fieldForForm,
-			controlDescriptors[fieldForForm.type as BuiltInControlType] ?? config.controls?.[fieldForForm.type]?.descriptor
+			resolveControlDescriptor(fieldForForm.type, config.controls?.[fieldForForm.type]?.descriptor)
 		);
 		if (!controlDescriptor)
 			return showAlert(
@@ -557,8 +562,10 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		if (!postCloseType) return;
 		const typeForForm = postCloseType;
 
-		const dataSourceDescriptor =
-			dataSourceDescriptors[dataSource.type] ?? config.dataSources?.[dataSource.type]?.descriptor;
+		const dataSourceDescriptor = resolveDataSourceDescriptor(
+			dataSource.type,
+			config.dataSources?.[dataSource.type]?.descriptor
+		);
 		if (!dataSourceDescriptor)
 			return showAlert(
 				formatMessage(messages.noDataSourceControlDescriptor, {
@@ -703,7 +710,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 						(field) =>
 							resolveFieldControlDescriptor(
 								field,
-								controlDescriptors[field.type as BuiltInControlType] ?? config.controls?.[field.type]?.descriptor
+								resolveControlDescriptor(field.type, config.controls?.[field.type]?.descriptor)
 							)?.metadata?.suffixes
 					);
 					if (postfixViolations.length) {
@@ -879,7 +886,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		const { sectionId, fieldPath } = insertFieldData;
 		setInsertFieldData({ sectionId: null });
 		const configEntry = config.controls?.[fieldType];
-		const descriptor = controlDescriptors[fieldType] ?? configEntry?.descriptor;
+		const descriptor = resolveControlDescriptor(fieldType, configEntry?.descriptor);
 		if (!descriptor) {
 			showAlert(formatMessage(messages.noFieldTypeDescriptor, { fieldType }));
 			return;
@@ -927,7 +934,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 	const handleInsertDataSource = (dataSourceType: string, position: number) => {
 		setOpenDataSourceInserter(false);
 		const configEntry = config.dataSources?.[dataSourceType];
-		const descriptor = dataSourceDescriptors[dataSourceType] ?? configEntry?.descriptor;
+		const descriptor = resolveDataSourceDescriptor(dataSourceType, configEntry?.descriptor);
 		if (!descriptor) {
 			showAlert(formatMessage(messages.noDataSourceDescriptor, { dataSourceType }));
 			return;
@@ -1545,7 +1552,7 @@ function updateTypeFromFieldUpdate(
 	const fieldType = state.selectedField.type;
 	const descriptor = resolveFieldControlDescriptor(
 		state.selectedField,
-		configDescriptors?.[fieldType] ?? controlDescriptors[fieldType]
+		resolveControlDescriptor(fieldType, configDescriptors?.[fieldType])
 	);
 	if (isComposedPath(fieldIdPath)) {
 		// When the field is not on the root level (composed fieldIdPath), the field is under another field, where each

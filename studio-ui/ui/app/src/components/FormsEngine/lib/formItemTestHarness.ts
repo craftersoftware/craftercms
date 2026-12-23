@@ -20,12 +20,10 @@
  * test can replace. Import it after `test/stringListDomSetup.mjs` and `test/registerTsLoader.mjs`.
  */
 
-import type { ComponentType } from 'react';
+import React, { act, type ComponentType } from 'react';
 import type { AnyValue, ControlProps } from '../types';
 import type { ContentTypeField } from '../../../models/ContentType';
 
-const React = await import('react');
-const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { RawIntlProvider, createIntl } = await import('react-intl');
 const { Provider } = await import('react-redux');
@@ -61,11 +59,11 @@ export function baseItems(): ItemsByPath {
 	};
 }
 
-export function createItemsStore(initial: ItemsByPath) {
+export function createItemsStore(initial: ItemsByPath, controls?: Record<string, unknown>) {
 	return configureStore({
 		reducer: {
 			sites: (state = { active: siteId }) => state,
-			uiConfig: (state = { locale: { localeCode: 'en-US' } }) => state,
+			uiConfig: (state = { locale: { localeCode: 'en-US' }, ...(controls ? { controls } : {}) }) => state,
 			env: (state = { authoringBase: '/studio' }) => state,
 			user: (state = { username: 'ann' }) => state,
 			content: (

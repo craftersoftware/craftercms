@@ -16,7 +16,7 @@
 
 /**
  * The History, View Version and Compare Versions dialogs of GlobalDialogManager pull in heavy code (Monaco wrappers,
- * video.js) so their chunks must not be requested until the dialog is opened for the first time. Once opened they must
+ * the video player) so their chunks must not be requested until the dialog is opened for the first time. Once opened they must
  * stay mounted while closing so the exit transition plays and `onClosed` is still delivered.
  *
  * Each lazily imported module is replaced with a stub that records when it is evaluated (the chunk download) and what

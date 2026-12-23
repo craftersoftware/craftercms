@@ -132,7 +132,6 @@ import {
 	normalizeModelsLookup,
 	parseContentXML
 } from '../../utils/content';
-import moment from 'moment-timezone';
 import ContentInstance from '../../models/ContentInstance';
 import IconButton from '@mui/material/IconButton';
 import { useSelection } from '../../hooks/useSelection';
@@ -197,7 +196,8 @@ import { Dispatch } from 'redux';
 import { ActionCreatorWithOptionalPayload } from '@reduxjs/toolkit';
 import { ItemMegaMenuStateProps } from '../ItemMegaMenu';
 import StandardAction from '../../models/StandardAction';
-import { createComponentId, showContentFormAction } from '../../utils/system';
+import { createComponentId, showContentForm } from '../../utils/system';
+import { editDialogRequestFromGuest } from '../../utils/contentFormLaunch';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import { ImageRestrictionSubtitle } from '../FormsEngine/lib/mediaDialogs';
@@ -218,6 +218,7 @@ import type {
 	ResolvedDataSourceAction
 } from '../FormsEngine/dataSources/types';
 import { getField } from '../../utils/contentType';
+import { canParseGuestContent } from '../../utils/additionalFields';
 
 const issueDescriptorRequest = (props: {
 	site: string;
@@ -358,7 +359,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	const item = useCurrentPreviewItem();
 	const { currentUrlPath } = usePreviewNavigation();
 	const contentTypes = useContentTypes();
-	const contentTypes$Ref = useRef<BehaviorSubject<Record<string, ContentType>>>(undefined);
+	const guestParseReady$Ref = useRef<BehaviorSubject<boolean>>(undefined);
 	const { authoringBase, guestBase, xsrfArgument } = useSelection((state) => state.env);
 	const priorState = useRef({ site: siteId });
 	const { enqueueSnackbar } = useSnackbar();
@@ -404,6 +405,9 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			})
 		);
 	};
+	if (!guestParseReady$Ref.current) {
+		guestParseReady$Ref.current = new BehaviorSubject(canParseGuestContent(contentTypes, uiConfig));
+	}
 	const env = useEnv();
 	const upToDateRefs = useUpdateRefs({
 		store,
@@ -465,7 +469,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				case 'E':
 					upToDateRefs.current.item &&
 						dispatch(
-							showContentFormAction({
+							showContentForm({
 								site: upToDateRefs.current.siteId,
 								path: upToDateRefs.current.guest.path,
 								readonly:
@@ -509,7 +513,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		},
 		env,
 		xbCompatConsoleWarningPrinted: false,
-		contentTypes$: contentTypes$Ref.current
+		guestParseReady$: guestParseReady$Ref.current!
 	});
 
 	const onRtePickerResult = (payload?: { path: string; name: string }) => {
@@ -685,7 +689,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	useEffect(() => {
 		const localClipboard = getStoredClipboard(uuid, username);
 		if (localClipboard) {
-			let hours = moment().diff(moment(localClipboard.timestamp), 'hours');
+			const hours = (Date.now() - new Date(localClipboard.timestamp).getTime()) / 3.6e6;
 			if (hours >= 24) {
 				removeStoredClipboard(uuid, username);
 			} else {
@@ -703,9 +707,12 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 	// Post content types
 	useEffect(() => {
 		contentTypes && getHostToGuestBus().next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
-		if (!contentTypes$Ref.current) contentTypes$Ref.current = new BehaviorSubject(contentTypes);
-		contentTypes$Ref.current.next(contentTypes);
 	}, [contentTypes]);
+
+	// Descriptor parsing waits until uiConfig has settled, then uses the content types projected from it.
+	useEffect(() => {
+		guestParseReady$Ref.current!.next(canParseGuestContent(contentTypes, uiConfig));
+	}, [contentTypes, uiConfig]);
 
 	// region guestToHost$ subscription
 	useEffect(() => {
@@ -738,10 +745,13 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 			// endregion
 			const { type, payload } = action;
 			const permissions = user?.permissionsBySite[siteId];
-			const contentTypes$ = upToDateRefs.current.contentTypes$.pipe(
-				filter((contentTypes) => Boolean(contentTypes)),
-				take(1)
-			);
+			// Do not parse the guest until content types and uiConfig are both in. Replays the latest value,
+			// so a check-in that arrived early parses once uiConfig (and the projected content types) land.
+			const whenGuestParseReady = (run: (contentTypes: Record<string, ContentType>) => void) => {
+				upToDateRefs.current.guestParseReady$.pipe(filter(Boolean), take(1)).subscribe(() => {
+					run(upToDateRefs.current.contentTypes);
+				});
+			};
 			switch (type) {
 				case guestSiteLoad.type:
 				case guestCheckIn.type:
@@ -780,7 +790,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					const { url, location } = payload;
 					const path = getPathFromPreviewURL(url);
 					dispatch(guestCheckIn({ location, site: siteId, path }));
-					contentTypes$.subscribe((contentTypes) => {
+					whenGuestParseReady((contentTypes) => {
 						issueDescriptorRequest({
 							site: siteId,
 							path,
@@ -795,7 +805,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case 'ICE_ZONE_ON': {
 					dispatch(
-						showContentFormAction({
+						showContentForm({
 							path: payload.itemId,
 							authoringBase,
 							site: siteId,
@@ -841,7 +851,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					} else {
 						const path = payload.path;
 
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							hostToGuest$.next(contentTypesResponse({ contentTypes: Object.values(contentTypes) }));
 							issueDescriptorRequest({
 								site: siteId,
@@ -858,7 +868,7 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				}
 				case fetchGuestModel.type: {
 					if (payload.path?.startsWith('/')) {
-						contentTypes$.subscribe((contentTypes) => {
+						whenGuestParseReady((contentTypes) => {
 							issueDescriptorRequest({
 								site: siteId,
 								path: payload.path,
@@ -1243,14 +1253,8 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 					break;
 				}
 				case showEditDialogAction.type: {
-					dispatch(
-						showContentFormAction({
-							authoringBase,
-							path: upToDateRefs.current.guest.path,
-							selectedFields: payload.selectedFields,
-							site: siteId
-						})
-					);
+					// The dialogs epic opens the form (utils/contentFormLaunch.ts editDialogRequestFromGuest; spec W13).
+					dispatch(showEditDialogAction(editDialogRequestFromGuest(payload, upToDateRefs.current.guest.path)));
 					break;
 				}
 				case updateRteConfig.type: {
@@ -1652,8 +1656,8 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 		if (priorState.current.site !== siteId) {
 			priorState.current.site = siteId;
 			if (guest) {
-				// Changing the site will force-reload the iFrame and 'beforeunload'
-				// event won't trigger withing; guest won't be submitting it's own checkout
+				// Changing the site will force-reload the iFrame and the 'pagehide'
+				// event won't trigger within; guest won't be submitting its own checkout
 				// in such cases. Clear uploads here since guestCheckOut is dispatched to
 				// Redux directly (not via the guest bus), so the bus handler won't run.
 				upToDateRefs.current.cancelActiveRteDataSourcePicker();

@@ -8,7 +8,7 @@
 #     alb.ingress.kubernetes.io/scheme: internet-facing
 #     alb.ingress.kubernetes.io/healthcheck-port: '8080'
 #     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
 #     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
 #     alb.ingress.kubernetes.io/success-codes: '200'
 #     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=600
@@ -35,7 +35,7 @@
 #     alb.ingress.kubernetes.io/scheme: internal
 #     alb.ingress.kubernetes.io/healthcheck-port: '8080'
 #     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
 #     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
 #     alb.ingress.kubernetes.io/backend-protocol: HTTPS
 #     alb.ingress.kubernetes.io/success-codes: '200'
@@ -182,30 +182,27 @@ spec:
         - name: tomcat
           image: craftercms/authoring_tomcat:5.0.0E-SNAPSHOT
           startupProbe:
-            httpGet:
-              path: /api/1/monitoring/status.json
-              port: 8080
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${ENGINE_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^ENGINE_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:8080/api/1/monitoring/status.json" >/dev/null'
             failureThreshold: 30
             periodSeconds: 60
           readinessProbe:
-            httpGet:
-              path: /api/1/monitoring/status.json
-              port: 8080
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${ENGINE_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^ENGINE_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:8080/api/1/monitoring/status.json" >/dev/null'
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /api/1/monitoring/status.json
-              port: 8080
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${ENGINE_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^ENGINE_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:8080/api/1/monitoring/status.json" >/dev/null'
             failureThreshold: 10
             timeoutSeconds: 60
             periodSeconds: 60
@@ -273,6 +270,56 @@ spec:
                 secretKeyRef:
                   name: git-https-server-credentials
                   key: password
+            - name: STUDIO_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_MANAGEMENT_TOKEN
+            - name: STUDIO_SITE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_SITE_MANAGEMENT_TOKEN
+            - name: ENGINE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: ENGINE_MANAGEMENT_TOKEN
+            - name: DEPLOYER_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: DEPLOYER_MANAGEMENT_TOKEN
+            - name: CRAFTER_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_KEY
+            - name: CRAFTER_ENCRYPTION_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_SALT
+            - name: CRAFTER_PREVIEW_TOKEN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_PREVIEW_TOKEN_KEY
+            - name: CRAFTER_PREVIEW_TOKEN_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_PREVIEW_TOKEN_SALT
+            - name: STUDIO_TOKEN_SIGN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_TOKEN_SIGN_PASSWORD
+            - name: STUDIO_TOKEN_ENCRYPT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_TOKEN_ENCRYPT_PASSWORD
           resources:
             requests:
               cpu: 1
@@ -285,30 +332,27 @@ spec:
           image: craftercms/deployer:5.0.0E-SNAPSHOT
           imagePullPolicy: "Always"
           startupProbe:
-            httpGet:
-              path: /api/1/monitoring/status
-              port: 9191
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${DEPLOYER_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^DEPLOYER_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:9191/api/1/monitoring/status" >/dev/null'
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
-            httpGet:
-              path: /api/1/monitoring/status
-              port: 9191
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${DEPLOYER_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^DEPLOYER_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:9191/api/1/monitoring/status" >/dev/null'
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /api/1/monitoring/status
-              port: 9191
-              httpHeaders:
-                - name: X-Crafter-Management-Token
-                  value: defaultManagementToken
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'token="${DEPLOYER_MANAGEMENT_TOKEN:-}"; data_dir="${CRAFTER_DATA_DIR:-/opt/crafter/data}"; if [ -z "$token" ] && [ -r "$data_dir/security/management-tokens.env" ]; then token=$(sed -n "s/^DEPLOYER_MANAGEMENT_TOKEN=//p" "$data_dir/security/management-tokens.env" | head -n 1); fi; [ -n "$token" ] || exit 1; curl -sf -H "X-Crafter-Management-Token: ${token}" "http://127.0.0.1:9191/api/1/monitoring/status" >/dev/null'
             failureThreshold: 10
             timeoutSeconds: 60
             periodSeconds: 60
@@ -324,6 +368,31 @@ spec:
           env:
             - name: DEPLOYER_JAVA_OPTS
               value: "-server -Xss1024K -Xmx2G -XX:MaxRAMPercentage=70.0"
+            - name: DEPLOYER_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: DEPLOYER_MANAGEMENT_TOKEN
+            - name: ENGINE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: ENGINE_MANAGEMENT_TOKEN
+            - name: STUDIO_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_MANAGEMENT_TOKEN
+            - name: CRAFTER_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_KEY
+            - name: CRAFTER_ENCRYPTION_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_SALT
           resources:
             requests:
               cpu: 1

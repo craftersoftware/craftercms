@@ -371,7 +371,8 @@
         <constructor-arg name="salt" value="${crafter.security.encryption.salt}"/>
     </bean>
 
-    <bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.PbkAesTextEncryptor">
+    <bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.RequiredSecretTextEncryptor">
+        <constructor-arg name="name" value="preview token"/>
         <constructor-arg name="password" value="${crafter.security.preview.token.key}"/>
         <constructor-arg name="salt" value="${crafter.security.preview.token.salt}"/>
 		<constructor-arg name="noEncodePrefix" value="${crafter.security.preview.token.prefix}"/>
@@ -512,6 +513,7 @@
 	      class="org.craftercms.engine.cache.CacheWarmingAwareContentStoreAdapterDecorator" scope="prototype">
 		<constructor-arg name="warmUpEnabled" value="${crafter.engine.site.cache.warmUp.enabled}"/>
 		<constructor-arg name="cacheService" ref="crafter.cacheService"/>
+		<property name="deploymentEventsFileUrl" value="${crafter.engine.store.s3.deploymentEventsFileUrl:deployment-events.properties}"/>
 	</bean>
 
 	<bean id="crafter.contentStoreAdapterPreloadedFoldersBasedCacheWarmer"
@@ -745,6 +747,7 @@
 		<constructor-arg name="indexIdFormat" value="${crafter.engine.search.index.format}"/>
 		<constructor-arg name="enableTranslation" value="${crafter.engine.translation.enable}"/>
 		<property name="filterQueries" value="${crafter.engine.search.filters}"/>
+		<property name="additionalIndices" value="${crafter.engine.search.additionalIndices:}"/>
 	</bean>
 	<alias name="crafter.searchService" alias="crafter.elasticsearchService"/>
 	<alias name="crafter.searchClient" alias="crafter.elasticsearchClient"/>
@@ -767,6 +770,7 @@
 		<constructor-arg name="enableTranslation" value="${crafter.engine.translation.enable}"/>
 		<constructor-arg name="failOnPartialShardFailure" value="${crafter.engine.search.failOnPartialShardFailure}"/>
 		<property name="filterQueries" value="${crafter.engine.search.filters}"/>
+		<property name="additionalIndices" value="${crafter.engine.search.additionalIndices:}"/>
 	</bean>
 
 	<!-- ////////////////////////////////// -->
@@ -915,6 +919,11 @@
 		<property name="processors" ref="crafter.navTreeProcessors"/>
 	</bean>
 
+	<bean id="crafter.contentPathPolicy" class="org.craftercms.engine.service.ContentPathPolicy">
+		<constructor-arg name="navigationAllowedPaths" value="${crafter.engine.navigation.allowedPaths}"/>
+		<constructor-arg name="componentRenderAllowedPaths" value="${crafter.engine.componentRender.allowedPaths}"/>
+	</bean>
+
 
 	<!-- ////////////////////////////////// -->
 	<!--								 	-->
@@ -1009,6 +1018,17 @@
 		<constructor-arg name="defaultSortOrder" value="${crafter.engine.graphql.query.sort.order}"/>
 		<constructor-arg name="searchClient" ref="crafter.searchClient"/>
 		<constructor-arg name="ignoredFields" value="${crafter.engine.graphql.query.includes.ignore:__typename}"/>
+		<property name="maxLimit"
+			  value="${crafter.engine.graphql.query.maxLimit:${crafter.engine.graphql.query.limit}}"/>
+		<property name="maxResultWindow" value="${crafter.engine.graphql.query.maxResultWindow:10000}"/>
+		<property name="regexpFilterGuard" ref="crafter.regexpFilterGuard"/>
+	</bean>
+
+	<bean id="crafter.regexpFilterGuard" class="org.craftercms.engine.graphql.impl.fetchers.RegexpFilterGuard">
+		<constructor-arg name="maxLength" value="${crafter.engine.graphql.query.regex.maxLength:1000}"/>
+		<constructor-arg name="maxExpandedSize" value="${crafter.engine.graphql.query.regex.maxExpandedSize:5000}"/>
+		<constructor-arg name="maxDeterminizedStates"
+				 value="${crafter.engine.graphql.query.regex.maxDeterminizedStates:10000}"/>
 	</bean>
 
 	<bean id="crafter.urlTransformDataFetcher" class="org.craftercms.engine.graphql.impl.fetchers.UrlTransformDataFetcher">
@@ -1090,6 +1110,8 @@
 		<constructor-arg name="dataFetcher" ref="crafter.dataFetcher"/>
 		<constructor-arg name="jobThreadPoolExecutor" ref="crafter.jobThreadPoolExecutor"/>
 		<property name="disableVariableRestrictions" value="${crafter.engine.disableVariableRestrictions}"/>
+		<property name="maxSearchFields" value="${crafter.engine.graphql.query.maxSearchFields:10}"/>
+		<property name="maxQueryDepth" value="${crafter.engine.graphql.query.maxDepth:30}"/>
 	</bean>
 
 	<bean id="crafter.publishingTargetResolver"

@@ -14,7 +14,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import TextField from '@mui/material/TextField';
+import TextField, { TextFieldProps } from '@mui/material/TextField';
+import TextFieldWithMax from '../TextFieldWithMax';
 import { FormattedMessage } from 'react-intl';
 import { isEditableAsset, openItemEditor } from '../../utils/content';
 import Typography from '@mui/material/Typography';
@@ -90,6 +91,23 @@ export function RenameItemView(props: RenameItemViewProps) {
 		});
 	};
 
+	const textFieldProps: TextFieldProps = {
+		fullWidth: true,
+		label: <FormattedMessage id="renameAsset.rename" defaultMessage="New Name" />,
+		value: name,
+		autoFocus: true,
+		required: true,
+		error: nameInvalid,
+		helperText,
+		disabled: isSubmitting,
+		margin: 'normal',
+		slotProps: {
+			inputLabel: { shrink: true }
+		},
+		onChange: onInputChanges,
+		autoComplete: 'off'
+	};
+
 	return fetchingDependantItems ? (
 		<LoadingState
 			title={<FormattedMessage defaultMessage="Fetching items that reference the selected item" />}
@@ -105,25 +123,7 @@ export function RenameItemView(props: RenameItemViewProps) {
 					}
 				}}
 			>
-				<TextField
-					fullWidth
-					label={<FormattedMessage id="renameAsset.rename" defaultMessage="New name" />}
-					value={name}
-					autoFocus
-					required
-					error={nameInvalid}
-					helperText={helperText}
-					disabled={isSubmitting}
-					margin="normal"
-					slotProps={{
-						inputLabel: { shrink: true },
-						// Typing guard only: blocks further input past maxLength. Does not truncate a
-						// controlled value that already exceeds the limit (legacy over-limit names).
-						...(maxLength != null ? { htmlInput: { maxLength } } : {})
-					}}
-					onChange={onInputChanges}
-					autoComplete="off"
-				/>
+				{maxLength ? <TextFieldWithMax {...textFieldProps} maxLength={maxLength} /> : <TextField {...textFieldProps} />}
 			</form>
 			{dependantItems?.length > 0 ? (
 				<>

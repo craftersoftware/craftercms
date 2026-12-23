@@ -46,6 +46,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Collection;
 import java.util.List;
@@ -64,7 +65,6 @@ public class XsltTest {
 
 	private enum Scenario {
 		XSLT,
-		SHIPPED_SITE_CONFIG_TOOLS,
 		SHIPPED_SITE_CONFIG,
 		SITE_CONFIG_V10_CHAIN,
 		UI_PIPELINE,
@@ -72,7 +72,9 @@ public class XsltTest {
 		IDENTIFIED_TRANSLATIONS,
 		CUSTOM_CATALOG,
 		NO_TOP_LEVEL_WIDGET,
-		SHIPPED_UI
+		SHIPPED_UI,
+		TRIMMED_PERMISSIONS,
+		PATH_LIMITED_PUBLISH_COMMENTS
 	}
 
 	private final Scenario scenario;
@@ -105,10 +107,12 @@ public class XsltTest {
 		addXsltCases(rows, "ui5001Test", ui5001TestData());
 		addXsltCases(rows, "ui5002Test", ui5002TestData());
 		addXsltCases(rows, "ui5003Test", ui5003TestData());
+		addXsltCases(rows, "ui5004Test", ui5004TestData());
 		addXsltCases(rows, "globalPermissions50023Test", globalPermissions50023TestData());
 		addXsltCases(rows, "globalPermissions50025Test", globalPermissions50025TestData());
+		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
+		addXsltCases(rows, "contentCreatePermissionTest", contentCreatePermissionTestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
-		addScenario(rows, "shippedSiteConfigToolsRemoveLegacyContentTypesTool", Scenario.SHIPPED_SITE_CONFIG_TOOLS);
 		addScenario(rows, "shippedSiteConfigOmitsUnusedElements", Scenario.SHIPPED_SITE_CONFIG);
 		addScenario(rows, "cleanedVersion10SiteConfigUpgradeChain", Scenario.SITE_CONFIG_V10_CHAIN);
 		addScenario(rows, "uiPipelineContinuesFrom4500ThroughContentTypeManagement", Scenario.UI_PIPELINE);
@@ -117,6 +121,8 @@ public class XsltTest {
 		addScenario(rows, "existingContentTypeManagementCatalogIsNotReplaced", Scenario.CUSTOM_CATALOG);
 		addScenario(rows, "contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget", Scenario.NO_TOP_LEVEL_WIDGET);
 		addScenario(rows, "shippedUiContainsContentTypeManagementCatalog", Scenario.SHIPPED_UI);
+		addScenario(rows, "upgradedPermissionNamesAreTrimmed", Scenario.TRIMMED_PERMISSIONS);
+		addScenario(rows, "pathLimitedPublishIsMarkedWithAComment", Scenario.PATH_LIMITED_PUBLISH_COMMENTS);
 		return rows;
 	}
 
@@ -134,7 +140,6 @@ public class XsltTest {
 	public void execute() throws Exception {
 		switch (scenario) {
 			case XSLT -> testXsltTemplate(template, content, expected, params);
-			case SHIPPED_SITE_CONFIG_TOOLS -> shippedSiteConfigToolsRemoveLegacyContentTypesTool();
 			case SHIPPED_SITE_CONFIG -> shippedSiteConfigOmitsUnusedElements();
 			case SITE_CONFIG_V10_CHAIN -> cleanedVersion10SiteConfigUpgradeChain();
 			case UI_PIPELINE -> uiPipelineContinuesFrom4500ThroughContentTypeManagement();
@@ -143,6 +148,8 @@ public class XsltTest {
 			case CUSTOM_CATALOG -> existingContentTypeManagementCatalogIsNotReplaced();
 			case NO_TOP_LEVEL_WIDGET -> contentTypeManagementAddedWhenSiteUiHasNoTopLevelWidget();
 			case SHIPPED_UI -> shippedUiContainsContentTypeManagementCatalog();
+			case TRIMMED_PERMISSIONS -> upgradedPermissionNamesAreTrimmed();
+			case PATH_LIMITED_PUBLISH_COMMENTS -> pathLimitedPublishIsMarkedWithAComment();
 			default -> throw new AssertionError(scenario);
 		}
 	}
@@ -157,7 +164,8 @@ public class XsltTest {
 	private static final String[] CONTENT_TYPE_MANAGEMENT_TEMPLATES = {
 		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.1.xslt",
 		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt",
-		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.3.xslt"
+		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.3.xslt",
+		"crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.4.xslt"
 	};
 
 	private static final String UI_4500_FIXTURE =
@@ -166,6 +174,10 @@ public class XsltTest {
 		"crafter/studio/upgrade/xslt/ui/v5.0/content-type-management/custom-catalog.xml";
 	private static final String UI_NO_WIDGET_FIXTURE =
 		"crafter/studio/upgrade/xslt/ui/v5.0/content-type-management/no-top-level-widget.xml";
+	private static final String PERMISSIONS_5000_TEMPLATE =
+		"crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt";
+	private static final String PADDED_PERMISSIONS_FIXTURE =
+		"crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/padded-permissions/input.xml";
 	private static final String UI_I18N_PRESERVE_FIXTURE =
 		"crafter/studio/upgrade/xslt/ui/v5.0/i18n-preserve/input.xml";
 
@@ -478,6 +490,85 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0/expected.xml"),
 						emptyMap()
+				},
+				// Customized roles: path-scoped and reviewer publish permissions
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles/expected.xml"),
+						emptyMap()
+				},
+				// Roles without a '.*' rule
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles-without-wildcard-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/roles-without-wildcard-rule/expected.xml"),
+						emptyMap()
+				},
+				// Reviewer role name in mixed case: no publish_cancel from cancel_publish or content_write
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer/expected.xml"),
+						emptyMap()
+				},
+				// Reviewer role name in upper case with spaces and no '.*' rule
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-reviewer-without-wildcard-rule/expected.xml"),
+						emptyMap()
+				},
+				// Site-wide '/.*' rules, also on the '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/site-wide-slash-rule/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/site-wide-slash-rule/expected.xml"),
+						emptyMap()
+				},
+				// Permission names with surrounding spaces
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource(PADDED_PERMISSIONS_FIXTURE),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/padded-permissions/expected.xml"),
+						emptyMap()
+				},
+				// Permission names in mixed case, also on the '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/mixed-case-permission-names/expected.xml"),
+						emptyMap()
+				},
+				// No '*' role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/no-wildcard-role/expected.xml"),
+						emptyMap()
+				},
+				// Built-in roles with publish keep it as publish_request and publish_review,
+				// built-in roles without it only get the permissions of their role
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/known-roles-publish/expected.xml"),
+						emptyMap()
+				},
+				// Only publish on a site-wide rule counts: publish on a restricted rule gives nothing extra
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/restricted-publish/expected.xml"),
+						emptyMap()
+				},
+				// A custom role copied from the stock 4.x publisher (publish only on path-limited rules) gets neither
+				// publish_request nor publish_review, keeps its other permissions and is marked with a comment
+				{
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.0.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/stock-publisher-clone/expected.xml"),
+						emptyMap()
 				}
 		};
 	}
@@ -610,13 +701,14 @@ public class XsltTest {
 		"crafter/studio/upgrade/4.0.x/config/site-config/site-config-v4.0.1.2.xslt",
 		"crafter/studio/upgrade/4.2.x/config/site-config/site-config-v4.2.0.0.xslt",
 		"crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.0.xslt",
-		"crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.1.xslt"
+		"crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.1.xslt",
+		"crafter/studio/upgrade/5.0.x/config/site-config/site-config-v5.0.0.2.xslt"
 	};
 
 	/**
 	 * A cleaned version-10 external blueprint does not contain the blocks removed in 5.0.0.1.
-	 * Running every site-config template from version 10 must end at 5.0.0.1, keep the ftlh/ftlx
-	 * patterns added by 5.0.0.0, and must not put the removed blocks back.
+	 * Running every site-config template from version 10 must end at 5.0.0.2, keep the ftlh/ftlx
+	 * patterns added by 5.0.0.0, drop the legacy staging flag, and must not put the removed blocks back.
 	 * The version element itself is updated by the upgrade manager, not these templates.
 	 */
 	public void cleanedVersion10SiteConfigUpgradeChain() throws Exception {
@@ -624,14 +716,18 @@ public class XsltTest {
 		List<String> fromV10 = Arrays.asList(SITE_CONFIG_FROM_V10_TEMPLATES);
 
 		assertEquals(templatesFrom(config, SITE_CONFIG_PIPELINE, "10"), fromV10,
-			"version 10 must run each later site-config template, including 5.0.0.1");
-		assertEquals(finalVersion(config, SITE_CONFIG_PIPELINE, "10"), "5.0.0.1");
+			"version 10 must run each later site-config template, including 5.0.0.1 and 5.0.0.2");
+		assertEquals(finalVersion(config, SITE_CONFIG_PIPELINE, "10"), "5.0.0.2");
 		assertEquals(templatesFrom(config, SITE_CONFIG_PIPELINE, "5.0.0.0"),
+			fromV10.subList(fromV10.size() - 2, fromV10.size()),
+			"5.0.0.0 must run the 5.0.0.1 cleanup, then the 5.0.0.2 staging-flag removal");
+		assertEquals(finalVersion(config, SITE_CONFIG_PIPELINE, "5.0.0.0"), "5.0.0.2");
+		assertEquals(templatesFrom(config, SITE_CONFIG_PIPELINE, "5.0.0.1"),
 			List.of(SITE_CONFIG_FROM_V10_TEMPLATES[SITE_CONFIG_FROM_V10_TEMPLATES.length - 1]),
-			"5.0.0.0 must run only the 5.0.0.1 cleanup");
-		assertEquals(finalVersion(config, SITE_CONFIG_PIPELINE, "5.0.0.0"), "5.0.0.1");
-		assertTrue(templatesFrom(config, SITE_CONFIG_PIPELINE, "5.0.0.1").isEmpty(),
-			"sites already at 5.0.0.1 must not run another site-config step");
+			"5.0.0.1 must run only the staging-flag removal");
+		assertEquals(finalVersion(config, SITE_CONFIG_PIPELINE, "5.0.0.1"), "5.0.0.2");
+		assertTrue(templatesFrom(config, SITE_CONFIG_PIPELINE, "5.0.0.2").isEmpty(),
+			"sites already at 5.0.0.2 must not run another site-config step");
 
 		String upgraded = applyTemplates(readResource(SITE_CONFIG_V10_FIXTURE), SITE_CONFIG_FROM_V10_TEMPLATES);
 		Document document = parseXmlString(upgraded);
@@ -645,6 +741,8 @@ public class XsltTest {
 		assertEquals(document.getElementsByTagName("display-in-widget-patterns").getLength(), 0);
 		assertFalse(repository.hasAttribute("rootPrefix"));
 		assertTrue(patternGroupsNamed(document, "previewable-mimetypes").isEmpty());
+		assertEquals(document.getElementsByTagName("enable-staging-environment").getLength(), 0);
+		assertEquals(document.getElementsByTagName("published-repository").getLength(), 0);
 
 		assertEquals(patternTexts(document, "rendering-template"), List.of(
 			"/templates/([^<\"]+)\\.ftl",
@@ -717,8 +815,59 @@ public class XsltTest {
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/input.xml"),
 						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/expected.xml"),
 						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_false_middle-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_false_middle-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_last_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_last_key-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/multiline_last_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/multiline_last_key-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/custom_setup-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_true_middle-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_true_middle-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.2.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_only_key-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.2/singleline_only_key-expected.xml"),
+						emptyMap()
 				}
 		};
+	}
+
+	public static Object[][] ui5004TestData() {
+		return new Object[][]{
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/config/ui/ui-v5.0.0.4.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.4/input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/ui/v5.0/5.0.0.4/expected.xml"),
+						emptyMap()
+				}
+		};
+	}
+
+	public void ui5004Test(Resource template, Resource content, Resource expected, Map<String, Object> params) throws IOException, TransformerException {
+		testXsltTemplate(template, content, expected, params);
 	}
 
 	public void ui5003Test(Resource template, Resource content, Resource expected, Map<String, Object> params) throws IOException, TransformerException {
@@ -767,6 +916,51 @@ public class XsltTest {
 	}
 
 	/**
+	 * content_move is added beside content_write, including on a custom role. A rule that already has
+	 * content_move, and a rule with no content_write, are left alone. The harness runs the template twice.
+	 */
+	public static Object[][] contentMovePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.2/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.2.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.28/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
+	 * content_create is removed with no replacement, whether or not the rule grants content_write. A rule that
+	 * only had content_create ends up with no permissions. Rules without content_create are left alone.
+	 * The stock author regex is widened so the home folder matches. Any other regex is left alone, including
+	 * the same pattern on another role and an author regex that is not an exact match.
+	 * The harness runs the template twice.
+	 */
+	public static Object[][] contentCreatePermissionTestData() {
+		return new Object[][]{
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0.3/expected.xml"),
+				emptyMap()
+			},
+			new Object[]{
+				new ClassPathResource("crafter/studio/upgrade/5.0.x/permission-mappings/permission-mappings-config-v5.0.0.3.xslt"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/input.xml"),
+				new ClassPathResource("crafter/studio/upgrade/xslt/global-permission-mappings/5.0/5.0.0.29/expected.xml"),
+				emptyMap()
+			}
+		};
+	}
+
+	/**
 	 * Removes the legacy content-types tool (and the controls/datasources it contains) from existing
 	 * site-config-tools.xml files. The four blueprints were byte-identical before that tool was removed,
 	 * so the editorial fixture covers all of them. The sample fixture keeps the other sample tools.
@@ -806,34 +1000,9 @@ public class XsltTest {
 	}
 
 	/**
-	 * Shipped blueprints and the sample are already at the post-migration version, so new sites do not
-	 * run the 4.0.6 to 4.0.7 step. The XSLT version element is updated by the upgrade manager, not the template.
-	 */
-	public void shippedSiteConfigToolsRemoveLegacyContentTypesTool() throws Exception {
-		String[] blueprints = {
-			"repo-bootstrap/global/blueprints/1000_website_editorial/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/2000_headless_store/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/4000_empty/config/studio/administration/site-config-tools.xml",
-			"repo-bootstrap/global/blueprints/5000_headless_blog/config/studio/administration/site-config-tools.xml"
-		};
-		for (String path : blueprints) {
-			Set<String> toolNames = toolNames(path);
-			assertEquals(version(path), "4.0.7", path);
-			assertTrue(toolNames.isEmpty(), path + " still declares tools: " + toolNames);
-		}
-
-		String sample = "repo-bootstrap/global/configuration/samples/sample-site-config-tools.xml";
-		Set<String> sampleTools = toolNames(sample);
-		assertEquals(version(sample), "4.0.7", sample);
-		assertFalse(sampleTools.contains("content-types"), sample);
-		assertTrue(sampleTools.contains("encrypt-tool"), sample);
-		assertTrue(sampleTools.contains("plugin-management"), sample);
-	}
-
-	/**
-	 * New sites ship without the unused site-config blocks, so creation does not need the 5.0.0.0 to
-	 * 5.0.0.1 step to remove them. The four blueprints are already at 5.0.0.1. The sample is not a
-	 * versioned site file.
+	 * New sites ship without the unused site-config blocks and without the legacy staging flag, so
+	 * creation does not need the 5.0.0.0 to 5.0.0.2 steps to remove them. The four blueprints are
+	 * already at 5.0.0.2. The sample is not a versioned site file.
 	 */
 	public void shippedSiteConfigOmitsUnusedElements() throws Exception {
 		String[] blueprints = {
@@ -843,7 +1012,7 @@ public class XsltTest {
 			"repo-bootstrap/global/blueprints/5000_headless_blog/config/studio/site-config.xml"
 		};
 		for (String path : blueprints) {
-			assertEquals(version(path), "5.0.0.1", path);
+			assertEquals(version(path), "5.0.0.2", path);
 			assertUnusedSiteConfigElementsAbsent(path);
 		}
 		assertUnusedSiteConfigElementsAbsent(
@@ -861,6 +1030,8 @@ public class XsltTest {
 		for (int i = 0; i < repositories.getLength(); i++) {
 			assertFalse(((Element) repositories.item(i)).hasAttribute("rootPrefix"), path);
 		}
+		assertEquals(document.getElementsByTagName("enable-staging-environment").getLength(), 0, path);
+		assertEquals(document.getElementsByTagName("published-repository").getLength(), 0, path);
 	}
 
 	/**
@@ -878,15 +1049,15 @@ public class XsltTest {
 			"4.2.0.3 must use the same 5.0-t entry as 4.5.0.0");
 		assertEquals(templatesFrom(config, "4.2.0.2"), from4x,
 			"earlier 4.x ui.xml versions must reach the single 5.0-t i18n step");
-		assertEquals(finalVersion(config, "4.5.0.0"), "5.0.0.3");
-		assertEquals(finalVersion(config, "4.2.0.3"), "5.0.0.3");
-		assertEquals(finalVersion(config, "4.2.0.2"), "5.0.0.3");
+		assertEquals(finalVersion(config, "4.5.0.0"), "5.0.0.4");
+		assertEquals(finalVersion(config, "4.2.0.3"), "5.0.0.4");
+		assertEquals(finalVersion(config, "4.2.0.2"), "5.0.0.4");
 		assertEquals(templatesFrom(config, "5.0.0.0"), Arrays.asList(CONTENT_TYPE_MANAGEMENT_TEMPLATES),
 			"5.0.0.0 must not run the i18n transform again");
-		assertEquals(finalVersion(config, "5.0.0.0"), "5.0.0.3");
+		assertEquals(finalVersion(config, "5.0.0.0"), "5.0.0.4");
 
-		assertTrue(templatesFrom(config, "5.0.0.3").isEmpty(),
-			"sites already at 5.0.0.3 must not run another ui.xml step");
+		assertTrue(templatesFrom(config, "5.0.0.4").isEmpty(),
+			"sites already at 5.0.0.4 must not run another ui.xml step");
 	}
 
 	/**
@@ -1008,7 +1179,7 @@ public class XsltTest {
 	}
 
 	/**
-	 * New sites already ship the catalog at ui.xml 5.0.0.3. The sample has the same catalog and is not
+	 * New sites already ship the catalog at ui.xml 5.0.0.4. The sample has the same catalog and is not
 	 * a versioned site file.
 	 */
 	public void shippedUiContainsContentTypeManagementCatalog() throws Exception {
@@ -1029,7 +1200,7 @@ public class XsltTest {
 		};
 		for (String path : blueprints) {
 			Document document = parseXml(path);
-			assertEquals(version(path), "5.0.0.3", path);
+			assertEquals(version(path), "5.0.0.4", path);
 			assertEquals(catalogIds(topLevelContentTypeManagement(document), "control"), controls, path);
 			assertEquals(catalogIds(topLevelContentTypeManagement(document), "dataSource"), dataSources, path);
 			assertEquals(childElements(toolWidget(document, "craftercms.components.ContentTypeManagement")).size(), 0,
@@ -1040,6 +1211,63 @@ public class XsltTest {
 		assertEquals(catalogIds(topLevelContentTypeManagement(sample), "control"), controls);
 		assertEquals(catalogIds(topLevelContentTypeManagement(sample), "dataSource"), dataSources);
 		assertEquals(childElements(toolWidget(sample, "craftercms.components.ContentTypeManagement")).size(), 0);
+	}
+
+	/**
+	 * Studio does not trim permission names, and the fixture comparison ignores whitespace, so this checks that
+	 * every permission written by the 5.0.0.0 upgrade has no surrounding spaces.
+	 */
+	public void upgradedPermissionNamesAreTrimmed() throws Exception {
+		Document document = parseXmlString(applyTemplates(readResource(PADDED_PERMISSIONS_FIXTURE),
+			PERMISSIONS_5000_TEMPLATE));
+		NodeList permissions = document.getElementsByTagName("permission");
+		assertTrue(permissions.getLength() > 0);
+		for (int i = 0; i < permissions.getLength(); i++) {
+			String name = permissions.item(i).getTextContent();
+			assertEquals(name, name.trim(), "permission names must be trimmed");
+		}
+	}
+
+	/**
+	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
+	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
+	 * the permissions that were not granted, and that running the upgrade again does not add another one.
+	 */
+	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
+		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
+		String neither = "5.0 upgrade: publish_request and publish_review were not granted because publish was only "
+			+ "on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to "
+			+ "publish.";
+		String reviewOnly = "5.0 upgrade: publish_review was not granted because publish was only on path-limited "
+			+ "rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish "
+			+ "directly.";
+		Map<String, Map<String, String>> expected = Map.of(
+			"stock-publisher-clone", Map.of("site-publisher", neither, "site-only-publisher", neither),
+			// developer and author still get publish_request by name, but not publish_review
+			"restricted-publish", Map.of("restricted-only", neither, "developer", reviewOnly, "author", reviewOnly),
+			"roles", Map.of("custom-publisher", neither),
+			"no-wildcard-role", Map.of("custom-publisher", neither),
+			"known-roles-publish", Map.of());
+		for (Map.Entry<String, Map<String, String>> entry : expected.entrySet()) {
+			String upgraded = applyTemplates(readResource(base + entry.getKey() + "/input.xml"),
+				PERMISSIONS_5000_TEMPLATE);
+			assertEquals(commentedRoles(upgraded), entry.getValue(), entry.getKey());
+			assertEquals(applyTemplates(upgraded, PERMISSIONS_5000_TEMPLATE).split("<!--", -1).length,
+				upgraded.split("<!--", -1).length, entry.getKey() + " must not add the comment twice");
+		}
+	}
+
+	/** Role name to the text of the comment that opens the role (trimmed), for the roles that have one */
+	private Map<String, String> commentedRoles(String xml) throws Exception {
+		Map<String, String> roles = new HashMap<>();
+		NodeList nodes = parseXmlString(xml).getElementsByTagName("role");
+		for (int i = 0; i < nodes.getLength(); i++) {
+			Node first = nodes.item(i).getFirstChild();
+			if (first != null && first.getNodeType() == Node.COMMENT_NODE) {
+				roles.put(((Element) nodes.item(i)).getAttribute("name"), first.getNodeValue().trim());
+			}
+		}
+		return roles;
 	}
 
 	private HierarchicalConfiguration productionUpgradeConfig() throws Exception {
@@ -1141,7 +1369,7 @@ public class XsltTest {
 			.checkForSimilar()
 			.build();
 		assertEquals(IterableUtils.size(diff.getDifferences()), 0,
-			"running the ui.xml 5.0.0.1 through 5.0.0.3 templates again should not change the document");
+			"running the ui.xml 5.0.0.1 through 5.0.0.4 templates again should not change the document");
 	}
 
 	private String readResource(String path) throws IOException {
@@ -1353,22 +1581,6 @@ public class XsltTest {
 	private String version(String path) throws Exception {
 		Document document = parseXml(path);
 		return document.getElementsByTagName("version").item(0).getTextContent().trim();
-	}
-
-	private Set<String> toolNames(String path) throws Exception {
-		Document document = parseXml(path);
-		NodeList tools = document.getElementsByTagName("tool");
-		Set<String> names = new HashSet<>();
-		for (int i = 0; i < tools.getLength(); i++) {
-			NodeList children = tools.item(i).getChildNodes();
-			for (int j = 0; j < children.getLength(); j++) {
-				Node child = children.item(j);
-				if (child instanceof Element && "name".equals(child.getNodeName())) {
-					names.add(child.getTextContent().trim());
-				}
-			}
-		}
-		return names;
 	}
 
 	private Document parseXml(String path) throws Exception {

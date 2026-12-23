@@ -66,3 +66,48 @@ describe('getDefaultValue repeat prefill', () => {
 		assert.deepEqual(optional, []);
 	});
 });
+
+describe('getDefaultValue JSON item-list defaults', () => {
+	it('parses a JSON string default for repeat fields', () => {
+		const field: ContentTypeField = {
+			...repeatField({}),
+			defaultValue: '[{"t":"a"}]'
+		};
+		assert.deepEqual(getDefaultValue(field), [{ t: 'a' }]);
+	});
+
+	it('parses a JSON string default for node-selector fields', () => {
+		const field: ContentTypeField = {
+			id: 'items_o',
+			name: 'Items',
+			type: 'node-selector',
+			validations: {},
+			defaultValue: '[{"key":"/a","value":"A"}]'
+		};
+		assert.deepEqual(getDefaultValue(field), [{ key: '/a', value: 'A' }]);
+	});
+
+	it('falls back to [] for invalid JSON defaults on repeat and node-selector', () => {
+		const repeat: ContentTypeField = {
+			...repeatField({ minCount: { id: 'minCount', value: 2, level: 'required' } }),
+			defaultValue: '[{oops'
+		};
+		const nodeSelector: ContentTypeField = {
+			id: 'items_o',
+			name: 'Items',
+			type: 'node-selector',
+			validations: {},
+			defaultValue: '[{oops'
+		};
+		assert.deepEqual(getDefaultValue(repeat), []);
+		assert.deepEqual(getDefaultValue(nodeSelector), []);
+	});
+
+	it('keeps minCount prefill when repeat defaultValue is empty or whitespace', () => {
+		const field: ContentTypeField = {
+			...repeatField({ minCount: { id: 'minCount', value: 2, level: 'required' } }),
+			defaultValue: '   '
+		};
+		assert.deepEqual(getDefaultValue(field), [{ title_s: 'Hello' }, { title_s: 'Hello' }]);
+	});
+});

@@ -78,7 +78,7 @@ interface CodebaseBridge {
 		props: object,
 		isLegacy: boolean
 	) => Promise<any>;
-	renderBackgroundUI: (options: Record<string, any>) => Promise<any>;
+	renderBackgroundUI: () => Promise<any>;
 	createLegacyCallbackListener: (id: string, listener: <Detail = any>(detail: Detail) => void) => () => void;
 	rxjs: object;
 	i18n: {
@@ -233,8 +233,7 @@ export function createCodebaseBridge() {
 			});
 		},
 
-		renderBackgroundUI(options) {
-			const { mountLegacyConcierge = false } = options ?? {};
+		renderBackgroundUI() {
 			const element = document.createElement('div');
 			const root = createRoot(element);
 			element.setAttribute('class', 'craftercms-background-ui');
@@ -245,13 +244,7 @@ export function createCodebaseBridge() {
 						root.unmount();
 						document.body.removeChild(element);
 					};
-					root.render(
-						<CrafterCMSNextBridge
-							mountCssBaseline={false}
-							mountLegacyConcierge={mountLegacyConcierge}
-							suspenseFallback=""
-						/>
-					);
+					root.render(<CrafterCMSNextBridge mountCssBaseline={false} suspenseFallback="" />);
 					resolve({
 						unmount: (options) => {
 							options = Object.assign({ delay: false }, options || {});
@@ -271,6 +264,10 @@ export function createCodebaseBridge() {
 		createLegacyCallbackListener: createCustomDocumentEventListener
 	};
 
+	// Deliberately not `deprecated()` (utils/deprecated.ts, #9655): that helper is for plugin-facing APIs scheduled for removal
+	// at a given release, and `CrafterCMSNext` has no removal date ("an upcoming release"). The owner's D17 decision to
+	// leave a legacy global without runtime warnings covers only `window.craftercms`, so this one keeps the warning it
+	// always had, on every access, until it is scheduled and moved to the helper.
 	const handler: ProxyHandler<CodebaseBridge> = {
 		get(target, prop, receiver) {
 			console.warn(

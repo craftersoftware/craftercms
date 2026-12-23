@@ -27,7 +27,15 @@ export interface SiteCardSkeletonProps {
 
 export function SiteCardSkeleton(props: SiteCardSkeletonProps) {
 	return (
-		<Card sx={{ width: '340px', position: 'relative', display: props.compact ? 'flex' : 'block' }}>
+		<Card
+			sx={{
+				width: '100%',
+				maxWidth: 340,
+				minWidth: 0,
+				position: 'relative',
+				display: props.compact ? 'flex' : 'block'
+			}}
+		>
 			<CardHeader
 				avatar={<Skeleton variant="circular" width={40} height={40} />}
 				title={<Skeleton animation="wave" height={20} width="40%" />}

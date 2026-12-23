@@ -31,7 +31,7 @@ import ContentType from '../../../models/ContentType';
 import FormsEngineField from '../components/FormsEngineField';
 import './hostMembersImpl';
 import { FormsEngineAtoms, StableFormContext, StableGlobalContext } from './formsEngineContext';
-import { useControlPluginModule } from './controlPluginLoader';
+import { type ControlPluginErrorProps, useControlPluginModule } from './controlPluginLoader';
 import { getControlDataSourceBindings } from '../dataSources/bindings';
 import { createDataSourceServices } from '../dataSources/services';
 import { useFieldDataSources } from '../dataSources/useFieldDataSources';
@@ -195,7 +195,12 @@ export function ResolvedControlRenderer({
 	);
 }
 
-function ControlPluginError({ field }: ControlProps) {
+/**
+ * In-place error of a plugin control that couldn't be used. Only the failing field shows it: the form keeps
+ * rendering, and the save gate (useSaveForm) still blocks saving while the control is unavailable.
+ */
+function ControlPluginError({ field, errorKind }: ControlProps & ControlPluginErrorProps) {
+	const values = { name: field.name, id: field.id };
 	return (
 		<FormsEngineField field={field} menu={false}>
 			<Alert
@@ -203,13 +208,22 @@ function ControlPluginError({ field }: ControlProps) {
 				variant="standard"
 				sx={(theme) => ({ border: 'none', strong: { fontWeight: theme.typography.fontWeightMedium } })}
 			>
-				<FormattedMessage
-					defaultMessage="Unable to load the {name} ({id}) control. The control may be absent or contain errors in the code. Check the browser console for error details."
-					values={{
-						name: field.name,
-						id: field.id
-					}}
-				/>
+				{errorKind === 'migration' ? (
+					<FormattedMessage
+						defaultMessage="The {name} ({id}) control could not be used. It was probably built for the previous forms engine and must be migrated to work with this one. Check the browser console for error details."
+						values={values}
+					/>
+				) : errorKind === 'contribution' ? (
+					<FormattedMessage
+						defaultMessage="The plugin of the {name} ({id}) control loaded, but it doesn't provide this control type. Check the browser console for error details."
+						values={values}
+					/>
+				) : (
+					<FormattedMessage
+						defaultMessage="Unable to load the {name} ({id}) control. The control may be absent or contain errors in the code. Check the browser console for error details."
+						values={values}
+					/>
+				)}
 			</Alert>
 		</FormsEngineField>
 	);

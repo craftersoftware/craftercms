@@ -67,7 +67,7 @@ import {
 } from '../actions/publishingStatus';
 import { fetchStatus } from '../../services/publishing';
 import { catchAjaxError } from '../../utils/ajax';
-import { EMPTY, interval, Observable } from 'rxjs';
+import { EMPTY, interval, Observable, timer } from 'rxjs';
 import { sessionTimeout } from '../actions/user';
 import { sharedWorkerUnauthenticated } from '../actions/auth';
 import { fetchGlobalMenuItems } from '../../services/configuration';
@@ -76,7 +76,7 @@ import { getStoredShowToolsPanel } from '../../utils/state';
 import { closeToolsPanel, openToolsPanel } from '../actions/preview';
 import { getXSRFToken, removeSiteCookie, setSiteCookie } from '../../utils/auth';
 import { changeSiteComplete, fetchSites, popSite } from '../actions/sites';
-import { defineMessages } from 'react-intl';
+import { type MessageValue, defineMessages } from 'react-intl';
 import { batchActions } from '../actions/misc';
 import StandardAction from '../../models/StandardAction';
 import { ProjectLifecycleEvent } from '../../models/ProjectLifecycleEvent';
@@ -87,7 +87,11 @@ import { getPublishingStatusState } from '../../components/PublishingStatusDispl
 import { nanoid } from 'nanoid';
 import { popDialog } from '../actions/dialogStack';
 
-const msgs = defineMessages({
+const msgs = defineMessages<{
+	siteSwitchedOnAnotherTab: { currentProject: MessageValue; newProject: MessageValue };
+	siteSwitchedOnAnotherTabPrimaryAction: { currentProject: MessageValue };
+	siteSwitchedOnAnotherTabSecondaryAction: { newProject: MessageValue };
+}>({
 	siteSwitchedOnAnotherTab: {
 		defaultMessage: 'The active project was changed from "{currentProject}" to "{newProject}" on another tab.'
 	},
@@ -399,6 +403,9 @@ const systemEpics: CrafterCMSEpic[] = [
 			filter(([, state]) => Boolean(state.sites.active)),
 			exhaustMap(([, state]) =>
 				fetchStatus(state.sites.active).pipe(
+					// Completing this inner observable frees exhaustMap, so the fetch started for the new
+					// project is not dropped, and this response cannot fill the reset slice.
+					takeUntil(action$.pipe(ofType(changeSiteComplete.type))),
 					switchMap((response) => {
 						let actions = [fetchPublishingStatusComplete(response)];
 						const publishingStatusState = getPublishingStatusState(response);
@@ -419,8 +426,9 @@ const systemEpics: CrafterCMSEpic[] = [
 			withLatestFrom(state$),
 			filter(([, state]) => Boolean(state.sites.active)),
 			switchMap(() =>
-				interval(150000).pipe(
-					startWith(0), // To fetch status immediately
+				// The first tick is deferred. changeSiteComplete unsubscribes an in-flight fetch while this
+				// action is still being delivered; a synchronous fetch would be dropped by exhaustMap.
+				timer(0, 150000).pipe(
 					map(() => fetchPublishingStatus()),
 					takeUntil(
 						action$.pipe(
@@ -445,6 +453,7 @@ const systemEpics: CrafterCMSEpic[] = [
 						action$.pipe(
 							ofType(
 								fetchPublishingStatusProcessingComplete.type,
+								changeSiteComplete.type,
 								sessionTimeout.type,
 								sharedWorkerUnauthenticated.type
 							)
@@ -519,12 +528,10 @@ const systemEpics: CrafterCMSEpic[] = [
 							currentProject
 						}),
 						okButtonText: getIntl().formatMessage(msgs.siteSwitchedOnAnotherTabPrimaryAction, {
-							newProject,
 							currentProject
 						}),
 						cancelButtonText: getIntl().formatMessage(msgs.siteSwitchedOnAnotherTabSecondaryAction, {
-							newProject,
-							currentProject
+							newProject
 						}),
 						onOk: () => {
 							// Continue on current site (since it was changed on another tab we need to call previewSwitch, to re-set the

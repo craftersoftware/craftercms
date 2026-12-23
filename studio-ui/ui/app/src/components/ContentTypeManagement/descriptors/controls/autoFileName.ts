@@ -24,7 +24,8 @@ export const autoFileNameDescriptor: DescriptorContentType = {
 	sections: [],
 	fields: {},
 	metadata: {
-		rootOnly: true
+		rootOnly: true,
+		nativeUndo: true
 	}
 };
 

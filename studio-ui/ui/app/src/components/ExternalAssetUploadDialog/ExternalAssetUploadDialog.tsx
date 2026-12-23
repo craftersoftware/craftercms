@@ -16,7 +16,7 @@
 
 import { EnhancedDialog, EnhancedDialogProps, useEnhancedDialogContext } from '../EnhancedDialog';
 import { FormattedMessage } from 'react-intl';
-import React, { useCallback } from 'react';
+import React, { useCallback, useId } from 'react';
 import { DialogBody } from '../DialogBody';
 import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { SingleFileUpload } from '../SingleFileUpload';
@@ -84,11 +84,13 @@ function ExternalAssetUploadDialogBody(props: ExternalAssetUploadDialogBodyProps
 		},
 		[onUploadComplete, updateSubmittingOrHasPendingChanges]
 	);
+	const id = useId();
+	const formId = `external_asset_upload_form_${id}`;
 
 	return (
 		<>
 			<DialogBody sx={{ p: 4 }}>
-				<form id="asset_upload_form">
+				<form id={formId}>
 					<input type="hidden" name="siteId" value={siteId} />
 					{profileId && <input type="hidden" name="profileId" value={profileId} />}
 					{inputProfileId && <input type="hidden" name="inputProfileId" value={inputProfileId} />}
@@ -96,6 +98,7 @@ function ExternalAssetUploadDialogBody(props: ExternalAssetUploadDialogBodyProps
 					<input type="hidden" name="path" value={path} />
 					<SingleFileUpload
 						site={siteId}
+						formTarget={`#${formId}`}
 						path={path}
 						url={url}
 						method="POST"

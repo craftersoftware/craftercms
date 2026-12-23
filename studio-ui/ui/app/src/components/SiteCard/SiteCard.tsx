@@ -14,20 +14,23 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Card from '@mui/material/Card';
 import CardHeader, { cardHeaderClasses } from '@mui/material/CardHeader';
 import IconButton from '@mui/material/IconButton';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
-import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded';
-import ContentCopyIcon from '@mui/icons-material/ContentCopyRounded';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import { Site } from '../../models/Site';
 import CardMedia from '@mui/material/CardMedia';
 import CardActions from '@mui/material/CardActions';
 import Tooltip from '@mui/material/Tooltip';
-import { defineMessage, useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import CardActionArea from '@mui/material/CardActionArea';
+import Box from '@mui/material/Box';
 import { alpha, Typography } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import { PublishingStatus } from '../../models/Publishing';
 import { PublishingStatusButtonUI } from '../PublishingStatusButton';
 import SiteStatusIndicator from '../SiteStatusIndicator/SiteStatusIndicator';
@@ -38,6 +41,13 @@ import { of, Subscription } from 'rxjs';
 import { fetchStatus } from '../../services/publishing';
 import { catchError, delay, switchMap } from 'rxjs/operators';
 import cardTitleStyles, { cardSubtitleStyles } from '../../styles/card';
+import ItemPublishingTargetIcon from '../ItemPublishingTargetIcon';
+import { ItemStateMap } from '../../models';
+
+// Line-clamp clips extra lines, so a wrapped subtitle overflows vertically (scrollHeight).
+// scrollWidth covers a single line that overflows sideways.
+const isClipped = (el: HTMLElement | null) =>
+	Boolean(el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight));
 
 interface SiteCardProps {
 	site: Site;
@@ -45,6 +55,7 @@ interface SiteCardProps {
 	onDeleteSiteClick(site: Site): void;
 	onEditSiteClick(site: Site): void;
 	onDuplicateSiteClick(siteId: string): void;
+	onConfigurationClick?(site: Site): void;
 	onPublishButtonClick(
 		event: React.MouseEvent<HTMLButtonElement, MouseEvent>,
 		site: Site,
@@ -62,6 +73,7 @@ export function SiteCard(props: SiteCardProps) {
 		onDeleteSiteClick,
 		onEditSiteClick,
 		onDuplicateSiteClick,
+		onConfigurationClick,
 		fallbackImageSrc,
 		compact = false,
 		disabled,
@@ -69,10 +81,22 @@ export function SiteCard(props: SiteCardProps) {
 	} = props;
 	const [publishingStatus, setPublishingStatus] = useState<PublishingStatus>();
 	const [isFetching, setIsFetching] = useState<boolean>(false);
+	const [actionsMenuAnchorEl, setActionsMenuAnchorEl] = useState<null | HTMLElement>(null);
+	const descriptionRef = useRef<HTMLHeadingElement>(null);
+	const [descriptionTooltipOpen, setDescriptionTooltipOpen] = useState(false);
 	const isSiteReady = site.state === 'READY';
 	const [dataUrl, fetch] = useProjectPreviewImage(site.id, fallbackImageSrc);
 	const color = useMemo(() => toColor(site.name), [site.name]);
 	const { formatMessage } = useIntl();
+	const stagingEnabledLabel = formatMessage({ defaultMessage: 'Staging is enabled for this project' });
+	const hasActionsMenu =
+		isSiteReady &&
+		(Boolean(onDuplicateSiteClick) ||
+			Boolean(onDeleteSiteClick) ||
+			Boolean(onConfigurationClick) ||
+			(compact && Boolean(onEditSiteClick)));
+
+	const handleActionsMenuClose = () => setActionsMenuAnchorEl(null);
 
 	useEffect(() => {
 		if (isSiteReady) {
@@ -118,13 +142,49 @@ export function SiteCard(props: SiteCardProps) {
 	}, [fetch]);
 
 	return (
-		<Card sx={{ width: '340px', position: 'relative', display: compact ? 'flex' : 'block' }}>
-			<CardActionArea onClick={() => onSiteClick(site)} component="div" disabled={disabled || !isSiteReady}>
+		<Card
+			sx={{
+				// Fill the grid cell, and stay 340px where the row is wider than that. A fixed 340px card
+				// plus the sidebar is wider than the 320px reflow viewport.
+				width: '100%',
+				maxWidth: 340,
+				minWidth: 0,
+				position: 'relative',
+				display: compact ? 'flex' : 'block'
+			}}
+		>
+			<CardActionArea
+				onClick={() => onSiteClick(site)}
+				component="div"
+				disabled={disabled || !isSiteReady}
+				sx={{ minWidth: 0 }}
+			>
 				<CardHeader
-					title={site.name}
+					title={
+						<Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+							<Box component="span" className="cardTitle">
+								{site.name}
+							</Box>
+							{site.stagingEnabled && (
+								<Tooltip title={stagingEnabledLabel}>
+									<Box component="span" sx={{ display: 'inline-flex', flexShrink: 0, ml: 0.5 }}>
+										<ItemPublishingTargetIcon
+											item={{ stateMap: { staged: true } as ItemStateMap }}
+											displayTooltip={false}
+											fontSize="small"
+										/>
+										<Box component="span" sx={visuallyHidden}>
+											{stagingEnabledLabel}
+										</Box>
+									</Box>
+								</Tooltip>
+							)}
+						</Box>
+					}
 					sx={{
 						height: '77px',
 						width: '100%',
+						boxSizing: 'border-box',
 						'& .cardTitle': {
 							...cardTitleStyles
 						},
@@ -141,8 +201,25 @@ export function SiteCard(props: SiteCardProps) {
 					}}
 					subheader={
 						site.description && (
-							<Tooltip title={site.description}>
-								<Typography color="textSecondary" component="h2" variant="subtitle2" className="cardSubtitle">
+							<Tooltip
+								describeChild
+								title={site.description}
+								open={descriptionTooltipOpen}
+								onOpen={() => {
+									// The heading already holds the full description. Open only when that text is clipped.
+									if (isClipped(descriptionRef.current)) setDescriptionTooltipOpen(true);
+								}}
+								onClose={() => setDescriptionTooltipOpen(false)}
+							>
+								{/* describeChild would set title while closed, and that repeats the heading. */}
+								<Typography
+									ref={descriptionRef}
+									title={undefined}
+									color="textSecondary"
+									component="h2"
+									variant="subtitle2"
+									className="cardSubtitle"
+								>
 									{site.description}
 								</Typography>
 							</Tooltip>
@@ -155,8 +232,7 @@ export function SiteCard(props: SiteCardProps) {
 					slotProps={{
 						title: {
 							variant: 'subtitle2',
-							component: 'h2',
-							className: 'cardTitle'
+							component: 'h2'
 						}
 					}}
 				/>
@@ -186,7 +262,10 @@ export function SiteCard(props: SiteCardProps) {
 					/>
 				)}
 			</CardActionArea>
-			<CardActions sx={[{ placeContent: 'center space-between' }, !compact && { minHeight: '64px' }]} disableSpacing>
+			<CardActions
+				sx={[{ placeContent: 'center space-between' }, compact ? { flexShrink: 0 } : { minHeight: '64px' }]}
+				disableSpacing
+			>
 				{isSiteReady && (
 					<PublishingStatusButtonUI
 						isFetching={isFetching}
@@ -196,14 +275,14 @@ export function SiteCard(props: SiteCardProps) {
 						variant="icon"
 						size={compact ? 'small' : 'medium'}
 						onClick={(e) => onPublishButtonClick(e, site, publishingStatus)}
-						disabled={disabled}
+						disabled={disabled || isFetching}
 					/>
 				)}
-				{isSiteReady && onEditSiteClick && (
+				{!compact && isSiteReady && onEditSiteClick && (
 					<Tooltip title={formatMessage({ id: 'words.edit', defaultMessage: 'Edit' })}>
 						<IconButton
 							onClick={() => onEditSiteClick(site)}
-							size={compact ? 'small' : 'medium'}
+							size="medium"
 							disabled={disabled}
 							aria-label={formatMessage({ id: 'words.edit', defaultMessage: 'Edit' })}
 						>
@@ -211,29 +290,59 @@ export function SiteCard(props: SiteCardProps) {
 						</IconButton>
 					</Tooltip>
 				)}
-				{isSiteReady && onDuplicateSiteClick && (
-					<Tooltip title={formatMessage({ defaultMessage: 'Duplicate' })}>
+				{hasActionsMenu && (
+					<>
 						<IconButton
-							onClick={() => onDuplicateSiteClick(site.id)}
+							onClick={(e) => setActionsMenuAnchorEl(e.currentTarget)}
 							size={compact ? 'small' : 'medium'}
 							disabled={disabled}
-							aria-label={formatMessage({ defaultMessage: 'Duplicate' })}
+							aria-label={formatMessage({ defaultMessage: 'Options' })}
 						>
-							<ContentCopyIcon />
+							<MoreVertIcon />
 						</IconButton>
-					</Tooltip>
-				)}
-				{isSiteReady && onDeleteSiteClick && (
-					<Tooltip title={formatMessage({ defaultMessage: 'Delete' })}>
-						<IconButton
-							onClick={() => onDeleteSiteClick(site)}
-							size={compact ? 'small' : 'medium'}
-							disabled={disabled}
-							aria-label={formatMessage({ defaultMessage: 'Delete' })}
-						>
-							<DeleteRoundedIcon />
-						</IconButton>
-					</Tooltip>
+						<Menu anchorEl={actionsMenuAnchorEl} open={Boolean(actionsMenuAnchorEl)} onClose={handleActionsMenuClose}>
+							{compact && onEditSiteClick && (
+								<MenuItem
+									onClick={() => {
+										handleActionsMenuClose();
+										onEditSiteClick(site);
+									}}
+								>
+									<FormattedMessage id="words.edit" defaultMessage="Edit" />
+								</MenuItem>
+							)}
+							{onDuplicateSiteClick && (
+								<MenuItem
+									onClick={() => {
+										handleActionsMenuClose();
+										onDuplicateSiteClick(site.id);
+									}}
+								>
+									<FormattedMessage defaultMessage="Duplicate" />
+								</MenuItem>
+							)}
+							{onConfigurationClick && (
+								<MenuItem
+									onClick={() => {
+										handleActionsMenuClose();
+										onConfigurationClick(site);
+									}}
+								>
+									<FormattedMessage defaultMessage="Configuration" />
+								</MenuItem>
+							)}
+							{onDeleteSiteClick && (
+								<MenuItem
+									onClick={() => {
+										handleActionsMenuClose();
+										onDeleteSiteClick(site);
+									}}
+								>
+									<FormattedMessage defaultMessage="Delete" />
+								</MenuItem>
+							)}
+						</Menu>
+					</>
 				)}
 			</CardActions>
 			{!isSiteReady && (

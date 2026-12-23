@@ -428,7 +428,7 @@ export function CodeEditorDialogContainer(props: CodeEditorDialogContainerProps)
 			<Menu anchorEl={anchorEl} keepMounted open={Boolean(anchorEl)} onClose={closeSnippets}>
 				{contentModelSnippets && (
 					<ListSubheader disableSticky={true}>
-						<FormattedMessage id="codeEditor.contentModel" defaultMessage="Content model" />
+						<FormattedMessage id="codeEditor.contentModel" defaultMessage="Content Model" />
 					</ListSubheader>
 				)}
 				{contentModelSnippets?.map((snippet, i) => (

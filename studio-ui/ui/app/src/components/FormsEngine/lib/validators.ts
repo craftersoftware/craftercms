@@ -19,7 +19,7 @@ import type { BuiltInControlType } from './controlMap';
 import LookupTable from '../../../models/LookupTable';
 import { XmlKeys } from './formConsts';
 import { isInternalNameField, missingMinimumSaveRequirements } from './minimumSaveRequirements';
-import { defineMessage, defineMessages, type MessageDescriptor } from 'react-intl';
+import { defineMessage, defineMessages, type MessageDescriptor, type MessageValue } from 'react-intl';
 import type { FormatXMLElementFn, PrimitiveType } from 'intl-messageformat';
 import { nnou, nou } from '../../../utils/object';
 import { checkPathExistence } from '../../../services/content';
@@ -38,6 +38,7 @@ import { isPagePath, withIndex } from '../../../utils/path';
 import { applyContentNameRules } from '../../../utils/content';
 import { FormsEngineItemMetaContextProps } from './formsEngineContext';
 import { validateDatePopulateExpression } from './dateExpressions';
+import { isJsonItemEntry } from './valueRetrievers';
 import type { DescriptorControlType } from '../../ContentTypeManagement/controlMap';
 import type { AnyValue } from '../types';
 import type { RepeatItem } from '../controls/Repeat';
@@ -57,11 +58,13 @@ import {
 import { evaluateRteConstraints, measureRteValue } from './rtePlainText';
 import { asArray } from '../../../utils/array';
 import { freezeForPlugin } from './pluginHooks';
+import { formItemInfoOf, type FormItemInfo } from './formItemInfo';
 import { checkFieldNamePostfix, formatPostfixList } from '../../ContentTypeManagement/fieldNamePostfix';
 
 /**
  * Everything the host knows when it validates a field. Internal: built-in validators read it through
- * {@link BuiltInValidatorContext.meta}. Plugin validators never see it, only {@link ValidatorContext}.
+ * {@link BuiltInValidatorContext.meta}. Plugin validators never see it, only {@link ValidatorContext}, whose `item` is
+ * a frozen `{ path, pathInSite, mode }` derived from `itemMeta` (lib/formItemInfo.ts, B16), not the meta itself.
  */
 export interface ValidatorMetaData {
 	siteId: string;
@@ -108,6 +111,11 @@ export interface ValidatorMetaData {
 		ignoreFields: string[];
 		suffixes: string[];
 	};
+	/**
+	 * Stable key for a list item while validating a repeat. The host supplies the repeat field's row keys so the
+	 * indicator follows the item across reorders. Falls back to the item index when absent.
+	 */
+	getListItemKey?(item: unknown, index: number): string;
 }
 
 /**
@@ -121,10 +129,28 @@ export type FieldValidityMessage =
 	| MessageDescriptor
 	| [MessageDescriptor, values?: Record<string, PrimitiveType | FormatXMLElementFn<any, any>>];
 
+/** One invalid sub-field of a list item (node-selector embedded item or repeat row). */
+export interface InvalidListItemField {
+	fieldId: string;
+	fieldName: string;
+	messages: FieldValidityMessage[];
+}
+
+/**
+ * Per-item validity detail for list controls. `key` is the embedded `objectId`, the repeat row key, or the index
+ * string as a fallback. Ordered as the items were validated.
+ */
+export interface InvalidListItem {
+	key: string;
+	fields: InvalidListItemField[];
+}
+
 /** Internal validity state of a field, as kept in the validation atoms. */
 export interface FieldValidityState {
 	isValid: boolean;
 	messages: FieldValidityMessage[];
+	/** Present when a list control found invalid child items. Omitted when every item is valid. */
+	invalidItems?: InvalidListItem[];
 }
 
 /** What a validator returns. A validator is valid only when `valid` is `true`. */
@@ -132,6 +158,8 @@ export interface ValidatorResult {
 	valid: boolean;
 	/** Shown under the field when invalid. Messages are listed in the order given. */
 	messages?: readonly FieldValidityMessage[];
+	/** Per-item detail for list controls. See {@link FieldValidityState.invalidItems}. */
+	invalidItems?: InvalidListItem[];
 }
 
 /**
@@ -156,6 +184,17 @@ export interface ValidatorContext {
 	 * Reading a field makes this field validate again when that field changes.
 	 */
 	getValue(fieldId: string): unknown;
+	/**
+	 * The item the field belongs to: `path` (`undefined` while it is being created), `pathInSite` (its folder, as
+	 * `/articles/2020/6/` in both modes) and `mode` (`'create'` or `'edit'`). Read only and frozen. Inside a repeat
+	 * item or an embedded component it is the item that contains them. When the parent form validates a repeat item or
+	 * an embedded component in place (the nested runs below spread the parent's meta), that includes the parent's
+	 * `mode`; only a component opened in its own form gets that form's `mode` (`prepareEmbeddedItemForm` sets
+	 * `'edit'`). The plugin guide says so. A validator can't call `craftercms.formsEngine.controls.useFormItemInfo()`
+	 * (it is not a component), so the host passes the same snapshot here (B16; e.g. "this URL is already used by
+	 * another item" skips `item.path`, and has nothing to skip in create mode). See {@link FormItemInfo}.
+	 */
+	readonly item: FormItemInfo;
 }
 
 /**
@@ -198,11 +237,9 @@ const validatorsMap: Partial<Record<BuiltInControlType | DescriptorControlType, 
 	'video-picker': undefined,
 	colorPicker: undefined,
 	'date-time-expression-input': dateTimeExpressionInputValidator,
-	'input-email': inputEmailValidator,
-	'input-link': inputLinkValidator,
-	'input-phone': inputPhoneValidator,
 	'path-with-macro-creator': pathWithMacroValidator,
-	variable: variableValidator
+	variable: variableValidator,
+	'json-custom-value': jsonCustomValueValidator
 };
 
 /**
@@ -214,6 +251,11 @@ const validatorsOwningRequired = new Set<BuiltInControlType | DescriptorControlT
 	// Unchecked is empty, but the message is "must be checked", not the host's "required".
 	'checkbox'
 ]);
+
+/**
+ * Boolean control types whose value is considered empty until checked (`true`).
+ */
+const emptyUntilCheckedTypes = new Set<BuiltInControlType | DescriptorControlType>(['checkbox', 'forcehttps']);
 
 /**
  * Validators selected by a validation key on the field, not by its control type.
@@ -316,7 +358,9 @@ function adaptPluginValidator(validator: Validator): BuiltInValidator {
 			field: freezeForPlugin(ctx.field),
 			signal: ctx.signal,
 			siteId: ctx.siteId,
-			getValue: ctx.getValue
+			getValue: ctx.getValue,
+			// Rebuilt from the host's meta, not copied from `ctx`: a plugin gets only the frozen public snapshot (B16).
+			item: formItemInfoOf(ctx.meta.itemMeta)
 		};
 		const pluginId = () => getRegisteredControlContribution(ctx.field.type)?.pluginId;
 		let result: ValidatorResult;
@@ -401,6 +445,7 @@ function createBuiltInContext(field: ContentTypeField, meta: ValidatorMetaData):
 		signal: meta.signal ?? new AbortController().signal,
 		siteId: meta.siteId,
 		getValue: (fieldId) => meta.getValue?.(fieldId),
+		item: formItemInfoOf(meta.itemMeta),
 		meta
 	};
 }
@@ -440,11 +485,13 @@ export async function validateFieldValue(
 	const validator = nestedFileName ? undefined : getFieldValidator(field.type);
 	const ctx = createBuiltInContext(field, meta);
 	let isValid = true;
+	let invalidItems: InvalidListItem[] | undefined;
 	// The type validator runs for the control. Validation-key validators run only for keys this field has.
 	if (nnou(validator)) {
 		const result = await validator(currentValue, ctx);
 		isValid = result.valid;
 		messages.push(...(result.messages ?? []));
+		if (result.invalidItems?.length) invalidItems = result.invalidItems;
 	}
 	for (const key of Object.keys(field.validations ?? {})) {
 		// Own keys only, same as hasValidationKeyValidator. A prototype name is not a validator.
@@ -453,13 +500,13 @@ export async function validateFieldValue(
 		if (!keyed.valid) isValid = false;
 		messages.push(...(keyed.messages ?? []));
 	}
-	return Promise.resolve({ isValid, messages });
+	return Promise.resolve({ isValid, messages, ...(invalidItems ? { invalidItems } : {}) });
 }
 
-const minItemsMessage = defineMessage({
+const minItemsMessage = defineMessage<{ readonly minCount: number | bigint }>({
 	defaultMessage: 'At least {minCount, plural, one {# item is} other {# items are}} required.'
 });
-const maxItemsMessage = defineMessage({
+const maxItemsMessage = defineMessage<{ readonly maxCount: number | bigint }>({
 	defaultMessage: 'No more than {maxCount, plural, one {# item is} other {# items are}} allowed.'
 });
 
@@ -526,12 +573,12 @@ export function isEmptyValue(field: ContentTypeField, currentValue: unknown): bo
 
 /**
  * Whether `value` is empty for this control, for the required marker and the host required check.
- * A checkbox is empty until it is checked (`false` is unchecked, not a filled value).
+ * A checkbox (and `forcehttps`) is empty until it is checked (`false` is unchecked, not a filled value).
  * An RTE is empty when {@link measureRteValue} finds no text, so markup such as `<p></p>` counts as empty.
  * Every other control uses {@link isEmptyValue}.
  */
 export function isFieldValueEmpty(field: ContentTypeField, value: unknown): boolean {
-	if (field.type === 'checkbox') return value !== true;
+	if (emptyUntilCheckedTypes.has(field.type as BuiltInControlType | DescriptorControlType)) return value !== true;
 	if (field.type === 'rte') return measureRteValue(value) === '';
 	return isEmptyValue(field, value);
 }
@@ -675,6 +722,8 @@ export function dateTimeExpressionInputValidator(currentValue: string): Validato
 /**
  * Validates a repeat group's size against minCount/maxCount, then each item's fields.
  * The minimum comes only from minOccurs. A count equal to either bound is valid.
+ * Invalid items are listed in {@link ValidatorResult.invalidItems}, keyed by {@link ValidatorMetaData.getListItemKey}
+ * or the item index.
  */
 export async function repeatGroupValidator(
 	currentValue: Array<RepeatItem>,
@@ -692,28 +741,36 @@ export async function repeatGroupValidator(
 	const fields = field.fields;
 	if (!fields) return { valid, messages };
 
-	const validationPromises: Promise<FieldValidityState>[] = [];
+	const pending: Array<{ key: string; field: ContentTypeField; promise: Promise<FieldValidityState> }> = [];
 
 	// Validate fields of each repeat group item. Min/max occurrence checks above still apply.
-	items.forEach((item) => {
+	items.forEach((item, index) => {
+		const key = meta.getListItemKey?.(item, index) ?? String(index);
 		// Sub-fields see their own item, not the page. See ValidatorContext.getValue.
-		const childMeta: ValidatorMetaData = { ...meta, signal: ctx.signal, getValue: scopeGetValue(item), nested: true };
+		const childMeta: ValidatorMetaData = {
+			...meta,
+			signal: ctx.signal,
+			getValue: scopeGetValue(item),
+			getListItemKey: undefined,
+			nested: true
+		};
 		Object.values(fields).forEach((subField) => {
 			if (isFieldPathIrrelevant(meta.irrelevantFieldPaths, subField.id, field.id)) return;
 			const id = subField.id;
 			const value = item[id];
-			const validationPromise = validateFieldValue(subField, value, childMeta);
-			validationPromises.push(validationPromise);
+			pending.push({ key, field: subField, promise: validateFieldValue(subField, value, childMeta) });
 		});
 	});
 
-	const results = await Promise.all(validationPromises);
-	results.forEach((result) => {
-		if (!result.isValid) {
-			valid = false;
-		}
-	});
-	return { valid, messages };
+	const itemFieldResults = await Promise.all(
+		pending.map(async ({ key, field, promise }) => ({ key, field, result: await promise }))
+	);
+	const invalidItems = collectInvalidListItems(itemFieldResults);
+	if (invalidItems.length) {
+		valid = false;
+		messages.push(defineMessage({ defaultMessage: 'One or more items are invalid.' }));
+	}
+	return { valid, messages, ...(invalidItems.length ? { invalidItems } : {}) };
 }
 
 /**
@@ -721,15 +778,10 @@ export async function repeatGroupValidator(
  *
  * @param {string} currentValue - The current value of the field to validate.
  * @param {ValidatorContext} ctx - The field being validated, including its validation rules.
- * @param customValidationMessages - An optional lookup table of custom validation messages for specific validation rules.
  * @returns {ValidatorResult} - Valid when the input value is valid; otherwise invalid with the reasons.
  *
  */
-export function inputValidator(
-	currentValue: string,
-	ctx: ValidatorContext,
-	customValidationMessages?: LookupTable<MessageDescriptor>
-): ValidatorResult {
+export function inputValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
 	const { field } = ctx;
 	const messages: FieldValidityMessage[] = [];
 	// Skip validation if value is empty and field is not required
@@ -740,15 +792,14 @@ export function inputValidator(
 	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	// If there's a pattern and it doesn't match, it's invalid.
 	if (pattern && !String(currentValue).match(pattern)) {
-		messages.push([
-			customValidationMessages?.['pattern'] ??
-				defineMessage({ defaultMessage: 'The value does not match the required pattern.' })
-		]);
+		messages.push(defineMessage({ defaultMessage: 'The value does not match the required pattern.' }));
 	}
 
 	if (nnou(maxLength) && currentValue.length > maxLength) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxLength}).` }),
+			defineMessage<{ readonly maxLength: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
+			}),
 			{ maxLength }
 		]);
 	}
@@ -800,14 +851,18 @@ export function numericInputValidator(currentValue: number, ctx: ValidatorContex
 	// If there's a max and the value is greater than the max
 	if (maxValue != null && Number(currentValue) > Number(maxValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: `The value is greater than the allowed maximum ({maxValue}).` }),
+			defineMessage<{ readonly maxValue: MessageValue }>({
+				defaultMessage: `The value is greater than the allowed maximum ({maxValue}).`
+			}),
 			{ maxValue }
 		]);
 	}
 	// If there's a min and the value is less than the min
 	if (minValue != null && Number(currentValue) < Number(minValue)) {
 		messages.push([
-			defineMessage({ defaultMessage: 'The value is less than the minimum ({minValue}).' }),
+			defineMessage<{ readonly minValue: MessageValue }>({
+				defaultMessage: 'The value is less than the minimum ({minValue}).'
+			}),
 			{ minValue }
 		]);
 	}
@@ -831,13 +886,13 @@ export async function nodeSelectorValidator(
 	if (embeddedContent.length === 0) return { valid, messages };
 	if (!meta.contentTypesById) return { valid, messages };
 
-	const validationPromises: Promise<FieldValidityState>[] = [];
+	const pending: Array<{ key: string; field: ContentTypeField; promise: Promise<FieldValidityState> }> = [];
 
 	// Validate fields of each embedded item. Min/max size checks above still apply.
 	// `for...of` so each child's deny-list is resolved before its field promises are collected.
 	for (const { component } of embeddedContent) {
 		const contentTypeId = component['content-type'] as string;
-		const objectId = component['objectId'] as string;
+		const objectId = component[XmlKeys.modelId] as string;
 		if (visited.has(objectId)) continue; // prevent circular validation
 		visited.add(objectId);
 		const contentType = meta.contentTypesById[contentTypeId];
@@ -852,6 +907,7 @@ export async function nodeSelectorValidator(
 			irrelevantFieldPaths: denyList,
 			signal: ctx.signal,
 			getValue: scopeGetValue(component),
+			getListItemKey: undefined,
 			nested: true
 		};
 		Object.values(fields).forEach((embeddedField) => {
@@ -860,23 +916,42 @@ export async function nodeSelectorValidator(
 			// required would count it blank.
 			if (embeddedField.id === XmlKeys.fileName) return;
 			const value = component[embeddedField.id];
-			const validationPromise = validateFieldValue(embeddedField, value, childMeta);
-			validationPromises.push(validationPromise);
+			pending.push({
+				key: objectId,
+				field: embeddedField,
+				promise: validateFieldValue(embeddedField, value, childMeta)
+			});
 		});
 	}
 
-	const results = await Promise.all(validationPromises);
-	let invalidEmbedded = false;
-	results.forEach((result) => {
-		if (!result.isValid) {
-			invalidEmbedded = true;
-			valid = false;
-		}
-	});
-	if (invalidEmbedded) {
+	const itemFieldResults = await Promise.all(
+		pending.map(async ({ key, field, promise }) => ({ key, field, result: await promise }))
+	);
+	const invalidItems = collectInvalidListItems(itemFieldResults);
+	if (invalidItems.length) {
+		valid = false;
 		messages.push(defineMessage({ defaultMessage: 'One or more embedded content items are invalid.' }));
 	}
-	return { valid, messages };
+	return { valid, messages, ...(invalidItems.length ? { invalidItems } : {}) };
+}
+
+/** Groups per-field results into ordered {@link InvalidListItem} entries. Only invalid fields are kept. */
+function collectInvalidListItems(
+	itemFieldResults: Array<{ key: string; field: ContentTypeField; result: FieldValidityState }>
+): InvalidListItem[] {
+	const byKey = new Map<string, InvalidListItemField[]>();
+	const order: string[] = [];
+	for (const { key, field, result } of itemFieldResults) {
+		if (result.isValid) continue;
+		let fields = byKey.get(key);
+		if (!fields) {
+			fields = [];
+			byKey.set(key, fields);
+			order.push(key);
+		}
+		fields.push({ fieldId: field.id, fieldName: field.name, messages: result.messages });
+	}
+	return order.map((key) => ({ key, fields: byKey.get(key)! }));
 }
 
 export function checkboxGroupValidator(
@@ -898,27 +973,6 @@ export function checkboxValidator(currentValue: boolean, ctx: ValidatorContext):
 	return { valid: true };
 }
 
-/** Validates an email input field using a predefined email pattern message. */
-function inputEmailValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid email address.' })
-	});
-}
-
-/** Validates a link (URL) input field using a predefined URL pattern message. */
-function inputLinkValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid URL.' })
-	});
-}
-
-/** Validates a phone number input field using a predefined phone number pattern message. */
-function inputPhoneValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
-	return inputValidator(currentValue, ctx, {
-		pattern: defineMessage({ defaultMessage: 'Please enter a valid phone number.' })
-	});
-}
-
 function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorResult {
 	const { field } = ctx;
 	if (nou(field)) return { valid: true };
@@ -933,7 +987,7 @@ function rteValidator(currentValue: string, ctx: ValidatorContext): ValidatorRes
 	}
 	if (maxLengthExceeded) {
 		messages.push([
-			defineMessage({
+			defineMessage<{ readonly maxLength: MessageValue }>({
 				defaultMessage: `The value is greater than the allowed maximum ({maxLength}).`
 			}),
 			{ maxLength }
@@ -960,7 +1014,9 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 			valid: false,
 			messages: [
 				[
-					defineMessage({ defaultMessage: 'The following are invalid macros: {invalidMacros}.' }),
+					defineMessage<{ readonly invalidMacros: MessageValue }>({
+						defaultMessage: 'The following are invalid macros: {invalidMacros}.'
+					}),
 					{ invalidMacros: invalidMacros.join(', ') }
 				]
 			]
@@ -1000,6 +1056,40 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		}
 	}
 	return { valid: messages.length === 0, messages };
+}
+
+/**
+ * The `json-custom-value` control holds the JSON default of a node selector or a repeat group.
+ * An empty value means there is no default, so it is valid. Anything else must parse as a JSON
+ * array of objects (or an `{ item: [...] }` envelope of objects).
+ */
+export function jsonCustomValueValidator(currentValue: string): ValidatorResult {
+	if (currentValue == null || (typeof currentValue === 'string' && currentValue.trim() === '')) {
+		return { valid: true };
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(currentValue);
+	} catch (e) {
+		return {
+			valid: false,
+			messages: [
+				[defineMessage({ defaultMessage: 'The value is not valid JSON: {error}' }), { error: (e as Error).message }]
+			]
+		};
+	}
+	const list = Array.isArray(parsed)
+		? parsed
+		: isJsonItemEntry(parsed) && Array.isArray(parsed.item)
+			? parsed.item
+			: null;
+	if (!list || !list.every(isJsonItemEntry)) {
+		return {
+			valid: false,
+			messages: [defineMessage({ defaultMessage: 'The value must be a JSON array of objects, one per item.' })]
+		};
+	}
+	return { valid: true };
 }
 
 export default validateFieldValue;

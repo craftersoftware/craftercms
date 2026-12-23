@@ -16,6 +16,10 @@
 package org.craftercms.engine.controller;
 
 import org.craftercms.commons.validation.annotations.param.ValidExistingContentPath;
+import org.craftercms.core.exception.ForbiddenPathException;
+import org.craftercms.engine.exception.HttpStatusCodeException;
+import org.craftercms.engine.service.ContentPathPolicy;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +33,9 @@ import java.beans.ConstructorProperties;
 
 
 /**
+ * Renders a component. The {@code path} must be under the component render allowed paths of the
+ * {@link ContentPathPolicy}; other paths get a 403.
+ *
  * @author Alfonso Vásquez
  */
 @Controller
@@ -41,16 +48,24 @@ public class ComponentRenderController {
 	public final String COMPONENT_PATH_MODEL_NAME = "componentPath";
 
 	private final String renderComponentViewName;
+	private final ContentPathPolicy contentPathPolicy;
 
-	@ConstructorProperties({"renderComponentViewName"})
-	public ComponentRenderController(String renderComponentViewName) {
+	@ConstructorProperties({"renderComponentViewName", "contentPathPolicy"})
+	public ComponentRenderController(String renderComponentViewName, ContentPathPolicy contentPathPolicy) {
 		this.renderComponentViewName = renderComponentViewName;
+		this.contentPathPolicy = contentPathPolicy;
 	}
 
 	@RequestMapping(method = {RequestMethod.GET, RequestMethod.POST})
 	protected ModelAndView render(@NotEmpty @ValidExistingContentPath
 				      @RequestParam("path") String path) throws Exception {
-		return new ModelAndView(renderComponentViewName, COMPONENT_PATH_MODEL_NAME, path);
+		String componentPath;
+		try {
+			componentPath = contentPathPolicy.checkComponentRenderPath(path);
+		} catch (ForbiddenPathException e) {
+			throw new HttpStatusCodeException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+		}
+		return new ModelAndView(renderComponentViewName, COMPONENT_PATH_MODEL_NAME, componentPath);
 	}
 
 }

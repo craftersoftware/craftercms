@@ -33,7 +33,6 @@ const {
 	getNextRefreshDelay,
 	getTokenSchedule,
 	refreshAtFactor,
-	sameSessionLimitWindowMs,
 	sessionCleanupGraceMs,
 	sessionWarningCheckpointLeadMs
 } = await import('./authTokenQueue.ts');
@@ -207,12 +206,157 @@ describe('getTokenSchedule', () => {
 			},
 			warningLeadTimeMs,
 			later,
-			first.current
+			first.current,
+			first.serverSessionExpiresAt
 		);
 
 		assert.equal(later + 25_000 - first.current.sessionExpiresAt, 300);
-		assert.ok(later + 25_000 - first.current.sessionExpiresAt < sameSessionLimitWindowMs);
 		assert.equal(refreshed.current.sessionExpiresAt, first.current.sessionExpiresAt);
+	});
+
+	it('keeps the previous session expiry when the response is delayed by seconds', () => {
+		const now = 1_000_000;
+		const serverDeadline = now + 90_000 + 30_000;
+		const first = getTokenSchedule(
+			{
+				token: 'a',
+				expiresAt: serverDeadline + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 30
+			},
+			warningLeadTimeMs,
+			now
+		);
+		// The refresh is requested 5s later and its response takes another 3s. The server counted 25s when it built the
+		// response, so re-basing that on the receipt clock lands 3s after the first expiry. The deadline did not move.
+		const receivedAt = now + 8000;
+		const delayed = getTokenSchedule(
+			{
+				token: 'b',
+				expiresAt: serverDeadline + 600_000,
+				expiresIn: 595,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 25
+			},
+			warningLeadTimeMs,
+			receivedAt,
+			first.current,
+			first.serverSessionExpiresAt
+		);
+
+		assert.equal(receivedAt + 25_000 - first.current.sessionExpiresAt, 3000);
+		assert.equal(delayed.current.sessionExpiresAt, first.current.sessionExpiresAt);
+	});
+
+	it('adopts the earlier expiry from a faster refresh when the first response was slow', () => {
+		const now = 1_000_000;
+		const serverDeadline = now + 22_000;
+		// The server counted 30s when it built this response, but it spent 8s in flight, so the true remaining time at
+		// receipt is 22s. Re-basing 30s on the receipt clock lands 8s late.
+		const first = getTokenSchedule(
+			{
+				token: 'a',
+				expiresAt: now + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 30
+			},
+			warningLeadTimeMs,
+			now
+		);
+		assert.equal(first.current.sessionExpiresAt, now + 30_000);
+
+		// The refresh at the warning checkpoint is fast and reports 12s remaining for the same deadline.
+		const later = now + 10_000;
+		const corrected = getTokenSchedule(
+			{
+				token: 'b',
+				expiresAt: later + 600_000,
+				expiresIn: 590,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 12
+			},
+			warningLeadTimeMs,
+			later,
+			first.current,
+			first.serverSessionExpiresAt
+		);
+
+		assert.equal(corrected.serverSessionExpiresAt, serverDeadline);
+		assert.equal(corrected.current.sessionExpiresAt, now + 22_000);
+	});
+
+	it('keeps the previous session expiry when the new one is earlier by no more than the truncation', () => {
+		const now = 1_000_000;
+		const serverDeadline = now + 30_900;
+		const first = getTokenSchedule(
+			{
+				token: 'a',
+				expiresAt: now + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 30
+			},
+			warningLeadTimeMs,
+			now
+		);
+		assert.equal(first.current.sessionExpiresAt, now + 30_000);
+
+		// At +5.6s the server reports the seconds remaining floored, and re-basing that on the receipt clock lands 400ms
+		// before the first value. An earlier value within the tolerance is the same limit seen through the truncation.
+		const later = now + 5_600;
+		const refreshed = getTokenSchedule(
+			{
+				token: 'b',
+				expiresAt: later + 600_000,
+				expiresIn: 594,
+				sessionExpiresAt: serverDeadline,
+				sessionExpiresIn: 24
+			},
+			warningLeadTimeMs,
+			later,
+			first.current,
+			first.serverSessionExpiresAt
+		);
+
+		assert.equal(later + 24_000 - first.current.sessionExpiresAt, -400);
+		assert.equal(refreshed.current.sessionExpiresAt, first.current.sessionExpiresAt);
+	});
+
+	it('adopts a new session expiry when the server deadline moves by less than a second', () => {
+		const now = 1_000_000;
+		const first = getTokenSchedule(
+			{
+				token: 'a',
+				expiresAt: now + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: now + 30_800,
+				sessionExpiresIn: 30
+			},
+			warningLeadTimeMs,
+			now
+		);
+		assert.equal(first.current.sessionExpiresAt, now + 30_000);
+
+		// The deadline moves 500ms, crossing a countdown-second boundary. Re-basing 31s on the later clock yields
+		// now + 31_100. The old 2s window would have kept now + 30_000 (the two local expiries are only 1.1s apart).
+		const later = now + 100;
+		const moved = getTokenSchedule(
+			{
+				token: 'b',
+				expiresAt: later + 600_000,
+				expiresIn: 600,
+				sessionExpiresAt: now + 31_300,
+				sessionExpiresIn: 31
+			},
+			warningLeadTimeMs,
+			later,
+			first.current,
+			first.serverSessionExpiresAt
+		);
+		assert.equal(moved.serverSessionExpiresAt, now + 31_300);
+		assert.equal(moved.current.sessionExpiresAt, now + 31_100);
 	});
 
 	it('adopts a new session expiry when the limit is extended', () => {
@@ -240,7 +384,8 @@ describe('getTokenSchedule', () => {
 			},
 			warningLeadTimeMs,
 			later,
-			first.current
+			first.current,
+			first.serverSessionExpiresAt
 		);
 
 		assert.equal(extended.current.sessionExpiresAt, later + extendedByMs);

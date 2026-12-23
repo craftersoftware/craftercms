@@ -295,23 +295,6 @@ public interface GitContentRepository extends ContentRepository {
 	boolean isFolder(String siteId, String path);
 
 	/**
-	 * lock an item
-	 * NOTE: site will be removed from this interface
-	 *
-	 * @param site site id where the operation will be executed
-	 * @param path path of the item
-	 */
-	void lockItem(String site, String path) throws RepositoryException; // TODO: SJ: Change to have a return
-
-	/**
-	 * unlock an item
-	 *
-	 * @param site site id where the operation will be executed
-	 * @param path path of the item
-	 */
-	void unlockItem(String site, String path) throws RepositoryException;
-
-	/**
 	 * Deletes the underlying git repositories for a site
 	 *
 	 * @param siteId the id of the site
@@ -352,6 +335,25 @@ public interface GitContentRepository extends ContentRepository {
 	 * @return true if the target has been published, false otherwise
 	 */
 	boolean isTargetPublished(String siteId, String target) throws RepositoryException, IOException;
+
+	/**
+	 * Create the staging branch in the published repository from the live branch.
+	 *
+	 * @param siteId        the site id
+	 * @param liveBranch    the live branch name
+	 * @param stagingBranch the staging branch name
+	 * @return true if this call created the branch
+	 */
+	boolean createStagingBranchFromLive(String siteId, String liveBranch, String stagingBranch) throws RepositoryException, IOException;
+
+	/**
+	 * Delete a branch from the published repository when it exists.
+	 *
+	 * @param siteId the site id
+	 * @param branch the branch name
+	 * @return true if the branch was deleted
+	 */
+	boolean deletePublishedBranch(String siteId, String branch) throws RepositoryException, IOException;
 
 	/**
 	 * Delete a list of items from the site repository

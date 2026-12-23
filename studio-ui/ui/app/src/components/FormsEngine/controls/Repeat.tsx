@@ -22,10 +22,9 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import { FormsEngineField } from '../components/FormsEngineField';
+import { ListItemValidity } from '../components/ListItemValidity';
 import { ControlProps } from '../types';
 import List from '@mui/material/List';
-import ListItemText from '@mui/material/ListItemText';
-import ListItemButton from '@mui/material/ListItemButton';
 import Box from '@mui/material/Box';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
@@ -73,12 +72,27 @@ import {
 	isRepeatAddDisabled,
 	isRepeatRemoveDisabled
 } from '../../../utils/countLimits';
-const repeatMessages = defineMessages({
-	addItems: { defaultMessage: 'Add items' },
-	addItemsTo: { defaultMessage: 'Add items to {fieldName}' },
-	maxReached: { defaultMessage: 'Maximum of {max, plural, one {# item} other {# items}} reached' },
-	minRequired: { defaultMessage: 'At least {min, plural, one {# item is} other {# items are}} required' }
-});
+const repeatMessages = {
+	...defineMessages({
+		addItems: { defaultMessage: 'Add items' },
+		deleteItem: { defaultMessage: 'Delete' }
+	}),
+	...defineMessages<{
+		addItemsTo: { fieldName: string };
+		maxReached: { max: number | bigint };
+		minRequired: { min: number | bigint };
+	}>({
+		addItemsTo: {
+			defaultMessage: 'Add items to {fieldName}'
+		},
+		maxReached: {
+			defaultMessage: 'Maximum of {max, plural, one {# item} other {# items}} reached'
+		},
+		minRequired: {
+			defaultMessage: 'At least {min, plural, one {# item is} other {# items are}} required'
+		}
+	})
+};
 
 export type RepeatItem = Record<string, unknown>;
 
@@ -282,14 +296,15 @@ export function Repeat(props: RepeatProps) {
 											borderColor: 'divider'
 										}}
 									>
-										<ListItemButton
-											component="div"
-											data-reorder-index={index}
-											data-reorder-control="row"
-											sx={{ flex: 1, minWidth: 0 }}
-											onClick={() => handleEditItem(item, index)}
-											onKeyDown={
-												canMove
+										<ListItemValidity
+											fieldId={field.id}
+											itemKey={rowKeys[index]}
+											buttonProps={{
+												'data-reorder-index': index,
+												'data-reorder-control': 'row',
+												sx: { flex: 1, minWidth: 0 },
+												onClick: () => handleEditItem(item, index),
+												onKeyDown: canMove
 													? (event) => {
 															const stored = getStoredItems();
 															const storedIndex = findRepeatItemIndex(stored, item, itemKeys, index);
@@ -304,21 +319,18 @@ export function Repeat(props: RepeatProps) {
 															);
 														}
 													: undefined
-											}
-										>
-											<ListItemText
-												primary={itemLabel}
-												secondary={getRepeatItemSummary(item, displayFieldIds)}
-												slotProps={{
-													primary: {
-														noWrap: true
-													},
-													secondary: {
-														noWrap: true
-													}
-												}}
-											/>
-										</ListItemButton>
+											}}
+											primary={itemLabel}
+											secondary={getRepeatItemSummary(item, displayFieldIds)}
+											slotProps={{
+												primary: {
+													noWrap: true
+												},
+												secondary: {
+													noWrap: true
+												}
+											}}
+										/>
 										{!readonly && (
 											<Box sx={{ display: 'flex', flexShrink: 0 }}>
 												{canMove && (

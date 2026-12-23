@@ -15,7 +15,7 @@
  */
 
 /**
- * If the video player code (video.js) fails to load once the video is known to be playable, the failure must stay inside
+ * If the video player code (VideoPlayer, built on @videojs/react) fails to load once the video is known to be playable, the failure must stay inside
  * AsyncVideoPlayer: the siblings keep rendering, a message replaces the player, and a later player requests the code
  * again. VideoPlayer is replaced with a stub whose evaluation fails, which is how a failed chunk request surfaces.
  */

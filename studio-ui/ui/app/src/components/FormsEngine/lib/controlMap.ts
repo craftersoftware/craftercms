@@ -16,7 +16,7 @@
 
 import { ElementType, lazy } from 'react';
 
-// FE2 TODO: See `typeMap` at services/contentTypes.ts
+// FE2 TODO: See `legacyTypeRemap` at services/contentTypes.ts
 // | 'image'
 // | 'text'
 export type BuiltInControlType =
@@ -45,10 +45,7 @@ export type BuiltInControlType =
 	| 'uuid' // TODO: Not in BPs, seems not to be in use
 	| 'video-picker'
 	| 'colorPicker'
-	| 'expired-date'
-	| 'input-email'
-	| 'input-link'
-	| 'input-phone';
+	| 'expired-date';
 
 export const controlMap: Record<BuiltInControlType, ElementType> = {
 	'auto-filename': lazy(() => import('../controls/AutoFileName')),
@@ -76,8 +73,5 @@ export const controlMap: Record<BuiltInControlType, ElementType> = {
 	uuid: lazy(() => import('../controls/Uuid')),
 	'video-picker': lazy(() => import('../controls/VideoPicker')),
 	colorPicker: lazy(() => import('../controls/ColorPicker')),
-	'expired-date': lazy(() => import('../controls/DateTime')),
-	'input-email': lazy(() => import('../controls/Text')),
-	'input-link': lazy(() => import('../controls/Text')),
-	'input-phone': lazy(() => import('../controls/Text'))
+	'expired-date': lazy(() => import('../controls/DateTime'))
 };

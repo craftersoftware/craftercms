@@ -15,7 +15,7 @@
  */
 
 import React, { forwardRef, useEffect, useMemo, useState } from 'react';
-import { defineMessages, FormattedMessage, IntlShape, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, IntlShape, useIntl, type MessageValue } from 'react-intl';
 import IconButton from '@mui/material/IconButton';
 import AddCircleIcon from '@mui/icons-material/AddRounded';
 import Menu, { menuClasses } from '@mui/material/Menu';
@@ -43,7 +43,7 @@ import useSystemVersion from '../../hooks/useSystemVersion';
 import { ApiResponseErrorState } from '../ApiResponseErrorState';
 import { LoadingState } from '../LoadingState';
 import { popDialog, pushDialog } from '../../state/actions/dialogStack';
-import { createComponentId, pushErrorDialog, showContentFormAction } from '../../utils/system';
+import { createComponentId, pushErrorDialog, showContentForm } from '../../utils/system';
 import useEnv from '../../hooks/useEnv';
 import { nanoid } from 'nanoid';
 import { batchActions } from '../../state/actions/misc';
@@ -55,20 +55,26 @@ import Box from '@mui/material/Box';
 import { retry } from 'rxjs';
 import { fetchItemByPath } from '../../services/content';
 
-const translations = defineMessages({
-	quickCreateBtnLabel: {
-		id: 'quickCreateBtnLabel.label',
-		defaultMessage: 'Open quick create menu'
-	},
-	quickCreateMenuTooltip: {
-		id: 'previewToolbar.quickCreateMenuTooltip',
-		defaultMessage: 'Quick create menu'
-	},
-	itemLookupFailedAfterSave: {
-		id: 'quickCreate.itemLookupFailedAfterSave',
-		defaultMessage: 'Content was saved at {path}, but the item could not be loaded.'
-	}
-});
+const translations = {
+	...defineMessages({
+		quickCreateBtnLabel: {
+			id: 'quickCreateBtnLabel.label',
+			defaultMessage: 'Open quick create menu'
+		},
+		quickCreateMenuTooltip: {
+			id: 'previewToolbar.quickCreateMenuTooltip',
+			defaultMessage: 'Quick create menu'
+		}
+	}),
+	...defineMessages<{
+		itemLookupFailedAfterSave: { path: MessageValue };
+	}>({
+		itemLookupFailedAfterSave: {
+			id: 'quickCreate.itemLookupFailedAfterSave',
+			defaultMessage: 'Content was saved at {path}, but the item could not be loaded.'
+		}
+	})
+};
 
 interface QuickCreateMenuProps {
 	open: boolean;
@@ -344,7 +350,7 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 						dispatch(
 							batchActions([
 								popDialog({ id: dialogId }),
-								showContentFormAction({
+								showContentForm({
 									authoringBase,
 									path,
 									contentTypeId: contentType.id,
@@ -362,7 +368,7 @@ const QuickCreate = forwardRef<HTMLButtonElement, { item?: ContentItem }>((props
 	const onQuickCreateItemSelected = (props) => {
 		onMenuClose();
 		dispatch(
-			showContentFormAction({
+			showContentForm({
 				...props,
 				onSaveSuccess: onNewContentSaveSuccess
 			})

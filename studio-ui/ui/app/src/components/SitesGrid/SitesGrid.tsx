@@ -33,6 +33,7 @@ interface SitesGridProps {
 		status: PublishingStatus
 	): void;
 	onDuplicateSiteClick(siteId: string): void;
+	onConfigurationClick?(site: Site): void;
 	currentView: 'grid' | 'list';
 	disabledSitesLookup: LookupTable<boolean>;
 }
@@ -44,21 +45,26 @@ export function SitesGrid(props: SitesGridProps) {
 		onDeleteSiteClick,
 		onEditSiteClick,
 		onDuplicateSiteClick,
+		onConfigurationClick,
 		currentView,
 		onPublishButtonClick,
 		disabledSitesLookup
 	} = props;
 	return (
-		<Box component="section" sx={{ display: 'flex', flexDirection: 'column', padding: '20px' }}>
-			<Grid container spacing={3}>
+		<Box
+			component="section"
+			sx={{ display: 'flex', flexDirection: 'column', padding: '20px', minWidth: 0, maxWidth: '100%' }}
+		>
+			<Grid container spacing={3} sx={{ width: '100%', minWidth: 0 }}>
 				{sites.map((site) => (
-					<Grid key={site.id}>
+					<Grid key={site.id} sx={{ flex: '0 1 340px', maxWidth: '100%' }}>
 						<SiteCard
 							site={site}
 							onSiteClick={onSiteClick}
 							onDeleteSiteClick={onDeleteSiteClick}
 							onEditSiteClick={onEditSiteClick}
 							onDuplicateSiteClick={onDuplicateSiteClick}
+							onConfigurationClick={onConfigurationClick}
 							onPublishButtonClick={onPublishButtonClick}
 							compact={currentView === 'list'}
 							disabled={disabledSitesLookup[site.id]}
