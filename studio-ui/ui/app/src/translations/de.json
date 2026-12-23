@@ -500,7 +500,7 @@
 	"formEngine.saveAndPreview": "Speichern & Vorschau",
 	"formEngine.saveDraft": "Entwurf speichern",
 	"formEngine.saveDraftCompleted": "Entwurfsspeicherung abgeschlossen",
-	"formEngine.useMVS": "Verwenden Sie _mvs Postfix (Rückwärtskompat)",
+	"formEngine.useMVS": "Verwenden Sie _mvs Postfix",
 	"fQtWLg": "Dieses Projekt wurde gelöscht. Sie werden zur Projektliste weitergeleitet.",
 	"fuLvfv": "{from}-{to} von {count}",
 	"gdrDYy": "Eingereicht {submittedDate} von {name} an {publishingTarget, select, live {gehen <render_target>live</render_target>} other {werden <render_target>staged</render_target>}} {requestType, select, scheduled {am} other {}} {date}",

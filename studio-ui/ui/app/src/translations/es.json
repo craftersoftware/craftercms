@@ -500,7 +500,7 @@
 	"formEngine.saveAndPreview": "Guardar y obtener una vista previa",
 	"formEngine.saveDraft": "Guardar Borrador",
 	"formEngine.saveDraftCompleted": "Borrador de guardado completado",
-	"formEngine.useMVS": "Use _mvs postfix (compatibilidad con versiones anteriores)",
+	"formEngine.useMVS": "Use _mvs postfix",
 	"fQtWLg": "Este proyecto ha sido eliminado, serás redirigido a la lista de proyectos.",
 	"fuLvfv": "{from}-{to} de {count}",
 	"gdrDYy": "Enviado {submittedDate} por {name} a {publishingTarget, select, live {<render_target>live</render_target>} other {<render_target>staging</render_target>}} {requestType, select, scheduled {en} other {}} {date}",

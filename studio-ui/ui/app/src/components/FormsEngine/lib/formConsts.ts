@@ -16,6 +16,7 @@
 
 import { XML_ATTRIBUTE_PREFIX } from './controlValueTypes';
 
+export { XML_ATTRIBUTE_PREFIX };
 export { stackFormCountAtom } from './stackFormCount';
 
 export const ItemNotFoundError = Symbol('ItemNotFoundError');
@@ -69,8 +70,5 @@ export const systemFieldsNotInType = [
  */
 export const preservedElements: string[] = [XmlKeys.groupId, XmlKeys.orderDefault, XmlKeys.placeInNav];
 
-/** Prefix of item attributes in the values object, as read by `deserializeContentDoc` and written by `buildContentXml`. */
-export const xmlAttributePrefix = XML_ATTRIBUTE_PREFIX;
-
 /** The node-selector item `datasource` attribute key in the values object. */
-export const xmlDataSourceAttribute = `${xmlAttributePrefix}datasource` as const;
+export const xmlDataSourceAttribute = `${XML_ATTRIBUTE_PREFIX}datasource` as const;

@@ -500,7 +500,7 @@
 	"formEngine.saveAndPreview": "저장 및 미리보기",
 	"formEngine.saveDraft": "임시 보관함에 저장",
 	"formEngine.saveDraftCompleted": "초안 저장 완료",
-	"formEngine.useMVS": "_mvs 접미사 사용(이전 버전과의 호환성)",
+	"formEngine.useMVS": "_mvs 접미사 사용",
 	"fQtWLg": "이 프로젝트는 삭제되었습니다. 프로젝트 목록으로 리디렉션됩니다.",
 	"fuLvfv": "{from}-{to} / {count}",
 	"gdrDYy": " {name} 이(가) {publishingTarget, select, live {go <render_target>live</render_target>} other {be <render_target>staged</render_target>}} {requestType, select, scheduled {on} other {}} {date}에 {submittedDate} 제출",
