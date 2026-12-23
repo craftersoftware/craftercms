@@ -49,9 +49,9 @@ describe('dialogStack: a second form for the same target', () => {
 		assert.deepEqual(other.ids, ['a', 'b']);
 	});
 
-	it('brings the open creation form up for the same folder and content type', () => {
+	it('stacks a second creation form even when one for the same folder and content type is already open', () => {
 		const state = stackOf(create('a', '/site/website', '/page/article'), create('b', '/site/website', '/page/article'));
-		assert.deepEqual(state.ids, ['a']);
+		assert.deepEqual(state.ids, ['a', 'b']);
 	});
 
 	it('stacks a creation for another folder or another content type', () => {
