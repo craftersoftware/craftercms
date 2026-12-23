@@ -2021,8 +2021,6 @@ __metadata:
     css-loader: "npm:^7.1.5"
     grunt: "npm:^1.6.3"
     jquery: "npm:^3.7.1"
-    jquery-ui: "npm:^1.14.2"
-    jquery-ui-css: "npm:^1.11.5"
     js-yaml: "npm:^5.5.0"
     monaco-editor: "npm:0.57.0"
     npm-run-all: "npm:^4.1.5"
@@ -11524,29 +11522,6 @@ __metadata:
     react:
       optional: true
   checksum: 10/44f3cab6b468140a6bf87931c3726e8274c14eb2a9158aca711e7bafd57ecc7ef621c3d4bc5ada7b62db7511c0972bc6c49656ae8934fb8f8eb2576b8f84ad6e
-  languageName: node
-  linkType: hard
-
-"jquery-ui-css@npm:^1.11.5":
-  version: 1.11.5
-  resolution: "jquery-ui-css@npm:1.11.5"
-  checksum: 10/db06e945d17d37684fbb2127451c1dc10b125f84528ae97734dfe33d5ae6e601219224cedec6b5b923543a88094be06e57a7996b8b6efe7da000c68c266da3e1
-  languageName: node
-  linkType: hard
-
-"jquery-ui@npm:^1.14.2":
-  version: 1.14.2
-  resolution: "jquery-ui@npm:1.14.2"
-  dependencies:
-    jquery: "npm:>=1.12.0 <5.0.0"
-  checksum: 10/d158f91a49abc44db17b7d3b5bcc1f22928c8433235c0380f43e8ceb4f8f7c8164d656c217fa1ac4e96fc28a84a0327ee0b5f63d8214191fff91f234cf5f8320
-  languageName: node
-  linkType: hard
-
-"jquery@npm:>=1.12.0 <5.0.0":
-  version: 3.7.1
-  resolution: "jquery@npm:3.7.1"
-  checksum: 10/17be9929f5fa37697d9848284f0d108c543318ef79ec794e130cd0c49f6c050d60c803a69e8cfa16fa19f5ff7cdb814a6905cceab0831186560c65ed113cd579
   languageName: node
   linkType: hard
 
