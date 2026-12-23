@@ -20,9 +20,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import ListItemText from '@mui/material/ListItemText';
+import Alert from '@mui/material/Alert';
 import AddCircleOutlineOutlinedIcon from '@mui/icons-material/AddCircleOutlineOutlined';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import FormsEngineField from '../../FormsEngine/components/FormsEngineField';
 import type { TypeBuilderControl } from '../utils';
 import { useRepeatChildFields } from '../repeatFieldContext';
@@ -35,6 +36,11 @@ export function RepeatItemTitleInput(props: RepeatItemTitleInputProps) {
 	const htmlId = useId();
 	const { formatMessage } = useIntl();
 	const childFields = useRepeatChildFields().filter((child) => Boolean(child.id));
+	const childIds = new Set(childFields.map((child) => child.id));
+	// `\{name_s}` is a literal brace followed by text, so the leading backslash is left out of the match.
+	const unknownPlaceholders = [...value.matchAll(/(?<!\\)\{([^{}]+)\}/g)]
+		.map((match) => match[1])
+		.filter((id, index, ids) => ids.indexOf(id) === index && !childIds.has(id));
 	const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const pendingCursor = useRef<number | null>(null);
@@ -97,6 +103,17 @@ export function RepeatItemTitleInput(props: RepeatItemTitleInputProps) {
 					</MenuItem>
 				))}
 			</Menu>
+			{unknownPlaceholders.length > 0 && (
+				<Alert severity="warning" sx={{ mt: 1 }}>
+					<FormattedMessage
+						defaultMessage="Unknown or non-direct child field {count, plural, one {placeholder} other {placeholders}}: {ids}"
+						values={{
+							count: unknownPlaceholders.length,
+							ids: unknownPlaceholders.map((id) => `{${id}}`).join(', ')
+						}}
+					/>
+				</Alert>
+			)}
 		</FormsEngineField>
 	);
 }
