@@ -367,8 +367,6 @@ function parseLegacyFormDefinitionFields(
 	contentTypeId?: string
 ): void {
 	asArray<LegacyFormDefinitionField>(legacyFieldsToBeParsed).forEach((legacyField) => {
-		// FE2 TODO: Changed the camelizing of file-name and internal-name
-		// const fieldId = ['file-name', 'internal-name'].includes(legacyField.id) ? camelize(legacyField.id) : legacyField.id;
 		const fieldId = legacyField.id;
 		const type = legacyTypeRemap[legacyField.type] ?? legacyField.type;
 
