@@ -107,6 +107,10 @@ public abstract class AbstractAwsClientCachingFactory<P extends AbstractAwsProfi
 					logger.info("Creating client for {}", profile);
 
 					client = createClient(profile);
+					// Track the client before it is cached so that an eviction can never find it untracked
+					synchronized (clientRefs) {
+						clientRefs.put(client, new ClientRef());
+					}
 					cache.put(profile, client);
 				}
 			}
@@ -125,7 +129,12 @@ public abstract class AbstractAwsClientCachingFactory<P extends AbstractAwsProfi
 	public ClientLease<C> acquireClient(P profile) {
 		while (true) {
 			C client = getClient(profile);
-			ClientRef ref = getOrCreateRef(client);
+			// The ref is registered when the client is created and removed once it is closed, so never create one here:
+			// a missing ref means the client was already evicted and closed
+			ClientRef ref = getRef(client);
+			if (ref == null) {
+				continue;
+			}
 			synchronized (ref) {
 				if (ref.evicted || ref.closed) {
 					// Evicted concurrently before the lease was acquired; retry to obtain a fresh client
@@ -140,6 +149,7 @@ public abstract class AbstractAwsClientCachingFactory<P extends AbstractAwsProfi
 	protected void shutdownClient(RemovalNotification<P, C> notification) {
 		C client = notification.getValue();
 		if (!(client instanceof S3Client || client instanceof S3AsyncClient)) {
+			removeRef(client);
 			return;
 		}
 		ClientRef ref = getRef(client);
@@ -192,12 +202,6 @@ public abstract class AbstractAwsClientCachingFactory<P extends AbstractAwsProfi
 		client.close();
 	}
 
-	private ClientRef getOrCreateRef(C client) {
-		synchronized (clientRefs) {
-			return clientRefs.computeIfAbsent(client, ignored -> new ClientRef());
-		}
-	}
-
 	private ClientRef getRef(C client) {
 		synchronized (clientRefs) {
 			return clientRefs.get(client);
@@ -207,6 +211,12 @@ public abstract class AbstractAwsClientCachingFactory<P extends AbstractAwsProfi
 	private void removeRef(C client) {
 		synchronized (clientRefs) {
 			clientRefs.remove(client);
+		}
+	}
+
+	int trackedClientCount() {
+		synchronized (clientRefs) {
+			return clientRefs.size();
 		}
 	}
 

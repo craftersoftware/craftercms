@@ -309,4 +309,53 @@ public class AwsUtilsTest {
 			failCount.incrementAndGet();
 		}
 	}
+
+	@Test
+	public void copyObjectsAbortsAndCancelsRemainingCopiesWhenTimeoutHandlerThrows() {
+		assertCopyObjectsAbortsWhenHandlerThrows(false);
+	}
+
+	@Test
+	public void copyObjectsAbortsAndCancelsRemainingCopiesWhenErrorHandlerThrows() {
+		assertCopyObjectsAbortsWhenHandlerThrows(true);
+	}
+
+	private void assertCopyObjectsAbortsWhenHandlerThrows(boolean failWithError) {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(2, 2, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		Map<String, CompletableFuture<CopyObjectResponse>> futuresByKey = new ConcurrentHashMap<>();
+		RuntimeException copyError = new IllegalStateException("copy failed");
+
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			CopyObjectRequest request = invocation.getArgument(0);
+			CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+			futuresByKey.put(request.sourceKey(), future);
+			if (failWithError && request.sourceKey().endsWith("bad.png")) {
+				future.completeExceptionally(copyError);
+			}
+			return future;
+		});
+
+		try {
+			CompletionException thrown = assertThrows(CompletionException.class, () ->
+				AwsUtils.copyObjects(client, executor,
+					"src-bucket", "preview", "dst-bucket", "live",
+					List.of("/static-assets/bad.png", "/static-assets/other.png", "/static-assets/queued.png"),
+					AwsUtils.ignoreMissingObject(),
+					Duration.ofMillis(150), Duration.ofMillis(100)));
+
+			if (failWithError) {
+				assertSame(copyError, thrown.getCause());
+			} else {
+				assertTrue("Expected TimeoutException cause, was " + thrown.getCause(),
+					thrown.getCause() instanceof TimeoutException);
+			}
+			assertEquals("The queued item must not be dispatched after abort", 2, futuresByKey.size());
+			assertTrue("Remaining in-flight copy should be cancelled on abort",
+				futuresByKey.get("preview/static-assets/other.png").isCancelled());
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
 }
