@@ -27,7 +27,7 @@ export const fileNameDescriptor: DescriptorContentType = {
 		createVirtualSection({
 			id: 'properties',
 			title: defineMessage({ defaultMessage: 'Options' }),
-			fields: ['maxlength', 'readonly', 'allowEditWithoutWarning']
+			fields: ['maxlength', 'readonly']
 		})
 	],
 	fields: {
@@ -38,14 +38,7 @@ export const fileNameDescriptor: DescriptorContentType = {
 			defaultValue: 50,
 			validations: immutableEmptyObject
 		},
-		readonly: commonFieldPropertiesDescriptors['readonly'],
-		allowEditWithoutWarning: {
-			id: 'allowEditWithoutWarning',
-			type: 'boolean',
-			name: defineMessage({ defaultMessage: 'Allow Edit Without Warning' }),
-			defaultValue: undefined,
-			validations: immutableEmptyObject
-		}
+		readonly: commonFieldPropertiesDescriptors['readonly']
 	},
 	metadata: {
 		rootOnly: true,

@@ -27,7 +27,7 @@ export const imagePickerDescriptor: DescriptorContentType = {
 		createVirtualSection({
 			id: 'properties',
 			title: defineMessage({ defaultMessage: 'Options' }),
-			fields: ['width', 'height', 'thumbnailWidth', 'thumbnailHeight', 'imageManager', 'readonly']
+			fields: ['width', 'height', 'imageManager', 'readonly']
 		}),
 		createVirtualSection({
 			id: 'constraints',
@@ -48,20 +48,6 @@ export const imagePickerDescriptor: DescriptorContentType = {
 			type: 'range',
 			name: defineMessage({ defaultMessage: 'Height' }),
 			defaultValue: '{ "exact": "", "min": "", "max": "" }',
-			validations: immutableEmptyObject
-		},
-		thumbnailWidth: {
-			id: 'thumbnailWidth',
-			type: 'int',
-			name: defineMessage({ defaultMessage: 'Thumbnail Width' }),
-			defaultValue: undefined,
-			validations: immutableEmptyObject
-		},
-		thumbnailHeight: {
-			id: 'thumbnailHeight',
-			type: 'int',
-			name: defineMessage({ defaultMessage: 'Thumbnail Height' }),
-			defaultValue: undefined,
 			validations: immutableEmptyObject
 		},
 		imageManager: {
