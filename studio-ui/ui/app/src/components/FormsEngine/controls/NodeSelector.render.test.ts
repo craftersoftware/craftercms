@@ -1329,3 +1329,229 @@ describe('NodeSelector view item lookup', () => {
 		assert.equal(formDialogs().length, 0, 'Alpha never opens on top of the add flow');
 	});
 });
+
+describe('NodeSelector create binding', () => {
+	const heroType = '/component/hero';
+	const cardType = '/component/card';
+
+	function createStoreWithTypes(
+		extraTypes: Record<string, { id: string; name: string; fields: Record<string, unknown> }> = {}
+	) {
+		const store = createItemsStore(baseItems());
+		const baseGetState = store.getState;
+		let lastBase: ReturnType<typeof baseGetState> | undefined;
+		let lastPatched: ReturnType<typeof baseGetState> | undefined;
+		store.getState = () => {
+			const state = baseGetState();
+			if (state !== lastBase) {
+				lastBase = state;
+				lastPatched = {
+					...state,
+					contentTypes: {
+						...state.contentTypes,
+						byId: {
+							...state.contentTypes?.byId,
+							[heroType]: { id: heroType, name: 'Hero', fields: {} },
+							[cardType]: { id: cardType, name: 'Card', fields: {} },
+							...extraTypes
+						}
+					}
+				};
+			}
+			return lastPatched!;
+		};
+		const dispatched: Array<{ type?: string; payload?: Record<string, unknown> }> = [];
+		const dispatch = store.dispatch;
+		store.dispatch = ((action: never) => {
+			dispatched.push(action);
+			return dispatch(action);
+		}) as never;
+		return {
+			store,
+			notifications: () => dispatched.filter((a) => a?.type === 'SHOW_SYSTEM_NOTIFICATION')
+		};
+	}
+
+	async function openCreateOption(host: HTMLElement) {
+		const add = host.querySelector<HTMLButtonElement>('button[aria-label^="Add"]');
+		assert.ok(add, 'expected the Add button');
+		await act(async () => add.click());
+	}
+
+	it('runs the owning data source directly when only one create choice is available', async () => {
+		pushFormCalls.length = 0;
+		const { store, notifications } = createStoreWithTypes();
+		const requests: unknown[] = [];
+		let nextValue: Array<{ key: string; value?: string }> | undefined;
+		const createAction = {
+			id: 'create',
+			kind: 'create',
+			label: 'Create',
+			actionKey: 'embedded::create',
+			dataSourceId: 'embedded',
+			dataSourceTitle: 'Embedded',
+			binding: { propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' },
+			meta: { createTargets: [{ contentTypeId: heroType, strategy: 'embedded' }] },
+			run: async (_ctx: unknown, req: unknown) => {
+				requests.push(req);
+				return {
+					kind: 'item',
+					path: formPath,
+					contentTypeId: heroType,
+					value: { objectId: 'hero-1', 'file-name': 'hero-1.xml', 'internal-name': 'Hero One' }
+				};
+			}
+		};
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry: createEntry(['nodes_o']) },
+				React.createElement(NodeSelector as never, {
+					field: fieldFor('nodes_o', 'node-selector'),
+					value: [],
+					setValue: (v: Array<{ key: string; value?: string }>) => {
+						nextValue = v;
+					},
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} },
+					dataSources: { context: {}, actions: [createAction], errors: [] }
+				})
+			)
+		);
+
+		await openCreateOption(host);
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+		assert.equal(requests.length, 1);
+		assert.deepEqual(requests[0], {
+			target: {
+				type: 'create',
+				contentTypeId: heroType,
+				path: formPath,
+				strategy: 'embedded'
+			}
+		});
+		assert.equal(nextValue?.[0]?.value, 'Hero One');
+		assert.equal(notifications().length, 0);
+	});
+
+	it('opens the create picker dialog when multiple types are allowed and runs the chosen create action', async () => {
+		pushFormCalls.length = 0;
+		const { store, notifications } = createStoreWithTypes();
+		const requests: unknown[] = [];
+		let nextValue: Array<{ key: string; value?: string }> | undefined;
+		const createAction = {
+			id: 'create',
+			kind: 'create',
+			label: 'Create',
+			actionKey: 'embedded::create',
+			dataSourceId: 'embedded',
+			dataSourceTitle: 'Embedded',
+			binding: { propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' },
+			meta: {
+				createTargets: [
+					{ contentTypeId: heroType, strategy: 'embedded' },
+					{ contentTypeId: cardType, strategy: 'embedded' }
+				]
+			},
+			run: async (_ctx: unknown, req: unknown) => {
+				requests.push(req);
+				return {
+					kind: 'item',
+					path: formPath,
+					contentTypeId: (req as { target: { contentTypeId: string } }).target.contentTypeId,
+					value: { objectId: 'picked-1', 'file-name': 'picked-1.xml', 'internal-name': 'Picked Item' }
+				};
+			}
+		};
+		const host = await mountTree(
+			store,
+			React.createElement(
+				FormHost,
+				{ entry: createEntry(['nodes_o']) },
+				React.createElement(NodeSelector as never, {
+					field: fieldFor('nodes_o', 'node-selector'),
+					value: [],
+					setValue: (v: Array<{ key: string; value?: string }>) => {
+						nextValue = v;
+					},
+					readonly: false,
+					autoFocus: false,
+					contentType: { id: '/component/thing', fields: {} },
+					dataSources: { context: {}, actions: [createAction], errors: [] }
+				})
+			)
+		);
+
+		await openCreateOption(host);
+		const acceptButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
+			(btn) => btn.textContent === 'Accept'
+		);
+		assert.ok(acceptButton, 'expected Accept button in create picker dialog');
+		await act(async () => acceptButton.click());
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+		assert.equal(requests.length, 1);
+		assert.deepEqual(requests[0], {
+			target: {
+				type: 'create',
+				contentTypeId: heroType,
+				path: formPath,
+				strategy: 'embedded'
+			}
+		});
+		assert.equal(nextValue?.[0]?.value, 'Picked Item');
+		assert.equal(notifications().length, 0);
+	});
+
+	it('shows an error notification and does not call api.pushForm when no data source owns the create choice', async () => {
+		pushFormCalls.length = 0;
+		const errorSpy = mock.method(console, 'error', () => undefined);
+		try {
+			const { store, notifications } = createStoreWithTypes();
+			const createAction = {
+				id: 'create',
+				kind: 'create',
+				label: 'Create',
+				actionKey: 'embedded::create',
+				dataSourceId: 'embedded',
+				dataSourceTitle: 'Embedded',
+				binding: { propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' },
+				meta: { createTargets: [{ contentTypeId: heroType, strategy: 'embedded' }] }
+			};
+			const host = await mountTree(
+				store,
+				React.createElement(
+					FormHost,
+					{ entry: createEntry(['nodes_o']) },
+					React.createElement(NodeSelector as never, {
+						field: fieldFor('nodes_o', 'node-selector'),
+						value: [],
+						setValue: () => undefined,
+						readonly: false,
+						autoFocus: false,
+						contentType: { id: '/component/thing', fields: {} },
+						// Omitting context simulates an unowned/uninvokable create choice.
+						dataSources: { actions: [createAction], errors: [] }
+					})
+				)
+			);
+
+			await openCreateOption(host);
+			await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+			assert.equal(pushFormCalls.length, 0, 'must not fall back to api.pushForm');
+			assert.equal(notifications().length, 1);
+			assert.equal((notifications()[0].payload?.options as { variant?: string })?.variant, 'error');
+			assert.match(
+				String(notifications()[0].payload?.message ?? ''),
+				/Unable to create content: no data source of .* can create "Hero"/
+			);
+			assert.equal(errorSpy.mock.callCount(), 1);
+		} finally {
+			errorSpy.mock.restore();
+		}
+	});
+});
