@@ -81,7 +81,6 @@ function studioUI() {
 			![
 				'index.ts',
 				'.DS_Store',
-				'codebase-bridge.tsx',
 				'craftercms.ts',
 				'i18n-legacy.ts',
 				'registerComponents.ts',

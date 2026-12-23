@@ -25,13 +25,13 @@
 </head>
 <body>
 <div id="root"></div>
-<#include "/static-assets/app/pages/legacy.html">
+<#include "/static-assets/app/pages/runtime.html">
 <script>
-	document.addEventListener("CrafterCMS.CodebaseBridgeReady", () => {
+	document.addEventListener("CrafterCMS.RuntimeReady", () => {
 		const { createElement, Fragment } = craftercms.libs.React;
 		const { Typography, Box } = craftercms.libs.MaterialUI;
 		const { ViewToolbar, LauncherOpenerButton, SiteDashboard, SkipToMainContent, StudioMainContent } =
-			CrafterCMSNext.components;
+			craftercms.components;
 		const CrafterCMSIcon = craftercms.icons.CrafterCMSIcon;
 		function Root() {
 			return createElement(
@@ -55,7 +55,7 @@
 				)
 			);
 		}
-		CrafterCMSNext.render('#root', Root, {}, false);
+		craftercms.render('#root', Root);
 	});
 </script>
 </body>

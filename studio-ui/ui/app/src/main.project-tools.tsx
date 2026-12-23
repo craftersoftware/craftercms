@@ -15,7 +15,6 @@
  */
 
 import { registerComponents } from './env/registerComponents';
-import { createCodebaseBridge } from './env/codebase-bridge';
 import { publishCrafterGlobal } from './env/craftercms';
 import { setRequestForgeryToken } from './utils/auth';
 import { unescapeHTML } from './utils/string';
@@ -27,7 +26,6 @@ import SiteTools from './pages/SiteTools';
 registerComponents();
 publishCrafterGlobal();
 setRequestForgeryToken();
-createCodebaseBridge();
 
 const footerData = JSON.parse(document.getElementById('siteToolsFooterData').textContent);
 createRoot(document.getElementById('root')).render(

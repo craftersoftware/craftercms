@@ -167,8 +167,9 @@ export default defineConfig(({ mode }) => ({
         main: 'index.html',
         login: 'pages/login.html',
         preview: 'pages/preview.html',
-        legacy: 'pages/legacy.html',
-        'project-tools': 'pages/project-tools.html'
+        'project-tools': 'pages/project-tools.html',
+        search: 'pages/search.html',
+        runtime: 'pages/runtime.html'
       }
     }
   },

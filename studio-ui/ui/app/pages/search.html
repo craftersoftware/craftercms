@@ -1,0 +1,41 @@
+<!--
+  ~ Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
+  ~
+  ~ This program is free software: you can redistribute it and/or modify
+  ~ it under the terms of the GNU General Public License version 3 as published by
+  ~ the Free Software Foundation.
+  ~
+  ~ This program is distributed in the hope that it will be useful,
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~ GNU General Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU General Public License
+  ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+  -->
+
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="shortcut icon" href="/studio/static-assets/img/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#000000" />
+		<title>${contentModel['internal-name']} - ${contentModel['common-title']!''}</title>
+	</head>
+	<body>
+		<div id="root"></div>
+
+		<script type="text/plain" id="globalBootData">
+			{
+			  <#assign env_config = envConfig???then(envConfig + _csrf, {})/>
+			  <#outputformat "HTML">
+			  "xsrfHeader": "${env_config.headerName!_csrf.headerName!'X-XSRF-TOKEN'}",
+			  "xsrfArgument": "${env_config.parameterName!_csrf.parameterName!'_csrf'}",
+			  "useBaseDomain": ${env_config.useBaseDomain!'false'}
+			  </#outputformat>
+			}
+		</script>
+		<script type="module" src="/src/main.search.tsx"></script>
+	</body>
+</html>
