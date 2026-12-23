@@ -39,7 +39,7 @@
     "chai": "^6.3.0",
     "mocha": "^12.0.3",
     "nock": "^15.0.7",
-    "rollup": "^5.0.4",
+    "rollup": "^5.1.0",
     "rollup-plugin-sourcemaps": "^0.6.3",
     "terser": "^5.51.4",
     "xhr-mock": "^2.5.1",
