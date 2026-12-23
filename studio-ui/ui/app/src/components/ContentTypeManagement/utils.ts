@@ -89,8 +89,6 @@ import internalNameDescriptor from './descriptors/controls/internalName';
 
 // TODO: assess which of the utils here should go to utils/contentType.ts, or other places (serializers, etc.)
 
-export const DeserializerNullSymbol = Symbol(null);
-
 export const NEW_FIELD_ID = '{NEW}';
 export const NEW_DATASOURCE_ID = '{NEW}';
 export const TYPE_TEMPLATE_BASE_PATH = '/templates/web';
@@ -728,14 +726,6 @@ export const createStableFormContextProps = (
 	}
 	return context;
 };
-
-export function makeIntoTypeFieldStructPath(fieldPath: string): string {
-	return fieldPath
-		.split('.')
-		.map((piece) => `${piece}.fields`)
-		.join('.')
-		.replace(/.fields$/, '');
-}
 
 /**
  * The three form properties Type Builder edits. A parsed type updates those entries in place and
