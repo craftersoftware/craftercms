@@ -18,7 +18,6 @@ import { ContentInstance, CrafterConfig } from '@craftercms/models';
 import { crafterConf } from '@craftercms/classes';
 
 declare namespace window {
-  const crafterRequire: any;
   const craftercms: {
     xb: {
       initInContextEditing(props: { path: string; props: Record<string, any> }): { unmount(): void }
@@ -66,23 +65,12 @@ const printedErrorCache = {
 };
 
 export function addAuthoringSupport(config?: Partial<BaseCrafterConfig & { xb?: boolean }>): Promise<any> {
-  const isV4 = Boolean(config?.xb);
   config = crafterConf.mix(config);
   return new Promise((resolve) => {
     const script = document.createElement('script');
-    script.src = isV4
-      ? `${config.baseUrl}/studio/static-assets/scripts/craftercms-xb.umd.js`
-      : `${config.baseUrl}/studio/static-assets/libs/requirejs/require.js`;
+    script.src = `${config.baseUrl}/studio/static-assets/scripts/craftercms-xb.umd.js`;
     script.addEventListener('load', () => {
-      if (isV4) {
-        resolve(window.craftercms?.xb);
-      } else {
-        window.crafterRequire?.([`${config.baseUrl}/studio/overlayhook?.js`], () => {
-          window.crafterRequire(['guest'], (guest) => {
-            resolve(guest);
-          });
-        });
-      }
+      resolve(window.craftercms?.xb);
     });
     document.head.appendChild(script);
   });
