@@ -276,8 +276,6 @@ Current behavior differs from the intent documented in `proposal.xml`:
 - Configured `<plugin>` coordinates from `ui.xml` are copied onto newly inserted fields (`field.properties.plugin`) and data sources (`DataSource.plugin`) via `extractPluginLocatorFromConfigEntry` in `EditTypeView`.
 - `EditTypeView` fetches `/ui.xml` directly via the configuration service; it does **not** read Redux `uiConfig`. Global Studio may also fetch the same file, so two parallel loads are possible.
 
-The checked-in `ContentTypeManagement/site-config-tools.xml` is a legacy/reference artifact. It is not what `EditTypeView` fetches. Code descriptors currently list more built-ins than the legacy site-config-tools sample (e.g. `aws-file-upload`, `colorPicker`, `pages`).
-
 ### 5.5 New Forms Engine: dynamic controls and the FE2 data-source runtime
 
 #### Controls
@@ -881,7 +879,7 @@ TB1 availability checks for plugin controls compare against `control.plugin.name
 
 FE1 loads `/content-types/<type>/config.xml` in [`LoadFormConfig`](https://github.com/craftersoftware/craftercms/blob/4a6b57d91ff816d7d7d731c70a87266e93dc06d3/studio-ui/static-assets/components/cstudio-forms/forms-engine.js#L3327); when `<controller>true</controller>`:
 
-1. It fetches the type's `form-controller.js` through the authenticated form-controller API (`getFetchLegacyFormControllerUrl` + `getText`).
+1. It fetches the type's `form-controller.js` through the authenticated form-controller API (`getFormControllerUrl` + `getText`).
 2. It executes the returned script through a Blob-backed `<script>` ([L3349-L3355](https://github.com/craftersoftware/craftercms/blob/4a6b57d91ff816d7d7d731c70a87266e93dc06d3/studio-ui/static-assets/components/cstudio-forms/forms-engine.js#L3349-L3355)).
 3. The script must register `${formId}-controller` with `CStudioAuthoring.Module.moduleLoaded`; FE1 reads it back from `loadedModules` ([L3359](https://github.com/craftersoftware/craftercms/blob/4a6b57d91ff816d7d7d731c70a87266e93dc06d3/studio-ui/static-assets/components/cstudio-forms/forms-engine.js#L3359-L3361)).
 4. FE1 constructs it (`new customControllerClass()`, [L1234](https://github.com/craftersoftware/craftercms/blob/4a6b57d91ff816d7d7d731c70a87266e93dc06d3/studio-ui/static-assets/components/cstudio-forms/forms-engine.js#L1234)) and `CStudioForm` calls `initialize(form)` ([L588-L593](https://github.com/craftersoftware/craftercms/blob/4a6b57d91ff816d7d7d731c70a87266e93dc06d3/studio-ui/static-assets/components/cstudio-forms/forms-engine.js#L588-L593)).
