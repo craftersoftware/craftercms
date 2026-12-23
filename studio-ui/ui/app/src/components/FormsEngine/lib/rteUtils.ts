@@ -135,15 +135,6 @@ export function getTinyMceInitOptions(
 			window.tinymce.activeEditor.plugins.craftercms_paste_extension?.paste_preprocess(plugin, args);
 		},
 		paste_postprocess(plugin, args) {
-			// TODO: handle dragged datasources
-			// if (args.node.outerText === '' && !args.internal && !_thisControl.editorImageDatasources.length) {
-			// 	args.preventDefault();
-			// 	_thisControl.editor.notificationManager.open({
-			// 		text: _thisControl.formatMessage(_thisControl.messages.noDatasourcesConfigured),
-			// 		timeout: 3000,
-			// 		type: 'error'
-			// 	});
-			// } else {
 			tinymceOptions.paste_postprocess?.(plugin, args);
 			window.tinymce.activeEditor.plugins.craftercms_paste_extension?.paste_postprocess(plugin, args);
 		},
