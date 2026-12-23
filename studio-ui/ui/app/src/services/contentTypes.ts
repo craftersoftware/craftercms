@@ -921,11 +921,6 @@ function dissociateTemplateNow(site: string, contentTypeId: string): Observable<
 	);
 }
 
-export function fetchPreviewImage(site: string, contentTypeId: string): Observable<AjaxResponse<Blob>> {
-	const qs = toQueryString({ contentTypeId });
-	return getBinary(`/studio/api/2/configuration/content_types/${site}/preview_image${qs}`);
-}
-
 /**
  * Returns a URL for a content type thumbnail.
  * When `thumbnailFileName` is provided, loads that file from the type's config folder (works with unsaved draft filenames)
