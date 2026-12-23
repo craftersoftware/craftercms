@@ -14,13 +14,11 @@
  * along with this program. If not, see http://www.gnu.org/licenses/.
  */
 
-import { useEffect } from 'react';
 import {
   DropZoneAttributes,
   getDropZoneAttributes,
   getICEAttributes,
   ICEAttributes,
-  repaintPencils,
   UseDropZoneConfig,
   ICEConfig
 } from '@craftercms/ice';
@@ -34,13 +32,6 @@ interface ICEPencilProps {
 }
 
 export function useICE(config: ICEConfig): ICEPencilProps {
-
-  useEffect(() => {
-    if (config.isAuthoring) {
-      repaintPencils();
-    }
-  });
-
   return {
     props: getICEAttributes(
       config,
@@ -48,7 +39,6 @@ export function useICE(config: ICEConfig): ICEPencilProps {
       '[Error @ useICE] '
     )
   };
-
 }
 
 export function useDropZone(config: UseDropZoneConfig): ICEDropZoneProps {

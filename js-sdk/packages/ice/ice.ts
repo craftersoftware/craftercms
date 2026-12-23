@@ -180,33 +180,6 @@ export function getDropZoneAttributes(config: UseDropZoneConfig): DropZoneAttrib
 
 }
 
-export const reportNavigation: (url: string) => void = (function () {
-  let reportNavigation;
-  reportNavigation = (location: string, url: string) => {
-    window.crafterRequire?.(['guest'], (guest) => {
-      reportNavigation = guest.reportNavigation;
-      __report(url);
-    });
-  };
-  function __report(url: string) {
-    // @ts-ignore
-    reportNavigation(window.location.origin, url);
-  }
-  return __report;
-}) ();
-
-export const repaintPencils: (() => void) = (function () {
-  let repaintPencilsTimeout;
-  return () => {
-    clearTimeout(repaintPencilsTimeout);
-    repaintPencilsTimeout = setTimeout(() => {
-      window.crafterRequire?.defined('guest') && window.crafterRequire(['guest'], function ({ iceRepaint }) {
-        iceRepaint();
-      });
-    }, 150);
-  };
-})();
-
 export function fetchIsAuthoring(config?: Partial<BaseCrafterConfig>): Promise<boolean> {
   let cfg = crafterConf.mix(config);
   return fetch(`${cfg.baseUrl}/api/1/config/preview.json?crafterSite=${cfg.site}`, cfg.cors ? { mode: 'cors' } : {})
