@@ -22,6 +22,7 @@ import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v2.dal.DeploymentHistoryGroup;
 import org.craftercms.studio.api.v2.dal.PublishingPackage;
 import org.craftercms.studio.api.v2.dal.PublishingPackageDetails;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.PublishingPackageNotFoundException;
 import org.craftercms.studio.api.v2.repository.RepositoryChanges;
 import org.craftercms.studio.model.publish.PublishingTarget;
@@ -45,7 +46,7 @@ public interface PublishService {
      * @throws SiteNotFoundException site not found
      */
     int getPublishingPackagesTotal(String siteId, String environment, String path, List<String> states)
-            throws SiteNotFoundException;
+            throws SiteNotFoundException, InvalidParametersException;
 
     /**
      * Get publishing packages for given search parameters
@@ -62,7 +63,7 @@ public interface PublishService {
      * @throws SiteNotFoundException site not found
      */
     List<PublishingPackage> getPublishingPackages(String siteId, String environment, String path, List<String> states,
-                                                  int offset, int limit) throws SiteNotFoundException;
+                                                  int offset, int limit) throws SiteNotFoundException, InvalidParametersException;
 
     /**
      * Get publishing package details

@@ -32,7 +32,7 @@ export ENVIRONMENT_NAME="@ENV@"
 export DOWNLOADS_BASE_URL="https://downloads.craftercms.org"
 export UNZIPPED_BUNDLE_FOLDER_NAME="crafter"
 
-. "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+. "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 # Execute Groovy script
 "$CRAFTER_BIN_DIR/groovy/bin/groovy" -cp "$CRAFTER_BIN_DIR" -Dgrape.root="$CRAFTER_BIN_DIR" "$UPGRADE_HOME/start-upgrade.groovy" "$@"

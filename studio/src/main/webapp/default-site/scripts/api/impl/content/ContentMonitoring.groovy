@@ -17,7 +17,13 @@
 package scripts.api.impl.content
 
 import org.apache.commons.lang3.tuple.Pair
+import org.apache.commons.lang3.StringUtils
+import org.craftercms.studio.impl.v2.utils.BoundedRegexUtils
+import org.craftercms.studio.impl.v2.utils.BoundedRegexUtils.RegexBudgetExceededException
 import org.craftercms.studio.model.search.SearchParams
+
+import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 
 class ContentMonitoring {
 
@@ -33,10 +39,14 @@ class ContentMonitoring {
 		def sites = siteService.getAllAvailableSites()
 
 		sites.each { site ->
-			def result = [:]
-			result.siteId = site
-			result.contentMonitoring = doContentMonitoringForSite(context, site, logger)
-			results.add(result)
+			try {
+				def result = [:]
+				result.siteId = site
+				result.contentMonitoring = doContentMonitoringForSite(context, site, logger)
+				results.add(result)
+			} catch (Exception e) {
+				logger.error("Failed to monitor site '{}'", site, e)
+			}
 		}
 
 		return results
@@ -96,8 +106,22 @@ class ContentMonitoring {
 						monitorPathResult.name = path.name
 						monitorPathResult.emails = path.emails
 						monitorPathResult.items = []
+						def matchingItems
+						try {
+							def rawPattern = path.pattern?.toString()
+							if (StringUtils.isEmpty(rawPattern)) {
+								matchingItems = items.findAll { it != null }
+							} else {
+								def compiledPattern = Pattern.compile(rawPattern)
+								matchingItems = items.findAll { it && it.path != null && BoundedRegexUtils.find(compiledPattern, it.path.toString()) }
+							}
+						} catch (PatternSyntaxException | RegexBudgetExceededException | StackOverflowError e) {
+							logger.error("Skipping path pattern '{}' for monitor '{}' in site '{}': {}",
+									path.name, monitor.name, site, e.getMessage())
+							return
+						}
 						// iterate over the items and prepare notifications
-						items.findAll { it && it.path =~ path.pattern }.each { item ->
+						matchingItems.each { item ->
 							def notifyItem = [
 									id : item.path,
 									internalName : item.name

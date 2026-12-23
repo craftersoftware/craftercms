@@ -18,6 +18,7 @@ package org.craftercms.studio.api.v2.service.workflow;
 
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v1.service.deployment.DeploymentException;
 import org.craftercms.studio.model.rest.content.SandboxItem;
@@ -34,7 +35,7 @@ public interface WorkflowService {
      * @param states states mask to filter items by state
      * @return number of records
      */
-    int getItemStatesTotal(String siteId, String path, Long states) throws SiteNotFoundException;
+    int getItemStatesTotal(String siteId, String path, Long states) throws SiteNotFoundException, InvalidParametersException;
 
     /**
      * Get item states for given filters by path regex and states mask
@@ -45,7 +46,7 @@ public interface WorkflowService {
      * @param limit number of item states records to return
      * @return list of sandbox items
      */
-    List<SandboxItem> getItemStates(String siteId, String path, Long states, int offset, int limit) throws SiteNotFoundException;
+    List<SandboxItem> getItemStates(String siteId, String path, Long states, int offset, int limit) throws SiteNotFoundException, InvalidParametersException;
 
     /**
      * Update item state flags for given items
@@ -73,7 +74,7 @@ public interface WorkflowService {
      * @param modified value to set the 'modified' flag to, or null if the flag should not change
      */
     void updateItemStatesByQuery(String siteId, String path, Long states, boolean clearSystemProcessing,
-                                 boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException;
+                                 boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException, InvalidParametersException;
 
     /**
      * Get workflow affected paths if content is edited

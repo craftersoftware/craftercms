@@ -30,6 +30,7 @@ import org.craftercms.studio.api.v2.annotation.RequireSiteExists;
 import org.craftercms.studio.api.v2.annotation.RequireSiteReady;
 import org.craftercms.studio.api.v2.annotation.SiteId;
 import org.craftercms.studio.api.v2.dal.*;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.PublishingPackageNotFoundException;
 import org.craftercms.studio.api.v2.repository.RepositoryChanges;
 import org.craftercms.studio.api.v2.security.HasAnyPermissions;
@@ -57,6 +58,7 @@ import static org.craftercms.studio.api.v2.dal.PublishStatus.READY_WITH_ERRORS;
 import static org.craftercms.studio.impl.v1.service.deployment.PublishingManagerImpl.LIVE_ENVIRONMENT;
 import static org.craftercms.studio.impl.v2.utils.DateUtils.formatDateIso;
 import static org.craftercms.studio.impl.v2.utils.DateUtils.getCurrentTime;
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.permissions.StudioPermissionsConstants.*;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
@@ -77,7 +79,8 @@ public class PublishServiceImpl implements PublishService {
     @RequireSiteExists
     @HasPermission(type = DefaultPermission.class, action = PERMISSION_GET_PUBLISHING_QUEUE)
     public int getPublishingPackagesTotal(@SiteId String siteId, String environment,
-                                          String path, List<String> states) throws SiteNotFoundException {
+                                          String path, List<String> states) throws SiteNotFoundException, InvalidParametersException {
+        validateDatabaseRegex("path", path);
         return publishServiceInternal.getPublishingPackagesTotal(siteId, environment, path, states);
     }
 
@@ -86,7 +89,8 @@ public class PublishServiceImpl implements PublishService {
     @HasPermission(type = DefaultPermission.class, action = PERMISSION_GET_PUBLISHING_QUEUE)
     public List<PublishingPackage> getPublishingPackages(@SiteId String siteId,
                                                          String environment, String path, List<String> states,
-                                                         int offset, int limit) throws SiteNotFoundException {
+                                                         int offset, int limit) throws SiteNotFoundException, InvalidParametersException {
+        validateDatabaseRegex("path", path);
         return publishServiceInternal.getPublishingPackages(siteId, environment, path, states, offset, limit);
     }
 

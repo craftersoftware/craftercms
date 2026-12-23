@@ -91,8 +91,10 @@ studio.db.socket: /tmp/MariaDB4j.${env:MARIADB_PORT}.sock
 ##################################################
 ##                   Security                   ##
 ##################################################
-# Enable random admin password generation
-# studio.db.initializer.randomAdminPassword.enabled: false
+# Generate a random password for the admin account on startup when it has no password or still uses the
+# initial default password. The generated password is printed once in catalina.out. Set to false to leave
+# the stored admin password unchanged.
+# studio.db.initializer.randomAdminPassword.enabled: true
 # Random admin password length
 # studio.db.initializer.randomAdminPassword.length: 16
 # Random admin password allowed chars

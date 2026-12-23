@@ -1480,7 +1480,8 @@
         <constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.encryption.salt')}"/>
     </bean>
 
-    <bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.PbkAesTextEncryptor">
+	<bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.RequiredSecretTextEncryptor">
+		<constructor-arg name="name" value="preview token"/>
         <constructor-arg name="password" value="#{studioConfiguration.getProperty('studio.security.preview.token.key')}"/>
         <constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.preview.token.salt')}"/>
         <constructor-arg name="noEncodePrefix" value="#{studioConfiguration.getProperty('studio.security.preview.token.prefix')}"/>
@@ -1601,6 +1602,14 @@
     <!-- ////////////////////////////////////// -->
     <!--            Access Token                -->
     <!-- ////////////////////////////////////// -->
+	<bean id="accessTokenPasswordProvider"
+	      class="org.craftercms.studio.impl.v2.service.security.internal.ConfiguredAccessTokenPasswordProvider">
+		<constructor-arg name="signPassword"
+				 value="#{studioConfiguration.getProperty('studio.security.token.password.sign')}"/>
+		<constructor-arg name="encryptPassword"
+				 value="#{studioConfiguration.getProperty('studio.security.token.password.encrypt')}"/>
+	</bean>
+
     <bean id="accessTokenServiceInternal"
           class="org.craftercms.studio.impl.v2.service.security.internal.AccessTokenServiceInternalImpl">
         <constructor-arg name="issuer" value="#{studioConfiguration.getProperty('studio.security.token.issuer')}"/>
@@ -1608,10 +1617,7 @@
                          value="#{studioConfiguration.getProperty('studio.security.token.validIssuers').split(',')}"/>
         <constructor-arg name="accessTokenExpiration"
                          value="#{studioConfiguration.getProperty('studio.security.token.timeout')}"/>
-        <constructor-arg name="signPassword"
-                         value="#{studioConfiguration.getProperty('studio.security.token.password.sign')}"/>
-        <constructor-arg name="encryptPassword"
-                         value="#{studioConfiguration.getProperty('studio.security.token.password.encrypt')}"/>
+		<constructor-arg name="passwordProvider" ref="accessTokenPasswordProvider"/>
         <constructor-arg name="sessionTimeout"
                          value="#{studioConfiguration.getProperty('studio.security.sessionTimeout')}"/>
         <constructor-arg name="inactivityTimeout"

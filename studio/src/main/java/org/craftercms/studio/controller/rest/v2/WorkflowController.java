@@ -38,11 +38,11 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.beans.ConstructorProperties;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import static org.craftercms.studio.controller.rest.v2.RequestConstants.*;
 import static org.craftercms.studio.controller.rest.v2.RequestMappingConstants.*;
 import static org.craftercms.studio.controller.rest.v2.ResultConstants.RESULT_KEY_ITEMS;
+import static org.craftercms.studio.impl.v2.utils.RegexPatternUtils.validateDatabaseRegex;
 import static org.craftercms.studio.model.rest.ApiResponse.OK;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.util.CollectionUtils.isEmpty;
@@ -67,9 +67,7 @@ public class WorkflowController {
                                                           int offset,
                                                           @PositiveOrZero @RequestParam(value = REQUEST_PARAM_LIMIT, required = false, defaultValue = "10")
                                                           int limit) throws SiteNotFoundException, InvalidParametersException {
-        if (!isPathRegexValid(path)) {
-            throw new InvalidParametersException("Parameter 'path' is not valid regular expression.");
-        }
+        validateDatabaseRegex(REQUEST_PARAM_PATH, path);
         int total = workflowService.getItemStatesTotal(siteId, path, states);
         List<SandboxItem> items = new ArrayList<>();
 
@@ -84,16 +82,6 @@ public class WorkflowController {
         result.setResponse(OK);
         result.setEntities(RESULT_KEY_ITEMS, items);
         return result;
-    }
-
-    private boolean isPathRegexValid(String pathRegex) {
-        boolean toRet = true;
-        try {
-            Pattern.compile(pathRegex);
-        } catch (Exception e) {
-            toRet = false;
-        }
-        return toRet;
     }
 
     @PostMapping(value = ITEM_STATES, produces = APPLICATION_JSON_VALUE, consumes = APPLICATION_JSON_VALUE)
@@ -111,7 +99,7 @@ public class WorkflowController {
 
     @PostMapping(value = UPDATE_ITEM_STATES_BY_QUERY, produces = APPLICATION_JSON_VALUE, consumes = APPLICATION_JSON_VALUE)
     public Result updateItemStatesByQuery(@Valid @RequestBody UpdateItemStatesByQueryRequestBody requestBody)
-            throws SiteNotFoundException {
+            throws SiteNotFoundException, InvalidParametersException {
         UpdateItemStatesByQueryRequestBody.Query query = requestBody.getQuery();
         ItemStatesUpdate update = requestBody.getUpdate();
         workflowService.updateItemStatesByQuery(query.getSiteId(), query.getPath(),

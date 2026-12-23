@@ -28,6 +28,7 @@ import org.craftercms.studio.api.v2.dal.SecurityDAO;
 import org.craftercms.studio.api.v2.dal.User;
 import org.craftercms.studio.api.v2.service.audit.internal.AuditServiceInternal;
 import org.craftercms.studio.api.v2.service.security.SecurityService;
+import org.craftercms.studio.api.v2.service.security.AccessTokenPasswordProvider;
 import org.craftercms.studio.api.v2.service.security.internal.AccessTokenServiceInternal;
 import org.craftercms.studio.api.v2.service.system.InstanceService;
 import org.craftercms.studio.api.v2.utils.StudioConfiguration;
@@ -114,14 +115,9 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
     protected final int accessTokenExpiration;
 
     /**
-     * The password for signing the access tokens
+	 * Provider for the signing and encryption passwords for access tokens
      */
-    protected final String signPassword;
-
-    /**
-     * The password for encrypting the access tokens
-     */
-    protected final String encryptPassword;
+	protected final AccessTokenPasswordProvider passwordProvider;
 
     /**
      * Time in minutes after which active users will be required to login again
@@ -154,12 +150,12 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
     protected final SystemStatusProvider systemStatusProvider;
     protected final TextEncryptor previewTokenEncryptor;
 
-    @ConstructorProperties({"issuer", "validIssuers", "accessTokenExpiration", "signPassword", "encryptPassword",
-            "sessionTimeout", "inactivityTimeout", "securityDao", "instanceService", "auditService",
-            "studioConfiguration", "siteService", "retryingDatabaseOperationFacade", "systemStatusProvider",
+    @ConstructorProperties({"issuer", "validIssuers", "accessTokenExpiration", "passwordProvider",
+            "sessionTimeout", "inactivityTimeout", "securityMapper", "instanceService", "auditServiceInternal",
+            "studioConfiguration", "cstudioSiteServiceSimple", "retryingDatabaseOperationFacade", "systemStatusProvider",
             "previewTokenEncryptor", "securityService"})
     public AccessTokenServiceInternalImpl(String issuer, String[] validIssuers, int accessTokenExpiration,
-                                          String signPassword, String encryptPassword, int sessionTimeout,
+                                          AccessTokenPasswordProvider passwordProvider, int sessionTimeout,
                                           int inactivityTimeout, SecurityDAO securityDao,
                                           InstanceService instanceService, AuditServiceInternal auditService,
                                           StudioConfiguration studioConfiguration, SiteService siteService,
@@ -169,8 +165,7 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
         this.issuer = issuer;
         this.validIssuers = validIssuers;
         this.accessTokenExpiration = accessTokenExpiration;
-        this.signPassword = signPassword;
-        this.encryptPassword = encryptPassword;
+        this.passwordProvider = passwordProvider;
         this.sessionTimeout = sessionTimeout;
         this.inactivityTimeout = inactivityTimeout;
         this.securityDao = securityDao;
@@ -184,6 +179,21 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
         this.securityService = securityService;
     }
 
+    public AccessTokenServiceInternalImpl(String issuer, String[] validIssuers, int accessTokenExpiration,
+                                          String signPassword, String encryptPassword, int sessionTimeout,
+                                          int inactivityTimeout, SecurityDAO securityDao,
+                                          InstanceService instanceService, AuditServiceInternal auditService,
+                                          StudioConfiguration studioConfiguration, SiteService siteService,
+                                          RetryingDatabaseOperationFacade retryingDatabaseOperationFacade,
+                                          SystemStatusProvider systemStatusProvider, TextEncryptor previewTokenEncryptor,
+                                          SecurityService securityService) {
+        this(issuer, validIssuers, accessTokenExpiration,
+                new ConfiguredAccessTokenPasswordProvider(signPassword, encryptPassword), sessionTimeout,
+                inactivityTimeout, securityDao, instanceService, auditService, studioConfiguration,
+                siteService, retryingDatabaseOperationFacade, systemStatusProvider, previewTokenEncryptor,
+                securityService);
+    }
+
     public void setAudience(String audience) {
         this.audience = audience;
     }
@@ -191,6 +201,8 @@ public class AccessTokenServiceInternalImpl implements AccessTokenServiceInterna
     @Override
     public void afterPropertiesSet() {
         userActivity = CacheBuilder.from(studioConfiguration.getProperty(ACTIVITY_CACHE_CONFIG_KEY)).build();
+		String signPassword = passwordProvider.getSignPassword();
+		String encryptPassword = passwordProvider.getEncryptPassword();
         jwtSignKey = new HmacKey(signPassword.getBytes(UTF_8));
         jwtEncryptKey = new PbkdfKey(encryptPassword);
     }

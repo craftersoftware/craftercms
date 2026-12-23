@@ -20,6 +20,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.craftercms.commons.http.RequestContext;
+import org.craftercms.engine.search.SiteSearchIndexAllowList;
 import org.craftercms.engine.service.context.SiteContext;
 import org.craftercms.engine.util.LocaleUtils;
 import org.craftercms.engine.util.SecurityUtils;
@@ -38,8 +39,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.beans.ConstructorProperties;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -85,6 +90,11 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 
     protected final boolean enableDefaultFilters;
 
+    /**
+     * Per-site additional indices that site search may include when requested
+     */
+    protected Map<String, Set<String>> additionalIndices = Map.of();
+
     @ConstructorProperties({"client", "indexIdFormat", "enableTranslation", "enableDefaultFilters"})
     public SiteAwareOpenSearchService(RestHighLevelClient client, String indexIdFormat, boolean enableTranslation, boolean enableDefaultFilters) {
         super(client);
@@ -107,6 +117,10 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
     public void setFallbackParameterName(String fallbackParameterName) {
         this.fallbackParameterName = fallbackParameterName;
     }
+
+	public void setAdditionalIndices(String additionalIndices) {
+		this.additionalIndices = SiteSearchIndexAllowList.parse(additionalIndices);
+	}
 
     protected List<Locale> getLocales() {
         if (!(enableTranslation && isTranslationEnabled())) {
@@ -150,8 +164,8 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 
         // Generate the default alias for the current site
         String aliasName = String.format(indexIdFormat, siteContext.getSiteName());
-        // Get the requested indices
-        String[] currentIndices = request.indices();
+		String[] requestedIndices = request.indices();
+		String siteName = siteContext.getSiteName();
 
         // list of aliases to query
         var aliases = new LinkedList<String>();
@@ -166,16 +180,39 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
         // the original alias will always be included for backward compatibility
         aliases.add(aliasName);
 
-        if (ArrayUtils.isNotEmpty(currentIndices)) {
-            // Add the site name prefix for all indices
-            Stream.of(currentIndices).map(index -> addPrefix(siteContext, index)).forEach(aliases::add);
+		// Maps each accepted requested name to the index it resolved to
+		Map<String, String> resolvedIndices = new HashMap<>();
 
-            // Add the site name prefix for the boosting if needed
+		if (ArrayUtils.isNotEmpty(requestedIndices)) {
+			Set<String> ownAliases = new HashSet<>(aliases);
+			Set<String> allowedIndices = SiteSearchIndexAllowList.getAllowedIndices(additionalIndices, siteName);
+			List<String> ignoredIndices = new LinkedList<>();
+			for (String requestedIndex : requestedIndices) {
+				String resolved = SiteSearchIndexAllowList.resolve(siteName, ownAliases, allowedIndices, requestedIndex);
+				if (resolved == null) {
+					ignoredIndices.add(requestedIndex);
+					continue;
+				}
+				resolvedIndices.put(requestedIndex.trim(), resolved);
+				if (!aliases.contains(resolved)) {
+					aliases.add(resolved);
+				}
+			}
+			if (!ignoredIndices.isEmpty()) {
+				logger.debug("Ignoring requested indices {} not listed for site '{}'",
+					SiteSearchIndexAllowList.sanitizeForLog(ignoredIndices), siteName);
+			}
+		}
+
+		if (request.source() != null && isNotEmpty(request.source().indexBoosts())) {
+			// Keep only boosting entries for indices that are searched, using the resolved index names
             List<SearchSourceBuilder.IndexBoost> indexBoosts = new ArrayList<>(request.source().indexBoosts());
-            if (isNotEmpty(indexBoosts)) {
-                indexBoosts.forEach(indexBoost ->
-                        request.source().indexBoost(addPrefix(siteContext, indexBoost.getIndex()),
-                                indexBoost.getBoost()));
+			request.source().indexBoosts().clear();
+			for (SearchSourceBuilder.IndexBoost indexBoost : indexBoosts) {
+				String resolved = resolvedIndices.getOrDefault(indexBoost.getIndex(), indexBoost.getIndex());
+				if (aliases.contains(resolved)) {
+					request.source().indexBoost(resolved, indexBoost.getBoost());
+				}
             }
         }
 
@@ -183,6 +220,12 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
 
         // Override the indices field in the request
         request.indices(aliases.toArray(new String[0]));
+
+		// Never expand wildcards, regardless of the options sent by the caller
+		IndicesOptions defaultOptions = SearchRequest.DEFAULT_INDICES_OPTIONS;
+		request.indicesOptions(IndicesOptions.fromOptions(aliases.size() > 1,
+			defaultOptions.allowNoIndices(), false, false, defaultOptions.allowAliasesToMultipleIndices(),
+			defaultOptions.forbidClosedIndices(), false, defaultOptions.ignoreThrottled()));
 
         if (aliases.size() > 1) {
             // Boost the results based on the index
@@ -194,20 +237,9 @@ public class SiteAwareOpenSearchService extends AbstractOpenSearchWrapper {
                 boost += 0.05;
             }
 
-            // Don't fail if one of the indices doesn't exist
-            IndicesOptions originalOptions = request.indicesOptions();
-            request.indicesOptions(IndicesOptions.fromOptions(true, originalOptions.allowNoIndices(),
-                    originalOptions.expandWildcardsOpen(), originalOptions.expandWildcardsClosed(),
-                    originalOptions.allowAliasesToMultipleIndices(), originalOptions.forbidClosedIndices(),
-                    originalOptions.ignoreAliases(), originalOptions.ignoreThrottled()));
-
             // Fix scores across multiple indices
             request.searchType(SearchType.DFS_QUERY_THEN_FETCH);
         }
-    }
-
-    protected String addPrefix(SiteContext siteContext, String name) {
-        return String.format("%s_%s", siteContext.getSiteName(), name);
     }
 
     @Override

@@ -19,6 +19,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.craftercms.commons.exceptions.InvalidManagementTokenException;
+import org.craftercms.commons.http.ManagementTokenUtils;
 import org.craftercms.core.exception.CacheException;
 import org.craftercms.core.exception.InvalidContextException;
 import org.craftercms.core.service.ContentStoreService;
@@ -94,9 +95,7 @@ public class CacheRestController extends RestControllerBase {
     }
 
     protected void validateToken(String token) throws InvalidManagementTokenException {
-        if (!StringUtils.equals(token, authorizationToken)) {
-            throw new InvalidManagementTokenException("Management authorization failed, invalid token.");
-        }
+        ManagementTokenUtils.validateToken(token, authorizationToken);
     }
 
 

@@ -39,7 +39,6 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static java.util.Collections.emptyList;
-import static java.util.stream.Collectors.toMap;
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 import static org.apache.commons.collections4.list.SetUniqueList.setUniqueList;
 import static org.craftercms.commons.locale.LocaleUtils.appendLocale;
@@ -80,6 +79,11 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 	protected final boolean enableTranslation;
 
 	protected final boolean enableDefaultFilters;
+
+	/**
+	 * Per-site additional indices that site search may include when requested
+	 */
+	protected Map<String, Set<String>> additionalIndices = Map.of();
 
 	@ConstructorProperties({"client", "indexIdFormat", "enableTranslation", "enableDefaultFilters"})
 	public SiteAwareOpenSearchClient(OpenSearchClient client, String indexIdFormat, boolean enableTranslation,
@@ -141,8 +145,8 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		return locales;
 	}
 
-	protected String addPrefix(SiteContext siteContext, String name) {
-		return String.format("%s_%s", siteContext.getSiteName(), name);
+	public void setAdditionalIndices(String additionalIndices) {
+		this.additionalIndices = SiteSearchIndexAllowList.parse(additionalIndices);
 	}
 
 	@Override
@@ -157,8 +161,8 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 
 		// Generate the default alias for the current site
 		String aliasName = String.format(indexIdFormat, siteContext.getSiteName());
-		// Get the requested indices
-		List<String> currentIndices = updates.getIndex();
+		List<String> requestedIndices = updates.getIndex();
+		String siteName = siteContext.getSiteName();
 
 		// list of aliases to query
 		var aliases = new LinkedList<String>();
@@ -174,19 +178,47 @@ public class SiteAwareOpenSearchClient extends AbstractOpenSearchClientWrapper {
 		aliases.add(aliasName);
 
 		List<Map<String, Double>> boosting = new LinkedList<>();
+		// Maps each accepted requested name to the index it resolved to
+		Map<String, String> resolvedIndices = new HashMap<>();
 
-		if (isNotEmpty(currentIndices)) {
-			// Add the site name prefix for all indices
-			currentIndices.stream().map(index -> addPrefix(siteContext, index)).forEach(aliases::add);
+		if (isNotEmpty(requestedIndices)) {
+			Set<String> ownAliases = new HashSet<>(aliases);
+			Set<String> allowedIndices = SiteSearchIndexAllowList.getAllowedIndices(additionalIndices, siteName);
+			List<String> ignoredIndices = new LinkedList<>();
+			for (String requestedIndex : requestedIndices) {
+				String resolved = SiteSearchIndexAllowList.resolve(siteName, ownAliases, allowedIndices, requestedIndex);
+				if (resolved == null) {
+					ignoredIndices.add(requestedIndex);
+					continue;
+				}
+				resolvedIndices.put(requestedIndex.trim(), resolved);
+				if (!aliases.contains(resolved)) {
+					aliases.add(resolved);
+				}
+			}
+			if (!ignoredIndices.isEmpty()) {
+				logger.debug("Ignoring requested indices {} not listed for site '{}'",
+					SiteSearchIndexAllowList.sanitizeForLog(ignoredIndices), siteName);
+			}
+		}
 
-			// Add the site name prefix for the boosting if needed
-			List<Map<String, Double>> existingBoosting = request.indicesBoost();
-			if (isNotEmpty(existingBoosting)) {
-				existingBoosting.stream()
-						.map(boost -> boost.entrySet().stream()
-								.collect(toMap(entry -> addPrefix(siteContext, entry.getKey()),
-										Map.Entry::getValue)))
-						.forEach(boosting::add);
+		// Keep only boosting entries for indices that are searched, using the resolved index names
+		List<Map<String, Double>> existingBoosting = request.indicesBoost();
+		if (isNotEmpty(existingBoosting)) {
+			for (Map<String, Double> boost : existingBoosting) {
+				Map<String, Double> resolvedBoost = new HashMap<>();
+				boost.forEach((index, value) -> {
+					String resolved = resolvedIndices.getOrDefault(index, index);
+					if (aliases.contains(resolved)) {
+						resolvedBoost.put(resolved, value);
+					}
+				});
+				if (!resolvedBoost.isEmpty()) {
+					boosting.add(resolvedBoost);
+				}
+			}
+			if (aliases.size() == 1) {
+				updates.setIndicesBoost(boosting);
 			}
 		}
 

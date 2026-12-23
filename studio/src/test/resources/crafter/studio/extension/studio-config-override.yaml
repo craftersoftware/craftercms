@@ -83,3 +83,8 @@ studio.serverless.delivery.deployer.target.remoteRepoUrl: target/tests/data/repo
 # The deployer's local path where it will store the clone of the published site. This property is not needed if
 # the deployer is not the preview deployer, so you can leave an empty string ('') instead
 studio.serverless.delivery.deployer.target.localRepoPath: target/tests/data/repos/aws/{siteName}
+
+studio.security.preview.token.key: test-only-preview-token-key-0123456789abcdef0123456789abcdef01234
+studio.security.preview.token.salt: test-only-preview-token-salt-012345
+studio.security.token.password.sign: test-only-access-token-signing-password-0123456789abcdef0123456789abcdef
+studio.security.token.password.encrypt: test-only-access-token-encrypt-password-0123456789abcdef

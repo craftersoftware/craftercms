@@ -17,6 +17,7 @@
 package org.craftercms.commons.monitoring.rest;
 
 import org.craftercms.commons.exceptions.InvalidManagementTokenException;
+import org.craftercms.commons.http.ManagementTokenUtils;
 import org.craftercms.commons.monitoring.MemoryInfo;
 import org.craftercms.commons.monitoring.StatusInfo;
 import org.craftercms.commons.monitoring.SysInfo;
@@ -80,9 +81,7 @@ public abstract class MonitoringRestControllerBase {
     }
 
     protected final void validateToken(final String requestToken) throws InvalidManagementTokenException {
-        if (!CS.equals(requestToken, configuredToken)) {
-            throw new InvalidManagementTokenException("Management authorization failed, invalid token.");
-        }
+        ManagementTokenUtils.validateToken(requestToken, configuredToken);
     }
 
 }
