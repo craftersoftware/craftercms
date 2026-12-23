@@ -31,7 +31,7 @@ export type RenderOptions = Omit<ComponentProps<typeof CrafterCMSNextBridgeCompo
  */
 export async function render(
 	container: string | Element,
-	component: string | ComponentType<any>,
+	component: string | ComponentType<Record<string, unknown>>,
 	props: Record<string, unknown> = {},
 	options: RenderOptions = {}
 ): Promise<{ unmount(): void }> {
@@ -39,7 +39,8 @@ export async function render(
 	if (!element) {
 		throw new Error(`craftercms.render: container "${container}" was not found.`);
 	}
-	const Component: ComponentType<any> = typeof component === 'string' ? components[component] : component;
+	const Component: ComponentType<Record<string, unknown>> =
+		typeof component === 'string' ? components[component] : component;
 	if (!Component) {
 		throw new Error(`craftercms.render: component "${component}" is not in craftercms.components.`);
 	}
