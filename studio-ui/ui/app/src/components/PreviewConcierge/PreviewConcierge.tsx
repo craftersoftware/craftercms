@@ -599,7 +599,25 @@ export function PreviewConcierge(props: PropsWithChildren<{}>) {
 				bindings: getControlDataSourceBindings(field.type),
 				value: null,
 				readonly: false,
-				services: createDataSourceServices({ dispatch, siteId, formsApi: { pushForm: () => undefined } }),
+				services: createDataSourceServices({
+					dispatch,
+					siteId,
+					formsApi: {
+						pushForm: (formProps) => {
+							dispatch(
+								pushDialog({
+									component: createComponentId('FormsEngineDialog'),
+									allowFullScreen: true,
+									allowMinimize: true,
+									props: {
+										formProps,
+										onClosed: formProps.onClose
+									}
+								})
+							);
+						}
+					}
+				}),
 				expandPath: (path) =>
 					processPathMacros({ path, objectId: request.objectId ?? '', fullParentPath: request.path }),
 				contentTypes
