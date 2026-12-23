@@ -60,7 +60,7 @@ import {
 	typeAgnosticValidationsNames
 } from '../utils/contentType';
 import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
-import { ajax, AjaxError, AjaxResponse } from 'rxjs/ajax';
+import { ajax, AjaxError } from 'rxjs/ajax';
 import { DEFAULT_CONTENT_TYPE_PREVIEW_IMAGE_URL } from '../utils/constants';
 
 /**
