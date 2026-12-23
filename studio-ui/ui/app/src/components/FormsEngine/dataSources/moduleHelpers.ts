@@ -146,11 +146,6 @@ export function baseRepoPath(record: DataSource, fallback = ''): string {
 	return propString(record, 'baseRepoPath') || propString(record, 'baseRepositoryPath') || fallback;
 }
 
-/** Reads `repoPath` or legacy `path`, falling back to `fallback` (typically `/static-assets/`). */
-export function resolveRepoPath(record: DataSource, fallback = '/static-assets/'): string {
-	return propString(record, 'repoPath') || propString(record, 'path', fallback);
-}
-
 /** Extension of the last path segment; no extension → `undefined`. */
 export function fileExtensionFromPath(path: string): string | undefined {
 	const slash = path.lastIndexOf('/');
