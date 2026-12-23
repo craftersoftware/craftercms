@@ -30,21 +30,6 @@ mkdir "$libsDirectory/js-yaml"
 rsync -ar --delete ../../node_modules/js-yaml/dist/browser/js-yaml.umd.min.js "$libsDirectory/js-yaml/js-yaml.min.js"
 echo "Copied js-yaml assets"
 
-# jquery-ui build
-echo "Building custom jQuery (events)..."
-rm -rf "$libsDirectory/jquery-ui"
-rsync -ar --delete ../../node_modules/jquery-ui/dist/ "$libsDirectory/jquery-ui"
-rsync -ar --delete ../../node_modules/jquery-ui-css/jquery-ui.min.css "$libsDirectory/jquery-ui/jquery-ui.min.css"
-
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  # Mac OS sed command needs a prefix for the backup file, if '' (empty) it won't create a backup file
-  sed -i '' 's/typeof define\&\&define.amd?define/typeof crafterDefine\&\&crafterDefine.amd?crafterDefine/' ../../static-assets/libs/jquery-ui/jquery-ui.min.js
-else
-  sed -i 's/typeof define\&\&define.amd?define/typeof crafterDefine\&\&crafterDefine.amd?crafterDefine/' ../../static-assets/libs/jquery-ui/jquery-ui.min.js
-fi
-
-echo "jQuery UI build complete"
-
 # tinymce build
 rm -rf "$libsDirectory/tinymce"
 cp -r ../../node_modules/tinymce "$libsDirectory/tinymce"
@@ -79,16 +64,5 @@ rsync -ar --delete ./jquery-src/dist/jquery.js "$npmContentBuildDirectory/jquery
 rsync -ar --delete ./src/jquery/index.d.ts "$guestBuildDirectory/jquery/index.d.ts"
 rsync -ar --delete ./jquery-src/dist/jquery.js "$guestBuildDirectory/jquery/index.js"
 rm -rf jquery-src
-
-# jquery - legacy
-rm -rf "$libsDirectory/jquery"
-mkdir "$libsDirectory/jquery"
-rsync -ar --delete ../../node_modules/jquery/dist/jquery.min.js "$libsDirectory/jquery/jquery.min.js"
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  # Mac OS sed command needs a prefix for the backup file, if '' (empty) it won't create a backup file
-  sed -i '' 's/typeof define\&\&define.amd\&\&define/typeof crafterDefine\&\&crafterDefine.amd\&\&crafterDefine/' ../../static-assets/libs/jquery/jquery.min.js
-else
-  sed -i 's/typeof define\&\&define.amd\&\&define/typeof crafterDefine\&\&crafterDefine.amd\&\&crafterDefine/' ../../static-assets/libs/jquery/jquery.min.js
-fi
 
 echo "jQuery build complete"
