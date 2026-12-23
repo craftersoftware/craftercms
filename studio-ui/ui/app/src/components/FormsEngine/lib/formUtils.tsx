@@ -1098,20 +1098,8 @@ export function fetchUpdateRequirements({
 			forkJoin([
 				fetchContentItem(siteId, path),
 				of(lockResult),
-				// TODO: Check if these two are redundant
 				fetchContentXML(siteId, path),
 				fetchDescriptorXML(siteId, path, { flatten: false })
-				// TODO: Assess removal:
-				// fetchConfigurationXML(siteId, `/content-types${item.contentTypeId}/form-definition.xml`, 'studio'),
-				// fetchContentType(siteId, item.contentTypeId),
-				// of(null)
-				// importPlugin({
-				//   site: siteId,
-				//   type: 'examples',
-				//   name: 'forms-engine',
-				//   file: 'index.js',
-				//   id: 'org.craftercms'
-				// }).catch(() => null)
 			])
 		),
 		map(([item, lockResult, contentXml, descriptorXml]) => {
