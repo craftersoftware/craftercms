@@ -64,7 +64,7 @@ const printedErrorCache = {
   invalidPath: {}
 };
 
-export function addAuthoringSupport(config?: Partial<BaseCrafterConfig & { xb?: boolean }>): Promise<any> {
+export function addAuthoringSupport(config?: Partial<BaseCrafterConfig>): Promise<any> {
   config = crafterConf.mix(config);
   return new Promise((resolve) => {
     const script = document.createElement('script');
