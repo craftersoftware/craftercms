@@ -141,9 +141,9 @@ export function resolveContentTypeIds(
 		.map((ct) => ct.id);
 }
 
-/** Reads `baseRepoPath` or legacy `baseRepositoryPath` so older form-definitions keep working. */
+/** Reads `baseRepoPath` from a data source record. */
 export function baseRepoPath(record: DataSource, fallback = ''): string {
-	return propString(record, 'baseRepoPath') || propString(record, 'baseRepositoryPath') || fallback;
+	return propString(record, 'baseRepoPath') || fallback;
 }
 
 /** Extension of the last path segment; no extension → `undefined`. */

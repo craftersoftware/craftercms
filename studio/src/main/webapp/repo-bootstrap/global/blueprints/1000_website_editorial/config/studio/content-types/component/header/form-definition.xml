@@ -388,7 +388,7 @@
                <type>boolean</type>
             </property>
             <property>
-               <name>baseRepositoryPath</name>
+               <name>baseRepoPath</name>
                <value>/site/components</value>
                <type>string</type>
             </property>
