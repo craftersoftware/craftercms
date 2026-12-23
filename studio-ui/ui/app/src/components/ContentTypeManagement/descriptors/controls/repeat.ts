@@ -58,7 +58,7 @@ export const repeatDescriptor: DescriptorContentType = {
 		},
 		itemTitle: {
 			id: 'itemTitle',
-			type: 'string',
+			type: 'repeat-item-title',
 			name: defineMessage({ defaultMessage: 'Item Title' }),
 			description: defineMessage({
 				defaultMessage:
