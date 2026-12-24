@@ -614,7 +614,8 @@ function NodeSelector(props: NodeSelectorProps) {
 						showSystemNotification({
 							message: formatMessage(
 								{
-									defaultMessage: 'Unable to {optionType}: no data source of {fieldName} owns this choice'
+									defaultMessage:
+										'Unable to {optionType, select, browse {browse} search {search} upload {upload} other {continue}}: no data source of {fieldName} owns this choice'
 								},
 								{
 									optionType,
