@@ -49,7 +49,8 @@ export type DescriptorControlType =
 	| 'copy-dependencies'
 	| 'sort-dropdown'
 	| 'json-custom-value'
-	| 'repeat-item-title';
+	| 'repeat-item-title'
+	| 'repeat-item-summary';
 
 const DataSourceMultiSelector = lazy(() => import('./controls/DataSourceMultiSelector'));
 const DataSourceSingleSelector = lazy(() => import('./controls/DataSourceSingleSelector'));
@@ -87,5 +88,6 @@ export const controlMap: Record<DescriptorControlType, ElementType> = {
 	'copy-dependencies': lazy(() => import('./controls/CopyDependencies')),
 	'sort-dropdown': lazy(() => import('./controls/SortDropdown')),
 	'json-custom-value': lazy(() => import('./controls/JsonCustomValue')),
-	'repeat-item-title': lazy(() => import('./controls/RepeatItemTitleInput'))
+	'repeat-item-title': lazy(() => import('./controls/RepeatItemTitleInput')),
+	'repeat-item-summary': lazy(() => import('./controls/RepeatItemSummaryInput'))
 };

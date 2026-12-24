@@ -97,7 +97,8 @@ export const valueSerializersLookup: Record<BuiltInControlType | DescriptorContr
 	'copy-dependencies': (value) => (value == null ? undefined : prepareObject(value as object)),
 	'sort-dropdown': undefined,
 	'json-custom-value': undefined,
-	'repeat-item-title': undefined
+	'repeat-item-title': undefined,
+	'repeat-item-summary': undefined
 };
 
 /**
