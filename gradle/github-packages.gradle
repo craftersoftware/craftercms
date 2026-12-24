@@ -1,0 +1,39 @@
+// Crafter-maintained forks live in GitHub Packages. Route their complete
+// dependency families (including parent POMs and native binaries) exclusively
+// there so a populated Maven Local/Central cache cannot mask a missing package.
+def gprUser = providers.environmentVariable('GITHUB_ACTOR')
+    .orElse(providers.gradleProperty('gpr.user'))
+def gprKey = providers.environmentVariable('GITHUB_TOKEN')
+    .orElse(providers.environmentVariable('GPR_TOKEN'))
+    .orElse(providers.gradleProperty('gpr.key'))
+
+dependencyResolutionManagement {
+    repositories {
+        [
+            mariadb4j: { includeGroup('org.craftercms.mariaDB4j') },
+            hazelcast: { includeGroup('org.craftercms.hazelcast') },
+            'handlebars.java': {
+                includeModule('org.craftercms', 'handlebars.java')
+                includeModule('org.craftercms', 'handlebars')
+                includeModuleByRegex('org\\.craftercms', 'handlebars-.*')
+            }
+        ].each { repositoryName, modules ->
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = "CrafterFork-${repositoryName}"
+                        url = uri("https://maven.pkg.github.com/craftersoftware/${repositoryName}")
+                        credentials {
+                            username = gprUser.orNull
+                            password = gprKey.orNull
+                        }
+                        authentication {
+                            basic(org.gradle.authentication.http.BasicAuthentication)
+                        }
+                    }
+                }
+                filter(modules)
+            }
+        }
+    }
+}
