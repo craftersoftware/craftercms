@@ -608,11 +608,28 @@ function NodeSelector(props: NodeSelectorProps) {
 			case 'search':
 			case 'upload': {
 				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
+				const actionChoice = pickerChoice.actionChoice;
+				if (!actionChoice || !dataSources?.context) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage(
+								{
+									defaultMessage: 'Unable to {optionType}: no data source of {fieldName} owns this choice'
+								},
+								{
+									optionType,
+									fieldName: field.name
+								}
+							),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('No data source owns the data source choice:', pickerChoice);
+					break;
 				}
+				invokeActionChoice(actionChoice, dataSources.context)
+					.then((selection) => applyDataSourceSelection(selection, actionChoice.action.dataSourceId))
+					.catch(console.error);
 				break;
 			}
 			case 'create': {

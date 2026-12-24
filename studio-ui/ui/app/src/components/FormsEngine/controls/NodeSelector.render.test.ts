@@ -1555,3 +1555,67 @@ describe('NodeSelector create binding', () => {
 		}
 	});
 });
+
+describe('NodeSelector browse binding', () => {
+	it('shows an error notification when no data source owns the browse choice', async () => {
+		const errorSpy = mock.method(console, 'error', () => undefined);
+		try {
+			const store = createItemsStore(baseItems());
+			const dispatched: Array<{ type?: string; payload?: Record<string, unknown> }> = [];
+			const dispatch = store.dispatch;
+			store.dispatch = ((action: never) => {
+				dispatched.push(action);
+				return dispatch(action);
+			}) as never;
+			let ran = false;
+			const browseAction = {
+				id: 'browse',
+				kind: 'browse',
+				label: 'Browse',
+				actionKey: 'shared::browse',
+				dataSourceId: 'shared',
+				dataSourceTitle: 'Shared',
+				binding: { propertyName: 'itemManager', interfaces: ['item'], selection: 'multi' },
+				meta: { path: '/site/components' },
+				run: async () => {
+					ran = true;
+					return { kind: 'item', path: '/site/components/hero.xml', value: 'Hero' };
+				}
+			};
+			const host = await mountTree(
+				store,
+				React.createElement(
+					FormHost,
+					{ entry: createEntry(['nodes_o']) },
+					React.createElement(NodeSelector as never, {
+						field: fieldFor('nodes_o', 'node-selector'),
+						value: [],
+						setValue: () => undefined,
+						readonly: false,
+						autoFocus: false,
+						contentType: { id: '/component/thing', fields: {} },
+						// Omitting context simulates an unowned/uninvokable browse choice.
+						dataSources: { actions: [browseAction], errors: [] }
+					})
+				)
+			);
+
+			const add = host.querySelector<HTMLButtonElement>('button[aria-label^="Add"]');
+			assert.ok(add, 'expected the Add button');
+			await act(async () => add.click());
+			await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+			assert.equal(ran, false, 'must not invoke the unbound browse action');
+			const notifications = dispatched.filter((a) => a?.type === 'SHOW_SYSTEM_NOTIFICATION');
+			assert.equal(notifications.length, 1);
+			assert.equal((notifications[0].payload?.options as { variant?: string })?.variant, 'error');
+			assert.match(
+				String(notifications[0].payload?.message ?? ''),
+				/Unable to browse: no data source of .* owns this choice/
+			);
+			assert.equal(errorSpy.mock.callCount(), 1);
+		} finally {
+			errorSpy.mock.restore();
+		}
+	});
+});

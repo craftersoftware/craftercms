@@ -1809,5 +1809,6 @@
 	"K2EVRA": "Für dieses Projekt sind keine Locales konfiguriert. Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
 	"n5NyaG": "Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
 	"SphKil": "Sprach-/Locale-Auswahl. Erfordert, dass Locales für das Projekt konfiguriert sind.",
-	"aMyKK4": "Inhalt kann nicht erstellt werden: Keine Datenquelle von {fieldName} kann \"{contentType}\" erstellen"
+	"aMyKK4": "Inhalt kann nicht erstellt werden: Keine Datenquelle von {fieldName} kann \"{contentType}\" erstellen",
+	"n7LE7H": "{optionType} nicht möglich: Keine Datenquelle von {fieldName} ist für diese Auswahl zuständig"
 }
