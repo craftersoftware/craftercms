@@ -17,8 +17,9 @@
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
 import React, { useId } from 'react';
-import { useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import FormsEngineField from '../../FormsEngine/components/FormsEngineField';
 import type { TypeBuilderControl } from '../utils';
 import { useRepeatChildFields } from '../repeatFieldContext';
@@ -31,12 +32,17 @@ export function RepeatItemSummaryInput(props: RepeatItemSummaryInputProps) {
 	const htmlId = useId();
 	const { formatMessage } = useIntl();
 	const childFields = useRepeatChildFields().filter((child) => Boolean(child.id));
-	const selectedIds = value.split(',').map((id) => id.trim()).filter(Boolean);
+	const selectedIds = value
+		.split(',')
+		.map((id) => id.trim())
+		.filter(Boolean);
 	// Keep an id that is already stored even if it is no longer a child, so opening the form does not drop it.
 	const optionIds = [
 		...childFields.map((child) => child.id),
 		...selectedIds.filter((id) => !childFields.some((child) => child.id === id))
 	];
+	const childIds = new Set(childFields.map((child) => child.id));
+	const unknownIds = selectedIds.filter((id, index, ids) => ids.indexOf(id) === index && !childIds.has(id));
 
 	const labelFor = (id: string) => {
 		const child = childFields.find((item) => item.id === id);
@@ -67,6 +73,17 @@ export function RepeatItemSummaryInput(props: RepeatItemSummaryInputProps) {
 					/>
 				)}
 			/>
+			{unknownIds.length > 0 && (
+				<Alert severity="warning" sx={{ mt: 1 }}>
+					<FormattedMessage
+						defaultMessage="Unknown or non-direct child {count, plural, one {field} other {fields}}: {ids}"
+						values={{
+							count: unknownIds.length,
+							ids: unknownIds.join(', ')
+						}}
+					/>
+				</Alert>
+			)}
 		</FormsEngineField>
 	);
 }
