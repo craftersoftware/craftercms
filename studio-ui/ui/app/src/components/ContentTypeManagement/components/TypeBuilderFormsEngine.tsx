@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import React, { createElement, useEffect, useRef, useState } from 'react';
+import React, { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	FormsEngineFormApiContextProps,
 	FormsEngineFormContextApi,
@@ -72,6 +72,7 @@ import MoveDownIcon from '@mui/icons-material/MoveDown';
 import { findFieldsReferencingDataSource } from './editTypeWorkingCopy';
 import { ReorderFieldsDialog, type ReorderFieldsDialogProps } from './ReorderFieldsDialog';
 import AddCircleOutlineOutlinedIcon from '@mui/icons-material/AddCircleOutlineOutlined';
+import { RepeatFieldContext } from '../repeatFieldContext';
 
 interface TypeModeProps {
 	type: ContentType;
@@ -228,13 +229,22 @@ function FieldFormViewBody(props: FieldFormViewProps) {
 export function TypeBuilderFormsEngine(props: FieldFormViewProps) {
 	const { stableFormContext, formApiContext } = props;
 	const itemMetaContext = stableFormContext.itemMeta;
+	const repeatChildFields = useMemo(
+		() =>
+			props.field?.type === 'repeat'
+				? Object.values(props.field.fields ?? {}).filter((child) => Boolean(child?.id))
+				: [],
+		[props.field]
+	);
 	return (
 		<ErrorBoundary>
 			<StableGlobalContext.Provider value={fooStableGlobalContext}>
 				<FormsEngineFormContextApi.Provider value={formApiContext}>
 					<StableFormContext.Provider value={stableFormContext}>
 						<ItemMetaContext.Provider value={itemMetaContext}>
-							{createElement(FieldFormViewBody, props)}
+							<RepeatFieldContext.Provider value={repeatChildFields}>
+								{createElement(FieldFormViewBody, props)}
+							</RepeatFieldContext.Provider>
 						</ItemMetaContext.Provider>
 					</StableFormContext.Provider>
 				</FormsEngineFormContextApi.Provider>

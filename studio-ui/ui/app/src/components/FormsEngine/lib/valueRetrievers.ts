@@ -92,7 +92,9 @@ export const valueRetrieverLookup: Record<BuiltInControlType | DescriptorControl
 	'delete-dependencies': null,
 	'copy-dependencies': null,
 	'sort-dropdown': textFieldExtractor,
-	'json-custom-value': textFieldExtractor
+	'json-custom-value': textFieldExtractor,
+	'repeat-item-title': textFieldExtractor,
+	'repeat-item-summary': textFieldExtractor
 };
 
 /**
