@@ -17,6 +17,7 @@ package org.craftercms.commons.file.blob.impl.s3;
 
 import org.apache.commons.configuration2.HierarchicalConfiguration;
 import org.apache.commons.configuration2.tree.ImmutableNode;
+import org.craftercms.commons.aws.AbstractAwsClientCachingFactory.ClientLease;
 import org.craftercms.commons.aws.S3AsyncClientCachingFactory;
 import org.craftercms.commons.aws.S3ClientCachingFactory;
 import org.craftercms.commons.config.ConfigurationException;
@@ -62,6 +63,13 @@ public class AwsS3BlobStore extends AbstractBlobStore<S3Profile> {
 
 	protected S3AsyncClient getAsyncClient() {
 		return asyncClientFactory.getClient(profile);
+	}
+
+	protected ClientLease<S3AsyncClient> acquireAsyncClient() {
+		if (asyncClientFactory != null) {
+			return asyncClientFactory.acquireClient(profile);
+		}
+		return ClientLease.unmanaged(getAsyncClient());
 	}
 
 	protected String getKey(Mapping mapping, String path) {
