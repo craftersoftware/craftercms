@@ -60,7 +60,7 @@ import {
 	typeAgnosticValidationsNames
 } from '../utils/contentType';
 import { XmlKeys } from '../components/FormsEngine/lib/formConsts';
-import { ajax, AjaxError, AjaxResponse } from 'rxjs/ajax';
+import { ajax, AjaxError } from 'rxjs/ajax';
 import { DEFAULT_CONTENT_TYPE_PREVIEW_IMAGE_URL } from '../utils/constants';
 
 /**
@@ -367,8 +367,6 @@ function parseLegacyFormDefinitionFields(
 	contentTypeId?: string
 ): void {
 	asArray<LegacyFormDefinitionField>(legacyFieldsToBeParsed).forEach((legacyField) => {
-		// FE2 TODO: Changed the camelizing of file-name and internal-name
-		// const fieldId = ['file-name', 'internal-name'].includes(legacyField.id) ? camelize(legacyField.id) : legacyField.id;
 		const fieldId = legacyField.id;
 		const type = legacyTypeRemap[legacyField.type] ?? legacyField.type;
 
@@ -923,11 +921,6 @@ function dissociateTemplateNow(site: string, contentTypeId: string): Observable<
 	);
 }
 
-export function fetchPreviewImage(site: string, contentTypeId: string): Observable<AjaxResponse<Blob>> {
-	const qs = toQueryString({ contentTypeId });
-	return getBinary(`/studio/api/2/configuration/content_types/${site}/preview_image${qs}`);
-}
-
 /**
  * Returns a URL for a content type thumbnail.
  * When `thumbnailFileName` is provided, loads that file from the type's config folder (works with unsaved draft filenames)
@@ -961,8 +954,3 @@ export function getFormControllerUrl(site: string, contentTypeId: string): strin
 	const qs = toQueryString({ contentTypeId });
 	return `/studio/api/2/configuration/content_types/${site}/form_controller${qs}`;
 }
-
-/**
- * @deprecated Use {@link getFormControllerUrl}. Kept for Forms Engine v1 (FE1) call sites.
- */
-export const getFetchLegacyFormControllerUrl = getFormControllerUrl;

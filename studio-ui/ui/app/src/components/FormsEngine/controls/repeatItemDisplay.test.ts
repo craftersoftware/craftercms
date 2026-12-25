@@ -24,13 +24,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
 
-const { xmlAttributePrefix } = await import('../lib/formConsts.ts');
+const { XML_ATTRIBUTE_PREFIX } = await import('../lib/formConsts.ts');
 const { createRepeatItemKeys } = await import('../lib/repeatItemKeys.ts');
 const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFieldIds, repeatSortItems } =
 	await import('./repeatItemDisplay.ts');
 
 const fields = ['key', 'value'] as const;
-const attribute = `${xmlAttributePrefix}source`;
+const attribute = `${XML_ATTRIBUTE_PREFIX}source`;
 
 describe('repeat item display', () => {
 	it('uses the first configured field when an unknown child is stored first', () => {

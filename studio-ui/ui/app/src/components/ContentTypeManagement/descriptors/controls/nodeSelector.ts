@@ -79,14 +79,14 @@ export const nodeSelectorDescriptor: DescriptorContentType = {
 		useSingleValueFilename: {
 			id: 'useSingleValueFilename',
 			type: 'boolean',
-			name: defineMessage({ defaultMessage: 'Use single value filename (backward compat)' }),
+			name: defineMessage({ defaultMessage: 'Use single value filename' }),
 			defaultValue: undefined,
 			validations: immutableEmptyObject
 		},
 		useMVS: {
 			id: 'useMVS',
 			type: 'boolean',
-			name: defineMessage({ defaultMessage: 'Use _mvs postfix (backward compat)' }),
+			name: defineMessage({ defaultMessage: 'Use _mvs postfix' }),
 			defaultValue: undefined,
 			validations: immutableEmptyObject
 		},

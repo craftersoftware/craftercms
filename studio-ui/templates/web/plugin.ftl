@@ -33,7 +33,7 @@
 <#if pSite == '' || pType == '' || pName == ''>
 	<@layout title="Error - ${contentModel['common-title']!''}">
 		<script>
-			document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
+			document.addEventListener('CrafterCMS.RuntimeReady', () => {
 				printError({ title: 'Query arguments site, type and name are mandatory to render a plugin' })
 			});
 		</script>
@@ -41,7 +41,7 @@
 <#elseif hasDotSegment>
 	<@layout title="Error - ${contentModel['common-title']!''}">
 		<script>
-			document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
+			document.addEventListener('CrafterCMS.RuntimeReady', () => {
 				printError({ title: 'Query arguments site, type, name, pluginId and file can\'t be or contain "." or ".." path segments' })
 			});
 		</script>
@@ -67,7 +67,7 @@
 	<#if html = "CONTENT_NOT_FOUND">
 		<@layout title="Not Found - ${contentModel['common-title']!''}">
 			<script>
-				document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
+				document.addEventListener('CrafterCMS.RuntimeReady', () => {
 					printError({
 						title: 'Unable to render the requested plugin.',
 						message: (
@@ -84,11 +84,10 @@
 <#else>
 	<@layout title="${pName?replace('-', ' ')?cap_first} - ${contentModel['common-title']!''}">
 		<script>
-			document.addEventListener('CrafterCMS.CodebaseBridgeReady', () => {
+			document.addEventListener('CrafterCMS.RuntimeReady', () => {
 				window.CRAFTER_CMS_PLUGIN_PAGE = true;
 				(function () {
-					const { render } = CrafterCMSNext;
-					const { utils } = craftercms;
+					const { render, utils } = craftercms;
 					const qs = utils.path.parseQueryString();
 					utils.auth.setRequestForgeryToken();
 
@@ -100,7 +99,12 @@
 						if (['yes', 'true', 'enable', '1'].includes(qs.monitor)) {
 							const elem = document.createElement('div');
 							document.body.appendChild(elem);
-							render(elem, 'AuthMonitor');
+							// The page belongs to the plugin, so Studio's dialogs, snackbars and CSS baseline are not added to it.
+							render(elem, 'AuthMonitor', {}, {
+								mountGlobalDialogManager: false,
+								mountSnackbarProvider: false,
+								mountCssBaseline: false
+							});
 						}
 					};
 
@@ -151,15 +155,19 @@
 		</style>
 	</head>
 	<body>
-	<#include "/static-assets/app/pages/legacy.html">
+	<#include "/static-assets/app/pages/runtime.html">
 	<script>
 		function printError(props) {
 			const elem = document.createElement('div');
 			document.body.appendChild(elem);
-			CrafterCMSNext.render(elem, 'ErrorState', {
+			craftercms.render(elem, 'ErrorState', {
 				imageUrl: '/studio/static-assets/images/warning_state.svg',
 				classes: { root: 'craftercms-error-state', image: 'craftercms-error-state-image' },
 				...props
+			}, {
+				mountGlobalDialogManager: false,
+				mountSnackbarProvider: false,
+				mountCssBaseline: false
 			});
 		}
 	</script>

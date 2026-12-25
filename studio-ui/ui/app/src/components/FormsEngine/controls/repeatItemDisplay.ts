@@ -15,12 +15,12 @@
  */
 
 import type { RepeatItem } from './Repeat';
-import { xmlAttributePrefix } from '../lib/formConsts';
+import { XML_ATTRIBUTE_PREFIX } from '../lib/formConsts';
 import { repeatOccurrenceKeys, type RepeatItemKeys } from '../lib/repeatItemKeys';
 
 /** Configured child fields that may be shown. Prefixed XML attributes are not labels. */
 export function repeatDisplayFieldIds(fields: Record<string, unknown> | null | undefined): string[] {
-	return Object.keys(fields ?? {}).filter((id) => !id.startsWith(xmlAttributePrefix));
+	return Object.keys(fields ?? {}).filter((id) => !id.startsWith(XML_ATTRIBUTE_PREFIX));
 }
 
 /** A value an author can read. Objects and empty strings are not labels. */

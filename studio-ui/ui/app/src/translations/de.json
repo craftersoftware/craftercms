@@ -500,7 +500,7 @@
 	"formEngine.saveAndPreview": "Speichern & Vorschau",
 	"formEngine.saveDraft": "Entwurf speichern",
 	"formEngine.saveDraftCompleted": "Entwurfsspeicherung abgeschlossen",
-	"formEngine.useMVS": "Verwenden Sie _mvs Postfix (Rückwärtskompat)",
+	"formEngine.useMVS": "Verwenden Sie _mvs Postfix",
 	"fQtWLg": "Dieses Projekt wurde gelöscht. Sie werden zur Projektliste weitergeleitet.",
 	"fuLvfv": "{from}-{to} von {count}",
 	"gdrDYy": "Eingereicht {submittedDate} von {name} an {publishingTarget, select, live {gehen <render_target>live</render_target>} other {werden <render_target>staged</render_target>}} {requestType, select, scheduled {am} other {}} {date}",
@@ -1808,5 +1808,7 @@
 	"Qv97pC": "Ungültiges Element{br}{details}",
 	"K2EVRA": "Für dieses Projekt sind keine Locales konfiguriert. Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
 	"n5NyaG": "Weitere Informationen finden Sie in der <a>Dokumentation</a>.",
-	"SphKil": "Sprach-/Locale-Auswahl. Erfordert, dass Locales für das Projekt konfiguriert sind."
+	"SphKil": "Sprach-/Locale-Auswahl. Erfordert, dass Locales für das Projekt konfiguriert sind.",
+	"aMyKK4": "Inhalt kann nicht erstellt werden: Keine Datenquelle von {fieldName} kann \"{contentType}\" erstellen",
+	"9isfIE": "{optionType, select, browse {Durchsuchen} search {Suchen} upload {Hochladen} other {Fortfahren}} nicht möglich: Keine Datenquelle von {fieldName} ist für diese Auswahl zuständig"
 }

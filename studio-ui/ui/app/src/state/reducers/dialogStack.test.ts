@@ -16,11 +16,9 @@
 
 /**
  * Covers how the dialog stack reducer treats a second content form (craftersoftware/craftercms#9655, spec W5 and W13:
- * `showContentForm`, `showEditDialog` and `openContentForm` all push a `FormsEngineDialog`). A form for the target of one
- * that is already open brings that one up instead of stacking another: an edit is the same target for the same item path,
- * a creation for the same folder and content type. Creations used to be compared by `update?.path`, which a creation
- * does not have, so a creation request for another folder or content type was dropped in favour of the form already
- * open.
+ * `showContentForm`, `showEditDialog` and `openContentForm` all push a `FormsEngineDialog`). An edit form for the same
+ * item path brings the open form up instead of stacking another. Create-mode pushes are not deduplicated, so each
+ * creation opens its own dialog with its own callbacks.
  */
 
 import assert from 'node:assert/strict';
@@ -49,9 +47,9 @@ describe('dialogStack: a second form for the same target', () => {
 		assert.deepEqual(other.ids, ['a', 'b']);
 	});
 
-	it('brings the open creation form up for the same folder and content type', () => {
+	it('stacks a second creation form even when one for the same folder and content type is already open', () => {
 		const state = stackOf(create('a', '/site/website', '/page/article'), create('b', '/site/website', '/page/article'));
-		assert.deepEqual(state.ids, ['a']);
+		assert.deepEqual(state.ids, ['a', 'b']);
 	});
 
 	it('stacks a creation for another folder or another content type', () => {
@@ -67,5 +65,15 @@ describe('dialogStack: a second form for the same target', () => {
 	it('does not mistake a creation for an edit of the item at its folder path', () => {
 		const state = stackOf(edit('a', '/site/website'), create('b', '/site/website', '/page/article'));
 		assert.deepEqual(state.ids, ['a', 'b']);
+	});
+
+	it('stacks a CodeEditorDialog while a FormsEngineDialog is open without throwing', () => {
+		const codeEditor = pushDialog({
+			id: 'code',
+			component: 'craftercms.components.CodeEditorDialog',
+			props: { path: '/scripts/rest/hello.get.groovy' }
+		});
+		const state = stackOf(edit('form', '/site/website/a.xml'), codeEditor);
+		assert.deepEqual(state.ids, ['form', 'code']);
 	});
 });

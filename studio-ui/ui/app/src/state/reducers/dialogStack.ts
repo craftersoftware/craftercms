@@ -23,14 +23,13 @@ import type { CodeEditorDialogProps } from '../../components/CodeEditorDialog';
 import type { FormsEngineDialogProps } from '../../components/FormsEngine';
 
 /**
- * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
- * in and the content type. Opening a form for the target of one that is already open brings that one up instead of
- * stacking a second. A creation has no `update`, so comparing `update?.path` alone read every creation as the same
- * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
- * take `isNewContent`) was swallowed by the form already open.
+ * What a Forms Engine dialog is open for: an edit is identified by its item's path so opening a form for an item
+ * that is already open brings that one up instead of stacking a second. Create-mode pushes are not deduplicated:
+ * each creation (for example from `DataSourceServices.createContent`) carries its own `onSave`/`onClose` callbacks
+ * and must open its own dialog so its promise always settles.
  */
-const formTargetOf = ({ formProps: { update, create } }: FormsEngineDialogProps): string =>
-	update ? `update:${update.path}` : `create:${create?.path}:${create?.contentTypeId}`;
+const formTargetOf = ({ formProps: { update } }: FormsEngineDialogProps): string | undefined =>
+	update ? `update:${update.path}` : undefined;
 
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
@@ -48,15 +47,15 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			) {
 				const payloadProps = payload.props as CodeEditorDialogProps;
 				const dialogState = Object.values(state.byId).find((dialog) => {
+					if (dialog.component !== component) return false;
 					if (dialog.component === 'craftercms.components.FormsEngineDialog') {
+						const incomingTarget = formTargetOf(payload.props as FormsEngineDialogProps);
 						return (
-							dialog.component === component &&
-							formTargetOf(dialog.props as FormsEngineDialogProps) ===
-								formTargetOf(payload.props as FormsEngineDialogProps)
+							incomingTarget !== undefined && formTargetOf(dialog.props as FormsEngineDialogProps) === incomingTarget
 						);
 					} else {
 						const dialogProps = dialog.props as CodeEditorDialogProps;
-						return dialog.component === component && dialogProps.path === payloadProps.path;
+						return dialogProps.path === payloadProps.path;
 					}
 				});
 				if (dialogState) {

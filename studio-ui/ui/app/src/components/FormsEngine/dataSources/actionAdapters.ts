@@ -30,7 +30,7 @@ import { defineMessages } from 'react-intl';
 import { getCurrentIntl } from '../../../utils/i18n';
 
 /**
- * Legacy aggregate of create/browse/search/upload allowances for NodeSelector.
+ * Aggregate of create/browse/search/upload allowances for NodeSelector.
  * Prefer reading {@link ResolvedDataSourceAction}s directly for new UIs.
  */
 export interface ConsolidatedItemPickerData {
@@ -148,7 +148,7 @@ function actionTitle(action: DataSourceAction): string {
 }
 
 /**
- * Builds the legacy item-picker summary shape from declarative actions so
+ * Builds the item-picker summary shape from declarative actions so
  * NodeSelector can keep its 1-vs-N picker UX without switching on DS type ids.
  */
 export function consolidateItemActions(actions: readonly ResolvedDataSourceAction[]): ConsolidatedItemPickerData {

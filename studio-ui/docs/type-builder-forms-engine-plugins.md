@@ -505,8 +505,6 @@ Legacy YUI data sources (`CStudioForms.Datasources.*`) are **not** loadable as F
 
 Control plugins that bind DS must declare `dataSourceBindings` on the control contribution (or call `craftercms.formsEngine.controls.registerDataSourceBindings`). Do not `switch (ds.type)` inside controls.
 
-Remote S3/WebDAV modules that lack platform services throw visibly via `unsupportedRemoteError` rather than silently omitting menu entries.
-
 ## 7. Design requirements derived from the plugin ecosystem
 
 1. **Installation and runtime must agree.** `form-control` and `form-datasource` auto-wiring writes into the `ui.xml` Type Builder catalog. Entries already stored in `site-config-tools.xml` are not moved by installation.

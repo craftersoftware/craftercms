@@ -20,6 +20,11 @@
 ## @craftercms/classes4.4.1
 - New `crafterConf.flatten` property which controls the `flatten` parameter of content services to recursively include linked content items
 
+## 4.3.2-next
+## @craftercms/ice@4.3.2-next
+- Removed `repaintPencils` and `reportNavigation`, which only worked through the removed legacy RequireJS/overlayhook guest (`window.crafterRequire` / AMD `guest` module). Experience Builder pencils repaint through its own React rendering.
+- Removed the `xb` option from `addAuthoringSupport`: it always loads Experience Builder (`craftercms-xb.umd.js`) now that the legacy RequireJS bootstrap (`libs/requirejs/require.js`, `/studio/overlayhook?.js`) is gone.
+
 ## 4.2.0
 * [@craftercms/redux]:
   * getTree action payload is now an object with `url` and `depth` properties.

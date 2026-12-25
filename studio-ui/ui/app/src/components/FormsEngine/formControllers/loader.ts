@@ -43,15 +43,14 @@ function cacheKey(siteId: string, contentTypeId: string): string {
 }
 
 /**
- * Picks and validates a {@link FormController} from an ESM module export.
- * Accepts `default` or named `formController`; requires `apiVersion` to match
- * the supported API version (defaults to that version when omitted).
+ * Picks and validates a {@link FormController} from an ESM module's default export.
+ * Requires `apiVersion` to match the supported API version (defaults to that version when omitted).
  *
  * @param module - Namespace object from dynamic `import()` of the controller source
  * @returns The controller object, or `null` if missing / wrong shape / unsupported version
  */
 function resolveControllerExport(module: Record<string, unknown>): FormController | null {
-	const candidate = (module.default ?? module.formController) as FormController | undefined;
+	const candidate = module.default as FormController | undefined;
 	if (!candidate || typeof candidate !== 'object') {
 		return null;
 	}
@@ -106,7 +105,7 @@ export function loadFormController(siteId: string, contentTypeId: string): Promi
 			const module = (await import(/* @vite-ignore */ blobUrl)) as Record<string, unknown>;
 			const controller = resolveControllerExport(module);
 			if (!controller) {
-				const exported = module.default ?? module.formController;
+				const exported = module.default;
 				const reportedVersion =
 					exported && typeof exported === 'object' ? (exported as { apiVersion?: number }).apiVersion : undefined;
 				if (reportedVersion != null && reportedVersion !== FORM_CONTROLLER_API_VERSION) {
@@ -115,7 +114,7 @@ export function loadFormController(siteId: string, contentTypeId: string): Promi
 					);
 				} else {
 					console.error(
-						`The form controller for "${contentTypeId}" loaded but did not export a FormController (default or named formController). ${commonErrorMsg}`
+						`The form controller for "${contentTypeId}" loaded but its default export is not a FormController object. Use "export default { ... }". ${commonErrorMsg}`
 					);
 				}
 				deleteIfOwned();

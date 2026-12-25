@@ -141,14 +141,9 @@ export function resolveContentTypeIds(
 		.map((ct) => ct.id);
 }
 
-/** Reads `baseRepoPath` or legacy `baseRepositoryPath` so older form-definitions keep working. */
+/** Reads `baseRepoPath` from a data source record. */
 export function baseRepoPath(record: DataSource, fallback = ''): string {
-	return propString(record, 'baseRepoPath') || propString(record, 'baseRepositoryPath') || fallback;
-}
-
-/** Reads `repoPath` or legacy `path`, falling back to `fallback` (typically `/static-assets/`). */
-export function resolveRepoPath(record: DataSource, fallback = '/static-assets/'): string {
-	return propString(record, 'repoPath') || propString(record, 'path', fallback);
+	return propString(record, 'baseRepoPath') || fallback;
 }
 
 /** Extension of the last path segment; no extension → `undefined`. */
@@ -297,17 +292,6 @@ export function mapUploadResultToVariants(result: unknown): DataSourceVariantsSe
 	}
 	if (!urls.length) return null;
 	return { kind: 'variants', items: urls.map((url) => ({ url })) };
-}
-
-/**
- * Hard-fail stub for S3/WebDAV ops not yet on `DataSourceServices`.
- * Keeps remote modules loadable without fake success.
- */
-export function unsupportedRemoteError(type: string, operation: string): never {
-	throw new Error(
-		`Data source "${type}" ${operation} is not yet supported by FormsEngine DataSourceServices. ` +
-			`Remote S3/WebDAV ${operation} requires dedicated platform services.`
-	);
 }
 
 /**
@@ -585,29 +569,6 @@ export function createCreateAction(options: {
 				contentTypeId: target.contentTypeId,
 				embedded: target.strategy === 'embedded'
 			});
-		}
-	};
-}
-
-/**
- * Action that always throws via {@link unsupportedRemoteError}.
- * Use for remote DS types until platform services exist.
- */
-export function createRemoteStubAction(options: {
-	id: string;
-	kind: DataSourceAction['kind'];
-	label: string;
-	type: string;
-	operation: string;
-	meta?: DataSourceActionMeta;
-}): DataSourceAction {
-	return {
-		id: options.id,
-		kind: options.kind,
-		label: options.label,
-		meta: options.meta,
-		async run() {
-			unsupportedRemoteError(options.type, options.operation);
 		}
 	};
 }

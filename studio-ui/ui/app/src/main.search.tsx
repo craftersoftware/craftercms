@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -14,15 +14,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { registerComponents } from './env/registerComponents';
-import { createCodebaseBridge } from './env/codebase-bridge';
-import { publishCrafterGlobal } from './env/craftercms';
-import { setRequestForgeryToken } from './utils/auth';
+import React, { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import CrafterCMSNextBridge from './components/CrafterCMSNextBridge';
+import Search from './pages/Search';
 
-publishCrafterGlobal();
-registerComponents();
-setRequestForgeryToken();
-createCodebaseBridge();
-
-const crafterCMSCodebaseBridgeReadyEvent = new Event('CrafterCMS.CodebaseBridgeReady');
-document.dispatchEvent(crafterCMSCodebaseBridgeReadyEvent);
+createRoot(document.getElementById('root')).render(
+	<StrictMode>
+		<CrafterCMSNextBridge>
+			<Search embedded={new URLSearchParams(window.location.search).get('embedded') === 'true'} />
+		</CrafterCMSNextBridge>
+	</StrictMode>
+);

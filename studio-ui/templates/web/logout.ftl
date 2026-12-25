@@ -20,6 +20,6 @@
 <head>
 	<meta http-equiv="refresh" content="0;URL='/studio'" />
 </head>
-<body class="yui-skin-cstudioTheme">
+<body>
 </body>
 </html>

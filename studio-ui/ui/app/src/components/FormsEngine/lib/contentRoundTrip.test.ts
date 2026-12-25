@@ -453,6 +453,15 @@ describe('datasource option keys', () => {
 			'01',
 			'1.50'
 		]);
+		// FE1 only ever read <values> under the root; the <items> and bare-<values> shapes were never supported.
+		assert.throws(
+			() => parseConfiguredListItems(fromString(`<list><items>${items}</items></list>`)),
+			/missing a <values> element/
+		);
+		assert.throws(
+			() => parseConfiguredListItems(fromString(`<values>${items}</values>`)),
+			/missing a <values> element/
+		);
 	});
 });
 

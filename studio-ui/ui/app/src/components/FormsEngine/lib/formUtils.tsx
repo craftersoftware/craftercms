@@ -1061,14 +1061,6 @@ export function invalidFieldIdsAtom(
 	return idsAtom;
 }
 
-export function getValidationAtomsExcludingIrrelevant(
-	validationByFieldId: LookupTable<Atom<Promise<FieldValidityState>>>,
-	irrelevantFieldPaths: ReadonlySet<string> | null | undefined,
-	parentPath?: string
-): Array<Atom<Promise<FieldValidityState>>> {
-	return relevantFieldValidations(validationByFieldId, irrelevantFieldPaths, parentPath).map(({ atom }) => atom);
-}
-
 /**
  * Retrieves all the data requirements to show an update form
  * TODO: Create a backend API to fetch this data at once.
@@ -1106,20 +1098,8 @@ export function fetchUpdateRequirements({
 			forkJoin([
 				fetchContentItem(siteId, path),
 				of(lockResult),
-				// TODO: Check if these two are redundant
 				fetchContentXML(siteId, path),
 				fetchDescriptorXML(siteId, path, { flatten: false })
-				// TODO: Assess removal:
-				// fetchConfigurationXML(siteId, `/content-types${item.contentTypeId}/form-definition.xml`, 'studio'),
-				// fetchContentType(siteId, item.contentTypeId),
-				// of(null)
-				// importPlugin({
-				//   site: siteId,
-				//   type: 'examples',
-				//   name: 'forms-engine',
-				//   file: 'index.js',
-				//   id: 'org.craftercms'
-				// }).catch(() => null)
 			])
 		),
 		map(([item, lockResult, contentXml, descriptorXml]) => {

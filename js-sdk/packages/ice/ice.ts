@@ -18,7 +18,6 @@ import { ContentInstance, CrafterConfig } from '@craftercms/models';
 import { crafterConf } from '@craftercms/classes';
 
 declare namespace window {
-  const crafterRequire: any;
   const craftercms: {
     xb: {
       initInContextEditing(props: { path: string; props: Record<string, any> }): { unmount(): void }
@@ -65,24 +64,13 @@ const printedErrorCache = {
   invalidPath: {}
 };
 
-export function addAuthoringSupport(config?: Partial<BaseCrafterConfig & { xb?: boolean }>): Promise<any> {
-  const isV4 = Boolean(config?.xb);
+export function addAuthoringSupport(config?: Partial<BaseCrafterConfig>): Promise<any> {
   config = crafterConf.mix(config);
   return new Promise((resolve) => {
     const script = document.createElement('script');
-    script.src = isV4
-      ? `${config.baseUrl}/studio/static-assets/scripts/craftercms-xb.umd.js`
-      : `${config.baseUrl}/studio/static-assets/libs/requirejs/require.js`;
+    script.src = `${config.baseUrl}/studio/static-assets/scripts/craftercms-xb.umd.js`;
     script.addEventListener('load', () => {
-      if (isV4) {
-        resolve(window.craftercms?.xb);
-      } else {
-        window.crafterRequire?.([`${config.baseUrl}/studio/overlayhook?.js`], () => {
-          window.crafterRequire(['guest'], (guest) => {
-            resolve(guest);
-          });
-        });
-      }
+      resolve(window.craftercms?.xb);
     });
     document.head.appendChild(script);
   });
@@ -191,33 +179,6 @@ export function getDropZoneAttributes(config: UseDropZoneConfig): DropZoneAttrib
   };
 
 }
-
-export const reportNavigation: (url: string) => void = (function () {
-  let reportNavigation;
-  reportNavigation = (location: string, url: string) => {
-    window.crafterRequire?.(['guest'], (guest) => {
-      reportNavigation = guest.reportNavigation;
-      __report(url);
-    });
-  };
-  function __report(url: string) {
-    // @ts-ignore
-    reportNavigation(window.location.origin, url);
-  }
-  return __report;
-}) ();
-
-export const repaintPencils: (() => void) = (function () {
-  let repaintPencilsTimeout;
-  return () => {
-    clearTimeout(repaintPencilsTimeout);
-    repaintPencilsTimeout = setTimeout(() => {
-      window.crafterRequire?.defined('guest') && window.crafterRequire(['guest'], function ({ iceRepaint }) {
-        iceRepaint();
-      });
-    }, 150);
-  };
-})();
 
 export function fetchIsAuthoring(config?: Partial<BaseCrafterConfig>): Promise<boolean> {
   let cfg = crafterConf.mix(config);

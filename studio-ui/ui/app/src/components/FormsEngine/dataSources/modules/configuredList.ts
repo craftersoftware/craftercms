@@ -34,16 +34,12 @@ function selectedDropdownValue(raw: string | undefined, fallback: string): strin
 }
 
 export function parseConfiguredListItems(doc: XMLDocument): DataSourceListItem[] {
-	const root = deserialize(doc.documentElement, { parseTagValue: false }) as Record<string, unknown>;
-	// Legacy shape: <list><values><item key=".." value=".."/></values></list> or similar.
-	const values =
-		(root as { values?: { item?: unknown } }).values ??
-		(root as { list?: { values?: { item?: unknown } } }).list?.values ??
-		(root as { items?: { item?: unknown } }).items;
-	if (!values) {
-		throw new Error('Configured list XML did not contain a values/items collection.');
+	const valuesNode = doc.querySelector(':scope > values');
+	if (!valuesNode) {
+		throw new Error('Configured list XML is missing a <values> element.');
 	}
-	const items = asArray((values as { item?: unknown }).item);
+	const deserialized = deserialize(valuesNode, { parseTagValue: false }) as { values?: { item?: unknown } };
+	const items = asArray(deserialized?.values?.item);
 	if (!items.length) {
 		throw new Error('Configured list XML contains no items.');
 	}
