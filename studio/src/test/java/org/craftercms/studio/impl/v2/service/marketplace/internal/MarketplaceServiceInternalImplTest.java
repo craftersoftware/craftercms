@@ -449,4 +449,341 @@ public class MarketplaceServiceInternalImplTest {
 		return repo;
 	}
 
+
+	// ---- FE2 catalog entry validation (#9277 follow-up) ----
+
+	private static final String REGISTRY_PATH = "config/plugins/registry.yaml";
+
+	private static final String LEGACY_CONTROL_DESCRIPTOR = """
+		descriptorVersion: 2
+		plugin:
+		  type: form-control
+		  id: org.craftercms.plugin.legacy
+		  name: Legacy Control
+		  version:
+		    major: 1
+		    minor: 0
+		    patch: 0
+		  installation:
+		    - type: form-control
+		      elementXpath: //control/plugin[name='legacy-control']
+		      element:
+		        name: control
+		        children:
+		          - name: plugin
+		            children:
+		              - name: type
+		                value: control
+		              - name: name
+		                value: legacy-control
+		              - name: filename
+		                value: main.js
+		          - name: icon
+		            children:
+		              - name: class
+		                value: fa-pencil
+		""";
+
+	private static final String LEGACY_DATASOURCE_DESCRIPTOR = """
+		descriptorVersion: 2
+		plugin:
+		  type: form-datasource
+		  id: org.craftercms.plugin.legacy
+		  name: Legacy Data Source
+		  version:
+		    major: 1
+		    minor: 0
+		    patch: 0
+		  installation:
+		    - type: form-datasource
+		      elementXpath: //datasource/plugin[name='legacy-ds']
+		      element:
+		        name: datasource
+		        children:
+		          - name: plugin
+		            children:
+		              - name: type
+		                value: datasource
+		              - name: name
+		                value: legacy-ds
+		              - name: filename
+		                value: main.js
+		          - name: icon
+		            children:
+		              - name: class
+		                value: fa-database
+		""";
+
+	private static final String DATASOURCE_WITHOUT_DESCRIPTOR = """
+		descriptorVersion: 2
+		plugin:
+		  type: form-datasource
+		  id: org.craftercms.plugin.legacy
+		  name: Data Source Without Descriptor
+		  version:
+		    major: 1
+		    minor: 0
+		    patch: 0
+		  installation:
+		    - type: form-datasource
+		      elementXpath: //dataSource[@id='legacyDs']
+		      element:
+		        name: dataSource
+		        attributes:
+		          - name: id
+		            value: legacyDs
+		        children:
+		          - name: plugin
+		            children:
+		              - name: name
+		                value: legacy-ds
+		""";
+
+	private static final String FE2_CONTROL_DESCRIPTOR = """
+		descriptorVersion: 2
+		plugin:
+		  type: form-control
+		  id: org.craftercms.plugin.fe2
+		  name: FE2 Control
+		  website:
+		    name: FE2 Control
+		    url: https://example.com
+		  version:
+		    major: 1
+		    minor: 0
+		    patch: 0
+		  installation:
+		    - type: form-control
+		      elementXpath: //control[@id='myPlugin']
+		      element:
+		        name: control
+		        attributes:
+		          - name: id
+		            value: myPlugin
+		        children:
+		          - name: icon
+		            attributes:
+		              - name: id
+		                value: '@mui/icons-material/ExtensionOutlined'
+		          - name: descriptor
+		            children:
+		              - name: name
+		                value: My Plugin
+		              - name: type
+		                value: myPlugin
+		""";
+
+	private static final String FE2_DATASOURCE_DESCRIPTOR = """
+		descriptorVersion: 2
+		plugin:
+		  type: form-datasource
+		  id: org.craftercms.plugin.fe2
+		  name: FE2 Data Source
+		  website:
+		    name: FE2 Data Source
+		    url: https://example.com
+		  version:
+		    major: 1
+		    minor: 0
+		    patch: 0
+		  installation:
+		    - type: form-datasource
+		      elementXpath: //dataSource[@id='myDs']
+		      element:
+		        name: dataSource
+		        attributes:
+		          - name: id
+		            value: myDs
+		        children:
+		          - name: descriptor
+		            children:
+		              - name: name
+		                value: My Data Source
+		              - name: type
+		                value: myDs
+		""";
+
+	@Mock
+	private org.craftercms.commons.plugin.PluginDescriptorReader pluginDescriptorReader;
+
+	@Mock
+	private org.craftercms.studio.api.v2.repository.RetryingRepositoryOperationFacade retryingRepositoryOperationFacade;
+
+	@Mock
+	private org.craftercms.studio.api.v2.service.content.ContentService contentService;
+
+	private static void setField(Object target, String name, Object value) throws Exception {
+		java.lang.reflect.Field field = MarketplaceServiceInternalImpl.class.getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+
+	private Path pluginSourceRepo(String descriptor) throws Exception {
+		Path src = Files.createTempDirectory("plugin-source");
+		Files.writeString(src.resolve("craftercms-plugin.yaml"), descriptor);
+		try (org.eclipse.jgit.api.Git git = org.eclipse.jgit.api.Git.init().setDirectory(src.toFile()).setInitialBranch("main").call()) {
+			git.add().addFilepattern(".").call();
+			git.commit().setMessage("plugin").setAuthor("t", "t@example.com").setCommitter("t", "t@example.com").call();
+		}
+		return src;
+	}
+
+	private Path siteRepo(Resource uiXml) throws Exception {
+		Path repo = Files.createTempDirectory("plugin-site");
+		Path ui = repo.resolve("config/studio/ui.xml");
+		Files.createDirectories(ui.getParent());
+		try (InputStream in = uiXml.getInputStream()) {
+			Files.copy(in, ui);
+		}
+		Path registry = repo.resolve(REGISTRY_PATH);
+		Files.createDirectories(registry.getParent());
+		Files.writeString(registry, "plugins: []\n");
+		try (org.eclipse.jgit.api.Git git = org.eclipse.jgit.api.Git.init().setDirectory(repo.toFile()).setInitialBranch("main").call()) {
+			git.add().addFilepattern(".").call();
+			git.commit().setMessage("site").setAuthor("t", "t@example.com").setCommitter("t", "t@example.com").call();
+		}
+		return repo;
+	}
+
+	private MarketplaceServiceInternalImpl installService(Path site, Path source, String type) throws Exception {
+		MarketplaceServiceInternalImpl service = spy(marketplaceService);
+		setField(service, "pluginDescriptorReader", pluginDescriptorReader);
+		setField(service, "retryingRepositoryOperationFacade", retryingRepositoryOperationFacade);
+		service.pluginRegistryPath = REGISTRY_PATH;
+		service.pluginsFolder = "plugins";
+		setField(service, "folderMapping", new HashMap<String, String>());
+		service.templateMapping = new HashMap<>();
+		service.mapper = new ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).findAndRegisterModules();
+		service.installableTypes = List.of("form-control", "form-datasource");
+		setField(service, "pluginDescriptorFilename", "craftercms-plugin.yaml");
+
+		when(retryingRepositoryOperationFacade.call(any(org.eclipse.jgit.api.GitCommand.class)))
+			.thenAnswer(inv -> ((org.eclipse.jgit.api.GitCommand<?>) inv.getArgument(0)).call());
+
+		org.craftercms.studio.api.v2.service.marketplace.MarketplacePlugin mp =
+			new org.craftercms.studio.api.v2.service.marketplace.MarketplacePlugin();
+		mp.setId(source == null ? "" : readPluginId(source));
+		mp.setType(type);
+		mp.setSource("GIT");
+		mp.setUrl(source == null ? "" : source.toUri().toString());
+		mp.setRef("main");
+		org.craftercms.commons.plugin.model.Version v = new org.craftercms.commons.plugin.model.Version();
+		v.setMajor(1);
+		mp.setVersion(v);
+		doReturn(mp).when(service).getDescriptor(any(), any());
+
+		when(gitRepositoryHelper.buildRepoPath(GitRepositories.SANDBOX, SITE_ID)).thenReturn(site);
+		when(gitRepositoryHelper.getCurrentUserIdent()).thenReturn(new org.eclipse.jgit.lib.PersonIdent("t", "t@example.com"));
+		when(studioConfiguration.getProperty(CONFIGURATION_SITE_CONFIG_BASE_PATH_PATTERN)).thenReturn("/config/{module}");
+		when(studioConfiguration.getProperty(PLUGIN_CONFIG_MODULE_CONFIG_KEY)).thenReturn("plugins");
+		when(studioConfiguration.getProperty(PLUGIN_CONFIG_FILENAME_CONFIG_KEY)).thenReturn("config.xml");
+		when(contentService.contentExists(eq(SITE_ID), any())).thenAnswer(inv ->
+			Files.exists(site.resolve((String) inv.getArgument(1))));
+		when(contentService.getContent(eq(SITE_ID), any())).thenAnswer(inv ->
+			Files.newInputStream(site.resolve((String) inv.getArgument(1))));
+
+		try (InputStream in = Files.newInputStream(source.resolve("craftercms-plugin.yaml"))) {
+			when(pluginDescriptorReader.read(any(InputStream.class)))
+				.thenReturn(new org.craftercms.commons.plugin.impl.PluginDescriptorReaderImpl().read(in));
+		}
+
+		HierarchicalConfiguration mapping = mock(HierarchicalConfiguration.class);
+		when(mapping.getString(MODULE_CONFIG_KEY)).thenReturn(MODULE);
+		when(mapping.getString(PATH_CONFIG_KEY)).thenReturn("ui.xml");
+		when(mapping.getString(TEMPLATE_CONFIG_KEY)).thenReturn("crafter/studio/marketplace/wiring/" +
+			("form-control".equals(type) ? "control.xslt" : "datasource.xslt"));
+		when(widgetMapping.configurationAt(type)).thenReturn(mapping);
+		return service;
+	}
+
+	private String readPluginId(Path source) throws IOException {
+		String yaml = Files.readString(source.resolve("craftercms-plugin.yaml"));
+		for (String line : yaml.split("\n")) {
+			if (line.trim().startsWith("id:")) {
+				return line.trim().substring(3).trim();
+			}
+		}
+		throw new IllegalStateException("no id");
+	}
+
+	private void assertLegacyRejected(String descriptor, String type, Resource uiXml) throws Exception {
+		Path source = pluginSourceRepo(descriptor);
+		Path site = siteRepo(uiXml);
+		try {
+			Path ui = site.resolve("config/studio/ui.xml");
+			Path registry = site.resolve(REGISTRY_PATH);
+			byte[] uiBefore = Files.readAllBytes(ui);
+			byte[] registryBefore = Files.readAllBytes(registry);
+			MarketplaceServiceInternalImpl service = installService(site, source, type);
+			String pluginId = readPluginId(source);
+
+			PluginInstallationException e = expectThrows(PluginInstallationException.class, () ->
+				service.installPlugin(SITE_ID, pluginId, new org.craftercms.commons.plugin.model.Version(), Map.of()));
+
+			assertTrue(e.getMessage().contains(pluginId), e.getMessage());
+			assertTrue(e.getMessage().contains("legacy FE1 format"), e.getMessage());
+			assertTrue(Arrays.equals(uiBefore, Files.readAllBytes(ui)), "ui.xml changed");
+			assertTrue(Arrays.equals(registryBefore, Files.readAllBytes(registry)), "registry changed");
+			try (java.util.stream.Stream<Path> walk = Files.walk(site)) {
+				assertEquals(walk.filter(Files::isRegularFile).filter(p -> !p.toString().contains("/.git/")).count(), 2L,
+					"site files were written");
+			}
+			try (org.eclipse.jgit.api.Git git = org.eclipse.jgit.api.Git.open(site.toFile())) {
+				assertTrue(git.status().call().isClean(), "site repo has uncommitted changes");
+			}
+		} finally {
+			FileUtils.deleteDirectory(site.toFile());
+			FileUtils.deleteDirectory(source.toFile());
+		}
+	}
+
+	private void assertFe2Installed(String descriptor, String type, Resource uiXml, String xpath) throws Exception {
+		Path source = pluginSourceRepo(descriptor);
+		Path site = siteRepo(uiXml);
+		try {
+			MarketplaceServiceInternalImpl service = installService(site, source, type);
+			String pluginId = readPluginId(source);
+
+			service.installPlugin(SITE_ID, pluginId, new org.craftercms.commons.plugin.model.Version(), Map.of());
+
+			Document document = DocumentHelper.parseText(Files.readString(site.resolve("config/studio/ui.xml")));
+			assertNotNull(document.selectSingleNode(xpath), Files.readString(site.resolve("config/studio/ui.xml")));
+			assertTrue(Files.readString(site.resolve(REGISTRY_PATH)).contains(pluginId), "registry not updated");
+		} finally {
+			FileUtils.deleteDirectory(site.toFile());
+			FileUtils.deleteDirectory(source.toFile());
+		}
+	}
+
+	@Test
+	public void installRejectsLegacyFe1FormControl() throws Exception {
+		assertLegacyRejected(LEGACY_CONTROL_DESCRIPTOR, "form-control",
+			new ClassPathResource("crafter/studio/marketplace/wiring-no-parent-control/config.xml"));
+	}
+
+	@Test
+	public void installRejectsLegacyFe1FormDatasourceElement() throws Exception {
+		assertLegacyRejected(LEGACY_DATASOURCE_DESCRIPTOR, "form-datasource",
+			new ClassPathResource("crafter/studio/marketplace/wiring-no-parent/config.xml"));
+	}
+
+	@Test
+	public void installRejectsFormDatasourceWithoutDescriptor() throws Exception {
+		assertLegacyRejected(DATASOURCE_WITHOUT_DESCRIPTOR, "form-datasource",
+			new ClassPathResource("crafter/studio/marketplace/wiring-no-parent/config.xml"));
+	}
+
+	@Test
+	public void installWritesValidFe2FormControl() throws Exception {
+		assertFe2Installed(FE2_CONTROL_DESCRIPTOR, "form-control",
+			new ClassPathResource("crafter/studio/marketplace/wiring-no-parent-control/config.xml"),
+			"//widget[@id='craftercms.components.ContentTypeManagement']/configuration/controls/control[@id='myPlugin']/descriptor");
+	}
+
+	@Test
+	public void installWritesValidFe2FormDatasource() throws Exception {
+		assertFe2Installed(FE2_DATASOURCE_DESCRIPTOR, "form-datasource",
+			new ClassPathResource("crafter/studio/marketplace/wiring-no-parent/config.xml"),
+			"//widget[@id='craftercms.components.ContentTypeManagement']/configuration/dataSources/dataSource[@id='myDs']/descriptor");
+	}
 }
