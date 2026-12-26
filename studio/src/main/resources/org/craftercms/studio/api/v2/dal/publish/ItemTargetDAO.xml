@@ -80,11 +80,13 @@
 	</delete>
 
 	<select id="targetExists" resultType="boolean">
-		SELECT COUNT(1) &gt; 0
-		FROM item_target it
-			INNER JOIN item i ON i.id = it.item_id
-		WHERE i.site_id = #{siteId}
-		  AND it.target = #{target}
+		SELECT EXISTS (
+			SELECT 1
+			FROM item_target it
+				INNER JOIN item i ON i.id = it.item_id
+			WHERE i.site_id = #{siteId}
+			  AND it.target = #{target}
+		)
 	</select>
 
 	<insert id="initStaging">
