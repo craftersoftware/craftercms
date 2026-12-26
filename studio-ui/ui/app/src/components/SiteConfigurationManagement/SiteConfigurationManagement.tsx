@@ -45,11 +45,11 @@ import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import informationGraphicUrl from '../../assets/information.svg';
 import Typography from '@mui/material/Typography';
 import { useDispatch } from 'react-redux';
-import { fetchItemVersions } from '../../state/actions/versions';
 import { fetchItemByPath } from '../../services/content';
 import SearchBar from '../SearchBar/SearchBar';
 import Alert, { alertClasses } from '@mui/material/Alert';
-import { showHistoryDialog } from '../../state/actions/dialogs';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { batchActions } from '../../state/actions/misc';
 import { capitalize, stripCData } from '../../utils/string';
 import { itemReverted, showSystemNotification } from '../../state/actions/system';
@@ -575,15 +575,15 @@ export function SiteConfigurationManagement(props: SiteConfigurationManagementPr
 	const onShowHistory = () => {
 		fetchItemByPath(site, `/config/${selectedConfigFile.module}/${selectedConfigFile.path}`).subscribe((item) => {
 			dispatch(
-				batchActions([
-					fetchItemVersions({
+				pushDialog({
+					component: createComponentId('HistoryDialog'),
+					props: {
 						isConfig: true,
-						environment: environment,
+						environment,
 						module: selectedConfigFile.module,
 						item
-					}),
-					showHistoryDialog({})
-				])
+					}
+				})
 			);
 		});
 	};

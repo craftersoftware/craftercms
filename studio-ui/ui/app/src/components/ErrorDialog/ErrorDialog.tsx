@@ -17,7 +17,7 @@
 import React, { PropsWithChildren } from 'react';
 import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/CloseRounded';
-import Dialog from '@mui/material/Dialog';
+import Dialog, { DialogProps } from '@mui/material/Dialog';
 import StandardAction from '../../models/StandardAction';
 import { ApiResponse } from '../../models/ApiResponse';
 import ApiResponseErrorState, { type ApiResponseErrorStateProps } from '../ApiResponseErrorState';
@@ -35,6 +35,7 @@ export type ErrorDialogProps = PropsWithChildren<
 		onClose?(): void;
 		onClosed?(): void;
 		onDismiss?(): void;
+		onTransitionExited?: DialogProps['onTransitionExited'];
 	}
 >;
 
@@ -67,7 +68,7 @@ function ErrorDialogBody(props: ErrorDialogProps) {
 
 export function ErrorDialog(props: ErrorDialogProps) {
 	return (
-		<Dialog open={props.open} onClose={props.onClose}>
+		<Dialog open={props.open} onClose={props.onClose} onTransitionExited={props.onTransitionExited}>
 			<ErrorDialogBody {...props} />
 		</Dialog>
 	);

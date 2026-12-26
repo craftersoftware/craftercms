@@ -18,11 +18,9 @@ import React from 'react';
 import ToolsPanelListItemButton, { ToolsPanelListItemButtonProps } from '../ToolsPanelListItemButton';
 import { usePossibleTranslation } from '../../hooks/usePossibleTranslation';
 import { WidgetDescriptor } from '../../models';
-import { useDispatch, useStore } from 'react-redux';
-import { pushDialog, updateDialogState } from '../../state/actions/dialogStack';
+import { useDispatch } from 'react-redux';
+import { pushDialog } from '../../state/actions/dialogStack';
 import { createComponentId } from '../../utils/system';
-import GlobalState from '../../models/GlobalState';
-import { EnhancedDialogProps } from '../EnhancedDialog';
 
 interface ToolsPanelEmbeddedAppViewButtonProps extends Omit<ToolsPanelListItemButtonProps, 'onClick'> {
 	widget: WidgetDescriptor;
@@ -32,33 +30,18 @@ export function ToolsPanelEmbeddedAppViewButton(props: ToolsPanelEmbeddedAppView
 	const { widget, ...buttonProps } = props;
 	const title = usePossibleTranslation(props.title);
 	const dispatch = useDispatch();
-	const store = useStore<GlobalState>();
 	const widgetDialogId = widget.id;
 
 	const openEmbeddedApp = () => {
-		const existing = store.getState().dialogStack.byId[widgetDialogId];
-		if (existing) {
-			const { isMinimized } = existing.props as EnhancedDialogProps;
-			dispatch(
-				updateDialogState({
-					id: widgetDialogId,
-					props: {
-						title,
-						widget,
-						...(isMinimized && { isMinimized: false })
-					}
-				})
-			);
-		} else {
-			dispatch(
-				pushDialog({
-					id: widgetDialogId,
-					component: createComponentId('WidgetDialog'),
-					allowMinimize: true,
-					props: { title, widget }
-				})
-			);
-		}
+		dispatch(
+			pushDialog({
+				id: widgetDialogId,
+				singletonKey: widgetDialogId,
+				component: createComponentId('WidgetDialog'),
+				allowMinimize: true,
+				props: { title, widget }
+			})
+		);
 	};
 
 	return <ToolsPanelListItemButton {...buttonProps} onClick={openEmbeddedApp} />;

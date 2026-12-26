@@ -13,12 +13,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { lazy } from 'react';
+import { lazyWithRetry as lazy } from '../utils/lazyWithRetry';
 import * as auditService from '../services/audit';
 import * as authService from '../services/auth';
 import * as awsService from '../services/aws';
 import * as configurationService from '../services/configuration';
-import * as contentService from '../services/contentApi';
+import * as contentApiService from '../services/contentApi';
 import * as contentTypesService from '../services/contentTypes';
 import * as dashboardService from '../services/dashboard';
 import * as dependenciesService from '../services/dependencies';
@@ -77,7 +77,6 @@ export const components = {
 	BasePathSelector: lazy(() => import('../components/BasePathSelector')),
 	BrokenReferencesDialog: lazy(() => import('../components/BrokenReferencesDialog')),
 	BrowseFilesDialog: lazy(() => import('../components/BrowseFilesDialog')),
-	BrowseExternalAssetDialog: lazy(() => import('../components/BrowseS3Dialog')),
 	BulkCancelPackageDialog: lazy(() => import('../components/BulkCancelPackageDialog')),
 	CancelPackageDialog: lazy(() => import('../components/CancelPackageDialog')),
 	ChangeContentTypeDialog: lazy(() => import('../components/ChangeContentTypeDialog')),
@@ -103,6 +102,7 @@ export const components = {
 	CreateSiteDialog: lazy(() => import('../components/CreateSiteDialog')),
 	CreateTokenDialog: lazy(() => import('../components/CreateTokenDialog')),
 	CreateUserDialog: lazy(() => import('../components/CreateUserDialog')),
+	CredentialsErrorBanner: lazy(() => import('../components/CredentialsErrorBanner')),
 	DashletCard: lazy(() => import('../components/DashletCard')),
 	DataSourcesActionsList: lazy(() => import('../components/DataSourcesActionsList')),
 	DateTimeTimezonePicker: lazy(() => import('../components/DateTimeTimezonePicker')),
@@ -117,6 +117,8 @@ export const components = {
 	DialogHeader: lazy(() => import('../components/DialogHeader')),
 	DialogHeaderAction: lazy(() => import('../components/DialogHeaderAction')),
 	DialogTitle: lazy(() => import('../components/DialogTitle')),
+	DisabledItemIcon: lazy(() => import('../components/DisabledItemIcon')),
+	DraftChip: lazy(() => import('../components/DraftChip')),
 	DraggablePanelListItem: lazy(() => import('../components/DraggablePanelListItem')),
 	DropDownMenuButton: lazy(() => import('../components/DropDownMenuButton')),
 	DuplicateSiteDialog: lazy(() => import('../components/DuplicateSiteDialog')),
@@ -124,6 +126,7 @@ export const components = {
 	EditGroupDialog: lazy(() => import('../components/EditGroupDialog')),
 	EditModeSwitch: lazy(() => import('../components/EditModeSwitch')),
 	EditModesSwitcher: lazy(() => import('../components/EditModesSwitcher')),
+	EditPublishPackageDialog: lazy(() => import('../components/EditPublishPackageDialog')),
 	EditSiteDialog: lazy(() => import('../components/EditSiteDialog')),
 	EditUserDialog: lazy(() => import('../components/EditUserDialog')),
 	EmbeddedSearchIframe: lazy(() => import('../components/EmbeddedSearchIframe')),
@@ -135,13 +138,12 @@ export const components = {
 	ErrorState: lazy(() => import('../components/ErrorState')),
 	ExpiringDashlet: lazy(() => import('../components/ExpiringDashlet')),
 	ExternalAssetUploadDialog: lazy(() => import('../components/ExternalAssetUploadDialog')),
-	FieldInformationDialog: lazy(() => import('../components/FieldInformationDialog/FieldInformationDialog')),
+	FieldInformationDialog: lazy(() => import('../components/FieldInformationDialog')),
 	FolderBrowserTreeView: lazy(() => import('../components/FolderBrowserTreeView')),
 	FolderMoveAlert: lazy(() => import('../components/FolderMoveAlert')),
 	FolderMoveAlertDialog: lazy(() => import('../components/FolderMoveAlertDialog')),
 	FormEngineControls: lazy(() => import('../components/FormEngineControls')),
-	FormsEngine: lazy(() => import('../components/FormsEngine/FormsEngine')),
-	FormsEngineDialog: lazy(() => import('../components/FormsEngine/FormsEngineDialog')),
+	FormsEngine: lazy(() => import('../components/FormsEngine')),
 	Gears: lazy(() => import('../components/Gears')),
 	GitAuthForm: lazy(() => import('../components/GitAuthForm')),
 	GitManagement: lazy(() => import('../components/GitManagement')),
@@ -167,7 +169,7 @@ export const components = {
 	ICEToolsPanel: lazy(() => import('../components/ICEToolsPanel')),
 	IFrame: lazy(() => import('../components/IFrame')),
 	IconGuideDashlet: lazy(() => import('../components/IconGuideDashlet')),
-	ImageEditorDialog: lazy(() => import('../components/ImageEditorDialog/ImageEditorDialog')),
+	ImageEditorDialog: lazy(() => import('../components/ImageEditorDialog')),
 	ItemActionsMenu: lazy(() => import('../components/ItemActionsMenu')),
 	ItemActionsSnackbar: lazy(() => import('../components/ItemActionsSnackbar')),
 	ItemDisplay: lazy(() => import('../components/ItemDisplay')),
@@ -177,6 +179,7 @@ export const components = {
 	ItemStatesGrid: lazy(() => import('../components/ItemStatesGrid')),
 	ItemTypeIcon: lazy(() => import('../components/ItemTypeIcon')),
 	KeyboardShortcutsDialog: lazy(() => import('../components/KeyboardShortcutsDialog')),
+	KeyboardShortcutsSwitch: lazy(() => import('../components/KeyboardShortcutsSwitch')),
 	Launcher: lazy(() => import('../components/Launcher')),
 	LauncherGlobalNav: lazy(() => import('../components/LauncherGlobalNav')),
 	LauncherLinkTile: lazy(() => import('../components/LauncherLinkTile')),
@@ -203,6 +206,7 @@ export const components = {
 	MinimizedBar: lazy(() => import('../components/MinimizedBar')),
 	MinimizedBarPortal: lazy(() => import('../components/MinimizedBarPortal')),
 	MobileStepper: lazy(() => import('../components/MobileStepper')),
+	MonacoEditor: lazy(() => import('../components/MonacoEditor')),
 	MultiChoiceSaveButton: lazy(() => import('../components/MultiChoiceSaveButton')),
 	MyRecentActivityDashlet: lazy(() => import('../components/MyRecentActivityDashlet')),
 	NewContentDialog: lazy(() => import('../components/NewContentDialog')),
@@ -211,7 +215,6 @@ export const components = {
 	NonReactWidget: lazy(() => import('../components/NonReactWidget')),
 	NotistackVariant: lazy(() => import('../components/NotistackVariant')),
 	PackageDetailsDialog: lazy(() => import('../components/PackageDetailsDialog')),
-	EditPublishPackageDialog: lazy(() => import('../components/EditPublishPackageDialog')),
 	PackageItems: lazy(() => import('../components/PackageItems')),
 	PaddingModeSwitchListItem: lazy(() => import('../components/PaddingModeSwitchListItem')),
 	PagesSearchAhead: lazy(() => import('../components/PagesSearchAhead')),
@@ -302,8 +305,6 @@ export const components = {
 	SiteSearchSortOrder: lazy(() => import('../components/SiteSearchSortOrder')),
 	SiteSearchToolbar: lazy(() => import('../components/SiteSearchToolbar')),
 	SiteStatusIndicator: lazy(() => import('../components/SiteStatusIndicator')),
-	SkipToMainContent: lazy(() => import('../components/SkipToMainContent/SkipToMainContent')),
-	StudioMainContent: lazy(() => import('../components/SkipToMainContent/StudioMainContent')),
 	SiteSwitcherSelect: lazy(() => import('../components/SiteSwitcherSelect')),
 	SiteTools: lazy(() => import('../components/SiteTools')),
 	EmbeddedSiteTools: lazy(() => import('../components/SiteTools/EmbeddedSiteTools')),
@@ -311,6 +312,7 @@ export const components = {
 	SiteToolsPanel: lazy(() => import('../components/SiteToolsPanel')),
 	SitesGrid: lazy(() => import('../components/SitesGrid')),
 	SitesGridSkeleton: lazy(() => import('../components/SitesGrid/SitesGridSkeleton')),
+	SkipToMainContent: lazy(() => import('../components/SkipToMainContent')),
 	SnackbarCloseButton: lazy(() => import('../components/SnackbarCloseButton')),
 	SplitButton: lazy(() => import('../components/SplitButton')),
 	StoreProvider: lazy(() => import('../components/StoreProvider')),
@@ -320,6 +322,7 @@ export const components = {
 	TokenManagement: lazy(() => import('../components/TokenManagement')),
 	ToolBar: lazy(() => import('../components/ToolBar')),
 	ToolPanel: lazy(() => import('../components/ToolPanel')),
+	ToolbarOverflow: lazy(() => import('../components/ToolbarOverflow')),
 	ToolsPanel: lazy(() => import('../components/ToolsPanel')),
 	ToolsPanelEmbeddedAppViewButton: lazy(() => import('../components/ToolsPanelEmbeddedAppViewButton')),
 	ToolsPanelListItemButton: lazy(() => import('../components/ToolsPanelListItemButton')),
@@ -345,7 +348,10 @@ export const components = {
 	WidgetDialogIconButton: lazy(() => import('../components/WidgetDialogIconButton')),
 	WidgetsAccordion: lazy(() => import('../components/WidgetsAccordion')),
 	WidgetsGrid: lazy(() => import('../components/WidgetsGrid')),
-	WorkflowStateManagement: lazy(() => import('../components/WorkflowStateManagement'))
+	WorkflowStateManagement: lazy(() => import('../components/WorkflowStateManagement')),
+	BrowseExternalAssetDialog: lazy(() => import('../components/BrowseS3Dialog')),
+	FormsEngineDialog: lazy(() => import('../components/FormsEngine/FormsEngineDialog')),
+	StudioMainContent: lazy(() => import('../components/SkipToMainContent/StudioMainContent'))
 };
 export const icons = {
 	About: lazy(() => import('../icons/About')),
@@ -393,7 +399,7 @@ export const services = {
 	auth: authService,
 	aws: awsService,
 	configuration: configurationService,
-	content: contentService,
+	content: contentApiService,
 	contentTypes: contentTypesService,
 	dashboard: dashboardService,
 	dependencies: dependenciesService,

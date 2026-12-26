@@ -14,13 +14,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { type DialogStackItem, GlobalState } from '../../models/GlobalState';
+import { GlobalState } from '../../models/GlobalState';
 import { createReducer } from '@reduxjs/toolkit';
 import { nanoid } from 'nanoid';
 import { WidgetDialogProps } from '../../components/WidgetDialog/utils';
 import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialogState } from '../actions/dialogStack';
-import type { CodeEditorDialogProps } from '../../components/CodeEditorDialog';
-import type { FormsEngineDialogProps } from '../../components/FormsEngine';
+import type { FormsEngineProps } from '../../components/FormsEngine/FormsEngine';
 
 /**
  * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
@@ -29,8 +28,14 @@ import type { FormsEngineDialogProps } from '../../components/FormsEngine';
  * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
  * take `isNewContent`) was swallowed by the form already open.
  */
-const formTargetOf = ({ formProps: { update, create } }: FormsEngineDialogProps): string =>
-	update ? `update:${update.path}` : `create:${create?.path}:${create?.contentTypeId}`;
+function formTargetOf(props: { formProps?: FormsEngineProps } | undefined): string | undefined {
+	const formProps = props?.formProps;
+	if (formProps && 'update' in formProps && formProps.update) return `update:${formProps.update.path}`;
+	if (formProps && 'create' in formProps && formProps.create) {
+		return `create:${formProps.create.path}:${formProps.create.contentTypeId}`;
+	}
+	return undefined;
+}
 
 const reducer = createReducer<GlobalState['dialogStack']>(
 	{
@@ -39,42 +44,76 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 	},
 	(builder) => {
 		builder.addCase(pushDialog, (state, { payload }) => {
-			const component = payload.component;
-			// If the dialog is a CodeEditorDialog or FormsEngineDialog, we run extra verification.
-			// If the same type of dialog is already open for the same path, we set minimized to false.
-			if (
-				component === 'craftercms.components.CodeEditorDialog' ||
-				component === 'craftercms.components.FormsEngineDialog'
-			) {
-				const payloadProps = payload.props as CodeEditorDialogProps;
-				const dialogState = Object.values(state.byId).find((dialog) => {
-					if (dialog.component === 'craftercms.components.FormsEngineDialog') {
-						return (
-							dialog.component === component &&
-							formTargetOf(dialog.props as FormsEngineDialogProps) ===
-								formTargetOf(payload.props as FormsEngineDialogProps)
-						);
-					} else {
-						const dialogProps = dialog.props as CodeEditorDialogProps;
-						return dialog.component === component && dialogProps.path === payloadProps.path;
-					}
-				});
-				if (dialogState) {
-					const byIdState = state.byId[dialogState.id] as
-						DialogStackItem<CodeEditorDialogProps> | DialogStackItem<FormsEngineDialogProps>;
-					state.byId[dialogState.id].props = {
-						...byIdState.props,
+			if (payload.singletonKey) {
+				const existing = Object.values(state.byId).find((dialog) => dialog.singletonKey === payload.singletonKey);
+				if (existing) {
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
 						isMinimized: false
 					};
-					return state;
+					return;
+				}
+			}
+
+			// A form pushed without singletonKey (showContentForm sets one only for an edit) still collapses onto the
+			// form already open for the same edit path, or the same creation folder and content type.
+			if (payload.component === 'craftercms.components.FormsEngineDialog') {
+				const target = formTargetOf(payload.props as { formProps?: FormsEngineProps });
+				const existing = target
+					? Object.values(state.byId).find(
+							(dialog) =>
+								dialog.component === payload.component &&
+								formTargetOf(dialog.props as { formProps?: FormsEngineProps }) === target
+						)
+					: undefined;
+				if (existing) {
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
+						isMinimized: false
+					};
+					return;
+				}
+			}
+			// A code editor pushed without singletonKey (the legacy showCodeEditorDialog shim) still collapses onto the
+			// editor already open for the same path. A fading editor does not count, so reopening right after a close
+			// pushes another instance.
+			if (payload.component === 'craftercms.components.CodeEditorDialog') {
+				const path = (payload.props as { path?: string } | undefined)?.path;
+				const existing = path
+					? Object.values(state.byId).find(
+							(dialog) =>
+								dialog.component === payload.component &&
+								(dialog.props as { path?: string; open?: boolean }).path === path &&
+								(dialog.props as { open?: boolean }).open !== false
+						)
+					: undefined;
+				if (existing) {
+					if (payload.legacyKey && !state.byId[existing.id].legacyKey) {
+						state.byId[existing.id].legacyKey = payload.legacyKey;
+					}
+					state.byId[existing.id].props = {
+						...(state.byId[existing.id].props as object),
+						open: true,
+						isMinimized: false
+					};
+					return;
 				}
 			}
 
 			const id = payload.id ?? nanoid();
+			// Unique ids for a second show* are chosen by the mapped dialogs epic. A direct push keeps the id it is given.
+			if (state.byId[id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] pushDialog called for an id that is already on the stack ("${id}").`);
+				}
+				return;
+			}
 			state.ids.push(id);
 			state.byId[id] = {
-				id,
 				...payload,
+				id,
 				props: {
 					open: true,
 					isMinimized: false,
@@ -90,6 +129,12 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			delete state.byId[payload.id];
 		});
 		builder.addCase(updateDialogState, (state, { payload }) => {
+			if (!state.byId[payload.id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] updateDialogState called for unknown dialog id "${payload.id}".`);
+				}
+				return;
+			}
 			state.byId[payload.id].props = {
 				// @ts-expect-error TS2698: TypeScript doesn't think the WritableDraft can be spread.
 				...state.byId[payload.id].props,
@@ -99,7 +144,9 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 		});
 		builder.addCase(pushNonDialog, (state, { payload }) => {
 			const id = payload.id ?? nanoid();
-			state.ids.push(id);
+			if (!state.ids.includes(id)) {
+				state.ids.push(id);
+			}
 			state.byId[id] = {
 				id,
 				component: 'craftercms.components.WidgetDialog',
@@ -118,6 +165,12 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			};
 		});
 		builder.addCase(updateNonDialogState, (state, { payload }) => {
+			if (!state.byId[payload.id]) {
+				if (process.env.NODE_ENV === 'development') {
+					console.warn(`[dialogStack] updateNonDialogState called for unknown dialog id "${payload.id}".`);
+				}
+				return;
+			}
 			const target = (state.byId[payload.id].props as WidgetDialogProps).widget;
 			target.configuration = {
 				...target.configuration,

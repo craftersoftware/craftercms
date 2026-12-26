@@ -60,10 +60,11 @@ import Box from '@mui/material/Box';
 import useDashletFilterState from '../../hooks/useDashletFilterState';
 import useUpdateRefs from '../../hooks/useUpdateRefs';
 import { fetchPackages, FetchPackagesResponse } from '../../services/publishing';
-import { nnou, reversePluckProps } from '../../utils/object';
+import { reversePluckProps } from '../../utils/object';
 import IconButton from '@mui/material/IconButton';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import PackageDetailsDialog from '../PackageDetailsDialog';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { generatePackageOptions, packageActionDispatcher } from '../../utils/packageActions';
 import { PublishPackage } from '../../models';
 
@@ -76,7 +77,6 @@ interface ScheduledDashletState extends WithSelectedState<FetchPackagesResponse>
 	limit: number;
 	offset: number;
 	sort: string;
-	packageDetailsDialogId: number;
 }
 
 const messages = defineMessages({
@@ -102,8 +102,7 @@ export function ScheduledDashlet(props: ScheduledDashletProps) {
 			selectedCount,
 			limit,
 			offset,
-			sort,
-			packageDetailsDialogId
+			sort
 		},
 		setState,
 		onSelectItem,
@@ -115,8 +114,7 @@ export function ScheduledDashlet(props: ScheduledDashletProps) {
 		total: null,
 		limit: 50,
 		offset: 0,
-		sort: 'schedule ASC',
-		packageDetailsDialogId: null
+		sort: 'schedule ASC'
 	});
 
 	const currentPage = offset / limit;
@@ -231,7 +229,12 @@ export function ScheduledDashlet(props: ScheduledDashletProps) {
 	// endregion
 
 	const onPackageDetailsClick = (packageId: number) => {
-		setState({ packageDetailsDialogId: packageId });
+		dispatch(
+			pushDialog({
+				component: createComponentId('PackageDetailsDialog'),
+				props: { packageId }
+			})
+		);
 	};
 
 	return (
@@ -383,11 +386,6 @@ export function ScheduledDashlet(props: ScheduledDashletProps) {
 					<FormattedMessage defaultMessage="There are no items scheduled for publish" />
 				</DashletEmptyMessage>
 			)}
-			<PackageDetailsDialog
-				open={nnou(packageDetailsDialogId)}
-				onClose={() => setState({ packageDetailsDialogId: null })}
-				packageId={packageDetailsDialogId}
-			/>
 		</DashletCard>
 	);
 }

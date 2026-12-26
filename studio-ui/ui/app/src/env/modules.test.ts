@@ -219,13 +219,17 @@ describe('craftercms.modules: the legacy namespaces (decision of 14 Dec 2026)', 
 	});
 
 	it('maps a path by the file it imports, not by the key of the global (renamed and nested files)', () => {
-		// `components.BrowseExternalAssetDialog` is the file `BrowseS3Dialog`; `FormsEngine/FormsEngine` is nested.
+		// `components.BrowseExternalAssetDialog` is the file `BrowseS3Dialog`; `FormsEngine` is the folder index.
 		assert.equal(get(specifierOf('components/BrowseS3Dialog')).default, studioUI.components.BrowseExternalAssetDialog);
 		assert.equal(
 			get(specifierOf('components/BrowseS3Dialog')).BrowseS3Dialog,
 			studioUI.components.BrowseExternalAssetDialog
 		);
-		assert.equal(get(specifierOf('components/FormsEngine/FormsEngine')).FormsEngine, studioUI.components.FormsEngine);
+		assert.equal(get(specifierOf('components/FormsEngine')).FormsEngine, studioUI.components.FormsEngine);
+		assert.equal(
+			get(specifierOf('components/FormsEngine/FormsEngineDialog')).FormsEngineDialog,
+			studioUI.components.FormsEngineDialog
+		);
 		assert.equal(modules.has(specifierOf('components/BrowseExternalAssetDialog')), false);
 	});
 

@@ -22,7 +22,6 @@ import { getHostToHostBus } from '../../utils/subjects';
 import { blockUI, newProjectReady, showSystemNotification, unblockUI } from '../../state/actions/system';
 import Launcher from '../Launcher/Launcher';
 import useSelection from '../../hooks/useSelection';
-import MinimizedBar from '../MinimizedBar';
 import { FormattedMessage, useIntl } from 'react-intl';
 import Button from '@mui/material/Button';
 import { getSystemLink } from '../../utils/system';
@@ -37,15 +36,9 @@ import useActiveSiteId from '../../hooks/useActiveSiteId';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { DialogStackItem } from '../../models/GlobalState';
 import DialogStackItemContainer from './DialogStackItemContainer';
-import { createCallback } from './createCallback';
-import { MountOnFirstOpen } from './MountOnFirstOpen';
-import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { closeItemMegaMenu, itemMegaMenuClosed } from '../../state/actions/dialogs';
 
 // region const ... = lazy(() => import('...'));
-const ViewVersionDialog = lazyWithRetry(() => import('../ViewVersionDialog'));
-const CompareVersionsDialog = lazyWithRetry(() => import('../CompareVersionsDialog'));
-const HistoryDialog = lazyWithRetry(() => import('../HistoryDialog'));
-const ItemMenu = lazy(() => import('../ItemActionsMenu'));
 const ItemMegaMenu = lazy(() => import('../ItemMegaMenu'));
 const AuthMonitor = lazy(() => import('../AuthMonitor'));
 const UIBlocker = lazy(() => import('../UIBlocker'));
@@ -54,7 +47,6 @@ const UIBlocker = lazy(() => import('../UIBlocker'));
 function GlobalDialogManager() {
 	const state = useSelection((state) => state.dialogs);
 	const stack = useSelection((state) => state.dialogStack);
-	const versionsBranch = useSelection((state) => state.versions);
 	const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 	const dispatch = useDispatch();
 	const { authoringBase, socketConnected } = useEnv();
@@ -198,104 +190,23 @@ function GlobalDialogManager() {
 	return (
 		<>
 			{stack.ids.map((id) => (
-				<Suspense key={id} fallback={<UIBlocker open />}>
-					<DialogStackItemContainer {...(stack.byId[id] as DialogStackItem<EnhancedDialogProps>)} />
-				</Suspense>
+				<DialogStackItemContainer key={id} {...(stack.byId[id] as DialogStackItem<EnhancedDialogProps>)} />
 			))}
 			<Suspense fallback="">
-				{/* region History */}
-				<MountOnFirstOpen
-					open={state.history.open}
-					onClose={createCallback(state.history.onClose, dispatch)}
-					onClosed={createCallback(state.history.onClosed, dispatch)}
-				>
-					<HistoryDialog
-						{...state.history}
-						versionsBranch={versionsBranch}
-						onClose={createCallback(state.history.onClose, dispatch)}
-						onClosed={createCallback(state.history.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
-				{/* region View Versions */}
-				<MountOnFirstOpen
-					open={state.viewVersion.open}
-					onClose={createCallback(state.viewVersion.onClose, dispatch)}
-					onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
-				>
-					<ViewVersionDialog
-						{...state.viewVersion}
-						rightActions={state.viewVersion.rightActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						leftActions={state.viewVersion.leftActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						onClose={createCallback(state.viewVersion.onClose, dispatch)}
-						onClosed={createCallback(state.viewVersion.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
-				{/* region Compare Versions */}
-				<MountOnFirstOpen
-					open={state.compareVersions.open}
-					onClose={createCallback(state.compareVersions.onClose, dispatch)}
-					onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
-				>
-					<CompareVersionsDialog
-						{...state.compareVersions}
-						leftActions={state.compareVersions.leftActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						rightActions={state.compareVersions.rightActions?.map((action) => ({
-							...action,
-							onClick: createCallback(action.onClick, dispatch)
-						}))}
-						selectedA={versionsBranch?.selected[0] ? versionsBranch.byId[versionsBranch.selected[0]] : null}
-						selectedB={versionsBranch?.selected[1] ? versionsBranch.byId[versionsBranch.selected[1]] : null}
-						versionsBranch={versionsBranch}
-						onClose={createCallback(state.compareVersions.onClose, dispatch)}
-						onClosed={createCallback(state.compareVersions.onClosed, dispatch)}
-					/>
-				</MountOnFirstOpen>
-				{/* endregion */}
-
 				{/* region Auth Monitor */}
 				<AuthMonitor />
-				{/* endregion */}
-
-				{/* region Item Menu */}
-				<ItemMenu {...state.itemMenu} onClose={createCallback(state.itemMenu.onClose, dispatch)} />
 				{/* endregion */}
 
 				{/* region Item Mega Menu */}
 				<ItemMegaMenu
 					{...state.itemMegaMenu}
-					onClose={createCallback(state.itemMegaMenu.onClose, dispatch)}
-					onClosed={createCallback(state.itemMegaMenu.onClosed, dispatch)}
+					onClose={() => dispatch(state.itemMegaMenu.onClose ?? closeItemMegaMenu())}
+					onClosed={() => dispatch(state.itemMegaMenu.onClosed ?? itemMegaMenuClosed())}
 				/>
 				{/* endregion */}
 
 				{/* region Launcher */}
 				<Launcher {...state.launcher} />
-				{/* endregion */}
-
-				{/* region Minimized Tabs */}
-				{Object.values(state.minimizedTabs).map((tab) => (
-					<MinimizedBar
-						key={tab.id}
-						open={tab.minimized}
-						title={tab.title}
-						subtitle={tab.subtitle}
-						status={tab.status}
-						onMaximize={createCallback(tab.onMaximized, dispatch)}
-					/>
-				))}
 				{/* endregion */}
 
 				{/* region UIBlocker */}
