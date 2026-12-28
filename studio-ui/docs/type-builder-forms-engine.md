@@ -336,7 +336,7 @@ Booleans are never the title, because an unset checkbox loads as `false`.
 
 **Summary** (up to 120 characters for the whole line): `Label: value` pairs joined with ` · `, never the title field. It lists up to 3 fields, with `value` first. When the title came from rule 3 it lists up to 2, with the next `_s`/`_t` fields first.
 
-Nested `repeat`, `node-selector`, `label` and `uuid` fields are never shown (`hiddenControlTypes`).
+Nested `repeat`, `label` and `uuid` fields are never shown (`hiddenControlTypes`).
 
 **Formatting** goes through `fieldValueFormatterLookup` in `lib/fieldValueFormatters.ts`, keyed by control type. To change how a control's value reads, edit its entry there instead of branching on `field.type` in display code. A type with no entry, such as a plugin control, shows strings, numbers and booleans, and omits objects.
 

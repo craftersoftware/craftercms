@@ -45,6 +45,7 @@ export const fieldValueFormatterLookup: Partial<Record<BuiltInControlType, Field
 	dropdown: textValueFormatter,
 	'image-picker': mediaFileNameFormatter,
 	input: textValueFormatter,
+	'node-selector': nodeSelectorValueFormatter,
 	'numeric-input': numberValueFormatter,
 	rte: rteValueFormatter,
 	textarea: textValueFormatter,
@@ -154,6 +155,14 @@ export function transcodedVideoValueFormatter(value: unknown): string {
 	const videos = value as Array<{ url?: string }> | null | undefined;
 	const name = mediaFileNameFormatter(videos?.[0]?.url);
 	return name && videos.length > 1 ? `${name} +${videos.length - 1}` : name;
+}
+
+export function nodeSelectorValueFormatter(value: unknown): string {
+	const items = value as Array<{ key?: string; value?: string }> | null | undefined;
+	if (!Array.isArray(items) || items.length === 0) return '';
+	const first = items[0];
+	const name = textValueFormatter(first?.value) || mediaFileNameFormatter(first?.key);
+	return name && items.length > 1 ? `${name} +${items.length - 1}` : name;
 }
 
 export function defaultValueFormatter(value: unknown, ctx: FieldValueFormatterContext): string {

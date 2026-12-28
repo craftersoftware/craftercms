@@ -29,8 +29,8 @@ const maxSummaryFields = 3;
 /** Most fields a summary lists when the title is the first `_s`/`_t` field: the three matches less the title. */
 const maxTextPostfixSummaryFields = 2;
 
-/** Controls with nothing to tell items apart: nested groups, node selectors, display-only text and generated ids. */
-const hiddenControlTypes: readonly string[] = ['repeat', 'node-selector', 'label', 'uuid'];
+/** Controls with nothing to tell items apart: nested groups, display-only text and generated ids. */
+const hiddenControlTypes: readonly string[] = ['repeat', 'label', 'uuid'];
 /** Controls an author types text into. A required one is the best title among the fields named like a title. */
 const textControlTypes: readonly string[] = ['input', 'textarea', 'rte'];
 

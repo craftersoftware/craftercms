@@ -129,6 +129,26 @@ describe('fieldValueFormatters', () => {
 		);
 	});
 
+	it('formats node-selector values as the first item name plus remaining count', () => {
+		const f = field('items', 'node-selector');
+		assert.equal(
+			formatFieldValue(f, { items: [{ key: '/site/components/hero.xml', value: 'Hero Banner' }] }),
+			'Hero Banner'
+		);
+		assert.equal(
+			formatFieldValue(f, {
+				items: [
+					{ key: '/site/components/a.xml', value: 'First' },
+					{ key: '/site/components/b.xml', value: 'Second' },
+					{ key: '/site/components/c.xml', value: 'Third' }
+				]
+			}),
+			'First +2'
+		);
+		assert.equal(formatFieldValue(f, { items: [{ key: '/site/components/hero.xml', value: '' }] }), 'hero.xml');
+		assert.equal(formatFieldValue(f, { items: [] }), '');
+	});
+
 	it('does not register repeat, label or uuid controls', () => {
 		assert.equal(fieldValueFormatterLookup.repeat, undefined);
 		assert.equal(fieldValueFormatterLookup.label, undefined);

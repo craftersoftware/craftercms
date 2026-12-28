@@ -49,11 +49,10 @@ const attribute = `${xmlAttributePrefix}source`;
 const keyValue = fieldsOf('key', 'value');
 
 describe('repeatDisplayFields', () => {
-	it('leaves out item attributes, nested repeats, node selectors, display-only labels and generated ids', () => {
+	it('leaves out item attributes, nested repeats, display-only labels and generated ids', () => {
 		const fields = fieldsOf(
 			attribute,
 			{ id: 'rows_o', type: 'repeat' },
-			{ id: 'name_o', type: 'node-selector' },
 			{ id: 'help_title', type: 'label' },
 			{ id: 'id_s', type: 'uuid' },
 			'text_s'
