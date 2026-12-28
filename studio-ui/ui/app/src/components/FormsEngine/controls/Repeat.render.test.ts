@@ -794,7 +794,7 @@ describe('Repeat keyboard reorder', () => {
 });
 
 describe('Repeat rows with no text', () => {
-	// Children that are node selectors, or a new item with nothing typed yet, give a row no title.
+	// A new item with nothing typed yet gives a row no title.
 	const untitled = () => [{}, {}, {}] as Item[];
 	const byLabel = (host: HTMLElement, label: string) =>
 		host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
