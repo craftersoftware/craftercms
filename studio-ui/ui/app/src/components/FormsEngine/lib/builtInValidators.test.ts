@@ -172,6 +172,32 @@ describe('built-in validators on the new signature', () => {
 		assert.equal(own.isValid, true);
 	});
 
+	it('variable: a parser-renamed name and its __ twin cannot both be used', async () => {
+		const variable = field('variable', 'v_s');
+		const colliding = await validateFieldValue(variable, 'toString', {
+			...meta,
+			siblingIds: ['toString', '__toString'],
+			currentIds: ['toString']
+		});
+		assert.deepEqual(texts(colliding.messages), ['The variable names "{name}" and "{twin}" cannot both be used.']);
+		const twin = await validateFieldValue(variable, '__toString', {
+			...meta,
+			siblingIds: ['toString', '__toString'],
+			currentIds: ['__toString']
+		});
+		assert.deepEqual(texts(twin.messages), ['The variable names "{name}" and "{twin}" cannot both be used.']);
+		assert.equal(
+			(
+				await validateFieldValue(variable, 'toString', {
+					...meta,
+					siblingIds: ['toString', 'title'],
+					currentIds: ['toString']
+				})
+			).isValid,
+			true
+		);
+	});
+
 	it('variable: requires an ending postfix when site-config rules are enabled', async () => {
 		const variable = field('variable', 'v_s');
 		const postfix = { enabled: true, ignoreFields: ['internal-name'], suffixes: ['_s', '_t'] };

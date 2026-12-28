@@ -1026,6 +1026,24 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 	return { valid: true };
 }
 
+// Same names fast-xml-parser rewrites with a __ prefix. A sibling pair such as toString / __toString
+// lands on one parsed key, so Type Builder rejects that pair.
+const parserRenamedFieldNames = new Set([
+	'hasOwnProperty',
+	'toString',
+	'valueOf',
+	'__defineGetter__',
+	'__defineSetter__',
+	'__lookupGetter__',
+	'__lookupSetter__'
+]);
+
+function parserRenamedFieldTwin(fieldId: string): string | undefined {
+	if (parserRenamedFieldNames.has(fieldId)) return `__${fieldId}`;
+	if (fieldId.startsWith('__') && parserRenamedFieldNames.has(fieldId.slice(2))) return fieldId.slice(2);
+	return undefined;
+}
+
 function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): ValidatorResult {
 	const { meta } = ctx;
 	if (!currentValue?.trim()) {
@@ -1053,6 +1071,18 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		const isDuplicate = candidateIds.some((id) => meta.siblingIds!.includes(id) && !ownIds.has(id));
 		if (isDuplicate) {
 			messages.push(defineMessage({ defaultMessage: 'That variable name is already in use.' }));
+		}
+		const collidingId = candidateIds.find((id) => {
+			const twin = parserRenamedFieldTwin(id);
+			return Boolean(twin && meta.siblingIds!.includes(twin) && !ownIds.has(twin));
+		});
+		if (collidingId) {
+			messages.push([
+				defineMessage({
+					defaultMessage: 'This variable name conflicts with the existing name "{twin}".'
+				}),
+				{ name: collidingId, twin: parserRenamedFieldTwin(collidingId) }
+			]);
 		}
 	}
 	return { valid: messages.length === 0, messages };
