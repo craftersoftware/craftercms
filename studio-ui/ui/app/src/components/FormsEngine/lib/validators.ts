@@ -1074,7 +1074,7 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 				defineMessage({
 					defaultMessage: 'This variable name conflicts with the existing name "{twin}".'
 				}),
-				{ name: collidingId, twin: parserRenamedFieldTwin(collidingId) }
+				{ twin: parserRenamedFieldTwin(collidingId) }
 			]);
 		}
 	}
