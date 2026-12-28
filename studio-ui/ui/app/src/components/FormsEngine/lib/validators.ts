@@ -1027,7 +1027,9 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 }
 
 // Same names fast-xml-parser rewrites with a __ prefix. A sibling pair such as toString / __toString
-// lands on one parsed key, so Type Builder rejects that pair.
+// lands on one parsed key, so Type Builder rejects that pair when validating variable names.
+// Known limitation: this only runs during variable-name validation (not on field moves or pre-existing
+// types edited outside Type Builder), and content XML containing both elements still merges under the __ key.
 const parserRenamedFieldNames = new Set([
 	'hasOwnProperty',
 	'toString',
