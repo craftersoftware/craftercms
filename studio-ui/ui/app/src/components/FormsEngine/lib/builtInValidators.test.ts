@@ -179,13 +179,13 @@ describe('built-in validators on the new signature', () => {
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['toString']
 		});
-		assert.deepEqual(texts(colliding.messages), ['The variable names "{name}" and "{twin}" cannot both be used.']);
+		assert.deepEqual(texts(colliding.messages), ['This variable name conflicts with the existing name "{twin}".']);
 		const twin = await validateFieldValue(variable, '__toString', {
 			...meta,
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['__toString']
 		});
-		assert.deepEqual(texts(twin.messages), ['The variable names "{name}" and "{twin}" cannot both be used.']);
+		assert.deepEqual(texts(twin.messages), ['This variable name conflicts with the existing name "{twin}".']);
 		assert.equal(
 			(
 				await validateFieldValue(variable, 'toString', {
