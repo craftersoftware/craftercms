@@ -18,7 +18,6 @@ import { defineMessages, type IntlShape } from 'react-intl';
 import type { ContentTypeField } from '../../../models/ContentType';
 import { getFileNameFromPath } from '../../../utils/path';
 import type { BuiltInControlType } from './controlMap';
-import { plainTextFromHtml } from './rtePlainText';
 
 const messages = defineMessages({
 	yes: { id: 'words.yes', defaultMessage: 'Yes' },
@@ -87,9 +86,18 @@ export function booleanValueFormatter(value: unknown, { intl }: FieldValueFormat
 	return value ? 'Yes' : 'No';
 }
 
+const rteBlockSelector = 'p, div, li, h1, h2, h3, h4, h5, h6, tr, blockquote';
+
 export function rteValueFormatter(value: unknown): string {
 	if (typeof value !== 'string' || !value.trim()) return '';
-	return normalizeWhitespace(plainTextFromHtml(value));
+	const doc = new DOMParser().parseFromString(value, 'text/html');
+	doc.body.querySelectorAll('script, style').forEach((node) => node.remove());
+	doc.body.querySelectorAll('br').forEach((br) => br.replaceWith(' '));
+	doc.body.querySelectorAll(rteBlockSelector).forEach((el) => {
+		el.before(' ');
+		el.after(' ');
+	});
+	return normalizeWhitespace(doc.body.textContent ?? '');
 }
 
 export function dateTimeValueFormatter(value: unknown, { field, item, intl }: FieldValueFormatterContext): string {

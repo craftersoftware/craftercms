@@ -49,8 +49,28 @@ describe('fieldValueFormatters', () => {
 
 	it('strips HTML from rte values using DOMParser', () => {
 		const html = '<p>Hello <strong>world</strong></p><p>Second &amp; line</p>';
-		assert.equal(formatFieldValue(field('body', 'rte'), { body: html }, intl), 'Hello worldSecond & line');
+		assert.equal(formatFieldValue(field('body', 'rte'), { body: html }, intl), 'Hello world Second & line');
 		assert.equal(formatFieldValue(field('body', 'rte'), { body: '<p>   </p>' }, intl), '');
+	});
+
+	it('separates rte blocks and <br> with spaces and drops <style>/<script> content', () => {
+		assert.equal(
+			formatFieldValue(
+				field('body', 'rte'),
+				{ body: '<p>Hello <strong>world</strong></p><p>Second</p><ul><li>a</li><li>b</li></ul>' },
+				intl
+			),
+			'Hello world Second a b'
+		);
+		assert.equal(formatFieldValue(field('body', 'rte'), { body: 'line1<br>line2' }, intl), 'line1 line2');
+		assert.equal(
+			formatFieldValue(
+				field('body', 'rte'),
+				{ body: '<style>p{}</style><script>x()</script><p>ok</p><style>.a{}</style><script>y()</script>' },
+				intl
+			),
+			'ok'
+		);
 	});
 
 	it('formats boolean controls as localized Yes/No', () => {
