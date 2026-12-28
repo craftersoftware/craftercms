@@ -212,16 +212,24 @@ export function Repeat(props: RepeatProps) {
 	const repeatItemLabel = (item: RepeatItem, index: number) =>
 		getRepeatItemTitle(item, displayFields) ||
 		formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 });
+	const rowDisplay = useMemo(
+		() =>
+			value.map((item, index) => ({
+				label: repeatItemLabel(item, index),
+				summary: getRepeatItemSummary(item, displayFields)
+			})),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFields and formatMessage.
+		[value, displayFields, formatMessage]
+	);
 	const sortList = useMemo<Array<TItem<RepeatItem>>>(
 		() =>
 			sortMode
 				? repeatSortItems(value, displayFields, itemKeys).map((row, index) => ({
 						...row,
-						value: repeatItemLabel(row.data, index)
+						value: rowDisplay[index].label
 					}))
 				: [],
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFields and formatMessage.
-		[sortMode, value, displayFields, itemKeys, formatMessage]
+		[sortMode, value, displayFields, itemKeys, rowDisplay]
 	);
 	/** Stores the new order, built from the latest stored array so an item saved since the list was built is kept. */
 	const onSortChange = (newList: TItem<RepeatItem>[]) => {
@@ -280,7 +288,7 @@ export function Repeat(props: RepeatProps) {
 					{hasContent ? (
 						<List dense ref={rootRef}>
 							{visibleItems.map(({ item, index }, position) => {
-								const itemLabel = repeatItemLabel(item, index);
+								const { label: itemLabel, summary: itemSummary } = rowDisplay[index];
 								const editLabel = formatMessage({ defaultMessage: 'Edit {item}' }, { item: itemLabel });
 								const deleteLabel = formatMessage({ defaultMessage: 'Delete {item}' }, { item: itemLabel });
 								// A scoped list shows one item, so there is nothing to reorder it against.
@@ -321,7 +329,7 @@ export function Repeat(props: RepeatProps) {
 													: undefined
 											}}
 											primary={itemLabel}
-											secondary={getRepeatItemSummary(item, displayFields)}
+											secondary={itemSummary}
 											slotProps={{
 												primary: {
 													noWrap: true
