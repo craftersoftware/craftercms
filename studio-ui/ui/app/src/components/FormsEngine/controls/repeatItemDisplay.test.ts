@@ -101,6 +101,18 @@ describe('repeat item title', () => {
 		assert.equal(getRepeatItemTitle({ count_i: 0, network_s: '', bio_t: ' ' }, fields), '0');
 	});
 
+	it('uses a node-selector child as the title when it is the only filled field', () => {
+		const fields = fieldsOf('key', { id: 'items_o', type: 'node-selector' });
+		const item = {
+			key: '',
+			items_o: [
+				{ key: '/site/components/a.xml', value: 'Hero Banner' },
+				{ key: '/site/components/b.xml', value: 'Promo' }
+			]
+		};
+		assert.equal(getRepeatItemTitle(item, fields), 'Hero Banner +1');
+	});
+
 	it('is blank when no field has text, including an unset checkbox and an empty selector', () => {
 		const fields = fieldsOf({ id: 'title_b', type: 'checkbox' }, { id: 'name_o', type: 'node-selector' }, 'key');
 		assert.equal(getRepeatItemTitle({ unicode: 'U+0041', title_b: false, name_o: [], key: ' ' }, fields), '');
@@ -147,9 +159,23 @@ describe('repeat item summary', () => {
 	});
 
 	it('formats values by control type', () => {
-		const fields = fieldsOf('key', { id: 'active_b', type: 'checkbox' }, { id: 'photo_s', type: 'image-picker' });
-		const item = { key: 'k', active_b: true, photo_s: '/static-assets/images/hero.png' };
-		assert.equal(getRepeatItemSummary(item, fields), 'ACTIVE_B: Yes · PHOTO_S: hero.png');
+		const fields = fieldsOf(
+			'key',
+			{ id: 'active_b', type: 'checkbox' },
+			{ id: 'photo_s', type: 'image-picker' },
+			{ id: 'related_o', type: 'node-selector' }
+		);
+		const item = {
+			key: 'k',
+			active_b: true,
+			photo_s: '/static-assets/images/hero.png',
+			related_o: [
+				{ key: '/site/components/a.xml', value: 'First' },
+				{ key: '/site/components/b.xml', value: 'Second' },
+				{ key: '/site/components/c.xml', value: 'Third' }
+			]
+		};
+		assert.equal(getRepeatItemSummary(item, fields), 'ACTIVE_B: Yes · PHOTO_S: hero.png · RELATED_O: First +2');
 	});
 
 	it('still lists a checkbox when the item has no title', () => {
