@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -57,6 +57,7 @@ import static org.apache.commons.lang3.StringUtils.*;
 import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.ADD;
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.DELETE;
+import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.UPDATE;
 import static org.craftercms.studio.impl.v1.service.aws.AwsUtils.*;
 
 /**
@@ -445,7 +446,9 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			stage.advance(batch.size());
 		}
 
-		List<AwsUtils.CopyPathRequest> updatedPaths = itemsByAction.computeIfAbsent(ADD, k -> emptyList()).stream()
+		// Moved items are published as an UPDATE of the new path (and a DELETE of the previous path)
+		List<AwsUtils.CopyPathRequest> updatedPaths = blobStoreItems.stream()
+			.filter(i -> i.getAction() == ADD || i.getAction() == UPDATE)
 			.map(i -> getRequest(i, failedItems, stage))
 			.toList();
 
