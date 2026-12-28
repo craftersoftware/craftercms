@@ -66,9 +66,8 @@ export type {
 	BrowseFilesDialogResult
 };
 
-// `generateDialogId` lives in `utils/dialogSessions.ts`, which Studio's dialog epics import it from: this module reads the
-// store, and the store loads those epics.
-export { generateDialogId } from './dialogSessions';
+// `generateDialogId` lives in `utils/singletonKeys.ts`. This module reads the store, and the store loads the dialog epics.
+export { generateDialogId } from './singletonKeys';
 
 // region Dialog helpers
 // Promise-returning dialog helpers for plugins (#9655, spec W5; ledger L75, L84, L87, L135, L136, L137). A plugin opens
@@ -131,8 +130,7 @@ export function openPublishDialog(options: OpenPublishDialogOptions): Promise<Pu
 }
 
 /**
- * Opens the version history of an item. Resolves when the dialog closes. Studio has one history dialog, kept in its own
- * state slice rather than on the stack, so this opens it as Studio's "History" item action does.
+ * Opens the version history of an item. Resolves when the dialog closes. The dialog loads its own versions from `item`.
  */
 export function openHistoryDialog(options: OpenHistoryDialogOptions): Promise<void> {
 	return openDialog(getStoreSync(), openHistoryDialogHelper, options) as Promise<void>;

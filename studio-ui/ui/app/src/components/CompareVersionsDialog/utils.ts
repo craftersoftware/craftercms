@@ -17,14 +17,14 @@
 import { DialogHeaderStateAction } from '../DialogHeader';
 import StandardAction from '../../models/StandardAction';
 import ApiResponse from '../../models/ApiResponse';
-import { ItemHistoryEntry, VersionsStateProps } from '../../models/Version';
+import { ItemHistoryEntry } from '../../models/Version';
 import { ContentTypeField } from '../../models/ContentType';
 import { EnhancedDialogProps } from '../EnhancedDialog';
 import { EnhancedDialogState } from '../../hooks/useEnhancedDialogState';
 import { DialogHeaderActionProps } from '../DialogHeaderAction';
 import ContentInstance from '../../models/ContentInstance';
 import { ElementType, ReactNode } from 'react';
-import { LookupTable } from '../../models';
+import { ContentItem, LookupTable } from '../../models';
 import RepeatGroupItems, { ItemDiffState } from './FieldsTypesDiffViews/RepeatGroupItems';
 import { fromString, serialize } from '../../utils/xml';
 import TextDiffView from './FieldsTypesDiffViews/TextDiffView';
@@ -41,8 +41,8 @@ import type { BuiltInControlType } from '../FormsEngine/lib/controlMap';
 import { TransitionProps } from '@mui/material/transitions';
 
 export interface CompareVersionsDialogBaseProps {
-	error: ApiResponse;
-	isFetching: boolean;
+	error?: ApiResponse;
+	isFetching?: boolean;
 	disableItemSwitching?: boolean;
 }
 
@@ -53,7 +53,8 @@ export interface SelectionContentVersion {
 
 export interface CompareVersionsDialogProps extends CompareVersionsDialogBaseProps, EnhancedDialogProps {
 	subtitle?: ReactNode;
-	versionsBranch?: VersionsStateProps;
+	item?: ContentItem;
+	versions?: [ItemHistoryEntry, ItemHistoryEntry];
 	selectedA?: ItemHistoryEntry;
 	selectedB?: ItemHistoryEntry;
 	selectionContent?: {
@@ -79,7 +80,7 @@ export interface CompareVersionsDialogContainerProps
 		CompareVersionsDialogBaseProps,
 		Pick<
 			CompareVersionsDialogProps,
-			'versionsBranch' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
+			'item' | 'selectedA' | 'selectedB' | 'disableItemSwitching' | 'selectionContent' | 'fields'
 		> {
 	compareXml: boolean;
 }

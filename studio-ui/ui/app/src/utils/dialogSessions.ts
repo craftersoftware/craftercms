@@ -32,9 +32,9 @@ import type { PathSelectionDialogBaseProps } from '../components/PathSelectionDi
 import type { BrowseFilesDialogBaseProps } from '../components/BrowseFilesDialog/utils';
 import type { MediaItem } from '../models/Search';
 import { popDialog, pushDialog } from '../state/actions/dialogStack';
-import { popCodeEditorDialog, showHistoryDialog } from '../state/actions/dialogs';
-import { fetchItemVersions } from '../state/actions/versions';
+import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { createComponentId, pushConfirmDialog, pushErrorDialog, showContentForm } from './system';
+import { getCodeEditorSingletonKey } from './singletonKeys';
 import { getRootPath } from './path';
 import { fetchContentItem } from '../services/content';
 import { firstValueFrom } from 'rxjs';
@@ -43,7 +43,7 @@ import { firstValueFrom } from 'rxjs';
  * The machinery behind the Promise-returning dialog helpers of `utils/dialogs` (#9655, spec W5; ledger L75, L84, L87,
  * L135, L136, L137). Not part of the plugin contract: plugins use `utils/dialogs`. Kept apart from it so it takes the
  * store as an argument, which lets tests run it on a store of their own, and so it doesn't import the store, which loads
- * the dialog epics that import `generateDialogId` from here.
+ * the dialog epics.
  *
  * Each helper pushes one dialog on Studio's dialog stack under its own id (the stack, `GlobalDialogManager` and the
  * components are Studio's; `state/epics/mappedDialogs.ts` keeps serving the Redux `show*Dialog` actions). Rule for every
@@ -57,14 +57,6 @@ import { firstValueFrom } from 'rxjs';
  * that is missing, locked or not permitted, a failed request). `openContentForm` is the first helper with one, and the
  * reference example of the pattern; see {@link createContentFormHelper}.
  */
-
-/**
- * The stack id of the dialog a legacy `SHOW_*`, `UPDATE_*` or `CLOSE_*` dialog action targets (`state/epics/mappedDialogs.ts`).
- * Part of the plugin contract through `utils/dialogs`.
- */
-export function generateDialogId(dialogType: string) {
-	return dialogType.replace(/SHOW_|CLOSE_|UPDATE_/g, '');
-}
 
 /** What a helper's `open` gets: the dialog's stack id and the means to record the result and to close the dialog. */
 export interface DialogSession<Result> {
@@ -369,6 +361,8 @@ export const openCodeEditorHelper: DialogHelper<OpenCodeEditorOptions, void> = {
 		pushDialog({
 			id: session.id,
 			component: createComponentId('CodeEditorDialog'),
+			// Same key Studio's own editor pushes use, so a second open brings that editor up.
+			singletonKey: getCodeEditorSingletonKey(props.path),
 			allowMinimize: true,
 			allowFullScreen: true,
 			// popCodeEditorDialog releases the lock the editor took on the file, as Studio's own "Edit code" does.
@@ -410,8 +404,12 @@ export interface OpenHistoryDialogOptions {
 }
 
 export const openHistoryDialogHelper: DialogHelper<OpenHistoryDialogOptions, void> = {
-	isOpen: (state) => Boolean(state.dialogs.history.open),
-	open: ({ item }) => [fetchItemVersions({ item, rootPath: getRootPath(item.path) }), showHistoryDialog({})]
+	open: ({ item }, session) =>
+		pushDialog({
+			id: session.id,
+			component: createComponentId('HistoryDialog'),
+			props: { item, rootPath: getRootPath(item.path) }
+		})
 };
 
 export type OpenDependenciesDialogOptions = Pick<DependenciesDialogBaseProps, 'dependenciesShown'> & {

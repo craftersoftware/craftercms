@@ -362,7 +362,7 @@ describe('contract.json: lazy and legacy sections', () => {
 		assert.equal(listed[specifierOf('services/contentUpload')], 'module');
 		assert.equal(listed[specifierOf('utils/contentType')], 'module');
 		assert.equal(listed[specifierOf('components/BrowseS3Dialog')], 'component');
-		assert.equal(listed[specifierOf('components/FormsEngine/FormsEngine')], 'component');
+		assert.equal(listed[specifierOf('components/FormsEngine')], 'component');
 		assert.equal(specifierOf('services/notAService') in listed, false, 'a key or file the global lacks is not a path');
 		assert.equal(specifierOf('utils/subjects') in listed, false, 'a contract path is answered by the contract');
 		assert.equal(Object.keys(listed).length, legacy.length);

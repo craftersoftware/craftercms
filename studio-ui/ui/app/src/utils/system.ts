@@ -32,6 +32,7 @@ import type { ConfirmDialogProps } from '../components/ConfirmDialog';
 import type { ErrorDialogProps } from '../components/ErrorDialog';
 import { getPathFromPreviewURL, getPreviewURLFromPath, isPagePath } from './path';
 import { formsEnginePropsFromLaunch, type ContentFormSaveAction } from './contentFormLaunch';
+import { getFormsEngineSingletonKey } from './singletonKeys';
 
 export type SystemLinkId =
 	| 'preview'
@@ -143,8 +144,10 @@ export interface ShowContentFormProps {
  * (#9655, spec W13); plugins that want the result use `openContentForm` from `utils/dialogs` (spec W5).
  */
 export function showContentForm(props: ShowContentFormProps) {
+	const formProps = formsEnginePropsFromLaunch(props);
 	return pushDialog({
 		component: createComponentId('FormsEngineDialog'),
+		singletonKey: getFormsEngineSingletonKey(formProps.update?.path),
 		allowFullScreen: true,
 		allowMinimize: true,
 		props: {
@@ -152,7 +155,7 @@ export function showContentForm(props: ShowContentFormProps) {
 			// dialog stays mounted (keepMounted), so minimizing does not call it.
 			onClosed: props.onClosed,
 			formProps: {
-				...formsEnginePropsFromLaunch(props),
+				...formProps,
 				onSave(result) {
 					if (isPreviewAppUrl()) {
 						const params = new URLSearchParams(window.location.hash.replace(/^#\/?\?/, ''));

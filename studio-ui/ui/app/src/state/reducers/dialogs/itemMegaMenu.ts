@@ -33,8 +33,8 @@ export default createReducer<GlobalState['dialogs']['itemMegaMenu']>(initialStat
 	builder
 		.addCase(showItemMegaMenu, (state, { payload }) => ({
 			...state,
-			onClose: closeItemMegaMenu(),
-			onClosed: itemMegaMenuClosed(),
+			onClose: undefined,
+			onClosed: undefined,
 			...(payload as Partial<ItemMegaMenuStateProps>),
 			open: true
 		}))

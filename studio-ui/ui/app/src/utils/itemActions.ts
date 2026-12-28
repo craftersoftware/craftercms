@@ -18,7 +18,7 @@ import { translations } from '../components/ItemActionsMenu/translations';
 import { AllItemActions, ContentItem } from '../models/Item';
 import { ContextMenuOption } from '../components/ContextMenu';
 import { getControllerPath, getRootPath, withoutIndex } from './path';
-import { popCodeEditorDialog, showHistoryDialog } from '../state/actions/dialogs';
+import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { checkPathExistence, fetchContentItem, fetchContentItems } from '../services/content';
 import { saveSuccessFollowUps } from './contentFormLaunch';
 import {
@@ -91,13 +91,13 @@ import { fetchPublishingStatus } from '../state/actions/publishingStatus';
 import { Clipboard } from '../models/GlobalState';
 import { Dispatch } from 'redux';
 import SystemType from '../models/SystemType';
-import { fetchItemVersions } from '../state/actions/versions';
 import StandardAction from '../models/StandardAction';
 import { fetchDependant } from '../services/dependencies';
 import { NewContentDialogProps } from '../components/NewContentDialog/utils';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog, updateDialogState } from '../state/actions/dialogStack';
 import { createComponentId, showContentForm, pushConfirmDialog, pushErrorDialog } from './system';
+import { getCodeEditorSingletonKey } from './singletonKeys';
 import { checkAndCancelAffectedPackages } from '../components/ViewPackagesDialog/utils';
 import { fetchAllowedTypes } from '../services/contentTypes';
 import { getNormalizedFolderPathForApi1GetTypes } from './contentType';
@@ -841,13 +841,13 @@ export const itemActionDispatcher = ({
 			}
 			case 'history': {
 				dispatch(
-					batchActions([
-						fetchItemVersions({
+					pushDialog({
+						component: createComponentId('HistoryDialog'),
+						props: {
 							item,
 							rootPath: getRootPath(item.path)
-						}),
-						showHistoryDialog({})
-					])
+						}
+					})
 				);
 				break;
 			}
@@ -899,6 +899,7 @@ export const itemActionDispatcher = ({
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
+						singletonKey: getCodeEditorSingletonKey(item.path),
 						allowMinimize: true,
 						allowFullScreen: true,
 						props: {

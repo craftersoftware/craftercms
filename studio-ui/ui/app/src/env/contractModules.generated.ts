@@ -66,24 +66,20 @@ export const contractModules: Readonly<Record<string, PluginModule>> = {
  */
 export const legacyFiles: Readonly<Record<string, string>> = {
 	'services/content': 'services/contentApi',
-	'components/BrowseExternalAssetDialog': 'components/BrowseS3Dialog',
-	'components/FieldInformationDialog': 'components/FieldInformationDialog/FieldInformationDialog',
-	'components/FormsEngine': 'components/FormsEngine/FormsEngine',
-	'components/FormsEngineDialog': 'components/FormsEngine/FormsEngineDialog',
 	'components/PublishCommitDialog': 'components/GitManagement/PublishCommitDialog',
 	'components/PullDialog': 'components/GitManagement/PullDialog',
 	'components/PushDialog': 'components/GitManagement/PushDialog',
 	'components/RepoGrid': 'components/GitManagement/RepoGrid',
 	'components/RepoStatus': 'components/GitManagement/RepoStatus',
 	'components/RepoStatusConflictDialog': 'components/GitManagement/RepoStatusConflictDialog',
-	'components/ImageEditorDialog': 'components/ImageEditorDialog/ImageEditorDialog',
 	'components/LogLevelGrid': 'components/LogLevelManagement/LogLevelGrid',
 	'components/SiteCardSkeleton': 'components/SiteCard/SiteCardSkeleton',
-	'components/SkipToMainContent': 'components/SkipToMainContent/SkipToMainContent',
-	'components/StudioMainContent': 'components/SkipToMainContent/StudioMainContent',
 	'components/EmbeddedSiteTools': 'components/SiteTools/EmbeddedSiteTools',
 	'components/UrlDrivenSiteTools': 'components/SiteTools/UrlDrivenSiteTools',
-	'components/SitesGridSkeleton': 'components/SitesGrid/SitesGridSkeleton'
+	'components/SitesGridSkeleton': 'components/SitesGrid/SitesGridSkeleton',
+	'components/BrowseExternalAssetDialog': 'components/BrowseS3Dialog',
+	'components/FormsEngineDialog': 'components/FormsEngine/FormsEngineDialog',
+	'components/StudioMainContent': 'components/SkipToMainContent/StudioMainContent'
 };
 
 /**

@@ -22,9 +22,8 @@ import { useActiveSiteId } from '../../hooks/useActiveSiteId';
 import { useSelection } from '../../hooks/useSelection';
 import { useDispatch } from 'react-redux';
 import { ContentItem } from '../../models/Item';
-import { showHistoryDialog } from '../../state/actions/dialogs';
-import { batchActions } from '../../state/actions/misc';
-import { fetchItemVersions } from '../../state/actions/versions';
+import { pushDialog } from '../../state/actions/dialogStack';
+import { createComponentId } from '../../utils/system';
 import { getRootPath } from '../../utils/path';
 import { fetchDependant, fetchSimpleDependencies } from '../../services/dependencies';
 import { isEditableAsset, openItemEditor } from '../../utils/content';
@@ -58,13 +57,13 @@ export function DependenciesDialogContainer(props: DependenciesDialogContainerPr
 
 	const handleHistoryDisplay = (item: ContentItem) => {
 		dispatch(
-			batchActions([
-				fetchItemVersions({
+			pushDialog({
+				component: createComponentId('HistoryDialog'),
+				props: {
 					item,
 					rootPath: getRootPath(item.path)
-				}),
-				showHistoryDialog({})
-			])
+				}
+			})
 		);
 	};
 
