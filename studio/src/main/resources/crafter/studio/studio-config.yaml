@@ -163,6 +163,10 @@ studio.blob.publishingTarget: preview
 # The patterns of urls that should be handled by blob stores
 studio.blob.intercepted.paths:
     - /static-assets/.*
+# Timeout in seconds for copying a single object in an S3 blob store operation
+studio.blob.s3.copy.timeoutSeconds: 300
+# Per-attempt AWS SDK API call timeout in seconds for S3 blob store copy requests
+studio.blob.s3.copy.apiCallAttemptTimeoutSeconds: 120
 
 ##################################################
 ##                Content Service               ##

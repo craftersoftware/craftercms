@@ -779,6 +779,10 @@
 		<property name="clientFactory" ref="crafter.s3ClientFactory"/>
 		<property name="asyncClientFactory" ref="crafter.s3AsyncClientFactory"/>
 		<property name="publishingTargetResolver" ref="crafter.publishingTargetResolver"/>
+		<property name="copyItemTimeoutSeconds"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.timeoutSeconds')}"/>
+		<property name="copyApiCallAttemptTimeoutSeconds"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.apiCallAttemptTimeoutSeconds')}"/>
 	</bean>
 
 	<bean id="contentRepository"

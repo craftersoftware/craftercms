@@ -44,6 +44,7 @@ import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
 import java.beans.ConstructorProperties;
 import java.io.InputStream;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -72,11 +73,59 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 
 	protected boolean readOnly;
 
+	protected Duration copyItemTimeout = AwsUtils.DEFAULT_COPY_ITEM_TIMEOUT;
+
+	protected Duration copyApiCallAttemptTimeout = AwsUtils.DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT;
+
 	private final ThreadPoolTaskExecutor taskExecutor;
 
 	@ConstructorProperties({"taskExecutor"})
 	public StudioAwsS3BlobStore(final ThreadPoolTaskExecutor taskExecutor) {
 		this.taskExecutor = taskExecutor;
+	}
+
+	/**
+	 * Sets the timeout for copying a single object, starting when the copy is dispatched.
+	 *
+	 * @param copyItemTimeoutSeconds the timeout in seconds; must be positive
+	 * @throws IllegalArgumentException if {@code copyItemTimeoutSeconds} is zero or negative
+	 */
+	public void setCopyItemTimeoutSeconds(long copyItemTimeoutSeconds) {
+		if (copyItemTimeoutSeconds <= 0) {
+			throw new IllegalArgumentException("copyItemTimeoutSeconds must be positive");
+		}
+		this.copyItemTimeout = Duration.ofSeconds(copyItemTimeoutSeconds);
+	}
+
+	/**
+	 * Sets the AWS SDK timeout for each attempt of a copy request.
+	 *
+	 * @param copyApiCallAttemptTimeoutSeconds the timeout in seconds; must be positive
+	 * @throws IllegalArgumentException if {@code copyApiCallAttemptTimeoutSeconds} is zero or negative
+	 */
+	public void setCopyApiCallAttemptTimeoutSeconds(long copyApiCallAttemptTimeoutSeconds) {
+		if (copyApiCallAttemptTimeoutSeconds <= 0) {
+			throw new IllegalArgumentException("copyApiCallAttemptTimeoutSeconds must be positive");
+		}
+		this.copyApiCallAttemptTimeout = Duration.ofSeconds(copyApiCallAttemptTimeoutSeconds);
+	}
+
+	/**
+	 * Sets the timeout for copying a single object.
+	 *
+	 * @param copyItemTimeout the timeout for each object copy
+	 */
+	protected void setCopyItemTimeout(Duration copyItemTimeout) {
+		this.copyItemTimeout = copyItemTimeout;
+	}
+
+	/**
+	 * Sets the AWS SDK timeout for each attempt of a copy request.
+	 *
+	 * @param copyApiCallAttemptTimeout the timeout for each attempt of a copy request
+	 */
+	protected void setCopyApiCallAttemptTimeout(Duration copyApiCallAttemptTimeout) {
+		this.copyApiCallAttemptTimeout = copyApiCallAttemptTimeout;
 	}
 
 	@Override
@@ -418,6 +467,17 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 		}
 	}
 
+	/**
+	 * Publishes blob store items to the given target by deleting or copying the corresponding S3 objects.
+	 * Items whose copy fails or times out are marked as failed. Nothing is changed when this store is read only.
+	 *
+	 * @param <T>              the type of publish item
+	 * @param publishPackage   the package being published
+	 * @param publishingTarget the target to publish to
+	 * @param blobStoreItems   the blob store items to publish
+	 * @param stage            the progress stage to update as items are published
+	 * @return the items that were published successfully and the items that failed
+	 */
 	@Override
 	public <T extends PublishItemTO> PublishChangeSet<T> publish(final PublishPackage publishPackage,
 								     final String publishingTarget,
@@ -450,9 +510,10 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			.toList();
 
 		if (isNotEmpty(updatedPaths)) {
-			AwsUtils.copyObjectsResultAware(getAsyncClient(), taskExecutor.getThreadPoolExecutor(),
+			AwsUtils.copyObjectsResultAware(this::getAsyncClient, taskExecutor.getThreadPoolExecutor(),
 				previewMapping.target, previewMapping.prefix,
-				targetMapping.target, targetMapping.prefix, updatedPaths);
+				targetMapping.target, targetMapping.prefix, updatedPaths,
+				copyItemTimeout, copyApiCallAttemptTimeout);
 		}
 		logger.info("Completed Publish for site '{}', package '{}' to target '{}'", siteId, publishPackage.getId(), publishingTarget);
 		return new PublishChangeSet<>(subtract(blobStoreItems, failedItems), failedItems);
@@ -488,7 +549,13 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 	/**
 	 * Copy the given items from the source store. Nothing is copied when this store is read only.
 	 *
+	 * @param source            the source blob store
+	 * @param sourceEnvironment the environment to copy from
+	 * @param targetEnvironment the environment to copy to
+	 * @param items             the paths of the items to copy
 	 * @throws BlobStoreNotWritableModeException if this store is read only
+	 * @throws ServiceLayerException if the items cannot be copied
+	 * @throws UnsupportedOperationException if the source is not an S3 blob store
 	 */
 	@Override
 	public void copyBlobs(final StudioBlobStore source, final String sourceEnvironment, final String targetEnvironment,
@@ -505,10 +572,11 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			logger.info("Source and target mappings are the same, skipping copy operation");
 			return;
 		}
-		AwsUtils.copyObjects(getAsyncClient(), taskExecutor.getThreadPoolExecutor(),
+		AwsUtils.copyObjects(this::getAsyncClient, taskExecutor.getThreadPoolExecutor(),
 			sourceMapping.target, sourceMapping.prefix,
 			targetMapping.target, targetMapping.prefix, items,
-			AwsUtils.ignoreMissingObject());
+			AwsUtils.ignoreMissingObject(),
+			copyItemTimeout, copyApiCallAttemptTimeout);
 	}
 
 	/**
