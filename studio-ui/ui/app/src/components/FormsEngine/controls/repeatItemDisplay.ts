@@ -30,9 +30,9 @@ const maxSummaryFields = 3;
 const maxTextPostfixSummaryFields = 2;
 
 /** Controls with nothing to tell items apart: nested groups, node selectors, display-only text and generated ids. */
-const hiddenControlTypes: ReadonlySet<string> = new Set(['repeat', 'node-selector', 'label', 'uuid']);
+const hiddenControlTypes: readonly string[] = ['repeat', 'node-selector', 'label', 'uuid'];
 /** Controls an author types text into. A required one is the best title among the fields named like a title. */
-const textControlTypes: ReadonlySet<string> = new Set(['input', 'textarea', 'rte']);
+const textControlTypes: readonly string[] = ['input', 'textarea', 'rte'];
 
 const titleLikeId = /title|name|label|heading/i;
 const textPostfixId = /_[st]$/;
@@ -40,7 +40,7 @@ const textPostfixId = /_[st]$/;
 /** Configured child fields that may be shown, in declaration order. Prefixed XML attributes are not labels. */
 export function repeatDisplayFields(fields: Record<string, ContentTypeField> | null | undefined): ContentTypeField[] {
 	return Object.values(fields ?? {}).filter(
-		(field) => !field.id.startsWith(xmlAttributePrefix) && !hiddenControlTypes.has(field.type)
+		(field) => !field.id.startsWith(xmlAttributePrefix) && !hiddenControlTypes.includes(field.type)
 	);
 }
 
@@ -67,7 +67,7 @@ function findTitleField(item: RepeatItem, filled: readonly ContentTypeField[]): 
 	const candidates = filled.filter((field) => typeof item[field.id] !== 'boolean');
 	const titleLike = candidates.filter((field) => titleLikeId.test(field.id));
 	return (
-		titleLike.find((field) => textControlTypes.has(field.type) && Boolean(field.validations?.required?.value)) ??
+		titleLike.find((field) => textControlTypes.includes(field.type) && Boolean(field.validations?.required?.value)) ??
 		titleLike[0] ??
 		candidates.find((field) => /^key$/i.test(field.id)) ??
 		candidates.find((field) => textPostfixId.test(field.id)) ??
