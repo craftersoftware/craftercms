@@ -23,57 +23,154 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
+import type { ContentTypeField } from '../../../models/ContentType';
 
 const { xmlAttributePrefix } = await import('../lib/formConsts.ts');
 const { createRepeatItemKeys } = await import('../lib/repeatItemKeys.ts');
-const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFieldIds, repeatSortItems } =
+const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFields, repeatSortItems } =
 	await import('./repeatItemDisplay.ts');
 
-const fields = ['key', 'value'] as const;
+/** A field per id, in order. The label is the id in capitals, so a summary shows that it used the label. */
+function fieldsOf(...definitions: Array<string | { id: string; type?: string; required?: boolean; name?: string }>) {
+	const entries = definitions.map((definition) => {
+		const { id, type = 'input', required, name } = typeof definition === 'string' ? { id: definition } : definition;
+		const field = {
+			id,
+			name: name ?? id.toUpperCase(),
+			type,
+			validations: required ? { required: { value: true } } : {}
+		};
+		return [id, field as unknown as ContentTypeField] as const;
+	});
+	return repeatDisplayFields(Object.fromEntries(entries));
+}
+
 const attribute = `${xmlAttributePrefix}source`;
+const keyValue = fieldsOf('key', 'value');
 
-describe('repeat item display', () => {
-	it('uses the first configured field when an unknown child is stored first', () => {
-		const item = { unicode: 'U+0041', key: 'alpha', value: 'Alpha' };
-		assert.equal(getRepeatItemTitle(item, fields), 'alpha');
-		assert.equal(getRepeatItemSummary(item, fields), 'alpha | Alpha');
+describe('repeatDisplayFields', () => {
+	it('leaves out item attributes, nested repeats, node selectors, display-only labels and generated ids', () => {
+		const fields = fieldsOf(
+			attribute,
+			{ id: 'rows_o', type: 'repeat' },
+			{ id: 'name_o', type: 'node-selector' },
+			{ id: 'help_title', type: 'label' },
+			{ id: 'id_s', type: 'uuid' },
+			'text_s'
+		);
+		assert.deepEqual(
+			fields.map((field) => field.id),
+			['text_s']
+		);
 	});
 
-	it('leaves a preserved string item attribute out of the title and summary', () => {
-		const item = { [attribute]: 'legacy', key: 'alpha', value: 'Alpha' };
-		const fieldIds = repeatDisplayFieldIds({ [attribute]: {}, key: {}, value: {} });
-		assert.equal(getRepeatItemTitle(item, fieldIds), 'alpha');
-		assert.equal(getRepeatItemSummary(item, fieldIds), 'alpha | Alpha');
+	it('is empty when the group has no fields', () => {
+		assert.deepEqual(repeatDisplayFields(undefined), []);
 	});
+});
 
-	it('prefers a populated configured title field', () => {
-		const item = { unicode: 'U+0041', [attribute]: 'legacy', key: 'alpha', title_t: 'The title', value: 'Alpha' };
-		const titled = ['key', 'title_t', 'value'];
-		assert.equal(getRepeatItemTitle(item, titled), 'The title');
-		assert.equal(getRepeatItemSummary(item, titled), 'alpha | The title | Alpha');
-	});
-
-	it('is blank when no configured field has a value', () => {
-		const item = { unicode: 'U+0041', [attribute]: 'legacy', key: '', value: undefined };
-		assert.equal(getRepeatItemTitle(item, fields), '');
-		assert.equal(getRepeatItemSummary(item, fields), '');
-	});
-
-	it('skips an empty node selector that precedes the title field', () => {
-		const item = { subtitle_o: [], key: 'alpha', title_t: 'The title' };
-		assert.equal(getRepeatItemTitle(item, ['subtitle_o', 'key', 'title_t']), 'The title');
-	});
-
-	it('treats 0 and false as displayable values', () => {
-		assert.equal(getRepeatItemTitle({ key: 'alpha', count_title: 0 }, ['key', 'count_title']), '0');
-		assert.equal(getRepeatItemTitle({ key: 'alpha', flag_title: false }, ['key', 'flag_title']), 'false');
-		assert.equal(getRepeatItemTitle({ count: 0, key: 'alpha' }, ['count', 'key']), '0');
-		assert.equal(getRepeatItemTitle({ flag: false, key: 'alpha' }, ['flag', 'key']), 'false');
-	});
-
-	it('reorders with the corrected title and keeps the stored item', () => {
+describe('repeat item title', () => {
+	it('ignores unknown children and item attributes stored first', () => {
 		const item = { unicode: 'U+0041', [attribute]: 'legacy', key: 'alpha', value: 'Alpha' };
-		const [entry] = repeatSortItems([item], fields, createRepeatItemKeys());
+		assert.equal(getRepeatItemTitle(item, keyValue), 'alpha');
+	});
+
+	for (const id of ['title_t', 'name_s', 'label_s', 'heading_t', 'pageTitle_s']) {
+		it(`prefers ${id} over key and earlier fields`, () => {
+			const item = { other_s: 'other', key: 'alpha', [id]: 'The title' };
+			assert.equal(getRepeatItemTitle(item, fieldsOf('other_s', 'key', id)), 'The title');
+		});
+	}
+
+	it('prefers a required text field among the title-like ids', () => {
+		const fields = fieldsOf(
+			'label_s',
+			{ id: 'name_i', type: 'numeric-input', required: true },
+			{ id: 'title_t', required: true }
+		);
+		assert.equal(getRepeatItemTitle({ label_s: 'Label', name_i: 1, title_t: 'Title' }, fields), 'Title');
+		assert.equal(getRepeatItemTitle({ label_s: 'Label', name_i: 1, title_t: '' }, fields), 'Label');
+	});
+
+	it('uses key before text fields, and does not take keywords or key_s for a key', () => {
+		assert.equal(getRepeatItemTitle({ text_s: 'text', key: 'k' }, fieldsOf('text_s', 'key')), 'k');
+		assert.equal(getRepeatItemTitle({ text_s: 'text', key_s: 'k' }, fieldsOf('text_s', 'key_s')), 'text');
+		assert.equal(getRepeatItemTitle({ text_s: 'text', keywords_t: 'a, b' }, fieldsOf('text_s', 'keywords_t')), 'text');
+	});
+
+	it('uses the first _s or _t field, then any field', () => {
+		const fields = fieldsOf({ id: 'count_i', type: 'numeric-input' }, 'network_s', 'bio_t');
+		assert.equal(getRepeatItemTitle({ count_i: 5, network_s: 'facebook', bio_t: 'Bio' }, fields), 'facebook');
+		assert.equal(getRepeatItemTitle({ count_i: 0, network_s: '', bio_t: ' ' }, fields), '0');
+	});
+
+	it('is blank when no field has text, including an unset checkbox and an empty selector', () => {
+		const fields = fieldsOf({ id: 'title_b', type: 'checkbox' }, { id: 'name_o', type: 'node-selector' }, 'key');
+		assert.equal(getRepeatItemTitle({ unicode: 'U+0041', title_b: false, name_o: [], key: ' ' }, fields), '');
+	});
+
+	it('is one line, cut at 80 characters', () => {
+		assert.equal(getRepeatItemTitle({ key: ' a\n b ' }, keyValue), 'a b');
+		assert.equal(getRepeatItemTitle({ key: 'x'.repeat(80) }, keyValue), 'x'.repeat(80));
+		assert.equal(getRepeatItemTitle({ key: 'x'.repeat(81) }, keyValue), `${'x'.repeat(79)}…`);
+	});
+});
+
+describe('repeat item summary', () => {
+	it('labels the value and does not repeat the title', () => {
+		assert.equal(getRepeatItemSummary({ key: 'alpha', value: 'Alpha' }, keyValue), 'VALUE: Alpha');
+		assert.equal(getRepeatItemSummary({ key: 'alpha' }, keyValue), '');
+		assert.equal(getRepeatItemSummary({}, keyValue), '');
+	});
+
+	it('keeps another field that holds the same text as the title', () => {
+		assert.equal(getRepeatItemSummary({ key: 'same', value: 'same' }, keyValue), 'VALUE: same');
+	});
+
+	it('uses the id when the field has no label', () => {
+		assert.equal(getRepeatItemSummary({ key: 'a', url: '#' }, fieldsOf('key', { id: 'url', name: '' })), 'url: #');
+	});
+
+	it('puts value first and stops at three fields', () => {
+		const fields = fieldsOf('key', 'a_s', 'b_s', 'c_s', 'value');
+		const item = { key: 'k', a_s: 'a', b_s: 'b', c_s: 'c', value: 'v' };
+		assert.equal(getRepeatItemSummary(item, fields), 'VALUE: v · A_S: a · B_S: b');
+	});
+
+	it('uses the first three _s and _t fields for the title and summary when nothing else matches', () => {
+		const fields = fieldsOf('a_s', { id: 'count_i', type: 'numeric-input' }, 'b_t', 'c_s', 'd_s');
+		const item = { a_s: 'a', count_i: 5, b_t: 'b', c_s: 'c', d_s: 'd' };
+		assert.equal(getRepeatItemTitle(item, fields), 'a');
+		assert.equal(getRepeatItemSummary(item, fields), 'B_T: b · C_S: c');
+	});
+
+	it('fills in with other fields when there are too few _s and _t fields', () => {
+		const fields = fieldsOf({ id: 'count_i', type: 'numeric-input' }, 'a_s', 'b_t');
+		assert.equal(getRepeatItemSummary({ count_i: 5, a_s: 'a', b_t: 'b' }, fields), 'B_T: b · COUNT_I: 5');
+	});
+
+	it('formats values by control type', () => {
+		const fields = fieldsOf('key', { id: 'active_b', type: 'checkbox' }, { id: 'photo_s', type: 'image-picker' });
+		const item = { key: 'k', active_b: true, photo_s: '/static-assets/images/hero.png' };
+		assert.equal(getRepeatItemSummary(item, fields), 'ACTIVE_B: Yes · PHOTO_S: hero.png');
+	});
+
+	it('still lists a checkbox when the item has no title', () => {
+		const fields = fieldsOf('key', { id: 'active_b', type: 'checkbox' });
+		assert.equal(getRepeatItemTitle({ key: '', active_b: true }, fields), '');
+		assert.equal(getRepeatItemSummary({ key: '', active_b: true }, fields), 'ACTIVE_B: Yes');
+	});
+
+	it('cuts the total summary at 120 characters', () => {
+		const item = { key: 'k', value: 'x'.repeat(120), other_s: 'after' };
+		assert.equal(getRepeatItemSummary(item, fieldsOf('key', 'value', 'other_s')), `VALUE: ${'x'.repeat(112)}…`);
+	});
+});
+
+describe('repeat sort items', () => {
+	it('uses the list title and keeps the stored item', () => {
+		const item = { unicode: 'U+0041', [attribute]: 'legacy', key: 'alpha', value: 'Alpha' };
+		const [entry] = repeatSortItems([item], keyValue, createRepeatItemKeys());
 		assert.equal(entry.value, 'alpha');
 		assert.equal(entry.data, item);
 	});
