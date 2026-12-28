@@ -46,7 +46,6 @@ export const fieldValueFormatterLookup: Partial<Record<BuiltInControlType, Field
 	dropdown: textValueFormatter,
 	'image-picker': mediaFileNameFormatter,
 	input: textValueFormatter,
-	'locale-selector': textValueFormatter,
 	'numeric-input': numberValueFormatter,
 	rte: rteValueFormatter,
 	textarea: textValueFormatter,
