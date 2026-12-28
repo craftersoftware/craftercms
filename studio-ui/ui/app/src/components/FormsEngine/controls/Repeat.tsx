@@ -114,7 +114,8 @@ const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
 /** Repeating group. Add stops at maxCount; delete stops at minCount. See utils/countLimits.ts. */
 export function Repeat(props: RepeatProps) {
 	const { field, value, setValue, readonly, autoFocus, labelId } = props;
-	const { formatMessage } = useIntl();
+	const intl = useIntl();
+	const { formatMessage } = intl;
 	const [sortMode, setSortMode] = useState(false);
 	const useTouchSorting = useMemo(() => isTouchDevice(), []);
 	const handleCancelReorder = () => setSortMode(false);
@@ -210,26 +211,26 @@ export function Repeat(props: RepeatProps) {
 	const displayFields = useMemo(() => repeatDisplayFields(field.fields), [field.fields]);
 	/** The row's title, or its position when no child has text, so names and announcements are never blank. */
 	const repeatItemLabel = (item: RepeatItem, index: number) =>
-		getRepeatItemTitle(item, displayFields) ||
+		getRepeatItemTitle(item, displayFields, intl) ||
 		formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 });
 	const rowDisplay = useMemo(
 		() =>
 			value.map((item, index) => ({
 				label: repeatItemLabel(item, index),
-				summary: getRepeatItemSummary(item, displayFields)
+				summary: getRepeatItemSummary(item, displayFields, intl)
 			})),
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFields and formatMessage.
-		[value, displayFields, formatMessage]
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFields and intl.
+		[value, displayFields, intl]
 	);
 	const sortList = useMemo<Array<TItem<RepeatItem>>>(
 		() =>
 			sortMode
-				? repeatSortItems(value, displayFields, itemKeys).map((row, index) => ({
+				? repeatSortItems(value, displayFields, itemKeys, intl).map((row, index) => ({
 						...row,
 						value: rowDisplay[index].label
 					}))
 				: [],
-		[sortMode, value, displayFields, itemKeys, rowDisplay]
+		[sortMode, value, displayFields, itemKeys, intl, rowDisplay]
 	);
 	/** Stores the new order, built from the latest stored array so an item saved since the list was built is kept. */
 	const onSortChange = (newList: TItem<RepeatItem>[]) => {

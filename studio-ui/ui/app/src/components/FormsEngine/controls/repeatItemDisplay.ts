@@ -14,8 +14,10 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { IntlShape } from 'react-intl';
 import type { ContentTypeField } from '../../../models/ContentType';
 import type { RepeatItem } from './Repeat';
+import { formatFieldValue } from '../lib/fieldValueFormatters';
 import { xmlAttributePrefix } from '../lib/formConsts';
 import { repeatOccurrenceKeys, type RepeatItemKeys } from '../lib/repeatItemKeys';
 
@@ -27,8 +29,8 @@ const maxSummaryFields = 3;
 /** Most fields a summary lists when the title is the first `_s`/`_t` field: the three matches less the title. */
 const maxTextPostfixSummaryFields = 2;
 
-/** Controls with nothing to tell items apart: nested groups, display-only text and generated ids. */
-const hiddenControlTypes: ReadonlySet<string> = new Set(['repeat', 'label', 'uuid']);
+/** Controls with nothing to tell items apart: nested groups, node selectors, display-only text and generated ids. */
+const hiddenControlTypes: ReadonlySet<string> = new Set(['repeat', 'node-selector', 'label', 'uuid']);
 /** Controls an author types text into. A required one is the best title among the fields named like a title. */
 const textControlTypes: ReadonlySet<string> = new Set(['input', 'textarea', 'rte']);
 
@@ -40,17 +42,6 @@ export function repeatDisplayFields(fields: Record<string, ContentTypeField> | n
 	return Object.values(fields ?? {}).filter(
 		(field) => !field.id.startsWith(xmlAttributePrefix) && !hiddenControlTypes.has(field.type)
 	);
-}
-
-/**
- * A value an author can read, on one line, or '' when there is nothing to show. Objects are not labels. Booleans are
- * left out: an unset checkbox loads as `false`, which would give a blank item a title.
- */
-// TODO(#9371): replace with the per-control formatter lookup table (HTML to text, dates, Yes/No, media, selectors).
-function displayText(value: unknown): string {
-	if (typeof value === 'string') return value.replace(/\s+/g, ' ').trim();
-	if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-	return '';
 }
 
 function truncate(text: string, maxLength: number): string {
@@ -70,16 +61,17 @@ function truncate(text: string, maxLength: number): string {
  * 2. The id is `key`.
  * 3. The id ends in `_s` or `_t`.
  * 4. Any field.
+ * Booleans never name an item: an unset checkbox loads as `false`, which would title a blank item "No".
  */
-
-function findTitleField(filled: readonly ContentTypeField[]): ContentTypeField | undefined {
-	const titleLike = filled.filter((field) => titleLikeId.test(field.id));
+function findTitleField(item: RepeatItem, filled: readonly ContentTypeField[]): ContentTypeField | undefined {
+	const candidates = filled.filter((field) => typeof item[field.id] !== 'boolean');
+	const titleLike = candidates.filter((field) => titleLikeId.test(field.id));
 	return (
 		titleLike.find((field) => textControlTypes.has(field.type) && Boolean(field.validations?.required?.value)) ??
 		titleLike[0] ??
-		filled.find((field) => /^key$/i.test(field.id)) ??
-		filled.find((field) => textPostfixId.test(field.id)) ??
-		filled[0]
+		candidates.find((field) => /^key$/i.test(field.id)) ??
+		candidates.find((field) => textPostfixId.test(field.id)) ??
+		candidates[0]
 	);
 }
 
@@ -92,16 +84,16 @@ function matchingFirst(fields: readonly ContentTypeField[], idPattern: RegExp): 
 }
 
 /** The fields that have displayable text in `item`. */
-const filledFields = (item: RepeatItem, fields: readonly ContentTypeField[]) =>
-	fields.filter((field) => displayText(item[field.id]) !== '');
+const filledFields = (item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape) =>
+	fields.filter((field) => formatFieldValue(field, item, intl) !== '');
 
 /**
  * Title for a repeat item. `fields` come from {@link repeatDisplayFields}. See {@link findTitleField} for the choice.
  * An item with nothing to show is blank, and the caller names it by position.
  */
-export function getRepeatItemTitle(item: RepeatItem, fields: readonly ContentTypeField[]): string {
-	const titleField = findTitleField(filledFields(item, fields));
-	return titleField ? truncate(displayText(item[titleField.id]), maxTitleLength) : '';
+export function getRepeatItemTitle(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
+	const titleField = findTitleField(item, filledFields(item, fields, intl));
+	return titleField ? truncate(formatFieldValue(titleField, item, intl), maxTitleLength) : '';
 }
 
 /**
@@ -109,19 +101,23 @@ export function getRepeatItemTitle(item: RepeatItem, fields: readonly ContentTyp
  * {@link repeatDisplayFields}. A `value` field goes first, as the pair of a `key` title. When the title was picked
  * only for its `_s`/`_t` postfix, the next fields with that postfix go first instead.
  */
-export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentTypeField[]): string {
-	const filled = filledFields(item, fields);
-	const titleField = findTitleField(filled);
-	if (!titleField) return '';
+export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
+	const filled = filledFields(item, fields, intl);
+	const titleField = findTitleField(item, filled);
 	// Exclude the title field from the summary.
 	const rest = filled.filter((field) => field !== titleField);
 	const isTextPostfixTitle =
-		!titleLikeId.test(titleField.id) && !/^key$/i.test(titleField.id) && textPostfixId.test(titleField.id);
+		titleField &&
+		!titleLikeId.test(titleField.id) &&
+		!/^key$/i.test(titleField.id) &&
+		textPostfixId.test(titleField.id);
 	// The title was generated just picking the first text field (no title matches), so the summary is the next text fields.
 	const summaryFields = isTextPostfixTitle
 		? matchingFirst(rest, textPostfixId).slice(0, maxTextPostfixSummaryFields)
 		: matchingFirst(rest, /^value$/i).slice(0, maxSummaryFields);
-	const summary = summaryFields.map((field) => `${field.name || field.id}: ${displayText(item[field.id])}`).join(' · ');
+	const summary = summaryFields
+		.map((field) => `${field.name || field.id}: ${formatFieldValue(field, item, intl)}`)
+		.join(' · ');
 	return truncate(summary, maxSummaryLength);
 }
 
@@ -132,12 +128,13 @@ export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentT
 export function repeatSortItems(
 	items: readonly RepeatItem[],
 	fields: readonly ContentTypeField[],
-	keys: RepeatItemKeys<RepeatItem>
+	keys: RepeatItemKeys<RepeatItem>,
+	intl?: IntlShape
 ): Array<{ key: string; value: string; data: RepeatItem }> {
 	const rowKeys = repeatOccurrenceKeys(items, keys);
 	return items.map((item, index) => ({
 		key: rowKeys[index],
-		value: getRepeatItemTitle(item, fields),
+		value: getRepeatItemTitle(item, fields, intl),
 		data: item
 	}));
 }
