@@ -26,9 +26,7 @@ import '../../../../test/registerTsLoader.mjs';
 import type { ContentTypeField } from '../../../models/ContentType';
 
 const { xmlAttributePrefix } = await import('../lib/formConsts.ts');
-const { createRepeatItemKeys } = await import('../lib/repeatItemKeys.ts');
-const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFields, repeatSortItems } =
-	await import('./repeatItemDisplay.ts');
+const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFields } = await import('./repeatItemDisplay.ts');
 
 /** A field per id, in order. The label is the id in capitals, so a summary shows that it used the label. */
 function fieldsOf(...definitions: Array<string | { id: string; type?: string; required?: boolean; name?: string }>) {
@@ -163,14 +161,5 @@ describe('repeat item summary', () => {
 	it('cuts the total summary at 120 characters', () => {
 		const item = { key: 'k', value: 'x'.repeat(120), other_s: 'after' };
 		assert.equal(getRepeatItemSummary(item, fieldsOf('key', 'value', 'other_s')), `VALUE: ${'x'.repeat(112)}…`);
-	});
-});
-
-describe('repeat sort items', () => {
-	it('uses the list title and keeps the stored item', () => {
-		const item = { unicode: 'U+0041', [attribute]: 'legacy', key: 'alpha', value: 'Alpha' };
-		const [entry] = repeatSortItems([item], keyValue, createRepeatItemKeys());
-		assert.equal(entry.value, 'alpha');
-		assert.equal(entry.data, item);
 	});
 });

@@ -122,24 +122,6 @@ export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentT
 }
 
 /**
- * Reorder rows. The label is the same title the list shows, and `data` is the whole stored item. Keys are per
- * occurrence ({@link repeatOccurrenceKeys}), so an item stored twice is two rows.
- */
-export function repeatSortItems(
-	items: readonly RepeatItem[],
-	fields: readonly ContentTypeField[],
-	keys: RepeatItemKeys<RepeatItem>,
-	intl?: IntlShape
-): Array<{ key: string; value: string; data: RepeatItem }> {
-	const rowKeys = repeatOccurrenceKeys(items, keys);
-	return items.map((item, index) => ({
-		key: rowKeys[index],
-		value: getRepeatItemTitle(item, fields, intl),
-		data: item
-	}));
-}
-
-/**
  * The array to store after a reorder, built from `current` (the stored array). Each sorted row's `key` is the
  * occurrence key of the item it showed, so a row finds its item even if the array moved since the list was built, and
  * both occurrences of an item stored twice are kept. A key that no longer matches an item is dropped, and an item the
