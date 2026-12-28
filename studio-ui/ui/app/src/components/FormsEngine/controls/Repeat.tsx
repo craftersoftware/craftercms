@@ -52,13 +52,7 @@ import FieldBox from '../components/FieldBox';
 import { buttonClasses } from '@mui/material/Button';
 import { repeatIndexOutOfRangeWarning, visibleRepeatItems } from '../lib/formVisibility';
 import { repeatItemFormProps } from '../lib/repeatItemForm';
-import {
-	getRepeatItemSummary,
-	getRepeatItemTitle,
-	reorderRepeatItems,
-	repeatDisplayFields,
-	repeatSortItems
-} from './repeatItemDisplay';
+import { getRepeatItemSummary, getRepeatItemTitle, reorderRepeatItems, repeatDisplayFields } from './repeatItemDisplay';
 import {
 	findRepeatItemIndex,
 	removeRepeatItem,
@@ -225,12 +219,13 @@ export function Repeat(props: RepeatProps) {
 	const sortList = useMemo<Array<TItem<RepeatItem>>>(
 		() =>
 			sortMode
-				? repeatSortItems(value, displayFields, itemKeys, intl).map((row, index) => ({
-						...row,
-						value: rowDisplay[index].label
+				? value.map((item, index) => ({
+						key: rowKeys[index],
+						value: rowDisplay[index].label,
+						data: item
 					}))
 				: [],
-		[sortMode, value, displayFields, itemKeys, intl, rowDisplay]
+		[sortMode, value, rowKeys, rowDisplay]
 	);
 	/** Stores the new order, built from the latest stored array so an item saved since the list was built is kept. */
 	const onSortChange = (newList: TItem<RepeatItem>[]) => {
