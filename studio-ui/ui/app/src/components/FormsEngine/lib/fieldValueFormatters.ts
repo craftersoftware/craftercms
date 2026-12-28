@@ -87,7 +87,8 @@ export function booleanValueFormatter(value: unknown, { intl }: FieldValueFormat
 	return value ? 'Yes' : 'No';
 }
 
-const rteBlockSelector = 'p, div, li, h1, h2, h3, h4, h5, h6, tr, blockquote';
+const rteBlockSelector =
+	'address, article, aside, blockquote, caption, dd, details, dialog, div, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, li, main, menu, nav, ol, p, pre, section, summary, table, td, th, tr, ul';
 
 export function rteValueFormatter(value: unknown): string {
 	if (typeof value !== 'string' || !value.trim()) return '';
