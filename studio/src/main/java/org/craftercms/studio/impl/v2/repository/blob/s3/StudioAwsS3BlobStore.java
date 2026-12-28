@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -77,6 +77,16 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 
 	protected Duration copyApiCallAttemptTimeout = AwsUtils.DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT;
 
+	/**
+	 * Maximum number of concurrent S3 copies per batch.
+	 */
+	protected int copyMaxConcurrency = AwsUtils.DEFAULT_MAX_CONCURRENCY;
+
+	/**
+	 * Number of consecutive per-item timeouts after which the remaining copies in a batch are failed.
+	 */
+	protected int copyMaxConsecutiveTimeouts = AwsUtils.DEFAULT_MAX_CONSECUTIVE_TIMEOUTS;
+
 	private final ThreadPoolTaskExecutor taskExecutor;
 
 	@ConstructorProperties({"taskExecutor"})
@@ -108,6 +118,32 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			throw new IllegalArgumentException("copyApiCallAttemptTimeoutSeconds must be positive");
 		}
 		this.copyApiCallAttemptTimeout = Duration.ofSeconds(copyApiCallAttemptTimeoutSeconds);
+	}
+
+	/**
+	 * Sets the maximum number of concurrent S3 copies per batch.
+	 *
+	 * @param copyMaxConcurrency the maximum number of concurrent copies; must be positive
+	 * @throws IllegalArgumentException if {@code copyMaxConcurrency} is zero or negative
+	 */
+	public void setCopyMaxConcurrency(int copyMaxConcurrency) {
+		if (copyMaxConcurrency <= 0) {
+			throw new IllegalArgumentException("copyMaxConcurrency must be positive");
+		}
+		this.copyMaxConcurrency = copyMaxConcurrency;
+	}
+
+	/**
+	 * Sets the number of consecutive per-item timeouts after which the remaining copies in a batch are failed.
+	 *
+	 * @param copyMaxConsecutiveTimeouts the maximum number of consecutive timeouts; must be positive
+	 * @throws IllegalArgumentException if {@code copyMaxConsecutiveTimeouts} is zero or negative
+	 */
+	public void setCopyMaxConsecutiveTimeouts(int copyMaxConsecutiveTimeouts) {
+		if (copyMaxConsecutiveTimeouts <= 0) {
+			throw new IllegalArgumentException("copyMaxConsecutiveTimeouts must be positive");
+		}
+		this.copyMaxConsecutiveTimeouts = copyMaxConsecutiveTimeouts;
 	}
 
 	/**
@@ -513,7 +549,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			AwsUtils.copyObjectsResultAware(this::getAsyncClient, taskExecutor.getThreadPoolExecutor(),
 				previewMapping.target, previewMapping.prefix,
 				targetMapping.target, targetMapping.prefix, updatedPaths,
-				copyItemTimeout, copyApiCallAttemptTimeout);
+				copyItemTimeout, copyApiCallAttemptTimeout, copyMaxConcurrency, copyMaxConsecutiveTimeouts);
 		}
 		logger.info("Completed Publish for site '{}', package '{}' to target '{}'", siteId, publishPackage.getId(), publishingTarget);
 		return new PublishChangeSet<>(subtract(blobStoreItems, failedItems), failedItems);
@@ -576,7 +612,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			sourceMapping.target, sourceMapping.prefix,
 			targetMapping.target, targetMapping.prefix, items,
 			AwsUtils.ignoreMissingObject(),
-			copyItemTimeout, copyApiCallAttemptTimeout);
+			copyItemTimeout, copyApiCallAttemptTimeout, copyMaxConcurrency, copyMaxConsecutiveTimeouts);
 	}
 
 	/**

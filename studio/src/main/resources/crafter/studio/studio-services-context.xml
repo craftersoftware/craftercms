@@ -783,6 +783,10 @@
 			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.timeoutSeconds')}"/>
 		<property name="copyApiCallAttemptTimeoutSeconds"
 			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.apiCallAttemptTimeoutSeconds')}"/>
+		<property name="copyMaxConcurrency"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.maxConcurrency')}"/>
+		<property name="copyMaxConsecutiveTimeouts"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.maxConsecutiveTimeouts')}"/>
 	</bean>
 
 	<bean id="contentRepository"

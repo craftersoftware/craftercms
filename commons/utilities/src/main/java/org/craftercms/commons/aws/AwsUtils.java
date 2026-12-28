@@ -65,9 +65,14 @@ public final class AwsUtils {
 	public static final Duration DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT = Duration.ofMinutes(2);
 
 	/**
-	 * Maximum number of concurrent in-flight S3 copy requests per batch.
+	 * Default maximum number of concurrent in-flight S3 copy requests per batch.
 	 */
 	public static final int DEFAULT_MAX_CONCURRENCY = 32;
+
+	/**
+	 * Default number of consecutive per-item timeouts after which the remaining copies in a batch are failed.
+	 */
+	public static final int DEFAULT_MAX_CONSECUTIVE_TIMEOUTS = 5;
 
 	private static final Duration DEFAULT_PROGRESS_LOG_INTERVAL = Duration.ofSeconds(60);
 	private static final int MAX_LOGGED_IN_FLIGHT_PATHS = 5;
@@ -208,6 +213,40 @@ public final class AwsUtils {
 	}
 
 	/**
+	 * Copy a list of objects from a source bucket to a target bucket with configurable timeouts and a supplied client.
+	 * The supplier is called periodically to keep a cached client alive while the copies run.
+	 *
+	 * @param clientSupplier        the supplier of the {@link S3AsyncClient}; called to start the copies and periodically while they run to
+	 *                              keep a cached client alive
+	 * @param threadPoolExecutor    the thread pool executor
+	 * @param sourceBucket          the source bucket
+	 * @param sourceBaseKey         the base key in the source bucket (i.e. prefix for all paths)
+	 * @param targetBucket          the target bucket
+	 * @param targetBaseKey         the base key in the target bucket (i.e. prefix for all paths)
+	 * @param paths                 the list of paths to copy
+	 * @param errorHandler          the handler called with the cause of each copy error; it may throw a {@link CompletionException} to
+	 *                              propagate the error
+	 * @param itemTimeout           the timeout for each item, starting when the item is dispatched; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_ITEM_TIMEOUT}
+	 * @param apiCallAttemptTimeout the timeout for each SDK attempt of a copy request; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT}, and values greater than the item timeout are reduced to it
+	 * @param maxConcurrency         the maximum number of copies in flight at once; must be positive
+	 * @param maxConsecutiveTimeouts the number of consecutive per-item timeouts after which the remaining copies are failed;
+	 *                               a successful copy resets the count; must be positive
+	 * @throws IllegalArgumentException if a timeout, {@code maxConcurrency} or {@code maxConsecutiveTimeouts} is zero or negative
+	 */
+	public static void copyObjects(Supplier<S3AsyncClient> clientSupplier, ThreadPoolExecutor threadPoolExecutor, String sourceBucket, String sourceBaseKey,
+								   String targetBucket, String targetBaseKey, List<String> paths, final Consumer<Throwable> errorHandler,
+								   Duration itemTimeout, Duration apiCallAttemptTimeout,
+								int maxConcurrency, int maxConsecutiveTimeouts) {
+		List<CopyPathRequest> copyPaths = paths.stream()
+			.map(s -> buildCopyPathRequest(s, errorHandler))
+			.toList();
+		copyObjectsResultAware(clientSupplier, threadPoolExecutor, sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
+			copyPaths, itemTimeout, apiCallAttemptTimeout, maxConcurrency, maxConsecutiveTimeouts);
+	}
+
+	/**
 	 * Builds a copy request that forwards copy errors to the given handler.
 	 *
 	 * @param path         the path of the object to copy
@@ -313,7 +352,44 @@ public final class AwsUtils {
 											  Duration itemTimeout, Duration apiCallAttemptTimeout) {
 		copyObjectsResultAware(clientSupplier, threadPoolExecutor, sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
 			copyPaths, itemTimeout, apiCallAttemptTimeout,
-			resolveMaxConcurrency(threadPoolExecutor), DEFAULT_PROGRESS_LOG_INTERVAL);
+			DEFAULT_MAX_CONCURRENCY, DEFAULT_PROGRESS_LOG_INTERVAL);
+	}
+
+	/**
+	 * Copy a list of objects from a source bucket to a target bucket, notifying each {@link CopyPathRequest} of its outcome,
+	 * with a per-item timeout and bounded in-flight concurrency. The supplier is called periodically to keep a cached
+	 * client alive while the copies run.
+	 *
+	 * @param clientSupplier        the supplier of the {@link S3AsyncClient}; called to start the copies and periodically while they run to
+	 *                              keep a cached client alive
+	 * @param threadPoolExecutor    the thread pool executor
+	 * @param sourceBucket          the source bucket
+	 * @param sourceBaseKey         the base key in the source bucket (i.e. prefix for all paths)
+	 * @param targetBucket          the target bucket
+	 * @param targetBaseKey         the base key in the target bucket (i.e. prefix for all paths)
+	 * @param copyPaths             the copy requests to notify of the outcome of each copy
+	 * @param itemTimeout           the timeout for each item, starting when the item is dispatched; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_ITEM_TIMEOUT}
+	 * @param apiCallAttemptTimeout the timeout for each SDK attempt of a copy request; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT}, and values greater than the item timeout are reduced to it
+	 * @param maxConcurrency         the maximum number of copies in flight at once; must be positive
+	 * @param maxConsecutiveTimeouts the number of consecutive per-item timeouts after which the remaining copies are failed;
+	 *                               a successful copy resets the count; must be positive
+	 * @throws IllegalArgumentException if a timeout, {@code maxConcurrency} or {@code maxConsecutiveTimeouts} is zero or negative
+	 */
+	public static void copyObjectsResultAware(Supplier<S3AsyncClient> clientSupplier, ThreadPoolExecutor threadPoolExecutor, String sourceBucket, String sourceBaseKey,
+											  String targetBucket, String targetBaseKey, List<CopyPathRequest> copyPaths,
+											  Duration itemTimeout, Duration apiCallAttemptTimeout,
+											int maxConcurrency, int maxConsecutiveTimeouts) {
+		if (maxConcurrency <= 0) {
+			throw new IllegalArgumentException("maxConcurrency must be positive");
+		}
+		if (maxConsecutiveTimeouts <= 0) {
+			throw new IllegalArgumentException("maxConsecutiveTimeouts must be positive");
+		}
+		copyObjectsResultAware(clientSupplier, threadPoolExecutor, sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
+			copyPaths, itemTimeout, apiCallAttemptTimeout, maxConcurrency, maxConsecutiveTimeouts,
+			DEFAULT_PROGRESS_LOG_INTERVAL);
 	}
 
 	/**
@@ -344,7 +420,7 @@ public final class AwsUtils {
 	}
 
 	/**
-	 * Copies objects using a sliding window of in-flight copies. Each item's timeout starts when the item is dispatched.
+	 * Copies objects using a sliding window of in-flight copies and the default limit of consecutive timeouts. Each item's timeout starts when the item is dispatched.
 	 * Timed-out copies are cancelled and their requests are failed with a {@link TimeoutException}.
 	 * If the calling thread is interrupted, the remaining copies are cancelled, unfinished requests are failed,
 	 * and the thread's interrupt status is restored.
@@ -370,6 +446,39 @@ public final class AwsUtils {
 									   String targetBucket, String targetBaseKey, List<CopyPathRequest> copyPaths,
 									   Duration itemTimeout, Duration apiCallAttemptTimeout,
 									   int maxConcurrency, Duration progressLogInterval) {
+		copyObjectsResultAware(clientSupplier, threadPoolExecutor, sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
+			copyPaths, itemTimeout, apiCallAttemptTimeout, maxConcurrency, DEFAULT_MAX_CONSECUTIVE_TIMEOUTS,
+			progressLogInterval);
+	}
+
+	/**
+	 * Copies objects using a sliding window of in-flight copies. Each item's timeout starts when the item is dispatched.
+	 * Timed-out copies are cancelled and their requests are failed with a {@link TimeoutException}.
+	 * If the calling thread is interrupted, the remaining copies are cancelled, unfinished requests are failed,
+	 * and the thread's interrupt status is restored.
+	 *
+	 * @param clientSupplier        the supplier of the {@link S3AsyncClient}; called to start the copies and periodically while they run to
+	 *                              keep a cached client alive
+	 * @param threadPoolExecutor    the thread pool executor
+	 * @param sourceBucket          the source bucket
+	 * @param sourceBaseKey         the base key in the source bucket (i.e. prefix for all paths)
+	 * @param targetBucket          the target bucket
+	 * @param targetBaseKey         the base key in the target bucket (i.e. prefix for all paths)
+	 * @param copyPaths             the copy requests to notify of the outcome of each copy
+	 * @param itemTimeout           the timeout for each item, starting when the item is dispatched; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_ITEM_TIMEOUT}
+	 * @param apiCallAttemptTimeout the timeout for each SDK attempt of a copy request; {@code null} uses
+	 *                              {@link #DEFAULT_COPY_API_CALL_ATTEMPT_TIMEOUT}, and values greater than the item timeout are reduced to it
+	 * @param maxConcurrency        the maximum number of copies in flight at once; values less than 1 are treated as 1
+	 * @param progressLogInterval   the interval for logging warnings about unfinished copies and refreshing the client; {@code null}, zero
+	 *                              or negative values use the default of 60 seconds
+	 * @param maxConsecutiveTimeouts the number of consecutive per-item timeouts after which the remaining copies are failed
+	 * @throws IllegalArgumentException if either timeout is zero or negative
+	 */
+	static void copyObjectsResultAware(Supplier<S3AsyncClient> clientSupplier, ThreadPoolExecutor threadPoolExecutor, String sourceBucket, String sourceBaseKey,
+									   String targetBucket, String targetBaseKey, List<CopyPathRequest> copyPaths,
+									   Duration itemTimeout, Duration apiCallAttemptTimeout,
+									   int maxConcurrency, int maxConsecutiveTimeouts, Duration progressLogInterval) {
 		if (copyPaths == null || copyPaths.isEmpty()) {
 			return;
 		}
@@ -398,129 +507,137 @@ public final class AwsUtils {
 				copyPaths.size(), sourceBucket, targetBucket, effectiveMaxConcurrency, effectiveItemTimeout, effectiveAttemptTimeout);
 
 			List<InFlightCopy> inFlight = new ArrayList<>(Math.min(effectiveMaxConcurrency, copyPaths.size()));
+			List<InFlightCopy> dispatched = new ArrayList<>();
+			boolean[] pendingNotified = new boolean[copyPaths.size()];
 			int nextIndex = 0;
+			int consecutiveTimeouts = 0;
 			long lastProgressLogNanos = System.nanoTime();
 			long lastClientAccessNanos = lastProgressLogNanos;
 
-			while (nextIndex < copyPaths.size() || !inFlight.isEmpty()) {
-				if (Thread.interrupted()) {
-					handleInterruption(inFlight, copyPaths, nextIndex, sourceBucket, targetBucket,
-						new InterruptedException("Interrupted while copying objects from '" + sourceBucket + "' to '" + targetBucket + "'"));
-					return;
-				}
+			try {
+				while (nextIndex < copyPaths.size() || !inFlight.isEmpty()) {
+					if (Thread.interrupted()) {
+						handleInterruption(inFlight, dispatched, copyPaths, pendingNotified, sourceBucket, targetBucket,
+							new InterruptedException("Interrupted while copying objects from '" + sourceBucket + "' to '" + targetBucket + "'"));
+						return;
+					}
 
-				// Refresh the cached client's idle timer even when the batch keeps making progress
-				long currentNanos = System.nanoTime();
-				if (currentNanos - lastClientAccessNanos >= progressLogIntervalNanos) {
-					clientSupplier.get();
-					lastClientAccessNanos = currentNanos;
-				}
+					// Refresh the cached client's idle timer even when the batch keeps making progress
+					long currentNanos = System.nanoTime();
+					if (currentNanos - lastClientAccessNanos >= progressLogIntervalNanos) {
+						clientSupplier.get();
+						lastClientAccessNanos = currentNanos;
+					}
 
-				while (inFlight.size() < effectiveMaxConcurrency && nextIndex < copyPaths.size()) {
-					CopyPathRequest copyPath = copyPaths.get(nextIndex++);
-					inFlight.add(dispatchCopy(sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
-						copyPath, transferManager, effectiveAttemptTimeout, lock, updateCondition));
-				}
+					long now = System.nanoTime();
+					long earliestDeadlineNanos = Long.MAX_VALUE;
 
-				long now = System.nanoTime();
-				long earliestDeadlineNanos = Long.MAX_VALUE;
-				boolean settledAny = false;
-
-				Iterator<InFlightCopy> it = inFlight.iterator();
-				while (it.hasNext()) {
-					InFlightCopy item = it.next();
-					if (item.completed) {
-						it.remove();
-						settledAny = true;
-						if (item.settled.compareAndSet(false, true)) {
-							if (item.error == null) {
-								logger.debug("Finished copying '{}' from '{}' to '{}' with result '{}'",
-									item.path, sourceBucket, targetBucket,
-									item.result != null && item.result.response() != null ? item.result.response().copyObjectResult() : null);
-								item.request.complete();
-							} else {
-								logger.error("Failed to copy '{}' from '{}' to '{}'", item.path, sourceBucket, targetBucket, item.error);
-								failItemOrAbort(item, item.error, inFlight);
-							}
-						}
-					} else {
-						long elapsedNanos = now - item.startedAtNanos;
-						if (elapsedNanos >= itemTimeoutNanos) {
+					Iterator<InFlightCopy> it = inFlight.iterator();
+					while (it.hasNext()) {
+						InFlightCopy item = it.next();
+						if (item.completed) {
 							it.remove();
-							settledAny = true;
-							cancelCopy(item);
 							if (item.settled.compareAndSet(false, true)) {
-								logger.error("Timed out after {} copying '{}' from '{}' to '{}'",
-									effectiveItemTimeout, item.path, sourceBucket, targetBucket);
-								TimeoutException timeoutException = new TimeoutException(
-									String.format("Timed out after %s copying '%s' from '%s' to '%s'",
-										effectiveItemTimeout, item.path, sourceBucket, targetBucket));
-								failItemOrAbort(item, timeoutException, inFlight);
+								if (item.error == null) {
+									logger.debug("Finished copying '{}' from '{}' to '{}' with result '{}'",
+										item.path, sourceBucket, targetBucket,
+										item.result != null && item.result.response() != null ? item.result.response().copyObjectResult() : null);
+									consecutiveTimeouts = 0;
+									item.request.complete();
+								} else {
+									logger.error("Failed to copy '{}' from '{}' to '{}'", item.path, sourceBucket, targetBucket, item.error);
+									failItemOrAbort(item, item.error, inFlight);
+								}
 							}
 						} else {
-							long remainingNanos = itemTimeoutNanos - elapsedNanos;
-							if (remainingNanos < earliestDeadlineNanos) {
-								earliestDeadlineNanos = remainingNanos;
+							long elapsedNanos = now - item.startedAtNanos;
+							if (elapsedNanos >= itemTimeoutNanos) {
+								it.remove();
+								cancelCopy(item);
+								if (item.settled.compareAndSet(false, true)) {
+									logger.error("Timed out after {} copying '{}' from '{}' to '{}'",
+										effectiveItemTimeout, item.path, sourceBucket, targetBucket);
+									TimeoutException timeoutException = new TimeoutException(
+										String.format("Timed out after %s copying '%s' from '%s' to '%s'",
+											effectiveItemTimeout, item.path, sourceBucket, targetBucket));
+									consecutiveTimeouts++;
+									failItemOrAbort(item, timeoutException, inFlight);
+								}
+							} else {
+								long remainingNanos = itemTimeoutNanos - elapsedNanos;
+								if (remainingNanos < earliestDeadlineNanos) {
+									earliestDeadlineNanos = remainingNanos;
+								}
 							}
 						}
 					}
-				}
 
-				if (inFlight.isEmpty()) {
-					continue;
-				}
-
-				// If we freed slots and there are still pending items, dispatch immediately before waiting
-				if (settledAny && nextIndex < copyPaths.size()) {
-					continue;
-				}
-
-				now = System.nanoTime();
-				long sinceLastLogNanos = now - lastProgressLogNanos;
-				if (sinceLastLogNanos >= progressLogIntervalNanos) {
-					logInFlightProgress(inFlight, copyPaths.size() - nextIndex, sourceBucket, targetBucket, now);
-					lastProgressLogNanos = now;
-					sinceLastLogNanos = 0;
-				}
-
-				long waitNanos = Math.min(earliestDeadlineNanos, progressLogIntervalNanos - sinceLastLogNanos);
-				if (waitNanos <= 0) {
-					continue;
-				}
-
-				lock.lock();
-				try {
-					if (!hasCompleted(inFlight)) {
-						updateCondition.awaitNanos(waitNanos);
+					if (consecutiveTimeouts >= maxConsecutiveTimeouts) {
+						int remaining = inFlight.size() + copyPaths.size() - nextIndex;
+						if (remaining > 0) {
+							logger.warn("Stopping copying objects from '{}' to '{}' after {} consecutive timeouts; failing {} remaining copies",
+								sourceBucket, targetBucket, consecutiveTimeouts, remaining);
+							TimeoutException abortException = new TimeoutException(String.format(
+								"Stopped copying objects from '%s' to '%s' after %d consecutive timeouts",
+								sourceBucket, targetBucket, consecutiveTimeouts));
+							RuntimeException failure = failUnfinished(inFlight, dispatched, copyPaths, pendingNotified,
+								abortException, null);
+							if (failure != null) {
+								throw failure;
+							}
+						}
+						break;
 					}
-				} catch (InterruptedException e) {
-					handleInterruption(inFlight, copyPaths, nextIndex, sourceBucket, targetBucket, e);
-					return;
-				} finally {
-					lock.unlock();
+
+					// Fill free slots only after processing existing copies, so a batch that reached the timeout limit
+					// does not dispatch additional copies
+					while (inFlight.size() < effectiveMaxConcurrency && nextIndex < copyPaths.size()) {
+						CopyPathRequest copyPath = copyPaths.get(nextIndex++);
+						InFlightCopy item = dispatchCopy(sourceBucket, sourceBaseKey, targetBucket, targetBaseKey,
+							copyPath, transferManager, effectiveAttemptTimeout, lock, updateCondition);
+						inFlight.add(item);
+						dispatched.add(item);
+						earliestDeadlineNanos = Math.min(earliestDeadlineNanos,
+							itemTimeoutNanos - (System.nanoTime() - item.startedAtNanos));
+					}
+
+					if (inFlight.isEmpty()) {
+						continue;
+					}
+
+					now = System.nanoTime();
+					long sinceLastLogNanos = now - lastProgressLogNanos;
+					if (sinceLastLogNanos >= progressLogIntervalNanos) {
+						logInFlightProgress(inFlight, copyPaths.size() - nextIndex, sourceBucket, targetBucket, now);
+						lastProgressLogNanos = now;
+						sinceLastLogNanos = 0;
+					}
+
+					long waitNanos = Math.min(earliestDeadlineNanos, progressLogIntervalNanos - sinceLastLogNanos);
+					if (waitNanos <= 0) {
+						continue;
+					}
+
+					lock.lock();
+					try {
+						if (!hasCompleted(inFlight)) {
+							updateCondition.awaitNanos(waitNanos);
+						}
+					} catch (InterruptedException e) {
+						handleInterruption(inFlight, dispatched, copyPaths, pendingNotified, sourceBucket, targetBucket, e);
+						return;
+					} finally {
+						lock.unlock();
+					}
 				}
+
+			} catch (Throwable e) {
+				failUnfinished(inFlight, dispatched, copyPaths, pendingNotified, e, e);
+				throw e;
 			}
 
 			logger.debug("Finished copying {} objects from '{}' to '{}'", copyPaths.size(), sourceBucket, targetBucket);
 		}
-	}
-
-	/**
-	 * Determines the maximum number of concurrent copies for a batch.
-	 *
-	 * @param threadPoolExecutor the thread pool executor
-	 * @return the executor's maximum pool size capped at {@link #DEFAULT_MAX_CONCURRENCY}, or {@link #DEFAULT_MAX_CONCURRENCY} if no
-	 *             executor is given
-	 */
-	private static int resolveMaxConcurrency(ThreadPoolExecutor threadPoolExecutor) {
-		if (threadPoolExecutor == null) {
-			return DEFAULT_MAX_CONCURRENCY;
-		}
-		int maxPoolSize = threadPoolExecutor.getMaximumPoolSize();
-		if (maxPoolSize <= 0) {
-			return DEFAULT_MAX_CONCURRENCY;
-		}
-		return Math.min(maxPoolSize, DEFAULT_MAX_CONCURRENCY);
 	}
 
 	/**
@@ -545,45 +662,90 @@ public final class AwsUtils {
 	 * If any failure notification throws, the remaining requests are still notified and the first exception is then rethrown.
 	 *
 	 * @param inFlight             the copies still in flight
+	 * @param dispatched           all copies dispatched in the batch
 	 * @param copyPaths            all copy requests in the batch
-	 * @param nextIndex            the index of the first request that has not been dispatched
+	 * @param pendingNotified      tracks which undispatched requests have been notified of a failure
 	 * @param sourceBucket         the source bucket
 	 * @param targetBucket         the target bucket
 	 * @param interruptedException the exception describing the interruption
 	 */
-	private static void handleInterruption(List<InFlightCopy> inFlight, List<CopyPathRequest> copyPaths, int nextIndex,
+	private static void handleInterruption(List<InFlightCopy> inFlight, List<InFlightCopy> dispatched,
+										   List<CopyPathRequest> copyPaths, boolean[] pendingNotified,
 										   String sourceBucket, String targetBucket, InterruptedException interruptedException) {
 		Thread.currentThread().interrupt();
-		int pendingCount = copyPaths.size() - nextIndex;
+		int pendingCount = copyPaths.size() - dispatched.size();
 		logger.error("Interrupted while copying objects from '{}' to '{}'; cancelling {} in-flight and {} pending copies",
 			sourceBucket, targetBucket, inFlight.size(), pendingCount);
 
-		cancelAll(inFlight);
+		RuntimeException failure = failUnfinished(inFlight, dispatched, copyPaths, pendingNotified,
+			interruptedException, null);
+		if (failure != null) {
+			throw failure;
+		}
+	}
 
-		RuntimeException firstFailure = null;
+	/**
+	 * Cancels in-flight copies and fails every request that has not yet been notified of an outcome.
+	 * All remaining requests are notified even if some notifications throw.
+	 *
+	 * @param inFlight        the copies still in flight
+	 * @param dispatched      all copies dispatched in the batch
+	 * @param copyPaths       all copy requests in the batch
+	 * @param pendingNotified tracks which undispatched requests have been notified of a failure
+	 * @param cause           the failure reported to unfinished requests
+	 * @param original        the exception that caused an unexpected exit, to which cleanup errors are added as suppressed
+	 *                        exceptions, or {@code null} to return cleanup errors to the caller
+	 * @return the first failure raised by a notification when {@code original} is {@code null}, otherwise {@code null}
+	 */
+	private static RuntimeException failUnfinished(List<InFlightCopy> inFlight, List<InFlightCopy> dispatched,
+												   List<CopyPathRequest> copyPaths, boolean[] pendingNotified,
+												   Throwable cause, Throwable original) {
+		List<RuntimeException> failures = new ArrayList<>();
 		for (InFlightCopy item : inFlight) {
+			try {
+				cancelCopy(item);
+			} catch (RuntimeException e) {
+				failures.add(e);
+			}
+		}
+		inFlight.clear();
+		for (InFlightCopy item : dispatched) {
 			if (item.settled.compareAndSet(false, true)) {
 				try {
-					item.request.fail(interruptedException);
+					item.request.fail(cause);
 				} catch (RuntimeException e) {
-					if (firstFailure == null) {
-						firstFailure = e;
-					}
+					failures.add(e);
 				}
 			}
 		}
-		for (int i = nextIndex; i < copyPaths.size(); i++) {
-			try {
-				copyPaths.get(i).fail(interruptedException);
-			} catch (RuntimeException e) {
-				if (firstFailure == null) {
-					firstFailure = e;
+		for (int i = dispatched.size(); i < copyPaths.size(); i++) {
+			if (!pendingNotified[i]) {
+				pendingNotified[i] = true;
+				try {
+					copyPaths.get(i).fail(cause);
+				} catch (RuntimeException e) {
+					failures.add(e);
 				}
 			}
 		}
-		if (firstFailure != null) {
-			throw firstFailure;
+		if (failures.isEmpty()) {
+			return null;
 		}
+		if (original != null) {
+			for (RuntimeException failure : failures) {
+				if (failure != original) {
+					original.addSuppressed(failure);
+				}
+			}
+			return null;
+		}
+		RuntimeException first = failures.get(0);
+		for (int i = 1; i < failures.size(); i++) {
+			if (failures.get(i) != first) {
+				first.addSuppressed(failures.get(i));
+			}
+		}
+		return first;
 	}
 
 	/**

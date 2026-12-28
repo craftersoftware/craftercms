@@ -147,6 +147,112 @@ public class StudioAwsS3BlobStorePublishTest {
 		verify(asyncClient, times(1)).close();
 	}
 
+	@Test
+	public void publishAndCopyBlobsUseConfiguredConcurrency() throws Exception {
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		try {
+			when(taskExecutor.getThreadPoolExecutor()).thenReturn(executor);
+			java.util.List<CompletableFuture<CopyObjectResponse>> futures = new java.util.concurrent.CopyOnWriteArrayList<>();
+			java.util.concurrent.CountDownLatch firstWindow = new java.util.concurrent.CountDownLatch(3);
+			when(asyncClient.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+				CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+				futures.add(future);
+				firstWindow.countDown();
+				return future;
+			});
+
+			TestStudioAwsS3BlobStore store = new TestStudioAwsS3BlobStore(taskExecutor, asyncClient);
+			store.setCopyMaxConcurrency(3);
+			List<PublishItemTO> items = List.of(mockItem("/static-assets/a.png"), mockItem("/static-assets/b.png"),
+				mockItem("/static-assets/c.png"), mockItem("/static-assets/d.png"));
+			java.util.concurrent.atomic.AtomicReference<PublishChangeSet<PublishItemTO>> result =
+				new java.util.concurrent.atomic.AtomicReference<>();
+			Thread worker = new Thread(() -> result.set(store.publish(publishPackage, "live", items, stage)));
+			worker.start();
+			try {
+				assertTrue(firstWindow.await(5, TimeUnit.SECONDS));
+				assertEquals(3, futures.size());
+				long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+				while (worker.isAlive() && System.nanoTime() < deadline) {
+					for (CompletableFuture<CopyObjectResponse> future : futures) {
+						future.complete(CopyObjectResponse.builder().build());
+					}
+					worker.join(5);
+				}
+				assertTrue(!worker.isAlive());
+				assertEquals(4, result.get().successfulItems().size());
+			} finally {
+				worker.interrupt();
+			}
+
+			// copyBlobs uses the same configured limit
+			futures.clear();
+			java.util.concurrent.CountDownLatch copyWindow = new java.util.concurrent.CountDownLatch(3);
+			when(asyncClient.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+				CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+				futures.add(future);
+				copyWindow.countDown();
+				return future;
+			});
+			Thread copyWorker = new Thread(() -> {
+				try {
+					store.copyBlobs(store, "preview", "live",
+						List.of("/static-assets/a.png", "/static-assets/b.png", "/static-assets/c.png", "/static-assets/d.png"));
+				} catch (Exception e) {
+					throw new AssertionError(e);
+				}
+			});
+			copyWorker.start();
+			try {
+				assertTrue(copyWindow.await(5, TimeUnit.SECONDS));
+				assertEquals(3, futures.size());
+				long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+				while (copyWorker.isAlive() && System.nanoTime() < deadline) {
+					for (CompletableFuture<CopyObjectResponse> future : futures) {
+						future.complete(CopyObjectResponse.builder().build());
+					}
+					copyWorker.join(5);
+				}
+				assertTrue(!copyWorker.isAlive());
+				assertEquals(4, futures.size());
+			} finally {
+				copyWorker.interrupt();
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	public void publishStopsAfterConfiguredConsecutiveTimeouts() {
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		try {
+			when(taskExecutor.getThreadPoolExecutor()).thenReturn(executor);
+			AtomicInteger dispatched = new AtomicInteger();
+			when(asyncClient.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+				dispatched.incrementAndGet();
+				return new CompletableFuture<CopyObjectResponse>();
+			});
+
+			TestStudioAwsS3BlobStore store = new TestStudioAwsS3BlobStore(taskExecutor, asyncClient);
+			store.setCopyItemTimeout(Duration.ofMillis(80));
+			store.setCopyApiCallAttemptTimeout(Duration.ofMillis(40));
+			store.setCopyMaxConcurrency(1);
+			store.setCopyMaxConsecutiveTimeouts(2);
+
+			List<PublishItemTO> items = List.of(mockItem("/static-assets/a.png"), mockItem("/static-assets/b.png"),
+				mockItem("/static-assets/c.png"));
+			PublishChangeSet<PublishItemTO> result = store.publish(publishPackage, "live", items, stage);
+
+			assertEquals(2, dispatched.get());
+			assertEquals(3, result.failedItems().size());
+			assertTrue(result.successfulItems().isEmpty());
+			verify(stage, times(3)).advanceOne();
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
 	private static PublishItemTO mockItem(String path) {
 		PublishItemTO item = mock(PublishItemTO.class);
 		when(item.getPath()).thenReturn(path);

@@ -181,45 +181,68 @@ public class AwsUtilsTest {
 		}
 	}
 
-	@Test
-	public void copyObjectsResultAwareBoundsConcurrencySoQueuedItemsDoNotTimeOutPrematurely() {
+	@Test(timeout = 30000)
+	public void copyObjectsResultAwareBoundsConcurrencySoQueuedItemsDoNotTimeOutPrematurely() throws Exception {
 		S3AsyncClient client = mock(S3AsyncClient.class);
 		ThreadPoolExecutor executor = new ThreadPoolExecutor(2, 2, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
-		ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
+		int total = 12;
 		AtomicInteger inFlight = new AtomicInteger(0);
 		AtomicInteger peakInFlight = new AtomicInteger(0);
+		List<CompletableFuture<CopyObjectResponse>> dispatched = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
 			int current = inFlight.incrementAndGet();
 			peakInFlight.accumulateAndGet(current, Math::max);
 			CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
-			scheduler.schedule(() -> {
-				inFlight.decrementAndGet();
-				future.complete(CopyObjectResponse.builder().build());
-			}, 80, TimeUnit.MILLISECONDS);
+			dispatched.add(future);
 			return future;
 		});
 
 		List<RecordingCopyPathRequest> requests = new ArrayList<>();
-		for (int i = 0; i < 6; i++) {
+		for (int i = 0; i < total; i++) {
 			requests.add(new RecordingCopyPathRequest("/static-assets/item-" + i + ".png"));
 		}
 
+		AtomicReference<Throwable> driverError = new AtomicReference<>();
+		Thread driver = new Thread(() -> {
+			try {
+				for (int i = 0; i < total; i++) {
+					// Complete each copy only after the coordinator has filled the available window
+					int expected = Math.min(total, i + 2);
+					long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+					while (dispatched.size() < expected) {
+						if (System.nanoTime() > deadline) {
+							throw new AssertionError("Timed out waiting for copies to be dispatched");
+						}
+						Thread.sleep(2);
+					}
+					Thread.sleep(60);
+					inFlight.decrementAndGet();
+					dispatched.get(i).complete(CopyObjectResponse.builder().build());
+				}
+			} catch (Throwable e) {
+				driverError.set(e);
+			}
+		});
+
 		try {
-			// 6 items * 80ms with maxConcurrency=2 takes ~240ms total, which exceeds the 180ms per-item timeout
+			driver.start();
+			// The whole batch takes longer than the per-item timeout, while each item has a wide margin
 			AwsUtils.copyObjectsResultAware(client, executor,
 				"src-bucket", "preview", "dst-bucket", "live",
 				new ArrayList<>(requests),
-				Duration.ofMillis(180), Duration.ofMillis(150),
+				Duration.ofMillis(600), Duration.ofMillis(500),
 				2, Duration.ofSeconds(10));
+			driver.join(5000);
 
+			assertNull(driverError.get());
 			assertTrue("Peak in-flight copies must be bounded to 2, was " + peakInFlight.get(), peakInFlight.get() <= 2);
 			for (RecordingCopyPathRequest req : requests) {
 				assertEquals("Item " + req.path + " should succeed", 1, req.completeCount.get());
 				assertEquals("Item " + req.path + " should not fail", 0, req.failCount.get());
 			}
 		} finally {
-			scheduler.shutdownNow();
+			driver.interrupt();
 			executor.shutdownNow();
 		}
 	}
@@ -314,6 +337,259 @@ public class AwsUtilsTest {
 		}
 	}
 
+	@Test(timeout = 10000)
+	public void consecutiveTimeoutsCancelInFlightCopiesAndFailRemainingItems() {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+		List<CompletableFuture<CopyObjectResponse>> futures = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+			futures.add(future);
+			if (futures.size() == 2) {
+				// Free one slot later so that a subsequent copy is still in flight when the batch stops
+				scheduler.schedule(() -> future.complete(CopyObjectResponse.builder().build()), 100, TimeUnit.MILLISECONDS);
+			}
+			return future;
+		});
+
+		List<RecordingCopyPathRequest> requests = recordingRequests(6);
+		try {
+			AwsUtils.copyObjectsResultAware(() -> client, executor,
+				"src-bucket", "preview", "dst-bucket", "live",
+				new ArrayList<>(requests),
+				Duration.ofMillis(800), Duration.ofMillis(500), 2, 1);
+
+			assertEquals("No further copies should be dispatched after stopping", 3, futures.size());
+			assertTrue(futures.get(0).isCancelled());
+			assertTrue("In-flight copy should be cancelled", futures.get(2).isCancelled());
+			assertEquals(1, requests.get(1).completeCount.get());
+			assertEquals(1, requests.get(0).failCount.get());
+			for (int i = 2; i < requests.size(); i++) {
+				RecordingCopyPathRequest req = requests.get(i);
+				assertEquals(1, req.failCount.get());
+				assertEquals(0, req.completeCount.get());
+				assertTrue(req.lastError.get() instanceof TimeoutException);
+				assertTrue(req.lastError.get().getMessage(),
+					req.lastError.get().getMessage().contains("after 1 consecutive timeouts"));
+			}
+		} finally {
+			scheduler.shutdownNow();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test(timeout = 10000)
+	public void successfulCopyResetsConsecutiveTimeoutCounter() {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		AtomicInteger dispatched = new AtomicInteger();
+
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			int index = dispatched.getAndIncrement();
+			if (index % 2 == 1) {
+				return CompletableFuture.completedFuture(CopyObjectResponse.builder().build());
+			}
+			return new CompletableFuture<CopyObjectResponse>();
+		});
+
+		List<RecordingCopyPathRequest> requests = recordingRequests(6);
+		try {
+			AwsUtils.copyObjectsResultAware(() -> client, executor,
+				"src-bucket", "preview", "dst-bucket", "live",
+				new ArrayList<>(requests),
+				Duration.ofMillis(60), Duration.ofMillis(30), 1, 2);
+
+			assertEquals(6, dispatched.get());
+			for (int i = 0; i < requests.size(); i++) {
+				if (i % 2 == 1) {
+					assertEquals(1, requests.get(i).completeCount.get());
+					assertEquals(0, requests.get(i).failCount.get());
+				} else {
+					assertEquals(1, requests.get(i).failCount.get());
+					assertTrue(requests.get(i).lastError.get().getMessage().startsWith("Timed out after"));
+				}
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test(timeout = 10000)
+	public void defaultConsecutiveTimeoutLimitStopsAfterFiveTimeouts() {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		AtomicInteger dispatched = new AtomicInteger();
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			dispatched.incrementAndGet();
+			return new CompletableFuture<CopyObjectResponse>();
+		});
+
+		List<RecordingCopyPathRequest> requests = recordingRequests(40);
+		try {
+			AwsUtils.copyObjectsResultAware(client, executor,
+				"src-bucket", "preview", "dst-bucket", "live",
+				new ArrayList<>(requests),
+				Duration.ofMillis(50), Duration.ofMillis(25));
+
+			assertEquals(AwsUtils.DEFAULT_MAX_CONCURRENCY, dispatched.get());
+			for (RecordingCopyPathRequest req : requests) {
+				assertEquals(1, req.failCount.get());
+				assertTrue(req.lastError.get() instanceof TimeoutException);
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test(timeout = 10000)
+	public void unexpectedCompletionExceptionCancelsInFlightCopiesAndFailsUnfinishedItems() {
+		assertUnexpectedExceptionCleansUp(false);
+	}
+
+	@Test(timeout = 10000)
+	public void unexpectedClientSupplierExceptionCancelsInFlightCopiesAndFailsUnfinishedItems() {
+		assertUnexpectedExceptionCleansUp(true);
+	}
+
+	private void assertUnexpectedExceptionCleansUp(boolean failSupplier) {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		Map<String, CompletableFuture<CopyObjectResponse>> futures = new ConcurrentHashMap<>();
+		RuntimeException error = new IllegalStateException("unexpected failure");
+		AtomicInteger supplierCalls = new AtomicInteger();
+
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			CopyObjectRequest request = invocation.getArgument(0);
+			CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+			futures.put(request.sourceKey(), future);
+			if (!failSupplier && request.sourceKey().endsWith("item-0.png")) {
+				future.complete(CopyObjectResponse.builder().build());
+			}
+			return future;
+		});
+
+		List<RecordingCopyPathRequest> recorded = recordingRequests(4);
+		List<AwsUtils.CopyPathRequest> requests = new ArrayList<>(recorded);
+		RecordingCopyPathRequest first = recorded.get(0);
+		requests.set(0, new AwsUtils.CopyPathRequest() {
+			@Override
+			public String getPath() {
+				return first.getPath();
+			}
+
+			@Override
+			public void complete() {
+				throw error;
+			}
+
+			@Override
+			public void fail(Throwable throwable) {
+				first.fail(throwable);
+			}
+		});
+
+		try {
+			RuntimeException thrown = assertThrows(RuntimeException.class, () ->
+				AwsUtils.copyObjectsResultAware(() -> {
+						if (supplierCalls.incrementAndGet() > 1 && failSupplier) {
+							throw error;
+						}
+						return client;
+					}, executor,
+					"src-bucket", "preview", "dst-bucket", "live",
+					requests,
+					Duration.ofSeconds(10), Duration.ofSeconds(5),
+					2, Duration.ofMillis(20)));
+
+			assertSame(error, thrown);
+			assertEquals(2, futures.size());
+			assertTrue(futures.get("preview/static-assets/item-1.png").isCancelled());
+			assertEquals(failSupplier ? 1 : 0, recorded.get(0).failCount.get());
+			for (int i = 1; i < recorded.size(); i++) {
+				assertEquals(1, recorded.get(i).failCount.get());
+				assertSame(error, recorded.get(i).lastError.get());
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test(timeout = 10000)
+	public void defaultConcurrencyIsIndependentOfExecutorSize() throws Exception {
+		assertConcurrencyIndependentOfExecutor(null, AwsUtils.DEFAULT_MAX_CONCURRENCY);
+	}
+
+	@Test(timeout = 10000)
+	public void configuredConcurrencyIsIndependentOfExecutorSize() throws Exception {
+		assertConcurrencyIndependentOfExecutor(40, 40);
+		assertConcurrencyIndependentOfExecutor(3, 3);
+	}
+
+	private void assertConcurrencyIndependentOfExecutor(Integer configured, int expected) throws Exception {
+		S3AsyncClient client = mock(S3AsyncClient.class);
+		ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+		List<CompletableFuture<CopyObjectResponse>> futures = new java.util.concurrent.CopyOnWriteArrayList<>();
+		CountDownLatch filled = new CountDownLatch(expected);
+		AtomicReference<Throwable> workerError = new AtomicReference<>();
+
+		when(client.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
+			CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+			futures.add(future);
+			filled.countDown();
+			return future;
+		});
+
+		List<RecordingCopyPathRequest> requests = recordingRequests(expected + 2);
+		Thread worker = new Thread(() -> {
+			try {
+				if (configured == null) {
+					AwsUtils.copyObjectsResultAware(client, executor,
+						"src-bucket", "preview", "dst-bucket", "live", new ArrayList<>(requests));
+				} else {
+					AwsUtils.copyObjectsResultAware(() -> client, executor,
+						"src-bucket", "preview", "dst-bucket", "live", new ArrayList<>(requests),
+						Duration.ofSeconds(10), Duration.ofSeconds(5), configured, 5);
+				}
+			} catch (Throwable e) {
+				workerError.set(e);
+			}
+		});
+
+		try {
+			worker.start();
+			assertTrue("Expected " + expected + " copies to be dispatched", filled.await(5, TimeUnit.SECONDS));
+			assertEquals(expected, futures.size());
+
+			// Complete copies as they are dispatched until the worker finishes
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			while (worker.isAlive() && System.nanoTime() < deadline) {
+				for (CompletableFuture<CopyObjectResponse> future : futures) {
+					future.complete(CopyObjectResponse.builder().build());
+				}
+				worker.join(5);
+			}
+			assertTrue("Worker should finish", !worker.isAlive());
+			assertNull(workerError.get());
+			assertEquals(expected + 2, futures.size());
+			for (RecordingCopyPathRequest req : requests) {
+				assertEquals(1, req.completeCount.get());
+			}
+		} finally {
+			worker.interrupt();
+			executor.shutdownNow();
+		}
+	}
+
+	private static List<RecordingCopyPathRequest> recordingRequests(int count) {
+		List<RecordingCopyPathRequest> requests = new ArrayList<>();
+		for (int i = 0; i < count; i++) {
+			requests.add(new RecordingCopyPathRequest("/static-assets/item-" + i + ".png"));
+		}
+		return requests;
+	}
+
 	private static final class RecordingCopyPathRequest implements AwsUtils.CopyPathRequest {
 		private final String path;
 		private final AtomicInteger completeCount = new AtomicInteger(0);
@@ -369,11 +645,11 @@ public class AwsUtilsTest {
 
 		try {
 			CompletionException thrown = assertThrows(CompletionException.class, () ->
-				AwsUtils.copyObjects(client, executor,
+				AwsUtils.copyObjects(() -> client, executor,
 					"src-bucket", "preview", "dst-bucket", "live",
 					List.of("/static-assets/bad.png", "/static-assets/other.png", "/static-assets/queued.png"),
 					AwsUtils.ignoreMissingObject(),
-					Duration.ofMillis(150), Duration.ofMillis(100)));
+					Duration.ofMillis(150), Duration.ofMillis(100), 2, 5));
 
 			if (failWithError) {
 				assertSame(copyError, thrown.getCause());
