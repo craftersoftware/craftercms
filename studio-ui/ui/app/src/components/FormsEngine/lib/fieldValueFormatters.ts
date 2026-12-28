@@ -21,8 +21,8 @@ import type { BuiltInControlType } from './controlMap';
 import { plainTextFromHtml } from './rtePlainText';
 
 const messages = defineMessages({
-	yes: { defaultMessage: 'Yes' },
-	no: { defaultMessage: 'No' }
+	yes: { id: 'words.yes', defaultMessage: 'Yes' },
+	no: { id: 'words.no', defaultMessage: 'No' }
 });
 
 export interface FieldValueFormatterContext {
