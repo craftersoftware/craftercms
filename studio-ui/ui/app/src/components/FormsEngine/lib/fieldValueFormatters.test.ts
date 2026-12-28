@@ -66,6 +66,18 @@ describe('fieldValueFormatters', () => {
 		assert.equal(
 			formatFieldValue(
 				field('body', 'rte'),
+				{ body: '<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>3</td></tr></table>' },
+				intl
+			),
+			'Name Age Ann 3'
+		);
+		assert.equal(
+			formatFieldValue(field('body', 'rte'), { body: '<dl><dt>Term</dt><dd>Def</dd></dl>' }, intl),
+			'Term Def'
+		);
+		assert.equal(
+			formatFieldValue(
+				field('body', 'rte'),
 				{ body: '<style>p{}</style><script>x()</script><p>ok</p><style>.a{}</style><script>y()</script>' },
 				intl
 			),
