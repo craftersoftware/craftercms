@@ -60,6 +60,7 @@ import { asArray } from '../../../utils/array';
 import { freezeForPlugin } from './pluginHooks';
 import { formItemInfoOf, type FormItemInfo } from './formItemInfo';
 import { checkFieldNamePostfix, formatPostfixList } from '../../ContentTypeManagement/fieldNamePostfix';
+import { parserRenamedFieldNames } from '../../../utils/xml';
 
 /**
  * Everything the host knows when it validates a field. Internal: built-in validators read it through
@@ -1030,16 +1031,6 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 // lands on one parsed key, so Type Builder rejects that pair when validating variable names.
 // Known limitation: this only runs during variable-name validation (not on field moves or pre-existing
 // types edited outside Type Builder), and content XML containing both elements still merges under the __ key.
-const parserRenamedFieldNames = new Set([
-	'hasOwnProperty',
-	'toString',
-	'valueOf',
-	'__defineGetter__',
-	'__defineSetter__',
-	'__lookupGetter__',
-	'__lookupSetter__'
-]);
-
 function parserRenamedFieldTwin(fieldId: string): string | undefined {
 	if (parserRenamedFieldNames.has(fieldId)) return `__${fieldId}`;
 	if (fieldId.startsWith('__') && parserRenamedFieldNames.has(fieldId.slice(2))) return fieldId.slice(2);

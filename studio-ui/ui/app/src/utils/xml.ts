@@ -215,7 +215,7 @@ export function deserialize(xml: string | Node, options?: Partial<X2jOptions>): 
 
 // fast-xml-parser 5.11.2 renames only DANGEROUS_PROPERTY_NAMES (src/util.js) with a __ prefix.
 // constructor, prototype and __proto__ throw instead. Other ids, including __title, stay as written.
-const parserRenamedFieldNames = new Set([
+export const parserRenamedFieldNames = new Set([
 	'hasOwnProperty',
 	'toString',
 	'valueOf',
