@@ -43,6 +43,22 @@ describe('parsed field keys', () => {
 		assert.throws(() => deserialize('<page><constructor>x</constructor></page>'), /\[SECURITY\] Invalid name/);
 	});
 
+	it('wraps the parser reserved-name error when reading a content document', () => {
+		assert.throws(
+			() => deserializeContentDoc(fromString('<page><constructor>x</constructor></page>')),
+			(thrown: unknown) => {
+				assert.ok(thrown instanceof Error);
+				assert.match(
+					thrown.message,
+					/^Cannot read this content document: an element or attribute is named constructor, prototype, or __proto__\. \[SECURITY\] Invalid name/
+				);
+				assert.ok(thrown.cause instanceof Error);
+				assert.match(thrown.cause.message, /\[SECURITY\] Invalid name/);
+				return true;
+			}
+		);
+	});
+
 	it('reads a toString repeat item without using Object.prototype.toString', () => {
 		const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <page>
