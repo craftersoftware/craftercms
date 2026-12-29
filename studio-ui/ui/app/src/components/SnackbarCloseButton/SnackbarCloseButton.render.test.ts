@@ -59,4 +59,5 @@ it('names the close button', async () => {
 	const button = host.querySelector('button');
 	assert.ok(button, 'the close button did not render');
 	assert.equal(button.getAttribute('aria-label'), 'Close');
+	assert.equal(button.getAttribute('lang'), 'en');
 });

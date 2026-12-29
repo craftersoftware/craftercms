@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2022 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -160,9 +160,18 @@ export function AccountManagement(props: AccountManagementProps) {
 		dispatchLanguageChange(language);
 		const requestedLocale = toLanguageTag(language);
 		const notify = (activeIntl: ReturnType<typeof getCurrentIntl>) => {
+			const message = activeIntl.formatMessage(translations.languageUpdated);
+			// English catalogs are empty, and a missing key falls back to the English defaultMessage.
+			// Tag the notice with the language of that text so a later `<html lang>` cannot re-voice it.
+			// Do not compare locale to "en": stored ids may be en-US or en_US.
+			const messageId = translations.languageUpdated.id;
+			const messageLang = messageId && activeIntl.messages[messageId] ? activeIntl.locale : 'en';
 			dispatch(
 				showSystemNotification({
-					message: activeIntl.formatMessage(translations.languageUpdated)
+					message,
+					options: {
+						SnackbarProps: { lang: messageLang }
+					}
 				})
 			);
 		};
