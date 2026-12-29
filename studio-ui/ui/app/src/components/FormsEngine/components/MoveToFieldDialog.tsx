@@ -41,9 +41,11 @@ export interface MoveToFieldDialogProps {
 	onClose(): void;
 	/** Called when the user accepts a destination and insert position. Return false to keep the dialog open. */
 	onAccept?(target: NodeSelectorMoveTarget, targetIndex: number): boolean | void;
+	/** Called after the dialog has finished closing and released the editor underneath. */
+	onExited?(): void;
 }
 
-export type MoveToFieldDialogBodyProps = Omit<MoveToFieldDialogProps, 'open' | 'itemLabel'>;
+export type MoveToFieldDialogBodyProps = Omit<MoveToFieldDialogProps, 'open' | 'itemLabel' | 'onExited'>;
 
 function targetKey(target: NodeSelectorMoveTarget): string {
 	return `${target.modelId}::${target.fieldId}`;
@@ -191,10 +193,17 @@ export function MoveToFieldDialogBody(props: MoveToFieldDialogBodyProps) {
 }
 
 export function MoveToFieldDialog(props: MoveToFieldDialogProps) {
-	const { open, onClose, itemLabel, ...bodyProps } = props;
+	const { open, onClose, onExited, itemLabel, ...bodyProps } = props;
 	const titleId = useId();
 	return (
-		<Dialog open={open} onClose={onClose} fullWidth maxWidth="md" aria-labelledby={titleId}>
+		<Dialog
+			open={open}
+			onClose={onClose}
+			onTransitionExited={onExited}
+			fullWidth
+			maxWidth="md"
+			aria-labelledby={titleId}
+		>
 			<DialogHeader
 				titleId={titleId}
 				title={<FormattedMessage defaultMessage="Move {item} to field" values={{ item: itemLabel }} />}

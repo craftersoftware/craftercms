@@ -15,7 +15,7 @@ import {
 	sharedWorkerUnauthenticated
 } from './state/actions/auth';
 import { AjaxError } from 'rxjs/ajax';
-import { SESSION_TIMEOUT_WARNING_MS, SHARED_WORKER_NAME, XSRF_TOKEN_HEADER_NAME } from './utils/constants';
+import { SESSION_TIMEOUT_WARNING_MS, SHARED_WORKER_NAME, XSRF_TOKEN_HEADER_NAME } from './utils/workerConstants';
 import { Client, StompSubscription } from '@stomp/stompjs';
 import {
 	closeSiteSocket,

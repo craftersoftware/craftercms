@@ -242,6 +242,12 @@ export function CrafterThemeProvider(props: CrafterThemeProviderProps) {
 				},
 				// The default 50% (button) and 70% (chip) alpha borders are 2:1 to 2.9:1. A full-strength border is 3:1 or more.
 				MuiButton: {
+					defaultProps: {
+						// MUI's focus ripple overlays currentColor at 30% opacity over contained button fills
+						// on keyboard focus, dropping contrast below WCAG 2.1 AA. The global :focus-visible
+						// outline already indicates keyboard focus.
+						disableFocusRipple: true
+					},
 					styleOverrides: {
 						// MUI darkens the fill on hover. Dark text on the darkened tint is 3.9:1, so lighten it instead.
 						contained: styleSlot(

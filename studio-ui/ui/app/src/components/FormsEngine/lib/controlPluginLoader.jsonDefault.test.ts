@@ -56,8 +56,8 @@ describe('collectControlPluginLocators with JSON defaults', () => {
 			defaultValue: JSON.stringify([{ component: { 'content-type': '/component/card' } }])
 		} as Partial<ContentTypeField>);
 
-		assert.deepEqual(collectControlPluginLocators([selector], {}, contentTypesLookup), [pluginA]);
-		assert.deepEqual(collectControlPluginLocators([selector], undefined, contentTypesLookup), [pluginA]);
+		assert.deepEqual(collectControlPluginLocators('editorial', [selector], {}, contentTypesLookup), [pluginA]);
+		assert.deepEqual(collectControlPluginLocators('editorial', [selector], undefined, contentTypesLookup), [pluginA]);
 	});
 
 	it('discovers plugins of components embedded in a repeat JSON default', () => {
@@ -70,7 +70,7 @@ describe('collectControlPluginLocators with JSON defaults', () => {
 			}
 		} as Partial<ContentTypeField>);
 
-		assert.deepEqual(collectControlPluginLocators([repeat], {}, contentTypesLookup), [pluginA]);
+		assert.deepEqual(collectControlPluginLocators('editorial', [repeat], {}, contentTypesLookup), [pluginA]);
 	});
 
 	it('uses the stored value instead of the JSON default when a value is stored', () => {
@@ -81,7 +81,9 @@ describe('collectControlPluginLocators with JSON defaults', () => {
 			items_o: { item: [{ component: { 'content-type': '/component/banner' } }] }
 		};
 
-		assert.deepEqual(collectControlPluginLocators([selector], storedValues, contentTypesLookup), [pluginB]);
+		assert.deepEqual(collectControlPluginLocators('editorial', [selector], storedValues, contentTypesLookup), [
+			pluginB
+		]);
 	});
 
 	it('does not recurse forever when a default embeds its own content type', () => {
@@ -99,6 +101,6 @@ describe('collectControlPluginLocators with JSON defaults', () => {
 			defaultValue: JSON.stringify([{ component: { 'content-type': '/component/self' } }])
 		} as Partial<ContentTypeField>);
 
-		assert.deepEqual(collectControlPluginLocators([selector], {}, selfEmbedding), []);
+		assert.deepEqual(collectControlPluginLocators('editorial', [selector], {}, selfEmbedding), []);
 	});
 });

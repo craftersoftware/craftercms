@@ -23,7 +23,10 @@ const appPath = path.resolve(packagePath, '../app');
 const buildPath = path.join(packagePath, './build_tsc');
 
 const optional = [];
-const ignoreDeps = ['typescript'];
+// Not dependencies of the published package. `@craftercms/npm-content` is a private workspace package listed only so
+// Yarn builds it first (it writes the custom jQuery build into `src/jquery`, which `build:npm` copies into the
+// package); left in, the published manifest would carry its `workspace:^` specifier and fail to install.
+const ignoreDeps = ['typescript', '@craftercms/npm-content'];
 const peerDeps = [
 	'@emotion/css',
 	'@emotion/react',

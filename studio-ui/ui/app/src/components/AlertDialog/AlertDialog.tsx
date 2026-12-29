@@ -29,6 +29,7 @@ export function AlertDialog(props: AlertDialogProps) {
 		maxWidth,
 		disableEscapeKeyDown,
 		onClose,
+		onTransitionExited,
 		sxs,
 		...rest
 	} = props;
@@ -55,6 +56,7 @@ export function AlertDialog(props: AlertDialogProps) {
 		<Dialog
 			open={open}
 			onClose={onCloseHandler}
+			onTransitionExited={onTransitionExited}
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			// MUI generates an aria-labelledby for its own DialogTitle when none is given. This dialog renders no

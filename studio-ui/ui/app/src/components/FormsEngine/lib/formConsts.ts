@@ -74,3 +74,6 @@ export const xmlAttributePrefix = XML_ATTRIBUTE_PREFIX;
 
 /** The node-selector item `datasource` attribute key in the values object. */
 export const xmlDataSourceAttribute = `${xmlAttributePrefix}datasource` as const;
+
+export const localizationDocsUrl =
+	'https://craftercms.com/docs/current/reference/modules/studio.html#translation-configuration';

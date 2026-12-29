@@ -184,6 +184,7 @@ describe('caller style overrides composed with contrast rules', () => {
 		const { theme } = await renderTheme(themeOptions);
 		const buttonDefaults = theme.components?.MuiButton?.defaultProps;
 		assert.equal(buttonDefaults?.disableElevation, true);
+		assert.equal(buttonDefaults?.disableFocusRipple, true);
 		assert.equal(apply(slot(theme, 'MuiButton', 'text'), theme).textIndent, '1px');
 
 		const contained = apply(slot(theme, 'MuiButton', 'contained'), theme, { color: 'primary' });

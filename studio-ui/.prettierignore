@@ -22,3 +22,6 @@ static-assets/app
 static-assets/libs
 static-assets/jquery
 static-assets/styles
+
+# ui/app: written by `yarn contract:generate` (scripts/contractModules.mjs)
+ui/app/src/env/contractModules.generated.ts

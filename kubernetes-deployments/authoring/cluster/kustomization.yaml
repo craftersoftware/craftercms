@@ -24,3 +24,22 @@ secretGenerator:
       # or use something like https://external-secrets.io/v0.6.0-rc1/
       - username=crafter
       - password=crafter
+  - name: crafter-tokens-and-keys
+    literals:
+      # Replace every CHANGE_ME value with a generated random value before applying (or use an external secrets manager).
+      # CHANGE_ME is a placeholder. Length checks refuse it for STUDIO_SITE_MANAGEMENT_TOKEN, preview token key/salt,
+      # and STUDIO_TOKEN_SIGN_PASSWORD. Studio, Engine, and Deployer management tokens and the configuration encryption
+      # key/salt currently accept any non-blank value, so replace every CHANGE_ME entry before applying.
+      # Every authoring pod in a cluster must share these values so preview tokens, access tokens, and
+      # encrypted config work consistently across pods. Delivery must also share CRAFTER_ENCRYPTION_KEY,
+      # CRAFTER_ENCRYPTION_SALT, and STUDIO_SITE_MANAGEMENT_TOKEN.
+      - STUDIO_MANAGEMENT_TOKEN=CHANGE_ME
+      - STUDIO_SITE_MANAGEMENT_TOKEN=CHANGE_ME
+      - ENGINE_MANAGEMENT_TOKEN=CHANGE_ME
+      - DEPLOYER_MANAGEMENT_TOKEN=CHANGE_ME
+      - CRAFTER_ENCRYPTION_KEY=CHANGE_ME
+      - CRAFTER_ENCRYPTION_SALT=CHANGE_ME
+      - CRAFTER_PREVIEW_TOKEN_KEY=CHANGE_ME
+      - CRAFTER_PREVIEW_TOKEN_SALT=CHANGE_ME
+      - STUDIO_TOKEN_SIGN_PASSWORD=CHANGE_ME
+      - STUDIO_TOKEN_ENCRYPT_PASSWORD=CHANGE_ME

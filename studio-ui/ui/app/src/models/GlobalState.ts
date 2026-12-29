@@ -23,17 +23,14 @@ import { ElasticParams, MediaItem } from './Search';
 import ContentInstance from './ContentInstance';
 import { ContentTypeDropTarget } from './ContentTypeDropTarget';
 import { ErrorDialogStateProps } from '../components/ErrorDialog/ErrorDialog';
-import { MinimizedDialogsStateProps } from './MinimizedTab';
 import { NewContentDialogStateProps } from '../components/NewContentDialog/utils';
 import { EntityState } from './EntityState';
 import { ApiResponse } from './ApiResponse';
-import { VersionsStateProps } from './Version';
 import QuickCreateItem from './content/QuickCreateItem';
 import { PathNavigatorStateProps } from '../components/PathNavigator';
 import { ContentItem } from './Item';
 import { PathSelectionDialogStateProps } from '../components/PathSelectionDialog/PathSelectionDialog';
 import { WidgetDescriptor } from './WidgetDescriptor';
-import { ItemMenuStateProps } from '../components/ItemActionsMenu';
 import { ItemMegaMenuStateProps } from '../components/ItemMegaMenu';
 import { LauncherStateProps } from '../components/Launcher';
 import { PublishingStatusDialogStateProps } from '../components/PublishingStatusDialog';
@@ -46,9 +43,6 @@ import { PublishDialogStateProps } from '../components/PublishDialog/utils';
 import { DeleteDialogStateProps } from '../components/DeleteDialog/utils';
 import { CreateFolderStateProps } from '../components/CreateFolderDialog/utils';
 import { DependenciesDialogStateProps } from '../components/DependenciesDialog/utils';
-import { HistoryDialogStateProps } from '../components/HistoryDialog/utils';
-import { ViewVersionDialogStateProps } from '../components/ViewVersionDialog/utils';
-import { CompareVersionsDialogStateProps } from '../components/CompareVersionsDialog/utils';
 import { ConfirmDialogStateProps } from '../components/ConfirmDialog/utils';
 import { ChangeContentTypeDialogStateProps } from '../components/ChangeContentTypeDialog/utils';
 import { CreateFileStateProps } from '../components/CreateFileDialog/utils';
@@ -128,8 +122,11 @@ export interface Clipboard {
 export interface DialogStackItem<P = unknown> {
 	id: string;
 	component: string | ElementType<P>;
+	singletonKey?: string;
 	allowMinimize?: boolean;
 	allowFullScreen?: boolean;
+	/** Fixed shim id (`CONFIRM_DIALOG`, …). Later instances share it while their own `id` is unique. */
+	legacyKey?: string;
 	props: P;
 }
 
@@ -234,17 +231,11 @@ export interface GlobalState {
 		// Flags when the back/forwards buttons were pressed (null otherwise) to determinate how to modify history stacks.
 		historyNavigationType: 'back' | 'forward';
 	};
-	versions: VersionsStateProps;
 	dialogStack: {
 		ids: string[];
 		byId: LookupTable<DialogStackItem<unknown>>;
 	};
 	dialogs: {
-		minimizedTabs: MinimizedDialogsStateProps;
-		history: HistoryDialogStateProps;
-		viewVersion: ViewVersionDialogStateProps;
-		compareVersions: CompareVersionsDialogStateProps;
-		itemMenu: ItemMenuStateProps;
 		itemMegaMenu: ItemMegaMenuStateProps;
 		launcher: LauncherStateProps;
 		uiBlocker: UIBlockerStateProps;

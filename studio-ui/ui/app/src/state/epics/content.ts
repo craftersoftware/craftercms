@@ -89,7 +89,8 @@ import { isBlank } from '../../utils/string';
 import SocketEvent, { MoveContentEventPayload } from '../../models/SocketEvent';
 import { popDialog, pushDialog } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { createComponentId, showContentFormAction, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
+import { createComponentId, showContentForm, pushConfirmDialog, pushErrorDialog } from '../../utils/system';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import type { ContentItem } from '../../models';
 import { popCodeEditorDialog, showItemMegaMenu } from '../actions/dialogs';
 
@@ -244,7 +245,7 @@ const content: CrafterCMSEpic[] = [
 					duplicate(state.sites.active, payload.path).pipe(
 						switchMap(({ item: path }) => [
 							unblockUI(),
-							showContentFormAction({
+							showContentForm({
 								site: state.sites.active,
 								path,
 								authoringBase: state.env.authoringBase,
@@ -330,6 +331,7 @@ const content: CrafterCMSEpic[] = [
 											pushDialog({
 												id: dialogId,
 												component: createComponentId('CodeEditorDialog'),
+												singletonKey: getCodeEditorSingletonKey(path),
 												props: {
 													authoringBase: state.env.authoringBase,
 													site: state.sites.active,

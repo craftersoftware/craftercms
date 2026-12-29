@@ -49,7 +49,7 @@ const { FormsEngineFormContextApi, ItemMetaContext, StableFormContext, StableGlo
 const { createFormVisibilityAtoms } = await import('./formVisibility.ts');
 
 const source = { site: 'editorial', type: 'control', name: 'example', file: 'index.js' };
-const url = '/studio/api/2/plugin/file?type=control&name=example&filename=index.js';
+const url = '/studio/1/plugin/editorial/file/_/control/example/index.js';
 const store = configureStore({
 	reducer: {
 		sites: (state = { active: 'editorial' }) => state,

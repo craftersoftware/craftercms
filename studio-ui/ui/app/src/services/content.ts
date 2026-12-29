@@ -16,7 +16,9 @@
 
 import { get, getBinary, getText, post, postJSON, put } from '../utils/ajax';
 import { catchError, map, pluck, switchMap, tap } from 'rxjs/operators';
-import { forkJoin, Observable, of, zip } from 'rxjs';
+// `from` (not rxjs/internal/observable/innerFrom's `fromPromise`): Studio serves rxjs and only some subpaths to plugins,
+// so a plugin bundling this module would fail to load the internal one (#9655). `from(promise)` is that same function.
+import { forkJoin, from, Observable, of, zip } from 'rxjs';
 import {
 	beautify,
 	cdataWrap,
@@ -50,7 +52,6 @@ import { FetchItemsByPathOptions } from '../models/FetchItemsByPath';
 import { v4 as uuid } from 'uuid';
 import FetchItemsByPathArray from '../models/FetchItemsByPathArray';
 import { isMediaContent, isTextContent } from '../components/PathNavigator/utils';
-import { fromPromise } from 'rxjs/internal/observable/innerFrom';
 import { getCurrentIntl } from '../utils/i18n';
 
 export function fetchComponentInstanceHTML(path: string): Observable<string> {
@@ -243,9 +244,7 @@ export function writeInstance(
 	const doc = newXMLDocument('component');
 	const transferObj = createComponentObject(instance, contentType, shouldSerializeValueFn);
 	createElements(doc.documentElement, transferObj);
-	return fromPromise(beautify(serialize(doc))).pipe(
-		switchMap((xml) => writeContent(site, instance.craftercms.path, xml))
-	);
+	return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeContent(site, instance.craftercms.path, xml)));
 }
 // endregion
 
@@ -319,7 +318,7 @@ export function updateEmbeddedComponent(
 				updateModifiedDateElement(replaced);
 			}
 			updateModifiedDateElement(doc.documentElement);
-			return fromPromise(beautify(serialize(doc))).pipe(switchMap((xml) => writeContent(site, path, xml, options)));
+			return from(beautify(serialize(doc))).pipe(switchMap((xml) => writeContent(site, path, xml, options)));
 		})
 	);
 }
@@ -345,7 +344,7 @@ function performMutation(
 
 			updateModifiedDateElement(doc.documentElement);
 
-			return fromPromise(beautify(serialize(doc))).pipe(
+			return from(beautify(serialize(doc))).pipe(
 				switchMap((xml) =>
 					writeContent(site, path, xml, { unlock: true, comment: writeContentComment }).pipe(
 						map(() => ({ updatedDocument: doc }))
@@ -552,7 +551,7 @@ export function duplicateItem(
 					updateModifiedDateElement(component);
 					updateCreatedDateElement(component);
 				}
-				return fromPromise(beautify(serialize(doc))).pipe(
+				return from(beautify(serialize(doc))).pipe(
 					switchMap((xml) => writeContent(site, path, xml, { unlock: true }).pipe(map(() => returnValue)))
 				);
 			} else {
@@ -568,11 +567,11 @@ export function duplicateItem(
 						);
 						return forkJoin([
 							// Write the main document.
-							fromPromise(beautify(serialize(doc))).pipe(
+							from(beautify(serialize(doc))).pipe(
 								switchMap((xml) => writeContent(site, path, xml, { unlock: true, comment: writeContentComment }))
 							),
 							// Write the new/duplicated shared component.
-							fromPromise(beautify(serialize(componentDoc))).pipe(
+							from(beautify(serialize(componentDoc))).pipe(
 								switchMap((xml) =>
 									writeContent(site, `${returnValue.newItem.path}/${returnValue.newItem.modelId}.xml`, xml, {
 										unlock: true,
@@ -874,7 +873,7 @@ export function fetchItemsByContentType(
 export function formatXML(site: string, path: string): Observable<boolean> {
 	return fetchContentDOM(site, path).pipe(
 		switchMap((doc) =>
-			fromPromise(beautify(serialize(doc))).pipe(switchMap((xml) => writeContent(site, path, xml, { unlock: true })))
+			from(beautify(serialize(doc))).pipe(switchMap((xml) => writeContent(site, path, xml, { unlock: true })))
 		),
 		map(() => true)
 	);

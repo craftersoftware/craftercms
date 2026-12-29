@@ -26,6 +26,7 @@ import {
 	setPassword as setPasswordService,
 	validatePasswordResetToken
 } from '../../services/auth';
+import { asRelativeTime } from '../../utils/datetime';
 import { isBlank, unescapeHTML } from '../../utils/string';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
@@ -50,9 +51,11 @@ import { PasswordStrengthDisplayPopper } from '../PasswordStrengthDisplayPopper'
 import { USER_PASSWORD_MAX_LENGTH, USER_USERNAME_MAX_LENGTH } from '../UserManagement/utils';
 import useTimer from '../../hooks/useTimer';
 import { nnou } from '../../utils/object';
-import moment from 'moment-timezone';
 import useSnackbarDuration from '../../hooks/useSnackbarDuration';
 import { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
+import { loginDialogPaperProps } from './loginDialogPaper';
+import { focusRingOffset, focusRingWidth } from '../../styles/focusRing';
+import { languageSelectorSx } from './languageSelectorSx';
 
 export interface SystemLang {
 	id: string;
@@ -171,12 +174,18 @@ function LoginView(props: SubViewProps) {
 	} = props;
 	const [username, setUsername] = useState(() => localStorage.getItem('username') ?? '');
 	const [password, setPassword] = useState('');
-	const [error, setError] = useState('');
+	// The banner's box is in the first layout, so autofocus scrolls the username field with
+	// that height already taken. HeaderView withholds the alert role until after mount.
+	const qsError = queryString.parse(window.location.search).error;
+	const rejectedCredentials = Boolean(qsError) && !lockedErrorMessage;
+	const [error, setError] = useState(() =>
+		rejectedCredentials ? formatMessage(translations.incorrectCredentialsMessage) : ''
+	);
 	const [errorDetail, setErrorDetail] = useState('');
 	// Starting lock duration, announced once from visually hidden text. It does not change every second.
 	const [errorAnnouncement, setErrorAnnouncement] = useState('');
 	// Only a rejected login marks the fields invalid. The locked-account message is not a field error.
-	const [credentialsFailed, setCredentialsFailed] = useState(false);
+	const [credentialsFailed, setCredentialsFailed] = useState(rejectedCredentials);
 	const initialLockAnnouncement = useRef<string | null>(null);
 	const lockedTimer = useTimer(lockedTimeSeconds);
 	const username$ = useDebouncedInput(
@@ -194,7 +203,6 @@ function LoginView(props: SubViewProps) {
 	useMount(() => {
 		username$.next(username);
 	});
-	const qsError = queryString.parse(window.location.search).error;
 	useEffect(() => {
 		if (lockedErrorMessage && nnou(lockedTimer)) {
 			if (lockedTimer === 0) {
@@ -208,7 +216,7 @@ function LoginView(props: SubViewProps) {
 					const seconds = lockedTimeSeconds;
 					initialLockAnnouncement.current = formatMessage(translations.lockedAccountTryAgain, {
 						fullTime: seconds > 60,
-						time: seconds > 60 ? moment().add(seconds, 'seconds').fromNow() : seconds
+						time: seconds > 60 ? asRelativeTime(Date.now() + seconds * 1000) : seconds
 					});
 					setError(`${unescapeHTML(lockedErrorMessage)}.`);
 					setErrorAnnouncement(initialLockAnnouncement.current);
@@ -216,7 +224,7 @@ function LoginView(props: SubViewProps) {
 				setErrorDetail(
 					formatMessage(translations.lockedAccountTryAgain, {
 						fullTime: lockedTimer > 60,
-						time: lockedTimer > 60 ? moment().add(lockedTimer, 'seconds').fromNow() : lockedTimer
+						time: lockedTimer > 60 ? asRelativeTime(Date.now() + lockedTimer * 1000) : lockedTimer
 					})
 				);
 				setCredentialsFailed(false);
@@ -507,17 +515,24 @@ function HeaderView({
 	introMessage?: React.ReactNode;
 	classes?: { errorMessage?: string; recoverInfoMessage?: string };
 }) {
-	// `key` replaces the node when this switches between the intro and the alert. The same
-	// element type without a key reuses the node and only updates attributes, which is not an
-	// insertion. A lock alert's visible text is the message. The starting duration is visually
-	// hidden inside the alert so it is announced once. The sibling is the visual countdown and
-	// is not a live region, so later ticks are not announced again.
+	// A role="alert" in the first paint is often ignored. #9376 inserts it afterwards: the same
+	// element type without a new key only updates attributes, which is not an insertion. The first
+	// paint still draws the banner, hidden from assistive tech, so the box is there for autofocus.
+	const [spoken, setSpoken] = useState(false);
+	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- the announce-once role="alert" node has to be inserted after mount
+		setSpoken(true);
+	}, []);
+	// A lock alert's visible text is the message. The starting duration is visually hidden inside
+	// the alert so it is announced once. The sibling is the visual countdown and is not a live
+	// region, so later ticks are not announced again.
 	if (error) {
 		return (
 			<>
 				<CredentialsErrorBanner
-					key="error"
-					id={loginFormErrorId}
+					key={spoken ? 'error' : 'reserved'}
+					id={spoken ? loginFormErrorId : undefined}
+					live={spoken}
 					className={classes?.errorMessage}
 					sx={{ marginBottom: (theme) => theme.spacing(1) }}
 				>
@@ -578,13 +593,21 @@ function LanguageDropDown(props: LanguageDropDownProps) {
 	const { language, languages, onChange } = props;
 	return (
 		<>
-			<Button
-				ref={buttonRef}
-				onClick={() => setOpenMenu(true)}
-				style={{ position: 'absolute', bottom: -50, width: '100%', color: 'white' }}
-				startIcon={<LanguageRounded />}
-			>
+			<Button ref={buttonRef} onClick={() => setOpenMenu(true)} sx={languageSelectorSx} startIcon={<LanguageRounded />}>
 				{formatMessage(translations.languageDropDownLabel)}
+				{/* The ring is an outline, so it does not grow the scroll height. This box does. */}
+				<Box
+					component="span"
+					aria-hidden
+					sx={{
+						position: 'absolute',
+						left: 0,
+						width: '100%',
+						pointerEvents: 'none',
+						bottom: `-${focusRingWidth + focusRingOffset}px`,
+						height: `${focusRingWidth + focusRingOffset}px`
+					}}
+				/>
 			</Button>
 			<Menu
 				anchorEl={buttonRef.current}
@@ -695,9 +718,20 @@ export function LoginViewContainer(props: LoginViewProps) {
 				fullWidth
 				open={true}
 				maxWidth="xs"
+				// Scroll the dialog, not the paper. The paper stays overflow:visible so the language
+				// control under it is not clipped. `safe center` keeps today's centering when the
+				// panel fits, and pins it to the start when it does not, so the top stays reachable.
+				scroll="body"
 				sx={(theme) => ({
 					transition: 'all 600ms ease',
 					'& .MuiInput-input': { backgroundColor: theme.palette.background.paper },
+					// Focus scrolls a control's border box to the viewport edge, which clips the
+					// outline. One rule covers every button in this dialog, including the language
+					// control under the panel. The spacer on that control is what gives the margin
+					// room to scroll into.
+					'& .MuiButtonBase-root': {
+						scrollMarginBlock: `${focusRingWidth + focusRingOffset}px`
+					},
 					'& .MuiFormControl-root, & .MuiButton-root': {
 						marginBottom: theme.spacing(1),
 						'&.last-before-button': { marginBottom: theme.spacing(2) }
@@ -705,12 +739,17 @@ export function LoginViewContainer(props: LoginViewProps) {
 					opacity: isFetching ? 0.2 : 1
 				})}
 				slotProps={{
-					paper: {
+					paper: loginDialogPaperProps,
+					container: {
 						sx: {
-							minWidth: 300,
-							overflow: 'visible',
-							backgroundColor: (theme) =>
-								theme.palette.mode === 'dark' ? 'rgba(0, 0, 0, .8)' : 'rgba(255, 255, 255, .8)'
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'center',
+							justifyContent: 'center',
+							'@supports (justify-content: safe center)': {
+								justifyContent: 'safe center'
+							},
+							'&::after': { display: 'none' }
 						}
 					}
 				}}

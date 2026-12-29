@@ -46,6 +46,9 @@ export const intl$ = intl$$.asObservable();
 /* private */
 let intl = createIntl({ locale: 'en', messages: currentTranslations.en }, createIntlCache());
 
+// Only the latest setlocale is published. A slower catalog must not replace `<html lang>` or intl$ afterwards.
+let requestedLocale = intl.locale;
+
 export function getCurrentLocale(username?: string): string {
 	const user = username ?? getLocalStorageItem('username');
 	return getStoredLanguage(user) || 'en';
@@ -179,13 +182,34 @@ export function dispatchLanguageChange(language: string): void {
 if (typeof document !== 'undefined') {
 	document.addEventListener(
 		'setlocale',
-		async (e) => {
+		(e) => {
 			const locale = e.detail ? toLanguageTag(e.detail) : e.detail;
-			if (locale && locale !== intl.locale) {
-				intl = await createIntlInstance(locale);
-				document.documentElement.setAttribute('lang', locale);
-				intl$$.next(intl);
+			if (!locale) {
+				return;
 			}
+			// Record the request before the equality check so an in-flight load of another locale is dropped,
+			// including when the user returns to the locale that is already active.
+			requestedLocale = locale;
+			if (locale === intl.locale) {
+				return;
+			}
+			createIntlInstance(locale).then(
+				(nextIntl) => {
+					if (locale !== requestedLocale) {
+						return;
+					}
+					intl = nextIntl;
+					document.documentElement.setAttribute('lang', locale);
+					intl$$.next(intl);
+				},
+				(error: unknown) => {
+					if (locale !== requestedLocale) {
+						return;
+					}
+					// Keep the previous locale. A success message for a catalog that never loaded would be wrong.
+					console.error(`Failed to load locale "${locale}".`, error);
+				}
+			);
 		},
 		false
 	);

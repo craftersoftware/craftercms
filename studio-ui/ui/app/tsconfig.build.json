@@ -24,6 +24,8 @@
 		"src/**/*.ignore.*",
 		"src/**/*.source.*",
 		"src/**/*.test.ts",
+		// Shared setup for render tests (imported only by *.test.ts); not part of the published package.
+		"src/**/*TestHarness.ts",
 		"src/main.*.tsx",
 		"src/main.tsx"
 	]

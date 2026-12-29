@@ -23,6 +23,15 @@ run_as() {
     fi
 }
 
+# Like run_as, but returns so the caller can continue (used before starting Tomcat)
+run_as_wait() {
+    if [ "$(id -u)" != "$(id -u crafter)" ]; then
+        su crafter -c "$*"
+    else
+        "$@"
+    fi
+}
+
 chown_dir() {
   local dir="$1"
   owner=$(stat -c "%U:%G" "$dir")
@@ -62,7 +71,11 @@ export CRAFTER_HOME=$(cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd)
 export CRAFTER_BIN_DIR=$CRAFTER_HOME/bin
 export CRAFTER_BACKUPS_DIR=$CRAFTER_HOME/backups
 
-. "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+if [ "${1:-}" = 'backup' ] || [ "${1:-}" = 'restore' ]; then
+    export CRAFTER_DEFER_SECRET_SETUP=true
+fi
+
+. "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 # Fix for volume permissions
 if [ -d $MARIADB_HOME ]; then
@@ -121,10 +134,10 @@ if [ -d $TRUSTED_CERTS_DIR ]; then
 fi
 
 if [ "$1" = 'run' ]; then
-    su crafter -c "$CRAFTER_BIN_DIR/crafter.sh upgradedb_if_needed"
+    run_as_wait "$CRAFTER_BIN_DIR/crafter.sh" upgradedb_if_needed
     run_as $CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh run
 elif [ "$1" = 'debug' ]; then
-    su crafter -c "$CRAFTER_BIN_DIR/crafter.sh upgradedb_if_needed"
+    run_as_wait "$CRAFTER_BIN_DIR/crafter.sh" upgradedb_if_needed
     run_as $CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh jpda run
 elif [ "$1" = 'backup' ]; then
     run_as $CRAFTER_BIN_DIR/crafter.sh backup

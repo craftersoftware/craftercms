@@ -11,6 +11,7 @@
             <allowed-permissions>
                 <permission>read_configuration</permission>
                 <permission>publish_review</permission>
+                <permission>publish_request</permission>
                 <permission>publish_get_queue</permission>
             </allowed-permissions>
         </rule>
@@ -57,14 +58,13 @@
         </rule>
     </role>
     <role name="custom-publisher">
+        <!-- 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. -->
         <rule regex="/site/website/.*">
             <allowed-permissions/>
         </rule>
         <rule regex=".*">
             <allowed-permissions>
                 <permission>list_plugins</permission>
-                <permission>publish_request</permission>
-                <permission>publish_review</permission>
                 <permission>publish_get_queue</permission>
             </allowed-permissions>
         </rule>

@@ -92,9 +92,7 @@ import { asArray } from '../../../utils/array';
 import { fetchContentItem } from '../../../services/content';
 import { queueFormDefinitionWrite } from '../../../services/contentTypes';
 import { batchActions } from '../../../state/actions/misc';
-import { fetchItemVersions } from '../../../state/actions/versions';
 import { getRootPath } from '../../../utils/path';
-import { showHistoryDialog } from '../../../state/actions/dialogs';
 import { XmlViewerDialog } from './XmlViewerDialog';
 import {
 	assignCreatedTypeTemplate,
@@ -820,13 +818,13 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 			case 'history': {
 				fetchContentItem(site, `${CONTENT_TYPES_BASE_PATH}${type.id}/form-definition.xml`).subscribe((item) => {
 					dispatch(
-						batchActions([
-							fetchItemVersions({
+						pushDialog({
+							component: 'craftercms.components.HistoryDialog',
+							props: {
 								item,
 								rootPath: getRootPath(item.path)
-							}),
-							showHistoryDialog({})
-						])
+							}
+						})
 					);
 				});
 				break;

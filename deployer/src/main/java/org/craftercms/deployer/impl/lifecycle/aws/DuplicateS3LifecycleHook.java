@@ -104,7 +104,8 @@ public class DuplicateS3LifecycleHook extends AbstractLifecycleHook {
 	}
 
 	protected S3AsyncClient buildClient(AwsS3ClientBuilderConfigurer builderConfigurer) {
-		S3AsyncClientBuilder builder = S3AsyncClient.builder();
+		S3AsyncClientBuilder builder = S3AsyncClient.builder()
+			.httpClientBuilder(AwsUtils.nettyHttpClientBuilder());
 		builderConfigurer.configureClientBuilder(builder);
 		return builder.build();
 	}

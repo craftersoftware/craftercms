@@ -16,6 +16,7 @@
 
 package org.craftercms.engine.scripting.impl;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -34,6 +35,7 @@ import org.junit.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.mockito.Mockito.*;
 
@@ -99,6 +101,168 @@ public class SiteItemScriptResolverImplTest {
 		assertNotNull(scriptUrls);
 		assertEquals(1, scriptUrls.size());
 		assertEquals("/scripts/pages/script1.groovy", scriptUrls.get(0));
+	}
+
+
+	@Test
+	public void testDescriptorScriptsUnderDefaultAllowedPath() {
+		for (String url : Arrays.asList("/scripts/pages/a.groovy", "/scripts/components/b.groovy",
+			"/scripts/controllers/c.groovy", "/scripts/rest/d.get.groovy", "/scripts/filters/e.groovy",
+			"/scripts/jobs/hourly/f.groovy", "scripts/pages/g.groovy")) {
+			List<String> result = resolveAdditional(null, url);
+			assertEquals(url, 1, result.size());
+			assertEquals(url.startsWith("/") ? url : "/" + url, result.get(0));
+		}
+	}
+
+	@Test
+	public void testDescriptorScriptsOutsideDefaultAllowedPathAreIgnored() {
+		for (String url : Arrays.asList("/static-assets/app/x.groovy", "/site/website/index.groovy",
+			"/templates/x.groovy", "/scripts_o/x.groovy", "/scripts-other/x.groovy", "/scriptsx/x.groovy",
+			"/other/scripts/pages/x.groovy")) {
+			assertEquals(url, 0, resolveAdditional(null, url).size());
+		}
+	}
+
+	@Test
+	public void testPrefixCollisionsWithNarrowAllowedPaths() {
+		String allowed = "/scripts/pages,/scripts/components,/scripts/controllers";
+		for (String url : Arrays.asList("/scripts/pages-other/x.groovy", "/scripts/pagesx/x.groovy",
+			"/scripts/components_old/x.groovy", "/scripts/controllers-v2/x.groovy", "/scripts/rest/x.get.groovy",
+			"/scripts_o/pages/x.groovy", "/scripts/x.groovy")) {
+			assertEquals(url, 0, resolveAdditional(allowed, url).size());
+		}
+		assertEquals(Arrays.asList("/scripts/pages/x.groovy"),
+			resolveAdditional(allowed, "/scripts/pages/x.groovy"));
+	}
+
+	@Test
+	public void testScriptsOFieldIsFilteredLikeScriptsField() {
+		SiteItemScriptResolverImpl resolver = createResolver(null, "scripts/item/key | scripts_o/item/key");
+		SiteItem item = mock(SiteItem.class);
+		when(item.queryValue("content-type")).thenReturn("/page/mypage1");
+		when(item.queryValues("scripts/item/key | scripts_o/item/key")).thenReturn(Arrays.asList(
+			"/scripts_o/x.groovy", "/scripts/components/from-scripts-o.groovy", "/static-assets/x.groovy"));
+
+		assertEquals(Arrays.asList("/scripts/pages/mypage1.groovy", "/scripts/components/from-scripts-o.groovy"),
+			resolver.getScriptUrls(item));
+	}
+
+	@Test
+	public void testTraversalSegmentsAreIgnored() {
+		for (String url : Arrays.asList("/scripts/../static-assets/x.groovy", "/scripts/pages/../../static-assets/x.groovy",
+			"/scripts/pages/..", "/scripts/..", "../scripts/pages/x.groovy", "/scripts/pages/./x.groovy",
+			"/scripts/./pages/x.groovy", "/scripts/pages/.hidden/x.groovy", "/scripts/pages/x.groovy/..")) {
+			assertEquals(url, 0, resolveAdditional(null, url).size());
+		}
+	}
+
+	@Test
+	public void testDoubleSlashesAreCollapsed() {
+		assertEquals(Arrays.asList("/scripts/pages/x.groovy"), resolveAdditional(null, "/scripts//pages//x.groovy"));
+		assertEquals(Arrays.asList("/scripts/components/x.groovy"), resolveAdditional(null, "scripts///components/x.groovy"));
+		assertEquals(0, resolveAdditional(null, "//static-assets//x.groovy").size());
+		assertEquals(0, resolveAdditional(null, "/scripts//..//static-assets/x.groovy").size());
+		// A collapsed path that lands on the bare allowed folder is still ignored
+		assertEquals(0, resolveAdditional(null, "/scripts//").size());
+	}
+
+	@Test
+	public void testBackslashAndControlCharactersAreIgnored() {
+		for (String url : Arrays.asList("/scripts/pages\\..\\static-assets\\x.groovy", "\\scripts\\pages\\x.groovy",
+			"/scripts/pages/x\\.groovy", "/scripts/pages/x.groovy\u0000", "/scripts/pages/x\u0000.groovy",
+			"/scripts/pages/x\n.groovy", "/scripts/pages/\tx.groovy", "/scripts/pages/x.groovy\r\n/static-assets/y.groovy",
+			"/scripts/pages/x.groovy\u007f")) {
+			assertEquals(escape(url), 0, resolveAdditional(null, url).size());
+		}
+	}
+
+	@Test
+	public void testLeadingAndTrailingWhitespaceIsStripped() {
+		assertEquals(Arrays.asList("/scripts/pages/x.groovy"), resolveAdditional(null, "  /scripts/pages/x.groovy  "));
+		assertEquals(Arrays.asList("/scripts/pages/x.groovy"), resolveAdditional(null, "\tscripts/pages/x.groovy\n"));
+		assertEquals(0, resolveAdditional(null, "  /static-assets/x.groovy ").size());
+		assertEquals(0, resolveAdditional(null, "   ").size());
+		assertEquals(0, resolveAdditional(null, "").size());
+		assertEquals(0, resolveAdditional(null, (String) null).size());
+	}
+
+	@Test
+	public void testCustomAllowedPaths() {
+		String allowed = "/scripts/custom, /site/controllers/";
+		assertEquals(Arrays.asList("/scripts/custom/x.groovy"), resolveAdditional(allowed, "/scripts/custom/x.groovy"));
+		assertEquals(Arrays.asList("/site/controllers/y.groovy"), resolveAdditional(allowed, "/site/controllers/y.groovy"));
+		assertEquals(0, resolveAdditional(allowed, "/scripts/pages/x.groovy").size());
+		assertEquals(0, resolveAdditional(allowed, "/scripts/customx/x.groovy").size());
+		assertEquals(0, resolveAdditional(allowed, "/site/controllers/../website/x.groovy").size());
+
+		// With /scripts as the custom value, other /scripts subfolders are allowed but sibling folders are not
+		assertEquals(Arrays.asList("/scripts/rest/x.get.groovy"), resolveAdditional("/scripts/", "/scripts/rest/x.get.groovy"));
+		assertEquals(0, resolveAdditional("/scripts/", "/scripts_o/x.groovy").size());
+	}
+
+	@Test
+	public void testEmptyAllowedPathsIgnoresAllDescriptorScripts() {
+		for (String allowed : Arrays.asList("", "   ", ",", " , ")) {
+			SiteItem item = mock(SiteItem.class);
+			when(item.queryValue("content-type")).thenReturn("/page/mypage1");
+			when(item.queryValues("scripts/item/key")).thenReturn(Arrays.asList(
+				"/scripts/pages/x.groovy", "/scripts/components/y.groovy"));
+
+			// Content-type scripts are not affected by the allowed paths
+			assertEquals(escape(allowed), Arrays.asList("/scripts/pages/mypage1.groovy"),
+				createResolver(allowed, "scripts/item/key").getScriptUrls(item));
+		}
+	}
+
+	@Test
+	public void testBareAllowedFolderPathIsIgnored() {
+		for (String url : Arrays.asList("/scripts", "/scripts/", " /scripts/ ", "scripts")) {
+			assertEquals(url, 0, resolveAdditional(null, url).size());
+		}
+
+		String allowed = "/scripts/pages,/scripts/components,/scripts/controllers";
+		for (String url : Arrays.asList("/scripts/pages", "/scripts/pages/", "/scripts/components", "/scripts/components/",
+			"/scripts/controllers/")) {
+			assertEquals(url, 0, resolveAdditional(allowed, url).size());
+		}
+	}
+
+	@Test
+	public void testContentTypeScriptIsKeptWhenDescriptorScriptsAreIgnored() {
+		SiteItem item = mock(SiteItem.class);
+		when(item.queryValue("content-type")).thenReturn("/page/mypage1");
+		when(item.queryValues("scripts/item/key")).thenReturn(Arrays.asList("/static-assets/x.groovy"));
+
+		List<String> result = scriptResolver.getScriptUrls(item);
+		assertEquals(Arrays.asList("/scripts/pages/mypage1.groovy"), result);
+		assertFalse(result.contains("/static-assets/x.groovy"));
+	}
+
+	/**
+	 * Resolves an item with no content-type script (mypage2) and the given descriptor script URLs. A {@code null}
+	 * allowedPaths uses the default allowed paths.
+	 */
+	private List<String> resolveAdditional(String allowedPaths, String... additionalUrls) {
+		SiteItem item = mock(SiteItem.class);
+		when(item.queryValue("content-type")).thenReturn("/page/mypage2");
+		when(item.queryValues("scripts/item/key")).thenReturn(new ArrayList<>(Arrays.asList(additionalUrls)));
+
+		List<String> result = createResolver(allowedPaths, "scripts/item/key").getScriptUrls(item);
+		return result == null ? new ArrayList<>() : result;
+	}
+
+	private SiteItemScriptResolverImpl createResolver(String allowedPaths, String scriptsXPathQuery) {
+		if (allowedPaths == null) {
+			return new SiteItemScriptResolverImpl(storeService, "content-type", "^/page/(.+)$",
+				"/scripts/pages/%s.groovy", scriptsXPathQuery);
+		}
+		return new SiteItemScriptResolverImpl(storeService, "content-type", "^/page/(.+)$",
+			"/scripts/pages/%s.groovy", scriptsXPathQuery, allowedPaths);
+	}
+
+	private static String escape(String value) {
+		return value == null ? "null" : value.replace("\\", "\\\\").replaceAll("\\p{Cntrl}", "?");
 	}
 
 	private ContentStoreService createContentStoreService() {

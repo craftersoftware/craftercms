@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -31,4 +31,14 @@ public interface PublishItemTO {
 	void setFailed(int error);
 
 	void setCompleted();
+
+	/**
+	 * For the deletion of the previous path of a moved item, returns the item that copies the new path.
+	 * The previous path should be deleted only if that copy succeeds.
+	 *
+	 * @return the copy item, or {@code null} if this item does not depend on a copy
+	 */
+	default PublishItemTO getCopyDependency() {
+		return null;
+	}
 }

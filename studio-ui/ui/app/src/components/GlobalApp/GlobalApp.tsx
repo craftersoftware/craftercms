@@ -21,7 +21,7 @@ import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ResizeableDrawer from '../ResizeableDrawer/ResizeableDrawer';
 import { SidebarFooterHtml } from '../ResizeableDrawer/SidebarFooterHtml';
 import { sidebarFirstRowInset, sidebarFooterPadding } from '../ResizeableDrawer/sidebarSpacing';
@@ -36,9 +36,14 @@ import {
 } from 'react-router';
 import SiteManagement from '../SiteManagement';
 import { getLauncherSectionLink, messages as launcherMessages, urlMapping } from '../LauncherSection/utils';
-import SkipToMainContent, { mainLandmarkSx, STUDIO_MAIN_CONTENT_ID } from '../SkipToMainContent';
+import SkipToMainContent, {
+	focusStudioMainContent,
+	mainLandmarkSx,
+	STUDIO_MAIN_CONTENT_ID
+} from '../SkipToMainContent';
 import EmptyState from '../EmptyState/EmptyState';
-import { FormattedMessage, useIntl } from 'react-intl';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { useGlobalAppState } from './GlobalAppContext';
 import CrafterCMSLogo from '../../icons/CrafterCMSLogo';
 import LoadingState from '../LoadingState/LoadingState';
@@ -46,6 +51,8 @@ import LauncherOpenerButton from '../LauncherOpenerButton';
 import { useGlobalNavigation } from '../../hooks/useGlobalNavigation';
 import { useEnv } from '../../hooks/useEnv';
 import GlobalAppToolbar from '../GlobalAppToolbar';
+import { GlobalAppShellContext } from './GlobalAppShellContext';
+import { GLOBAL_APP_REFLOW_QUERY, GLOBAL_APP_SIDEBAR_ID } from './globalAppReflow';
 import Skeleton from '@mui/material/Skeleton';
 import { globalMenuMessages } from '../../env/i18n-legacy';
 import { GlobalRoutes } from '../../env/routes';
@@ -54,6 +61,12 @@ import SystemIcon from '../SystemIcon';
 import ApiResponseErrorState from '../ApiResponseErrorState';
 
 const routeWrapper = (module) => ({ ...module, Component: module.default });
+
+const messages = defineMessages({
+	globalNavigation: {
+		defaultMessage: 'Global navigation'
+	}
+});
 
 // Site management loaded normally above as it is usually where people first land.
 const UserManagement = lazy(() => import('../UserManagement/UserManagement'));
@@ -160,7 +173,7 @@ function globalNavItemSelected(itemId: string, pathname: string): boolean {
 	return pathname === path || (pathname === '/sites' && path === GlobalRoutes.Projects);
 }
 
-function GlobalSidebarNav() {
+function GlobalSidebarNav({ onNavigate }: { onNavigate?(): void }) {
 	const { items, error } = useGlobalNavigation();
 	const { authoringBase } = useEnv();
 	const { pathname } = useLocation();
@@ -171,6 +184,20 @@ function GlobalSidebarNav() {
 	return (
 		<List
 			disablePadding
+			onClick={
+				onNavigate
+					? (event) => {
+							// Modified and non-primary clicks open the link elsewhere. Stay on this page.
+							if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+								return;
+							}
+							const target = event.target;
+							if (target instanceof Element && target.closest('a')) {
+								onNavigate();
+							}
+						}
+					: undefined
+			}
 			// Matches where the first Project Tools row starts (header top inset + header margin, 26px by default).
 			// On the list, not the drawer, so rows still span the sidebar edges and the selected bar stays flush.
 			sx={{ overflow: 'auto', flex: '1 1 auto', minHeight: 0, pt: sidebarFirstRowInset }}
@@ -216,10 +243,54 @@ function GlobalSidebarNav() {
 export function GlobalAppInternal(props: GlobalAppProps) {
 	const { footerHtml } = props;
 	const [width, setWidth] = useState(240);
-	const [{ openSidebar }] = useGlobalAppState();
+	const [{ openSidebar }, setState] = useGlobalAppState();
+	// Below sm the sidebar is a modal drawer. It starts closed and never reads or writes the
+	// desktop preference (craftercms.*.globalAppOpenSidebar), which defaults to open.
+	const narrow = useMediaQuery(GLOBAL_APP_REFLOW_QUERY, { noSsr: true });
+	const location = useLocation();
+	const [narrowSidebarOpen, setNarrowSidebarOpen] = useState(false);
+	// Close during render when the route changes, and when the viewport enters this range, so an
+	// open desktop sidebar does not come back as a covering drawer. The 404 route has no toggle.
+	const [sidebarSnapshot, setSidebarSnapshot] = useState({ narrow, pathname: location.pathname });
+	if (sidebarSnapshot.pathname !== location.pathname || (narrow && !sidebarSnapshot.narrow)) {
+		setSidebarSnapshot({ narrow, pathname: location.pathname });
+		setNarrowSidebarOpen(false);
+	} else if (sidebarSnapshot.narrow !== narrow) {
+		setSidebarSnapshot({ narrow, pathname: location.pathname });
+	}
+	const sidebarOpen = narrow ? narrowSidebarOpen : openSidebar;
+	const closeNarrowSidebar = useCallback(() => {
+		setNarrowSidebarOpen(false);
+	}, []);
+	// Set from a nav activation. The effect below also focuses main when a route change closes
+	// the drawer, because the toggle that opened it unmounts with the previous page and Modal's
+	// restore lands on document.body (WCAG 2.4.3). Escape and the backdrop still restore the toggle.
+	const focusMainAfterClose = useRef(false);
+	const closeNarrowForNavigation = useCallback(() => {
+		focusMainAfterClose.current = true;
+		setNarrowSidebarOpen(false);
+	}, []);
+	const narrowPath = useRef(location.pathname);
+	const narrowDrawerWasOpen = useRef(false);
+	useEffect(() => {
+		const routeClosedDrawer = narrowPath.current !== location.pathname && narrow && narrowDrawerWasOpen.current;
+		if (focusMainAfterClose.current || routeClosedDrawer) {
+			focusMainAfterClose.current = false;
+			focusStudioMainContent();
+		}
+		narrowPath.current = location.pathname;
+		narrowDrawerWasOpen.current = narrow && narrowSidebarOpen;
+	}, [location.pathname, narrow, narrowSidebarOpen]);
+	const toggleSidebar = useCallback(() => {
+		if (narrow) {
+			setNarrowSidebarOpen((open) => !open);
+			return;
+		}
+		setState?.({ openSidebar: !openSidebar });
+	}, [narrow, openSidebar, setState]);
+	const shell = useMemo(() => ({ narrow, sidebarOpen, toggleSidebar }), [narrow, sidebarOpen, toggleSidebar]);
 	const { items } = useGlobalNavigation();
 	const { formatMessage } = useIntl();
-	const location = useLocation();
 	const idByPathLookup = useMemo(
 		() =>
 			items?.reduce((lookup, item) => {
@@ -240,80 +311,100 @@ export function GlobalAppInternal(props: GlobalAppProps) {
 			document.title = studioDocumentTitle(formatMessage(descriptor));
 		}
 	}, [formatMessage, idByPathLookup, location.pathname]);
+	const sidebarLabel = formatMessage(launcherMessages.global);
+	const dialogLabel = formatMessage(messages.globalNavigation);
 	return (
-		<Paper sx={{ height: '100vh', width: '100%' }} elevation={0}>
-			<SkipToMainContent />
-			{/* The sidebar comes before main in the DOM so Tab follows the visual order: skip link, sidebar, content. */}
-			<ResizeableDrawer
-				landmark="nav"
-				landmarkLabel={formatMessage(launcherMessages.global)}
-				sxs={{
-					drawerPaper: {
-						top: '0'
-					},
-					drawerBody: {
-						height: '100%',
-						display: 'flex',
-						flexDirection: 'column',
-						justifyContent: 'space-between',
-						overflow: 'hidden'
-					}
-				}}
-				open={openSidebar}
-				width={width}
-				onWidthChange={setWidth}
-			>
-				<GlobalSidebarNav />
-				<Box
-					component="footer"
-					sx={{
-						padding: sidebarFooterPadding,
-						textAlign: 'center',
-						flexShrink: 0
+		<GlobalAppShellContext.Provider value={shell}>
+			<Paper sx={{ height: '100vh', width: '100%' }} elevation={0}>
+				<SkipToMainContent />
+				{/* The sidebar comes before main in the DOM so Tab follows the visual order: skip link, sidebar, content. */}
+				<ResizeableDrawer
+					landmark="nav"
+					landmarkLabel={sidebarLabel}
+					variant={narrow ? 'temporary' : 'persistent'}
+					onClose={closeNarrowSidebar}
+					slotProps={{
+						paper: {
+							id: GLOBAL_APP_SIDEBAR_ID,
+							// Temporary drawers are dialogs. Name the dialog apart from the nav inside it
+							// ("Global"); the persistent sidebar is not a dialog.
+							...(narrow ? { 'aria-label': dialogLabel } : {})
+						}
 					}}
+					sxs={{
+						drawerPaper: {
+							top: '0'
+						},
+						drawerBody: {
+							height: '100%',
+							display: 'flex',
+							flexDirection: 'column',
+							justifyContent: 'space-between',
+							overflow: 'hidden'
+						}
+					}}
+					open={sidebarOpen}
+					width={width}
+					onWidthChange={setWidth}
 				>
-					<CrafterCMSLogo width={100} sxs={{ root: { margin: '0 auto 10px auto' } }} />
-					<SidebarFooterHtml html={footerHtml} />
-				</Box>
-			</ResizeableDrawer>
-			<Box
-				component="main"
-				id={STUDIO_MAIN_CONTENT_ID}
-				tabIndex={-1}
-				sx={[
-					mainLandmarkSx,
-					{
-						height: '100%',
-						width: 'auto',
-						marginLeft: openSidebar ? `${width}px` : 0
-					},
-					(theme) => ({
-						transition: theme.transitions.create('margin-left', {
-							easing: theme.transitions.easing.easeOut,
-							duration: theme.transitions.duration.enteringScreen
+					<GlobalSidebarNav onNavigate={narrow && sidebarOpen ? closeNarrowForNavigation : undefined} />
+					<Box
+						component="footer"
+						sx={{
+							padding: sidebarFooterPadding,
+							textAlign: 'center',
+							flexShrink: 0
+						}}
+					>
+						<CrafterCMSLogo width={100} sxs={{ root: { margin: '0 auto 10px auto' } }} />
+						<SidebarFooterHtml html={footerHtml} />
+					</Box>
+				</ResizeableDrawer>
+				<Box
+					component="main"
+					id={STUDIO_MAIN_CONTENT_ID}
+					tabIndex={-1}
+					sx={[
+						mainLandmarkSx,
+						{
+							height: '100%',
+							width: 'auto',
+							// Below sm the drawer overlays, so a stored "open" preference must not push the page.
+							marginLeft: !narrow && openSidebar ? `${width}px` : 0
+						},
+						(theme) => ({
+							transition: theme.transitions.create('margin-left', {
+								easing: theme.transitions.easing.easeOut,
+								duration: theme.transitions.duration.enteringScreen
+							}),
+							[GLOBAL_APP_REFLOW_QUERY]: {
+								marginLeft: 0,
+								minWidth: 0,
+								maxWidth: '100%'
+							}
 						})
-					})
-				]}
-			>
-				<Suspense
-					fallback={
-						<>
-							<GlobalAppToolbar title={<Skeleton width="140px" />} />
-							<Box
-								sx={{
-									display: 'flex',
-									height: '100%'
-								}}
-							>
-								<LoadingState />
-							</Box>
-						</>
-					}
+					]}
 				>
-					<Outlet />
-				</Suspense>
-			</Box>
-		</Paper>
+					<Suspense
+						fallback={
+							<>
+								<GlobalAppToolbar title={<Skeleton width="140px" />} />
+								<Box
+									sx={{
+										display: 'flex',
+										height: '100%'
+									}}
+								>
+									<LoadingState />
+								</Box>
+							</>
+						}
+					>
+						<Outlet />
+					</Suspense>
+				</Box>
+			</Paper>
+		</GlobalAppShellContext.Provider>
 	);
 }
 

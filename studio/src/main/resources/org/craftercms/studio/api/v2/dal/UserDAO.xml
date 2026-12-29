@@ -55,6 +55,12 @@
 		<result property="value" column="property_value"/>
 	</resultMap>
 
+	<resultMap id="PasswordResetTokenMap" type="org.craftercms.studio.api.v2.dal.PasswordResetToken">
+		<id property="tokenHash" column="token_hash"/>
+		<result property="username" column="username"/>
+		<result property="expiresAt" column="expires_at"/>
+	</resultMap>
+
 	<!-- Simplified version of User exposed for new APIs -->
 	<resultMap id="PersonMap" type="org.craftercms.studio.model.rest.Person">
 		<id property="id" column="id"/>
@@ -240,5 +246,32 @@
 		</foreach>
 		ON DUPLICATE KEY UPDATE property_value = VALUES(property_value)
 	</insert>
+
+	<insert id="insertPasswordResetToken">
+		INSERT INTO password_reset_token (token_hash, username, expires_at)
+		VALUES (#{tokenHash}, #{username}, #{expiresAt})
+	</insert>
+
+	<select id="getPasswordResetToken" resultMap="PasswordResetTokenMap">
+		SELECT token_hash, username, expires_at
+		FROM password_reset_token
+		WHERE token_hash = #{tokenHash}
+	</select>
+
+	<delete id="consumePasswordResetToken">
+		DELETE FROM password_reset_token
+		WHERE token_hash = #{tokenHash}
+		  AND expires_at &gt; #{now}
+	</delete>
+
+	<delete id="deletePasswordResetTokensByUsername">
+		DELETE FROM password_reset_token
+		WHERE username = #{username}
+	</delete>
+
+	<delete id="deleteExpiredPasswordResetTokens">
+		DELETE FROM password_reset_token
+		WHERE expires_at &lt;= #{now}
+	</delete>
 
 </mapper>

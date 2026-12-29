@@ -18,13 +18,13 @@ import Box from '@mui/material/Box';
 import visuallyHidden from '@mui/utils/visuallyHidden';
 
 /**
- * Polite live region for the `announcement` from useReorderFocus ("Moved Alpha to position 2 of 3").
- * Render it outside the list and keep it mounted, so the change is what gets read. useReorderFocus clears the text
- * before it repeats a sentence, so an identical announcement is still a change.
+ * Polite status live region for the `announcement` from useReorderFocus ("Moved Alpha to position 2 of 3", or a
+ * move to another field). Render it outside the list and keep it mounted, so the change is what gets read.
+ * useReorderFocus clears the text before it repeats a sentence, so an identical announcement is still a change.
  */
 export function ReorderAnnouncement({ message }: { message: string }) {
 	return (
-		<Box component="span" aria-live="polite" sx={visuallyHidden}>
+		<Box component="span" role="status" aria-live="polite" aria-atomic="true" sx={visuallyHidden}>
 			{message}
 		</Box>
 	);

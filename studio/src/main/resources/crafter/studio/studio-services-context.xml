@@ -244,8 +244,6 @@
 		<constructor-arg name="entitlementValidator" ref="crafter.entitlementValidator"/>
 		<constructor-arg name="studioConfiguration" ref="studioConfiguration"/>
 		<constructor-arg name="auditService" ref="auditServiceInternal"/>
-		<constructor-arg name="instanceService" ref="instanceService"/>
-		<constructor-arg name="encryptor" ref="internalTextEncryptor"/>
 		<constructor-arg name="forgotPasswordTaskFactory" ref="forgotPasswordTaskFactory"/>
 		<constructor-arg name="taskExecutor" ref="forgotPasswordTaskExecutor"/>
 	</bean>
@@ -781,6 +779,14 @@
 		<property name="clientFactory" ref="crafter.s3ClientFactory"/>
 		<property name="asyncClientFactory" ref="crafter.s3AsyncClientFactory"/>
 		<property name="publishingTargetResolver" ref="crafter.publishingTargetResolver"/>
+		<property name="copyItemTimeoutSeconds"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.timeoutSeconds')}"/>
+		<property name="copyApiCallAttemptTimeoutSeconds"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.apiCallAttemptTimeoutSeconds')}"/>
+		<property name="copyMaxConcurrency"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.maxConcurrency')}"/>
+		<property name="copyMaxConsecutiveTimeouts"
+			  value="#{studioConfiguration.getProperty('studio.blob.s3.copy.maxConsecutiveTimeouts')}"/>
 	</bean>
 
 	<bean id="contentRepository"
@@ -1081,7 +1087,8 @@
 		<constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.encryption.salt')}"/>
 	</bean>
 
-	<bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.PbkAesTextEncryptor">
+	<bean id="crafter.previewTokenEncryptor" class="org.craftercms.commons.crypto.impl.RequiredSecretTextEncryptor">
+		<constructor-arg name="name" value="preview token"/>
 		<constructor-arg name="password" value="#{studioConfiguration.getProperty('studio.security.preview.token.key')}"/>
 		<constructor-arg name="salt" value="#{studioConfiguration.getProperty('studio.security.preview.token.salt')}"/>
 		<constructor-arg name="noEncodePrefix" value="#{studioConfiguration.getProperty('studio.security.preview.token.prefix')}"/>
@@ -1204,6 +1211,14 @@
 	<!-- ////////////////////////////////////// -->
 	<!--            Access Token                -->
 	<!-- ////////////////////////////////////// -->
+	<bean id="accessTokenPasswordProvider"
+	      class="org.craftercms.studio.impl.v2.service.security.internal.ConfiguredAccessTokenPasswordProvider">
+		<constructor-arg name="signPassword"
+				 value="#{studioConfiguration.getProperty('studio.security.token.password.sign')}"/>
+		<constructor-arg name="encryptPassword"
+				 value="#{studioConfiguration.getProperty('studio.security.token.password.encrypt')}"/>
+	</bean>
+
 	<bean id="accessTokenServiceInternal"
 	      class="org.craftercms.studio.impl.v2.service.security.internal.AccessTokenServiceInternalImpl">
 		<constructor-arg name="issuer" value="#{studioConfiguration.getProperty('studio.security.token.issuer')}"/>
@@ -1211,17 +1226,14 @@
 				 value="#{studioConfiguration.getProperty('studio.security.token.validIssuers').split(',')}"/>
 		<constructor-arg name="accessTokenExpiration"
 				 value="#{studioConfiguration.getProperty('studio.security.token.timeout')}"/>
-		<constructor-arg name="signPassword"
-				 value="#{studioConfiguration.getProperty('studio.security.token.password.sign')}"/>
-		<constructor-arg name="encryptPassword"
-				 value="#{studioConfiguration.getProperty('studio.security.token.password.encrypt')}"/>
+		<constructor-arg name="passwordProvider" ref="accessTokenPasswordProvider"/>
 		<constructor-arg name="sessionTimeout"
 				 value="#{studioConfiguration.getProperty('studio.security.sessionTimeout')}"/>
 		<constructor-arg name="inactivityTimeout"
 				 value="#{studioConfiguration.getProperty('studio.security.inactivityTimeout')}"/>
 		<constructor-arg name="sessionMaxExtensions"
 				 value="#{studioConfiguration.getProperty('studio.security.sessionMaxExtensions')}"/>
-		<constructor-arg name="securityMapper" ref="securityDao"/>
+		<constructor-arg name="securityDao" ref="securityDao"/>
 		<constructor-arg name="instanceService" ref="instanceService"/>
 		<constructor-arg name="auditService" ref="auditServiceInternal"/>
 		<constructor-arg name="studioConfiguration" ref="studioConfiguration"/>

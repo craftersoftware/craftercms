@@ -189,6 +189,7 @@ studio.security.encryption.key: ${env:CRAFTER_ENCRYPTION_KEY}
 # The salt used for encryption of configuration properties
 studio.security.encryption.salt: ${env:CRAFTER_ENCRYPTION_SALT}
 # The key used for encryption of preview tokens
+# Must be shared across all authoring cluster pods (injected via Kubernetes Secret)
 studio.security.preview.token.key: ${env:CRAFTER_PREVIEW_TOKEN_KEY}
 # The salt used for encryption of preview tokens
 studio.security.preview.token.salt: ${env:CRAFTER_PREVIEW_TOKEN_SALT}
@@ -457,7 +458,7 @@ studio.security.token.validIssuers: ${env:STUDIO_TOKEN_VALID_ISSUERS}
 studio.security.token.audience: ${env:STUDIO_TOKEN_AUDIENCE}
 # Time in minutes for the expiration of the access tokens
 studio.security.token.timeout: ${env:STUDIO_TOKEN_TIMEOUT}
-# Password for signing the access tokens (needs to be equal or greater than 512 bits in length)
+# Password for signing the access tokens (needs to be equal or greater than 512 bits in length; share across cluster pods via Kubernetes Secret)
 studio.security.token.password.sign: ${env:STUDIO_TOKEN_SIGN_PASSWORD}
 # Password for encrypting the access tokens
 studio.security.token.password.encrypt: ${env:STUDIO_TOKEN_ENCRYPT_PASSWORD}

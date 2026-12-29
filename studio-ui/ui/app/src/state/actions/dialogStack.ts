@@ -26,6 +26,8 @@ export const popDialog = /*#__PURE__*/ createAction<{ id: string }>('POP_DIALOG'
 
 export const updateDialogState = /*#__PURE__*/ createAction<{ id: string; props: unknown }>('UPDATE_DIALOG_STATE');
 
+export const closeDialog = ({ id }: { id: string }) => updateDialogState({ id, props: { open: false } });
+
 // FE2 TODO: Perhaps discard these actions and leave the existing showWidgetDialog family of actions
 export const pushNonDialog = /*#__PURE__*/ createAction<
 	Partial<DialogStackItem & { dialogProps: EnhancedDialogProps }> & Pick<DialogStackItem, 'component'>

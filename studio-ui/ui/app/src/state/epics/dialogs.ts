@@ -20,32 +20,31 @@ import { EMPTY, of } from 'rxjs';
 import { camelize, dasherize } from '../../utils/string';
 import {
 	closeCodeEditorDialog,
-	fetchContentVersion,
-	fetchContentVersionComplete,
-	fetchContentVersionFailed,
 	newContentCreationComplete,
 	popCodeEditorDialog,
 	showCodeEditorDialog,
-	showPreviewDialog,
-	updateCodeEditorDialog,
-	updatePreviewDialog
+	showEditDialog,
+	showPreviewDialog
 } from '../actions/dialogs';
-import { fetchContentXML, fetchItemVersion } from '../../services/content';
-import { catchAjaxError } from '../../utils/ajax';
+import { fetchContentXML } from '../../services/content';
 import { batchActions } from '../actions/misc';
 import { changeCurrentUrl, requestWorkflowCancellationDialogOnResult } from '../actions/preview';
 import { CrafterCMSEpic } from '../store';
 import { formEngineMessages } from '../../env/i18n-legacy';
 import infoGraphic from '../../assets/information.svg';
 import { nnou, nou } from '../../utils/object';
+import { deprecated } from '../../utils/deprecated';
 import { getHostToGuestBus } from '../../utils/subjects';
 import { unlockItem } from '../actions/content';
-import { generateDialogId } from '../../utils/dialogs';
+import { generateDialogId, selectLatestLegacyDialog } from '../../utils/singletonKeys';
 import type { CodeEditorDialogProps, CodeEditorDialogStateProps } from '../../components/CodeEditorDialog';
 import type { PreviewDialogProps, PreviewDialogStateProps } from '../../components/PreviewDialog';
 import { popDialog, pushDialog, updateDialogState } from '../actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { pushConfirmDialog } from '../../utils/system';
+import { pushConfirmDialog, showContentForm } from '../../utils/system';
+import { createCallback } from '../../components/GlobalDialogManager/createCallback';
+import type StandardAction from '../../models/StandardAction';
+import type { Dispatch } from 'redux';
 
 function getDialogNameFromType(type: string): string {
 	let name = getDialogActionNameFromType(type);
@@ -56,17 +55,45 @@ function getDialogActionNameFromType(type: string): string {
 	return type.replace(/(CLOSE_)|(_DIALOG)/g, '');
 }
 
+/** A callback given either as a function or as a Redux action (4.x style), as a function. */
+function toCallback<F extends (...args: never[]) => unknown>(
+	callback: StandardAction | F | undefined,
+	dispatch: Dispatch
+): F | undefined {
+	return typeof callback === 'function'
+		? callback
+		: ((createCallback(callback, dispatch) ?? undefined) as unknown as F);
+}
+
 const dialogEpics: CrafterCMSEpic[] = [
-	// region fetchContentVersion
-	(action$, state$) =>
+	// region showEditDialog
+	// The single handler of `showEditDialog` (`SHOW_EDIT_DIALOG`), the 4.x way of opening the content form (#9655, spec
+	// W13; ledger L57, L58, L62). It opens the FE2 form through `showContentForm` for the payload's path, with Studio's
+	// authoring base and active site unless the payload names them. The FE1 dialog fields in the payload (`open`,
+	// `isMinimized`, ...) are not read by `showContentForm`, so they are ignored. The stack reducer keeps one form per path.
+	(action$, state$, { store }) =>
 		action$.pipe(
-			ofType(fetchContentVersion.type),
+			ofType(showEditDialog.type),
+			// The one call site of `deprecated()` so far (decided 15 Dec 2026 (#9655)): `showEditDialog` is a plugin-facing
+			// 4.x action scheduled for removal in 6.0 (see its @deprecated tag), and Studio's own code opens the form with
+			// `showContentForm`, so only a plugin (dispatching it or posting it from a 4.x guest) gets here. Warns once.
+			tap(() =>
+				deprecated('showEditDialog (SHOW_EDIT_DIALOG)', {
+					since: '5.0',
+					removedIn: '6.0',
+					alternative: '`openContentForm` from `@craftercms/studio-ui/utils/dialogs`',
+					hint: '`openContentForm` is beta in CrafterCMS 5.x: it may change, with a note in the changelog.'
+				})
+			),
 			withLatestFrom(state$),
-			switchMap(([{ payload }, state]) =>
-				fetchItemVersion(state.sites.active, payload.path, payload.versionNumber).pipe(
-					map(fetchContentVersionComplete),
-					catchAjaxError(fetchContentVersionFailed)
-				)
+			map(([{ payload }, state]) =>
+				showContentForm({
+					...payload,
+					authoringBase: payload.authoringBase ?? state.env.authoringBase,
+					site: payload.site ?? state.sites.active,
+					onSaveSuccess: toCallback(payload.onSaveSuccess, store.dispatch),
+					onClosed: toCallback(payload.onClose, store.dispatch)
+				})
 			)
 		),
 	// endregion
@@ -89,8 +116,12 @@ const dialogEpics: CrafterCMSEpic[] = [
 				// form before opening another.
 				let showValidation = false;
 
-				const dialogId = generateDialogId(type);
-				const dialogState = state.dialogStack.byId[dialogId];
+				const fixedId = generateDialogId(type);
+				const latestDialog = selectLatestLegacyDialog(state, fixedId);
+				// An editor that is fading out is already closed. It must not block another editor.
+				const dialogState =
+					latestDialog && (latestDialog.props as CodeEditorDialogStateProps).open !== false ? latestDialog : undefined;
+				const dialogId = dialogState?.id ?? fixedId;
 
 				if (dialogState) {
 					showValidation = payload.path !== (dialogState.props as CodeEditorDialogStateProps).path;
@@ -104,7 +135,7 @@ const dialogEpics: CrafterCMSEpic[] = [
 					if (dialogState) {
 						const isMinimized = (dialogState.props as CodeEditorDialogStateProps).isMinimized;
 						if (isMinimized === true) {
-							return of(updateCodeEditorDialog({ isMinimized: false }));
+							return of(updateDialogState({ id: dialogId, props: { isMinimized: false } }));
 						}
 						return EMPTY;
 					} else {
@@ -135,10 +166,22 @@ const dialogEpics: CrafterCMSEpic[] = [
 				([{ payload }, state]) =>
 					payload.type === 'editor' &&
 					nnou(payload.url) &&
-					nou((state.dialogStack.byId[generateDialogId(showPreviewDialog.type)]?.props as PreviewDialogProps)?.content)
+					nou(
+						(selectLatestLegacyDialog(state, generateDialogId(showPreviewDialog.type))?.props as PreviewDialogProps)
+							?.content
+					)
 			),
 			switchMap(([{ payload }, state]) =>
-				fetchContentXML(state.sites.active, payload.url).pipe(map((content) => updatePreviewDialog({ content })))
+				fetchContentXML(state.sites.active, payload.url).pipe(
+					map((content) =>
+						updateDialogState({
+							id:
+								selectLatestLegacyDialog(state, generateDialogId(showPreviewDialog.type))?.id ??
+								generateDialogId(showPreviewDialog.type),
+							props: { content }
+						})
+					)
+				)
 			)
 		),
 	// endregion
@@ -162,15 +205,17 @@ const dialogEpics: CrafterCMSEpic[] = [
 			withLatestFrom(state$),
 			filter(([, state]) => {
 				const username = state.user.username;
-				const codeEditorState = state.dialogStack.byId[generateDialogId(closeCodeEditorDialog.type)]
+				const codeEditorState = selectLatestLegacyDialog(state, generateDialogId(closeCodeEditorDialog.type))
 					?.props as CodeEditorDialogProps;
 				const item = state.content.itemsByPath[codeEditorState?.path];
 				return item?.stateMap.locked && item.lockOwner?.username === username;
 			}),
 			map(([, state]) =>
 				unlockItem({
-					path: (state.dialogStack.byId[generateDialogId(closeCodeEditorDialog.type)]?.props as CodeEditorDialogProps)
-						.path
+					path: (
+						selectLatestLegacyDialog(state, generateDialogId(closeCodeEditorDialog.type))
+							?.props as CodeEditorDialogProps
+					).path
 				})
 			)
 		),

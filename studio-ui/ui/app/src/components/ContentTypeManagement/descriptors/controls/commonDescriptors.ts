@@ -123,6 +123,10 @@ export const commonFieldPropertiesDescriptors: LookupTable<DescriptorField> = {
 		id: 'tokenize',
 		type: 'boolean',
 		name: defineMessage({ defaultMessage: 'Tokenize for Indexing' }),
+		description: defineMessage({
+			defaultMessage:
+				'Search breaks your text into individual words, so people can find it by any of those words, not just the exact match.'
+		}),
 		defaultValue: undefined,
 		validations: immutableEmptyObject
 	},
@@ -138,6 +142,16 @@ export const commonFieldPropertiesDescriptors: LookupTable<DescriptorField> = {
 		type: 'boolean',
 		name: defineMessage({ defaultMessage: 'Required' }),
 		defaultValue: false,
+		validations: immutableEmptyObject
+	},
+	escapeContent: {
+		id: 'escapeContent',
+		type: 'boolean',
+		name: defineMessage({ defaultMessage: 'Escape Content' }),
+		description: defineMessage({
+			defaultMessage: 'Entity encode values so that they show in markup rather than being interpreted as markup.'
+		}),
+		defaultValue: undefined,
 		validations: immutableEmptyObject
 	}
 };

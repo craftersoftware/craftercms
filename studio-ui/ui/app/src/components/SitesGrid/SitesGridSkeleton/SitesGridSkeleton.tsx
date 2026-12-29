@@ -28,10 +28,13 @@ export function SitesGridSkeleton(props: SitesGridSkeletonProps) {
 	const { numOfItems = 5, currentView } = props;
 	const items = new Array(numOfItems).fill(null);
 	return (
-		<Box component="section" sx={{ display: 'flex', flexDirection: 'column', padding: '20px' }}>
-			<Grid container spacing={3}>
+		<Box
+			component="section"
+			sx={{ display: 'flex', flexDirection: 'column', padding: '20px', minWidth: 0, maxWidth: '100%' }}
+		>
+			<Grid container spacing={3} sx={{ width: '100%', minWidth: 0 }}>
 				{items.map((num, i) => (
-					<Grid key={i}>
+					<Grid key={i} sx={{ flex: '0 1 340px', maxWidth: '100%' }}>
 						<SiteCardSkeleton compact={currentView === 'list'} />
 					</Grid>
 				))}

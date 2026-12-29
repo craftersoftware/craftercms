@@ -45,11 +45,12 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 	// region const { ... } = props
 	const {
 		subtitle,
-		selectedA,
-		selectedB,
+		item,
+		versions,
+		selectedA: selectedAProp,
+		selectedB: selectedBProp,
 		leftActions,
 		rightActions,
-		versionsBranch,
 		isFetching,
 		error,
 		disableItemSwitching,
@@ -61,6 +62,8 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 		...rest
 	} = props;
 	// endregion
+	const selectedA = selectedAProp ?? versions?.[0];
+	const selectedB = selectedBProp ?? versions?.[1];
 	const [compareXml, setCompareXml] = useState(false);
 	const { formatMessage } = useIntl();
 	const largeHeightScreen = useMediaQuery('(min-height: 880px)');
@@ -172,7 +175,7 @@ export function CompareVersionsDialog(props: CompareVersionsDialogProps) {
 		>
 			<VersionsDialogContext.Provider value={context}>
 				<CompareVersionsDialogContainer
-					versionsBranch={versionsBranch}
+					item={item}
 					isFetching={isFetching}
 					error={error}
 					disableItemSwitching={disableItemSwitching}

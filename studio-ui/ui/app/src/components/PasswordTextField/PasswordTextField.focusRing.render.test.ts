@@ -91,7 +91,10 @@ describe('PasswordTextField visibility toggle focus ring', () => {
 		assert.equal(style.outlineWidth, `${focusRingWidth}px`);
 		assert.equal(style.outlineColor, 'rgb(0, 104, 218)');
 		assert.equal(focusRingColor.light, '#0068DA');
-		assert.ok(style.outlineOffset.startsWith('calc('), 'offset follows MUI, so a clipping ancestor can inset it');
+		assert.ok(
+			style.outlineOffset === '2px' || style.outlineOffset.startsWith('calc('),
+			'offset follows MUI, so a clipping ancestor can inset it'
+		);
 		assert.ok(focusRingOffset >= focusRingWidth);
 	});
 

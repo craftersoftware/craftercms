@@ -23,18 +23,22 @@ import MenuItem from '@mui/material/MenuItem';
 import ListSubheader from '@mui/material/ListSubheader';
 import Skeleton from '@mui/material/Skeleton';
 import { useDataSourceListOptions, type DataSourceListOptionGroup } from '../dataSourceHooks/useDataSourceListOptions';
-import { getNumericValidationValue } from '../lib/formUtils';
+import { getNumericValidationValue, getPropertyValue, isFieldReadOnly } from '../lib/formUtils';
+import { useIntl } from 'react-intl';
 
 export type DropdownProps = ControlProps<string>;
 
 export function Dropdown(props: DropdownProps) {
-	const { field, value, setValue, readonly, autoFocus, dataSources, inputId, labelId } = props;
+	const { field, value, setValue, readonly: formReadonly, autoFocus, dataSources, inputId, labelId } = props;
 	const maxLength = getNumericValidationValue(field.validations, 'maxLength');
 	const handleChange = (event: SelectChangeEvent) => setValue(event.target.value);
 	const optionGroups = useDataSourceListOptions(dataSources);
 	const generatedId = useId();
 	const controlId = inputId || generatedId;
 	const a11y = useFieldControlA11y(field, fieldDescribedById(labelId, controlId));
+	const readonly: boolean = isFieldReadOnly(field, formReadonly);
+	const allowEmptyValue = Boolean(getPropertyValue(field.properties, 'emptyvalue', false));
+	const { formatMessage } = useIntl();
 	if (!optionGroups) {
 		return (
 			<FormsEngineField field={field} labelId={labelId} max={maxLength} length={value.length}>
@@ -59,6 +63,15 @@ export function Dropdown(props: DropdownProps) {
 				autoFocus={autoFocus}
 				aria-describedby={a11y['aria-describedby']}
 			>
+				{allowEmptyValue && (
+					<MenuItem
+						value=""
+						aria-label={formatMessage({ defaultMessage: 'Empty' })}
+						// MUI resets MenuItem's minHeight to `auto` from the `sm` breakpoint up, so a blank item needs a line of
+						// text to match the height of the others.
+						sx={{ '&::before': { content: '"\\00a0"' } }}
+					/>
+				)}
 				{optionGroups.length === 0
 					? null
 					: optionGroups.length > 1

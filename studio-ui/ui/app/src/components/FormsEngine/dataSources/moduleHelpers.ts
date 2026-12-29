@@ -27,6 +27,31 @@ import type {
 	DataSourceVariantsSelection
 } from './types';
 import { expandPathOrRaw, toSearchPath } from './pathUtils';
+import { defineMessages, type MessageDescriptor } from 'react-intl';
+import { getCurrentIntl } from '../../../utils/i18n';
+
+const messages = defineMessages({
+	browse: { id: 'words.browse', defaultMessage: 'Browse' },
+	browseWithTitle: { defaultMessage: 'Browse - {title}' },
+	search: { id: 'words.search', defaultMessage: 'Search' },
+	searchWithTitle: { defaultMessage: 'Search - {title}' },
+	upload: { id: 'words.upload', defaultMessage: 'Upload' },
+	uploadWithTitle: { defaultMessage: 'Upload - {title}' },
+	create: { defaultMessage: 'Create' },
+	createWithTitle: { defaultMessage: 'Create - {title}' },
+	transcode: { defaultMessage: 'Transcode' },
+	transcodeWithTitle: { defaultMessage: 'Transcode - {title}' }
+});
+
+type ActionLabelType = 'browse' | 'search' | 'upload' | 'create' | 'transcode';
+
+/** Builds an i18n action label from an optional title or bare type default. */
+export function resolveActionLabel(type: ActionLabelType, options: { title?: string } = {}): string {
+	const intl = getCurrentIntl();
+	const withTitle: MessageDescriptor = messages[`${type}WithTitle` as `${ActionLabelType}WithTitle`];
+	const withoutTitle: MessageDescriptor = messages[type];
+	return options.title ? intl.formatMessage(withTitle, { title: options.title }) : intl.formatMessage(withoutTitle);
+}
 
 /**
  * Normalizes a key/value list entry (configured options, taxonomy items, …).
@@ -291,7 +316,7 @@ export function unsupportedRemoteError(type: string, operation: string): never {
  */
 export function createBrowseAction(options: {
 	id?: string;
-	label?: string;
+	title?: string;
 	path: string;
 	contentTypes?: string[];
 	mimeTypes?: string[];
@@ -302,7 +327,7 @@ export function createBrowseAction(options: {
 	return {
 		id: options.id ?? 'browse',
 		kind: 'browse',
-		label: options.label ?? 'Browse',
+		label: resolveActionLabel('browse', options),
 		meta: {
 			path,
 			contentTypes,
@@ -334,7 +359,7 @@ export function createBrowseAction(options: {
  */
 export function createExternalBrowseAction(options: {
 	id?: string;
-	label?: string;
+	title?: string;
 	path: string;
 	profileId: string;
 	profileType?: 'aws' | 'webdav';
@@ -348,7 +373,7 @@ export function createExternalBrowseAction(options: {
 	return {
 		id: options.id ?? 'browse',
 		kind: 'browse',
-		label: options.label ?? 'Browse',
+		label: resolveActionLabel('browse', options),
 		meta: {
 			path,
 			mimeTypes,
@@ -380,7 +405,7 @@ export function createExternalBrowseAction(options: {
  */
 export function createSearchAction(options: {
 	id?: string;
-	label?: string;
+	title?: string;
 	path: string;
 	contentTypes?: string[];
 	mimeTypes?: string[];
@@ -391,7 +416,7 @@ export function createSearchAction(options: {
 	return {
 		id: options.id ?? 'search',
 		kind: 'search',
-		label: options.label ?? 'Search',
+		label: resolveActionLabel('search', options),
 		meta: {
 			path,
 			contentTypes,
@@ -422,7 +447,8 @@ export function createSearchAction(options: {
 /** Factory for a standard upload action; maps Uppy results via {@link mapUploadResultToAssets}. */
 export function createUploadAction(options: {
 	id?: string;
-	label?: string;
+	/** Data-source title; used to build the i18n label. */
+	title?: string;
 	path: string;
 	fileTypes?: string[];
 	selection: 'item' | 'asset';
@@ -432,7 +458,7 @@ export function createUploadAction(options: {
 	return {
 		id: options.id ?? 'upload',
 		kind: 'upload',
-		label: options.label ?? 'Upload',
+		label: resolveActionLabel('upload', options),
 		meta: {
 			path,
 			fileTypes,
@@ -453,7 +479,8 @@ export function createUploadAction(options: {
  */
 export function createExternalUploadAction(options: {
 	id?: string;
-	label?: string;
+	/** Data-source title; used to build the i18n label. */
+	title?: string;
 	path: string;
 	profileId?: string;
 	inputProfileId?: string;
@@ -477,7 +504,7 @@ export function createExternalUploadAction(options: {
 	return {
 		id: options.id ?? 'upload',
 		kind: 'upload',
-		label: options.label ?? 'Upload',
+		label: resolveActionLabel(transcode ? 'transcode' : 'upload', options),
 		meta: {
 			path,
 			fileTypes,
@@ -518,7 +545,7 @@ export function createExternalUploadAction(options: {
  */
 export function createCreateAction(options: {
 	id?: string;
-	label?: string;
+	title?: string;
 	createTargets: CreateTarget[];
 	meta?: DataSourceActionMeta;
 }): DataSourceAction {
@@ -526,7 +553,7 @@ export function createCreateAction(options: {
 	return {
 		id: options.id ?? 'create',
 		kind: 'create',
-		label: options.label ?? 'Create',
+		label: resolveActionLabel('create', options),
 		meta: {
 			createTargets,
 			...options.meta

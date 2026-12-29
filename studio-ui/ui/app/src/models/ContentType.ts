@@ -79,7 +79,6 @@ export interface ContentTypeField {
 			| 'size'
 			| 'maxlength'
 			| 'readonly'
-			| 'allowEditWithoutWarning'
 			| 'tokenized'
 			| 'escapeContent'
 			| 'minSize'
@@ -164,7 +163,11 @@ export interface FormDefinitionPlugin {
 	type: string;
 	name: string;
 	filename: string;
-	pluginId: string;
+	/**
+	 * Optional: plugins installed without an id live in the site's plugin folder and are addressed with `_` in the
+	 * plugin file URL. Forms Engine v1 and the backend always accepted entries without it. See #9656.
+	 */
+	pluginId?: string;
 }
 
 export interface DataSource {

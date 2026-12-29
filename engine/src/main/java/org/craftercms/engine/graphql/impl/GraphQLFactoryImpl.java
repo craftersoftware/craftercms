@@ -28,6 +28,8 @@ import java.util.concurrent.Executor;
 import jakarta.servlet.ServletContext;
 
 import graphql.GraphQL;
+import graphql.analysis.MaxQueryDepthInstrumentation;
+import graphql.execution.instrumentation.ChainedInstrumentation;
 import graphql.schema.*;
 import org.apache.commons.collections.CollectionUtils;
 import org.craftercms.core.service.ContentStoreService;
@@ -104,6 +106,20 @@ public class GraphQLFactoryImpl implements GraphQLFactory, ServletContextAware {
 
 	protected boolean disableVariableRestrictions;
 
+	/**
+	 * The maximum number of fields resolved by the search data fetcher (each one runs a search) in one operation
+	 */
+	protected int maxSearchFields = DEFAULT_MAX_SEARCH_FIELDS;
+
+	/**
+	 * The maximum depth of an operation
+	 */
+	protected int maxQueryDepth = DEFAULT_MAX_QUERY_DEPTH;
+
+	public static final int DEFAULT_MAX_SEARCH_FIELDS = 10;
+
+	public static final int DEFAULT_MAX_QUERY_DEPTH = 30;
+
 	public GraphQLFactoryImpl(final String schemaScriptPath, final String repoConfigFolder, final String contentTypeDefinitionName,
 				  final String rootQueryTypeName, final GraphQLTypeFactory typeFactory, DataFetcher<?> dataFetcher,
 				  final Executor jobThreadPoolExecutor) {
@@ -123,6 +139,14 @@ public class GraphQLFactoryImpl implements GraphQLFactory, ServletContextAware {
 
 	public void setDisableVariableRestrictions(boolean disableVariableRestrictions) {
 		this.disableVariableRestrictions = disableVariableRestrictions;
+	}
+
+	public void setMaxSearchFields(int maxSearchFields) {
+		this.maxSearchFields = maxSearchFields;
+	}
+
+	public void setMaxQueryDepth(int maxQueryDepth) {
+		this.maxQueryDepth = maxQueryDepth;
 	}
 
 	/**
@@ -154,6 +178,21 @@ public class GraphQLFactoryImpl implements GraphQLFactory, ServletContextAware {
 	 * @return the {@link GraphQLSchema} instance
 	 */
 	protected GraphQLSchema buildSchema(SiteContext siteContext) {
+		return buildSchema(siteContext, createSearchFetcher(siteContext));
+	}
+
+	protected DataFetcher<?> createSearchFetcher(SiteContext siteContext) {
+		return async(dataFetcher, new SiteAwareThreadPoolExecutor(siteContext, jobThreadPoolExecutor));
+	}
+
+	/**
+	 * Creates the root Query type and looks for all existing content-type definitions
+	 *
+	 * @param siteContext the site context
+	 * @param asyncFetcher the data fetcher for the fields that search content
+	 * @return the {@link GraphQLSchema} instance
+	 */
+	protected GraphQLSchema buildSchema(SiteContext siteContext, DataFetcher<?> asyncFetcher) {
 		logger.debug("Building GraphQL Schema for site '{}'", siteContext.getSiteName());
 
 		GraphQLCodeRegistry.Builder codeRegistry = GraphQLCodeRegistry.newCodeRegistry();
@@ -194,8 +233,6 @@ public class GraphQLFactoryImpl implements GraphQLFactory, ServletContextAware {
 		);
 
 		// Add the data fetcher for the new fields
-		DataFetcher asyncFetcher = async(dataFetcher,
-			new SiteAwareThreadPoolExecutor(siteContext, jobThreadPoolExecutor));
 		codeRegistry.dataFetcher(coordinates(rootQueryTypeName, FIELD_NAME_CONTENT_ITEMS), asyncFetcher);
 		codeRegistry.dataFetcher(coordinates(rootQueryTypeName, FIELD_NAME_PAGES), asyncFetcher);
 		codeRegistry.dataFetcher(coordinates(rootQueryTypeName, FIELD_NAME_COMPONENTS), asyncFetcher);
@@ -247,14 +284,19 @@ public class GraphQLFactoryImpl implements GraphQLFactory, ServletContextAware {
 		StopWatch watch = new StopWatch("GraphQL Schema");
 		watch.start("Schema Build");
 
-		GraphQLSchema schema = buildSchema(siteContext);
+		DataFetcher<?> searchFetcher = createSearchFetcher(siteContext);
+		GraphQLSchema schema = buildSchema(siteContext, searchFetcher);
 
 		watch.stop();
 		if (logger.isTraceEnabled()) {
 			logger.trace(watch.prettyPrint());
 		}
 
-		return GraphQL.newGraphQL(schema).build();
+		return GraphQL.newGraphQL(schema)
+			.instrumentation(new ChainedInstrumentation(
+				new MaxQueryDepthInstrumentation(maxQueryDepth),
+				new MaxSearchFieldsInstrumentation(maxSearchFields, searchFetcher)))
+			.build();
 	}
 
 }

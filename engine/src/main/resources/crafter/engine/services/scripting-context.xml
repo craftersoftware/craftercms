@@ -28,6 +28,7 @@
 		<constructor-arg name="contentTypePattern" value="${crafter.engine.page.contentType.pattern}"/>
 		<constructor-arg name="scriptUrlFormat" value="${crafter.engine.page.contentType.script.url.format}"/>
 		<constructor-arg name="scriptsXPathQuery" value="${crafter.engine.scripts.xpathQuery}"/>
+		<constructor-arg name="allowedScriptPaths" value="${crafter.engine.scripts.allowedPaths}"/>
 	</bean>
 
 	<bean id="crafter.componentScriptResolver" class="org.craftercms.engine.scripting.impl.SiteItemScriptResolverImpl">
@@ -36,6 +37,7 @@
 		<constructor-arg name="contentTypePattern" value="${crafter.engine.component.contentType.pattern}"/>
 		<constructor-arg name="scriptUrlFormat" value="${crafter.engine.component.contentType.script.url.format}"/>
 		<constructor-arg name="scriptsXPathQuery" value="${crafter.engine.scripts.xpathQuery}"/>
+		<constructor-arg name="allowedScriptPaths" value="${crafter.engine.scripts.allowedPaths}"/>
 	</bean>
 
 	<bean id="crafter.scriptUrlTemplateScanner"

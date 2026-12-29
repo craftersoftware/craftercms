@@ -41,10 +41,22 @@ public class CacheControlFactory extends AbstractFactoryBean<CacheControl> {
 	 */
 	long maxAge;
 
+	/**
+	 * Indicates if cached responses never change, so the browser can reuse them until {@code maxAge} expires without
+	 * revalidating ({@code immutable} instead of {@code must-revalidate}). Only safe for URLs whose content can never
+	 * change, such as build files with a content hash in their name: a new build gets new URLs instead of new content
+	 * at an old URL (T1, craftersoftware/craftercms#9658).
+	 */
+	boolean immutable;
+
 	@ConstructorProperties({"enabled", "maxAge"})
 	public CacheControlFactory(boolean enabled, long maxAge) {
 		this.enabled = enabled;
 		this.maxAge = maxAge;
+	}
+
+	public void setImmutable(boolean immutable) {
+		this.immutable = immutable;
 	}
 
 	@Override
@@ -55,7 +67,9 @@ public class CacheControlFactory extends AbstractFactoryBean<CacheControl> {
 	@Override
 	@NonNull
 	protected CacheControl createInstance() throws Exception {
-		if (enabled) {
+		if (enabled && immutable) {
+			return CacheControl.maxAge(maxAge, SECONDS).immutable();
+		} else if (enabled) {
 			return CacheControl.maxAge(maxAge, SECONDS).mustRevalidate();
 		} else {
 			return CacheControl.noStore();

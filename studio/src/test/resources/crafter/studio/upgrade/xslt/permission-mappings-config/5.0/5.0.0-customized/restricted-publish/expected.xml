@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<permissions>
+    <version>4.3.0.0</version>
+    <role name="developer">
+        <!-- 5.0 upgrade: publish_review was not granted because publish was only on path-limited rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish directly. -->
+        <rule regex="/site/website/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="reviewer">
+        <rule regex="/site/website/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>read_configuration</permission>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="author">
+        <!-- 5.0 upgrade: publish_review was not granted because publish was only on path-limited rules. In 5.0 it is site-wide; grant it on the .* rule to allow this role to approve and publish directly. -->
+        <rule regex="/site/website/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_write</permission>
+                <permission>publish_cancel</permission>
+                <permission>publish_request</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="restricted-only">
+        <!-- 5.0 upgrade: publish_request and publish_review were not granted because publish was only on path-limited rules. In 5.0 they are site-wide; grant them on the .* rule to allow this role to publish. -->
+        <rule regex="/site/website/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="restricted-and-site-wide">
+        <rule regex="/site/website/.*">
+            <allowed-permissions/>
+        </rule>
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>publish_request</permission>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="slash-site-wide">
+        <rule regex="/site/website/.*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+        <rule regex="/.*">
+            <allowed-permissions>
+                <permission>publish_request</permission>
+                <permission>publish_review</permission>
+                <permission>publish_get_queue</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+    <role name="*">
+        <rule regex=".*">
+            <allowed-permissions>
+                <permission>content_read</permission>
+            </allowed-permissions>
+        </rule>
+    </role>
+</permissions>

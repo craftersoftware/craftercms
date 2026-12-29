@@ -19,6 +19,7 @@ package org.craftercms.studio.api.v2.service.workflow;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.SiteNotFoundException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.dal.item.ContentItem;
 
 import java.time.Instant;
@@ -38,7 +39,7 @@ public interface WorkflowService {
 	 * @param states states mask to filter items by state
 	 * @return number of records
 	 */
-	int getItemStatesTotal(String siteId, String path, Long states) throws SiteNotFoundException;
+	int getItemStatesTotal(String siteId, String path, Long states) throws SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get the total number of item states for the whole site.
@@ -60,7 +61,7 @@ public interface WorkflowService {
 	 * @param limit  number of item states records to return
 	 * @return list of sandbox items
 	 */
-	List<ContentItem> getItemsByStates(String siteId, String path, Long states, int offset, int limit) throws SiteNotFoundException;
+	List<ContentItem> getItemsByStates(String siteId, String path, Long states, int offset, int limit) throws SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get item states for the whole site.
@@ -102,7 +103,7 @@ public interface WorkflowService {
 	 * @param modified              value to set the 'modified' flag to, or null if the flag should not change
 	 */
 	void updateItemStatesByQuery(String siteId, String path, Long states, boolean clearSystemProcessing,
-				     boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException;
+				     boolean clearUserLocked, Boolean live, Boolean staged, Boolean isNew, Boolean modified) throws SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Approve request for publish

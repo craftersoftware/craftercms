@@ -36,7 +36,8 @@ import { getFileNameFromPath, getParentPath } from '../../utils/path';
 import { popPiece } from '../../utils/string';
 import { associateTemplate } from '../actions/preview';
 import { pushDialog } from '../actions/dialogStack';
-import { createComponentId, showContentFormAction, pushErrorDialog } from '../../utils/system';
+import { createComponentId, showContentForm, pushErrorDialog } from '../../utils/system';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import { nanoid } from 'nanoid';
 import { popCodeEditorDialog } from '../actions/dialogs';
 
@@ -50,7 +51,7 @@ const epics = [
 				const path = payload.path;
 				if (payload.originalContentTypeId !== newContentTypeId) {
 					return of(
-						showContentFormAction({
+						showContentForm({
 							site: state.sites.active,
 							path,
 							authoringBase: state.env.authoringBase,
@@ -101,6 +102,7 @@ const epics = [
 					pushDialog({
 						id: dialogId,
 						component: createComponentId('CodeEditorDialog'),
+						singletonKey: getCodeEditorSingletonKey(path),
 						allowFullScreen: true,
 						allowMinimize: true,
 						props: {

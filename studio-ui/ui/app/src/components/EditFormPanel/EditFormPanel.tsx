@@ -33,7 +33,8 @@ import { usePreviewState } from '../../hooks/usePreviewState';
 import ContentInstance from '../../models/ContentInstance';
 import { pushDialog } from '../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
-import { createComponentId, showContentFormAction } from '../../utils/system';
+import { createComponentId, showContentForm } from '../../utils/system';
+import { getCodeEditorSingletonKey } from '../../utils/singletonKeys';
 import { popCodeEditorDialog } from '../../state/actions/dialogs';
 
 interface EditFormPanelProps {
@@ -203,7 +204,7 @@ function EditFormPanelBody(props: EditFormPanelBodyProps) {
 			const selection = selected[0];
 			const selectedFields = selection?.fieldId.length ? selection.fieldId : null;
 			dispatch(
-				showContentFormAction(
+				showContentForm(
 					getEditDialogProps({
 						authoringBase,
 						hierarchyMap,
@@ -219,15 +220,17 @@ function EditFormPanelBody(props: EditFormPanelBodyProps) {
 			);
 		} else {
 			const dialogId = nanoid();
+			const path =
+				type === 'template'
+					? contentType.displayTemplate
+					: `/scripts/pages/${popPiece(selectedContentTypeId, '/')}.groovy`;
 			dispatch(
 				pushDialog({
 					id: dialogId,
 					component: createComponentId('CodeEditorDialog'),
+					singletonKey: getCodeEditorSingletonKey(path),
 					props: {
-						path:
-							type === 'template'
-								? contentType.displayTemplate
-								: `/scripts/pages/${popPiece(selectedContentTypeId, '/')}.groovy`,
+						path,
 						contentType: selectedContentTypeId,
 						mode: type === 'template' ? 'ftl' : 'groovy',
 						onClose: () => dispatch(popCodeEditorDialog({ id: dialogId }))

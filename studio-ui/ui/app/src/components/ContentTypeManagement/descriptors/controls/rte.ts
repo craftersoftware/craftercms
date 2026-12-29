@@ -128,7 +128,8 @@ export const rteDescriptor: DescriptorContentType = {
 		}
 	},
 	metadata: {
-		suffixes: ['_html']
+		suffixes: ['_html'],
+		nativeUndo: true
 	}
 };
 

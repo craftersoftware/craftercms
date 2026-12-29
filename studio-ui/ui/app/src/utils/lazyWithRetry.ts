@@ -14,7 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ComponentProps, ComponentType, createElement, lazy } from 'react';
+import { ComponentProps, ComponentType, createElement, lazy, ReactNode } from 'react';
 
 const retryByError = new WeakMap<object, () => void>();
 
@@ -27,6 +27,11 @@ export function retryFailedLoad(error: unknown): void {
 	if (typeof error === 'object' && error !== null) retryByError.get(error)?.();
 }
 
+/** True when `error` was thrown by a `lazyWithRetry` component whose chunk failed to load. */
+export function isFailedLoad(error: unknown): boolean {
+	return typeof error === 'object' && error !== null && retryByError.has(error);
+}
+
 /**
  * Like `lazy()`, but a failed load (e.g. a chunk request that failed because of a transient network error) can be
  * retried. React keeps the rejection of a lazy component forever, so a plain `lazy()` would throw the same error every
@@ -35,10 +40,18 @@ export function retryFailedLoad(error: unknown): void {
  * one by `retryFailedLoad(error)`. `LoadFailureBoundary` does that as soon as it has caught the error.
  * @param factory Function that loads the module, typically `() => import('...')`.
  */
+// A named type so `declaration` emit (tsconfig.build.json) can write `RetryableLazyComponent<typeof import(...).default>`
+// instead of the loaded component's props interface. Those interfaces are often not exported, and naming one from
+// studioUI.ts is TS4023.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export interface RetryableLazyComponent<T extends ComponentType<any>> {
+	(props: ComponentProps<T>): ReactNode;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function lazyWithRetry<T extends ComponentType<any>>(
 	factory: () => Promise<{ default: T }>
-): ComponentType<ComponentProps<T>> {
+): RetryableLazyComponent<T> {
 	let Lazy = create();
 	function create() {
 		const component = lazy(() =>

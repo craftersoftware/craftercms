@@ -36,7 +36,7 @@ import { getPreviewURLFromPath } from '../../utils/path';
 import { IconButtonProps } from '@mui/material/IconButton';
 import useFetchContentItems from '../../hooks/useFetchContentItems';
 import { pushDialog } from '../../state/actions/dialogStack';
-import { createComponentId, showContentFormAction, pushErrorDialog } from '../../utils/system';
+import { createComponentId, showContentForm, pushErrorDialog } from '../../utils/system';
 import { showItemMegaMenu } from '../../state/actions/dialogs';
 
 export const drawerWidth = 300;
@@ -173,6 +173,8 @@ export interface UseSearchStateHookProps extends Pick<BaseSearchProps, 'onSelect
  */
 export interface OffsetSearchResult extends SearchResult {
 	offset?: number;
+	/** The keywords the response was requested with. */
+	keywords?: string;
 }
 
 export interface UseSearchStateReturn {
@@ -320,7 +322,11 @@ export const useSearchState = ({
 		const requestParameters = prepareSearchParams(searchParameters);
 		search(site, requestParameters).subscribe({
 			next(result) {
-				setSearchResults({ ...result, offset: requestParameters.offset ?? 0 });
+				setSearchResults({
+					...result,
+					offset: requestParameters.offset ?? 0,
+					keywords: requestParameters.keywords ?? ''
+				});
 				setIsFetchingResults(false);
 			},
 			error(error) {
@@ -427,7 +433,7 @@ export const useSearchState = ({
 			}
 			case 'Component':
 			case 'Taxonomy': {
-				dispatch(showContentFormAction({ site, path: item.path, authoringBase, readonly: true }));
+				dispatch(showContentForm({ site, path: item.path, authoringBase, readonly: true }));
 				break;
 			}
 			case 'Video':

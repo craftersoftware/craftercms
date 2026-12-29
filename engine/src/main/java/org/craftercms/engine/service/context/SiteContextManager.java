@@ -28,6 +28,7 @@ import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -94,6 +95,12 @@ public class SiteContextManager implements ApplicationContextAware, DisposableBe
 	 * Directory watcher site rebuild tasks
 	 */
 	protected final Map<String, ScheduledExecutorService> directoryWatcherExecutor;
+
+	/**
+	 * Dedicated executor that runs the blocking event loops of preview directory watchers, so they do not occupy
+	 * threads of the common {@link java.util.concurrent.ForkJoinPool}. Threads are named daemon platform threads.
+	 */
+	private final ExecutorService previewWatcherExecutor = createPreviewWatcherExecutor();
 
 	/**
 	 * Directory watcher watch paths
@@ -175,8 +182,45 @@ public class SiteContextManager implements ApplicationContextAware, DisposableBe
 		this.entitlementValidator = entitlementValidator;
 	}
 
+	/**
+	 * Creates the executor used by preview directory watchers. The cached pool creates a thread for each watcher
+	 * and reclaims idle threads when watchers are closed.
+	 *
+	 * @return the executor for preview directory watchers
+	 */
+	private static ExecutorService createPreviewWatcherExecutor() {
+		AtomicInteger threadNumber = new AtomicInteger(1);
+		return Executors.newCachedThreadPool(runnable -> {
+			Thread thread = Executors.defaultThreadFactory().newThread(runnable);
+			thread.setName("site-preview-watcher-" + threadNumber.getAndIncrement());
+			thread.setDaemon(true);
+			return thread;
+		});
+	}
+
+	/**
+	 * Destroys all site contexts, closes any remaining directory watchers and shuts down the preview watcher executor.
+	 */
+	@Override
 	public void destroy() {
-		destroyAllContexts();
+		try {
+			destroyAllContexts();
+		} finally {
+			try {
+				for (String siteName : directoryWatcherRegistry.keySet()) {
+					DirectoryWatcher watcher = directoryWatcherRegistry.remove(siteName);
+					if (watcher != null) {
+						try {
+							watcher.close();
+						} catch (Exception e) {
+							logger.warn("Error while closing directory watcher for site '{}'", siteName, e);
+						}
+					}
+				}
+			} finally {
+				previewWatcherExecutor.shutdownNow();
+			}
+		}
 	}
 
 	public Collection<SiteContext> listContexts() {
@@ -305,7 +349,7 @@ public class SiteContextManager implements ApplicationContextAware, DisposableBe
 				}
 			}
 			directoryWatcherRegistry.put(siteName, watcher);
-			watcher.watchAsync();
+			watcher.watchAsync(previewWatcherExecutor);
 		} catch (Exception e) {
 			logger.error("Error while creating watcher for site: '{}'", siteName, e);
 		}

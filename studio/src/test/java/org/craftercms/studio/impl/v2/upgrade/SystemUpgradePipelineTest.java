@@ -73,10 +73,10 @@ public class SystemUpgradePipelineTest {
 	}
 
 	@Test
-	public void step50031RefreshesTheConfigListSample() throws Exception {
-		List<String> steps = pipelineSteps("5.0.0.31");
+	public void step50032RefreshesTheConfigListSample() throws Exception {
+		List<String> steps = pipelineSteps("5.0.0.32");
 		assertFalse(steps.toString(), steps.isEmpty());
-		assertTrue(steps.get(0), steps.get(0).startsWith("globalRepoUpgrader 5.0.0.31->5.0.0.32 "));
+		assertTrue(steps.get(0), steps.get(0).startsWith("globalRepoUpgrader 5.0.0.32->5.0.0.33 "));
 		assertTrue(steps.get(0), steps.get(0).contains(
 			"repo-bootstrap/global/configuration/samples/sample-config-list.xml"));
 		assertTrue(steps.get(0), steps.get(0).contains("/configuration/samples/sample-config-list.xml"));

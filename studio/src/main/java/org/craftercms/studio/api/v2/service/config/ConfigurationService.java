@@ -23,6 +23,7 @@ import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
 import org.craftercms.studio.api.v2.dal.security.NormalizedGroup;
 import org.craftercms.studio.api.v2.dal.security.NormalizedRole;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.configuration.ConfigurationException;
 import org.craftercms.studio.model.config.TranslationConfiguration;
 import org.craftercms.studio.model.i18n.Language;
@@ -147,18 +148,47 @@ public interface ConfigurationService {
 		throws ServiceLayerException, UserNotFoundException, AuthenticationException;
 
 	/**
-	 * Get a file from a plugin
+	 * Get a file from a plugin, from the folder of one of its {@code type}/{@code name} entries (the 4.x lookup).
 	 *
 	 * @param siteId   the id of site
-	 * @param pluginId the id of the plugin
+	 * @param pluginId the id of the plugin, empty for plugins installed without one
 	 * @param type     the type of plugin
 	 * @param name     the name of the plugin
-	 * @param filename the path and name of the file
+	 * @param filename the path and name of the file inside the folder, if empty the folder itself is requested
 	 * @return the file as a resource
-	 * @throws ContentNotFoundException if there is any issue reading the file from the repository
+	 * @throws ContentNotFoundException   if there is any issue reading the file from the repository
+	 * @throws InvalidParametersException if the file is not inside the folder of the plugin
 	 */
 	Resource getPluginFile(String siteId, String pluginId, String type, String name, String filename)
-		throws ContentNotFoundException, SiteNotFoundException;
+		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException;
+
+	/**
+	 * Get a file from a plugin using its path relative to the root folder of the plugin.
+	 *
+	 * <p>The root is served, and not only the {@code type}/{@code name} folders, because the entries of a plugin
+	 * import by relative path chunks that are shared between them or loaded lazily, and those live outside of the
+	 * entry folders. See craftersoftware/craftercms#9656.</p>
+	 *
+	 * <p>Plugins installed without an id have no root of their own: the folders of all of them are together in the
+	 * plugins folder of the site. For those the path must include at least the {@code type}, the {@code name} and
+	 * the file.</p>
+	 *
+	 * <p>The root is derived from a plugin folder pattern that ends with {@code /${type}/${name}}. For any other
+	 * pattern only paths in the form {@code <type>/<name>/<file>} can be read.</p>
+	 *
+	 * <p>Any file under the plugin root is readable, including {@code craftercms-plugin.yaml}, with the same content
+	 * read permission that the {@code type}/{@code name} folders already required.</p>
+	 *
+	 * @param siteId   the id of site
+	 * @param pluginId the id of the plugin, empty for plugins installed without one
+	 * @param path     the path of the file, relative to the root folder of the plugin
+	 * @return the file as a resource
+	 * @throws ContentNotFoundException   if there is any issue reading the file from the repository
+	 * @throws InvalidParametersException if the path is not inside the folder of the plugin or it can't be mapped to
+	 *                                    the plugin folder pattern
+	 */
+	Resource getPluginFile(String siteId, String pluginId, String path)
+		throws ContentNotFoundException, SiteNotFoundException, InvalidParametersException;
 
 	/**
 	 * Get configuration history for given parameters

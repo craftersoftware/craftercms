@@ -24,8 +24,17 @@
         </xsl:copy>
     </xsl:template>
 
-    <!-- Remove autoresize_on_init line from tinymceOptions CDATA -->
-    <xsl:template match="//widget[@id='craftercms.components.TinyMCE']/configuration/setups/setup[@id='generic']/tinymceOptions/text()">
-        <xsl:value-of select="replace(., '&#10;\s*&quot;autoresize_on_init&quot;:\s*false,', '')"/>
+    <!--
+      Remove the deprecated TinyMCE autoresize_on_init option from every tinymceOptions, whatever the JSON
+      formatting: single line or multi-line, true or false, with a trailing comma, as the last key, or as the only key
+    -->
+    <xsl:template match="//widget[@id='craftercms.components.TinyMCE']//tinymceOptions/text()">
+        <xsl:variable name="key" select="'&quot;autoresize_on_init&quot;\s*:\s*(true|false)'"/>
+        <!-- Not the last key: drop the key, its trailing comma and the whitespace after it -->
+        <xsl:variable name="step1" select="replace(., concat($key, '\s*,\s*'), '')"/>
+        <!-- Last key: drop the comma before it and the key -->
+        <xsl:variable name="step2" select="replace($step1, concat(',\s*', $key), '')"/>
+        <!-- Only key -->
+        <xsl:value-of select="replace($step2, $key, '')"/>
     </xsl:template>
 </xsl:stylesheet>

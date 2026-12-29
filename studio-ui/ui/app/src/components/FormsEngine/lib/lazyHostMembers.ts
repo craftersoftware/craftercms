@@ -19,7 +19,7 @@ import type {
 	FormsEngineField as FormsEngineFieldComponent,
 	FormsEngineFieldProps
 } from '../components/FormsEngineField';
-import type { useFieldValue as useFieldValueHook } from './formsEngineContext';
+import type { useFieldValue as useFieldValueHook, useFormItemInfo as useFormItemInfoHook } from './formsEngineContext';
 
 /**
  * Members of the `craftercms.formsEngine.controls` host that are the heavy part of FE2: the field chrome
@@ -36,6 +36,8 @@ import type { useFieldValue as useFieldValueHook } from './formsEngineContext';
 export interface HostMembers {
 	FormsEngineField: typeof FormsEngineFieldComponent;
 	useFieldValue: typeof useFieldValueHook;
+	/** `craftercms.formsEngine.controls.useFormItemInfo()` (B16). Lives with the form contexts, so it loads with them. */
+	useFormItemInfo: typeof useFormItemInfoHook;
 }
 
 /**
@@ -72,7 +74,12 @@ export function createHostMemberStandIns(importImpl: () => Promise<unknown>) {
 		return members.useFieldValue<T>(fieldId);
 	}
 
-	return { install, FormsEngineField, useFieldValue };
+	function useFormItemInfo(): ReturnType<typeof useFormItemInfoHook> {
+		const members = installed ?? use(load());
+		return members.useFormItemInfo();
+	}
+
+	return { install, FormsEngineField, useFieldValue, useFormItemInfo };
 }
 
 const standIns = createHostMemberStandIns(() => import('./hostMembersImpl'));
@@ -83,3 +90,5 @@ export const installHostMembers = standIns.install;
 export const FormsEngineField = standIns.FormsEngineField;
 
 export const useFieldValue = standIns.useFieldValue;
+
+export const useFormItemInfo = standIns.useFormItemInfo;

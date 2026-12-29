@@ -18,6 +18,7 @@ package org.craftercms.studio.api.v2.dal;
 
 import org.apache.ibatis.annotations.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -175,5 +176,47 @@ public interface UserDAO {
 	 */
 	void updateUserProperties(@Param(USER_ID) long userId, @Param(SITE_ID) long siteId,
 				  @Param(PROPERTIES) Map<String, String> properties);
+
+	/**
+	 * Inserts a password reset token record.
+	 *
+	 * @param tokenHash SHA-256 hash of the token
+	 * @param username  the username the token was issued for
+	 * @param expiresAt expiration timestamp
+	 */
+	void insertPasswordResetToken(@Param("tokenHash") String tokenHash,
+				      @Param("username") String username,
+				      @Param("expiresAt") Instant expiresAt);
+
+	/**
+	 * Fetches a password reset token record by its hash.
+	 *
+	 * @param tokenHash SHA-256 hash of the token
+	 * @return the token record, or null if not found
+	 */
+	PasswordResetToken getPasswordResetToken(@Param("tokenHash") String tokenHash);
+
+	/**
+	 * Atomically deletes a non-expired password reset token record.
+	 *
+	 * @param tokenHash SHA-256 hash of the token
+	 * @param now       current timestamp
+	 * @return number of rows deleted (1 if consumed, 0 if missing or expired)
+	 */
+	int consumePasswordResetToken(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+
+	/**
+	 * Deletes all password reset tokens for the given username.
+	 *
+	 * @param username the username whose tokens should be removed
+	 */
+	void deletePasswordResetTokensByUsername(@Param("username") String username);
+
+	/**
+	 * Deletes all expired password reset tokens.
+	 *
+	 * @param now current timestamp
+	 */
+	void deleteExpiredPasswordResetTokens(@Param("now") Instant now);
 
 }

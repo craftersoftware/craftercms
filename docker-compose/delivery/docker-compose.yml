@@ -46,6 +46,10 @@ services:
     environment:
       - ES_HOST=search
       - ES_PORT=9200
+      # Fresh delivery must use authoring's configuration encryption key and salt.
+      # Copy the values from authoring data/security/configuration-encryption.env.
+      # - CRAFTER_ENCRYPTION_KEY=
+      # - CRAFTER_ENCRYPTION_SALT=
   deployer:
     image: craftercms/deployer:5.0.0-SNAPSHOT # craftercms version flag
     platform: linux/amd64
@@ -63,6 +67,10 @@ services:
       - TOMCAT_HTTP_PORT=8080
       - ES_HOST=search
       - ES_PORT=9200
+      # Fresh delivery must use authoring's configuration encryption key and salt.
+      # Copy the values from authoring data/security/configuration-encryption.env.
+      # - CRAFTER_ENCRYPTION_KEY=
+      # - CRAFTER_ENCRYPTION_SALT=
 volumes:
   search_data:
     name: crafter_delivery_data_search

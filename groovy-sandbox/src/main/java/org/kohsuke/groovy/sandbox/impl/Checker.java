@@ -67,6 +67,13 @@ public class Checker {
 			}
 			return r;
 		} else {
+			boolean implicitClosureCall = false;
+			if (_receiver instanceof ImplicitClosureReceiver) {
+				// implicit-this call inside a closure body
+				implicitClosureCall = true;
+				_receiver = ((ImplicitClosureReceiver) _receiver).getClosure();
+			}
+			final boolean implicitClosure = implicitClosureCall;
 			// the first try
 			// but this fails to properly intercept 5.class.forName('java.lang.String')
 //            def m = receiver.&"${method}";
@@ -175,7 +182,14 @@ public class Checker {
 				public Object call(Object receiver, String method, Object... args) throws Throwable {
 					if (chain.hasNext())
 						return chain.next().onMethodCall(this, receiver, method, args);
-					else
+					else if (implicitClosure && receiver instanceof Closure) {
+						// Dispatch as Groovy does for a call made inside the closure body (sender = enclosing class)
+						Class<?> sender = receiver.getClass();
+						do {
+							sender = sender.getEnclosingClass();
+						} while (sender != null && Closure.class.isAssignableFrom(sender));
+						return InvokerHelper.getMetaClass(receiver).invokeMethod(sender, receiver, method, args, false, true);
+					} else
 						return fakeCallSite(method).call(receiver, args);
 				}
 			}.call(_receiver, _method, _args);
@@ -236,7 +250,7 @@ public class Checker {
 				} else {
 					try {
 						MetaClass mc = InvokerHelper.getMetaClass(s.receiver.getClass());
-						return mc.invokeMethod(s.receiver.getClass(), s.receiver, method, args, true, true);
+						return mc.invokeMethod(s.senderType, s.receiver, method, args, true, true);
 					} catch (GroovyRuntimeException gre) {
 						throw ScriptBytecodeAdapter.unwrap(gre);
 					}

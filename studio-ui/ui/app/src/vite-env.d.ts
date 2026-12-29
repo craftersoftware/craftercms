@@ -15,3 +15,6 @@ interface ImportMetaEnv {
 	 */
 	VITE_MAIN: string;
 }
+
+// Alias for src/main.prod.tsx (or VITE_MAIN in dev), defined in vite.config.mts and imported by src/main.tsx.
+declare module 'studio-main';
