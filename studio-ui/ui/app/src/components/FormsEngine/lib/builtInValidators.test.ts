@@ -174,9 +174,9 @@ describe('built-in validators on the new signature', () => {
 
 	it('variable: a parser-renamed name and its __ twin cannot both be used', async () => {
 		const variable = field('variable', 'v_s');
-		const fieldForm = { ...meta, fieldForm: true };
+		const twinCheckMeta = { ...meta, checkParserRenamedTwins: true };
 		const colliding = await validateFieldValue(variable, 'toString', {
-			...fieldForm,
+			...twinCheckMeta,
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['toString']
 		});
@@ -184,7 +184,7 @@ describe('built-in validators on the new signature', () => {
 			'The variable name "{name}" conflicts with the existing name "{twin}"'
 		]);
 		const twin = await validateFieldValue(variable, '__toString', {
-			...fieldForm,
+			...twinCheckMeta,
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['__toString']
 		});
@@ -192,14 +192,14 @@ describe('built-in validators on the new signature', () => {
 		assert.equal(
 			(
 				await validateFieldValue(variable, 'toString', {
-					...fieldForm,
+					...twinCheckMeta,
 					siblingIds: ['toString', 'title'],
 					currentIds: ['toString']
 				})
 			).isValid,
 			true
 		);
-		// Data source forms omit fieldForm, and those ids are <id> text, so the same pair is allowed.
+		// Data source forms omit checkParserRenamedTwins, and those ids are <id> text, so the same pair is allowed.
 		assert.equal(
 			(
 				await validateFieldValue(variable, 'toString', {

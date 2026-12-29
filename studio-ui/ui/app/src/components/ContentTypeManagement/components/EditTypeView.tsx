@@ -87,7 +87,7 @@ import { useDispatch } from 'react-redux';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import useEnv from '../../../hooks/useEnv';
-import { deserialize, fromString, parserRenamedFieldTwin, serialize } from '../../../utils/xml';
+import { deserialize, fromString, getParserRenamedFieldTwin, serialize } from '../../../utils/xml';
 import useSpreadState from '../../../hooks/useSpreadState';
 import { asArray } from '../../../utils/array';
 import { fetchContentItem } from '../../../services/content';
@@ -521,7 +521,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 						configDescriptors.controlDescriptors ?? undefined
 					),
 					additionalFields: controlDescriptor.metadata?.additionalFields ?? undefined,
-					fieldForm: true,
+					checkParserRenamedTwins: true,
 					// Nested fields (inside a repeat) are not postfix-checked; only the repeat itself is.
 					...(!isComposedPath(resolvedFieldIdPath) &&
 						formEngine.fieldNamePostfix && {
@@ -710,7 +710,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 					showAlert(
 						formatMessage(
 							{ defaultMessage: 'The variable name "{name}" conflicts with the existing name "{twin}"' },
-							{ name: parserRenamedFieldTwin(twin), twin }
+							{ name: getParserRenamedFieldTwin(twin), twin }
 						)
 					);
 					break;
@@ -1042,7 +1042,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 			const descriptors = configDescriptors.controlDescriptors ?? undefined;
 			const siblingIds = getSiblingFieldIds(baseType, destinationPath, descriptors);
 			const duplicate = getFieldIdSet(committedFieldId, field.type, descriptors).some((id) => siblingIds.includes(id));
-			const twin = parserRenamedFieldTwin(committedFieldId);
+			const twin = getParserRenamedFieldTwin(committedFieldId);
 			if (duplicate || (twin && siblingIds.includes(twin))) {
 				showAlert(
 					duplicate

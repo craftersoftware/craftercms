@@ -327,8 +327,11 @@ export type ValidatorsData = {
 	currentIds?: string[];
 	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
 	additionalFields?: string[];
-	/** Type Builder field form. See {@link ValidatorMetaData.fieldForm}. */
-	fieldForm?: boolean;
+	/**
+	 * Reject a variable name whose parser-renamed twin (e.g. `toString` / `__toString`) is already a sibling.
+	 * See {@link ValidatorMetaData.checkParserRenamedTwins}.
+	 */
+	checkParserRenamedTwins?: boolean;
 	/**
 	 * Site-config variable-name postfix rules for a top-level Type Builder field form.
 	 * Omitted for nested fields, data sources, and when `<field-name-postfix>` is not `true`.
@@ -683,7 +686,7 @@ export function createFieldAtoms(
 			siblingIds: validatorsData?.siblingIds,
 			currentIds: validatorsData?.currentIds,
 			additionalFields: validatorsData?.additionalFields,
-			fieldForm: validatorsData?.fieldForm,
+			checkParserRenamedTwins: validatorsData?.checkParserRenamedTwins,
 			fieldNamePostfix: validatorsData?.fieldNamePostfix,
 			signal,
 			itemMeta: formContextRef.current.itemMeta as FormsEngineItemMetaContextProps,

@@ -215,7 +215,7 @@ export function deserialize(xml: string | Node, options?: Partial<X2jOptions>): 
 
 // fast-xml-parser 5.11.2 renames only DANGEROUS_PROPERTY_NAMES (src/util.js) with a __ prefix.
 // constructor, prototype and __proto__ throw instead. Other ids, including __title, stay as written.
-export const parserRenamedFieldNames = new Set([
+const parserRenamedFieldNames = new Set([
 	'hasOwnProperty',
 	'toString',
 	'valueOf',
@@ -225,11 +225,17 @@ export const parserRenamedFieldNames = new Set([
 	'__lookupSetter__'
 ]);
 
-/** The other name in a parser-renamed pair such as `toString` / `__toString`, or undefined. */
-export function parserRenamedFieldTwin(fieldId: string): string | undefined {
+/**
+ * The other name in a parser-renamed pair.
+ *
+ * fast-xml-parser renames these element names with a `__` prefix, so `toString` and `__toString`
+ * can't both be used as sibling field ids. Given `toString`, returns `__toString`. Given
+ * `__toString`, returns `toString`. Returns undefined when `fieldId` is not one of those names.
+ */
+export function getParserRenamedFieldTwin(fieldId: string): string | undefined {
 	if (parserRenamedFieldNames.has(fieldId)) return `__${fieldId}`;
-	if (fieldId.startsWith('__') && parserRenamedFieldNames.has(fieldId.slice(2))) return fieldId.slice(2);
-	return undefined;
+	const unprefixed = fieldId.startsWith('__') ? fieldId.slice(2) : undefined;
+	return unprefixed && parserRenamedFieldNames.has(unprefixed) ? unprefixed : undefined;
 }
 
 export function getParsedField(source: object | null | undefined, fieldId: string): unknown {

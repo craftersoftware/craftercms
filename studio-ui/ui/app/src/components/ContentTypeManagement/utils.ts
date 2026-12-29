@@ -82,7 +82,7 @@ import {
 	type ItemCountEditorSpec
 } from '../../utils/countLimits';
 import { XmlKeys } from '../FormsEngine/lib/formConsts';
-import { parserRenamedFieldTwin } from '../../utils/xml';
+import { getParserRenamedFieldTwin } from '../../utils/xml';
 import { getPossibleTranslation } from '../../utils/i18n';
 import { FormatXMLElementFn, PrimitiveType } from 'intl-messageformat';
 import { commonControlFieldsDescriptors, defaultDataSourcesSection } from './descriptors/controls/commonDescriptors';
@@ -1247,7 +1247,7 @@ export function findContentTypeParserRenamedTwin(
 ): string | undefined {
 	const map = fields ?? {};
 	for (const [id, field] of Object.entries(map)) {
-		const twin = parserRenamedFieldTwin(id);
+		const twin = getParserRenamedFieldTwin(id);
 		if (twin && Object.hasOwn(map, twin)) return twin;
 		const nested = findContentTypeParserRenamedTwin(field.fields);
 		if (nested) return nested;

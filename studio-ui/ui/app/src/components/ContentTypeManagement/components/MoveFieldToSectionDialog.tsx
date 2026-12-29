@@ -35,7 +35,7 @@ import ContentType, { ContentTypeField, ContentTypeSection } from '../../../mode
 import { LookupTable } from '../../../models';
 import Box from '@mui/material/Box';
 import { isComposedPath, isFieldRootOnly } from '../utils';
-import { parserRenamedFieldTwin } from '../../../utils/xml';
+import { getParserRenamedFieldTwin } from '../../../utils/xml';
 import { EmptyState } from '../../EmptyState';
 
 export interface MoveFieldToSectionDialogProps extends EnhancedDialogProps {
@@ -128,7 +128,7 @@ export function MoveFieldToSectionDialogBody(props: MoveFieldToSectionDialogProp
 		// Prefer the resolved descriptor (built-in or custom) so rootOnly metadata is honored.
 		// System fields (e.g. Internal Name) may store a remapped type (input/checkbox); check id too.
 		const isRootOnlyField = isFieldRootOnly(field, controlDescriptor);
-		const twin = field.id ? parserRenamedFieldTwin(field.id) : undefined;
+		const twin = field.id ? getParserRenamedFieldTwin(field.id) : undefined;
 
 		sections.forEach((section) => {
 			const repeatGroupsIdsForSection = getRepeatGroupsIdsForSection(section, typeRepeatGroups);
