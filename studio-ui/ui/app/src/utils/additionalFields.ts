@@ -92,7 +92,7 @@ function sameIds(current: readonly string[] | undefined, next: readonly string[]
  * on the field are not consulted: form-definition does not supply them.
  * Returns the same lookup when nothing changed.
  */
-export function projectFieldCompanionIds(
+export function projectAdditionalFieldIds(
 	fields: LookupTable<ContentTypeField> | undefined,
 	controls: AdditionalFieldsControlLookup | null | undefined
 ): LookupTable<ContentTypeField> | undefined {
@@ -100,7 +100,7 @@ export function projectFieldCompanionIds(
 	let changed = false;
 	const next: LookupTable<ContentTypeField> = {};
 	for (const [key, field] of Object.entries(fields)) {
-		const nested = projectFieldCompanionIds(field.fields, controls);
+		const nested = projectAdditionalFieldIds(field.fields, controls);
 		const templates = field.id ? controls?.[field.type]?.metadata?.additionalFields : undefined;
 		const merged = field.id ? mergeAdditionalFieldIds(field.id, templates) : [];
 		const additionalFields = merged.length > 0 ? merged : undefined;
@@ -146,7 +146,7 @@ export function projectContentTypeLookup<T extends { fields?: LookupTable<Conten
 	let changed = false;
 	const next: LookupTable<T> = {};
 	for (const [id, contentType] of Object.entries(byId)) {
-		const fields = projectFieldCompanionIds(contentType.fields, controls);
+		const fields = projectAdditionalFieldIds(contentType.fields, controls);
 		if (fields === contentType.fields) {
 			next[id] = contentType;
 			continue;

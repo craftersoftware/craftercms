@@ -26,7 +26,7 @@ globalThis.document = window.document;
 
 const { fromString } = await import('./xml.ts');
 const { parseContentXML, parseElementByContentType } = await import('./content.ts');
-const { isCompanionFieldTag, mergeAdditionalFieldIds, projectFieldCompanionIds } =
+const { isCompanionFieldTag, mergeAdditionalFieldIds, projectAdditionalFieldIds } =
 	await import('./additionalFields.ts');
 
 function captureConsoleErrors(run: () => void): string[] {
@@ -73,7 +73,7 @@ describe('mergeAdditionalFieldIds', () => {
 	});
 });
 
-describe('projectFieldCompanionIds', () => {
+describe('projectAdditionalFieldIds', () => {
 	const controls = { 'backup-control': { metadata: { additionalFields: ['{id}_bk'] } } };
 	const fields = {
 		title_s: { id: 'title_s', type: 'backup-control', name: 'Title' },
@@ -88,15 +88,15 @@ describe('projectFieldCompanionIds', () => {
 	};
 
 	it('expands root and nested fields and keeps the same lookup when run again', () => {
-		const projected = projectFieldCompanionIds(fields as never, controls);
+		const projected = projectAdditionalFieldIds(fields as never, controls);
 		assert.deepEqual(projected?.title_s.additionalFields, ['title_s_bk']);
 		assert.deepEqual(projected?.items_o.fields?.note_s.additionalFields, ['note_s_bk']);
-		assert.equal(projectFieldCompanionIds(projected, controls), projected);
+		assert.equal(projectAdditionalFieldIds(projected, controls), projected);
 	});
 
 	it('replaces the previous expansion when controls change', () => {
-		const projected = projectFieldCompanionIds(fields as never, controls);
-		const next = projectFieldCompanionIds(projected, {
+		const projected = projectAdditionalFieldIds(fields as never, controls);
+		const next = projectAdditionalFieldIds(projected, {
 			'backup-control': { metadata: { additionalFields: ['{id}_alt'] } }
 		});
 		assert.deepEqual(next?.title_s.additionalFields, ['title_s_alt']);
