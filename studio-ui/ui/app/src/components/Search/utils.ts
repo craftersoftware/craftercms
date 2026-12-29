@@ -17,7 +17,7 @@
 import { ElasticParams, MediaItem, SearchResult } from '../../models/Search';
 import { AllItemActions, ContentItem } from '../../models/Item';
 import { generateMultipleItemOptions, generateSingleItemOptions, itemActionDispatcher } from '../../utils/itemActions';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { useDispatch } from 'react-redux';
 import { useSelection } from '../../hooks/useSelection';
@@ -238,6 +238,9 @@ export const useSearchState = ({
 	const [currentView, setCurrentView] = useState<'grid' | 'list'>('grid');
 	const [error, setError] = useState<ApiResponse>(null);
 	const [isFetchingResults, setIsFetchingResults] = useState(false);
+	// refreshSearch is shared with standalone Search. Earlier requests are not aborted, so a late
+	// response must not replace a newer one or clear the in-flight flag for the request still running.
+	const searchGeneration = useRef(0);
 
 	const selectionOptions = useMemo(() => {
 		if (selected.length === 0) {
@@ -317,11 +320,15 @@ export const useSearchState = ({
 	};
 
 	const refreshSearch = useCallback(() => {
+		const generation = ++searchGeneration.current;
 		setError(null);
 		setIsFetchingResults(true);
 		const requestParameters = prepareSearchParams(searchParameters);
 		search(site, requestParameters).subscribe({
 			next(result) {
+				if (generation !== searchGeneration.current) {
+					return;
+				}
 				setSearchResults({
 					...result,
 					offset: requestParameters.offset ?? 0,
@@ -330,6 +337,9 @@ export const useSearchState = ({
 				setIsFetchingResults(false);
 			},
 			error(error) {
+				if (generation !== searchGeneration.current) {
+					return;
+				}
 				setIsFetchingResults(false);
 				setSearchResults({ total: 0, items: [], facets: [], offset: 0 });
 				const { response } = error;

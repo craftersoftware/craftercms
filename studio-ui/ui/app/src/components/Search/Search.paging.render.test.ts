@@ -19,6 +19,7 @@
  * old offset against a smaller total, so the caption read past the end, the dialog said there were
  * no results, and the status region stayed empty. Query, filter and page-size changes start at
  * page one. A refresh that shrinks the total while a later page is open recovers the same way.
+ * A late empty response for a page the user already left must not reset a still-valid earlier page.
  * Standalone Search already drops offset from the URL; that path stays as it is.
  */
 
@@ -90,7 +91,10 @@ function item(index: number, home: boolean): CatalogItem {
 const catalog: CatalogItem[] = Array.from({ length: TOTAL }, (_, i) => item(i, i < HOME_COUNT));
 
 let shrinkToHome = false;
+let catalogLimit = TOTAL;
+let holdSearch = false;
 const requests: SearchBody[] = [];
+const heldSearches: Array<{ offset: number; respond(): void }> = [];
 
 function matches(entry: CatalogItem, keywords: string) {
 	if (!keywords) {
@@ -101,7 +105,8 @@ function matches(entry: CatalogItem, keywords: string) {
 
 function resultFor(body: SearchBody) {
 	const keywords = (body.keywords ?? '').trim();
-	const source = shrinkToHome ? catalog.filter((entry) => matches(entry, 'Home')) : catalog;
+	const available = catalog.slice(0, catalogLimit);
+	const source = shrinkToHome ? available.filter((entry) => matches(entry, 'Home')) : available;
 	const filtered = source.filter((entry) => matches(entry, keywords));
 	const offset = body.offset ?? 0;
 	const limit = body.limit ?? 21;
@@ -141,10 +146,18 @@ class SearchXhr extends window.EventTarget {
 		}
 		const parsed = body ? (JSON.parse(typeof body === 'string' ? body : String(body)) as SearchBody) : {};
 		requests.push(parsed);
-		const payload = { response: { code: 0, message: 'OK' }, result: resultFor(parsed) };
-		this.response = this.responseType === 'json' ? payload : JSON.stringify(payload);
-		this.responseText = JSON.stringify(payload);
-		queueMicrotask(() => this.dispatchEvent(new window.Event('load')));
+		const result = resultFor(parsed);
+		const respond = () => {
+			const payload = { response: { code: 0, message: 'OK' }, result };
+			this.response = this.responseType === 'json' ? payload : JSON.stringify(payload);
+			this.responseText = JSON.stringify(payload);
+			this.dispatchEvent(new window.Event('load'));
+		};
+		if (holdSearch) {
+			heldSearches.push({ offset: parsed.offset ?? 0, respond });
+			return;
+		}
+		queueMicrotask(respond);
 	}
 }
 
@@ -165,7 +178,10 @@ afterEach(async () => {
 		}
 	});
 	requests.length = 0;
+	heldSearches.length = 0;
 	shrinkToHome = false;
+	catalogLimit = TOTAL;
+	holdSearch = false;
 });
 
 function setColorScheme(mode: 'light' | 'dark') {
@@ -207,6 +223,7 @@ const caption = (host: HTMLElement) =>
 	host.querySelector('.MuiTablePagination-displayedRows [aria-hidden="true"]')?.textContent ?? '';
 const filterInput = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[aria-label="Filter..."]');
 const nextPage = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[aria-label="Next page"]');
+const previousPage = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('button[aria-label="Previous page"]');
 const noResults = (host: HTMLElement) => host.textContent?.includes('No Results Were Found.') ?? false;
 const cardNames = (host: HTMLElement) =>
 	Array.from(host.querySelectorAll('.MuiCardHeader-title')).map((node) => node.textContent ?? '');
@@ -222,6 +239,15 @@ async function waitFor(check: () => boolean, label: string, timeout = 2500) {
 		});
 	}
 	assert.fail(`timed out waiting for ${label}`);
+}
+
+async function releaseHeld(offset: number) {
+	const index = heldSearches.findIndex((entry) => entry.offset === offset);
+	assert.notEqual(index, -1, `no held search for offset ${offset}`);
+	const [entry] = heldSearches.splice(index, 1);
+	await act(async () => {
+		entry.respond();
+	});
 }
 
 async function typeFilter(host: HTMLElement, value: string) {
@@ -324,6 +350,7 @@ describe('Preview Search paging and status', () => {
 			await waitFor(() => status(host) === 'Showing 22 to 42 of 103 results', `${mode} second page`);
 			assert.match(caption(host), /22-42 of 103 results/);
 
+			const requestsBeforeFilter = requests.length;
 			await typeFilter(host, 'Home');
 			await waitFor(() => status(host) === 'Showing 1 to 9 of 9 results for Home', `${mode} filtered first page`);
 			assert.equal(document.activeElement, input, 'focus stayed in Filter');
@@ -336,9 +363,14 @@ describe('Preview Search paging and status', () => {
 				'Home is among the matches'
 			);
 			assert.equal(cardNames(host).length, 9);
-			const last = requests.at(-1);
-			assert.equal(last?.keywords, 'Home');
-			assert.equal(last?.offset ?? 0, 0);
+			const filteredRequests = requests.slice(requestsBeforeFilter);
+			assert.ok(filteredRequests.length > 0, 'filtering did not start a search');
+			assert.equal(
+				filteredRequests.some((request) => (request.offset ?? 0) === 21),
+				false,
+				'filtering from page two still requested the old offset'
+			);
+			assert.ok(filteredRequests.every((request) => request.keywords === 'Home' && (request.offset ?? 0) === 0));
 		});
 
 		it(`announces a real empty query from a later page (${mode})`, async () => {
@@ -392,6 +424,51 @@ describe('Preview Search paging and status', () => {
 			assert.match(caption(host), /1-9 of 9 results/);
 			assert.equal(noResults(host), false);
 			assert.equal(cardNames(host).length, 9);
+		});
+
+		it(`keeps a valid earlier page when a stale later-page refresh returns empty (${mode})`, async () => {
+			const host = await renderSearch(mode);
+			await act(async () => {
+				nextPage(host)?.click();
+			});
+			await waitFor(() => status(host) === 'Showing 22 to 42 of 103 results', `${mode} second page`);
+			await act(async () => {
+				nextPage(host)?.click();
+			});
+			await waitFor(() => status(host) === 'Showing 43 to 63 of 103 results', `${mode} third page`);
+
+			holdSearch = true;
+			catalogLimit = 30;
+			await act(async () => {
+				getHostToHostBus().next(contentEvent({} as never));
+			});
+			await waitFor(() => heldSearches.some((entry) => entry.offset === 42), `${mode} held page-three refresh`);
+			await act(async () => {
+				previousPage(host)?.click();
+			});
+			await waitFor(() => heldSearches.some((entry) => entry.offset === 21), `${mode} held page-two request`);
+
+			const requestsBeforeRelease = requests.length;
+			await releaseHeld(42);
+			await act(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 40));
+			});
+			assert.equal(
+				requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
+				false,
+				'a stale empty page-three response reset to page one'
+			);
+
+			await releaseHeld(21);
+			holdSearch = false;
+			await waitFor(() => status(host) === 'Showing 22 to 30 of 30 results', `${mode} stayed on valid page two`);
+			assert.match(caption(host), /22-30 of 30 results/);
+			assert.equal(noResults(host), false);
+			assert.equal(cardNames(host).length, 9);
+			assert.equal(
+				requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
+				false
+			);
 		});
 	}
 });

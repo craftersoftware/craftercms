@@ -181,11 +181,15 @@ export function Search(props: SearchProps) {
 	useEffect(() => {
 		// A refresh can shrink the total while a later page is still requested. That response has a
 		// positive total and no rows, so SearchUI leaves the status empty and the caption reads past the end.
+		// Recover only from the response for the offset currently requested: a superseded later-page
+		// response can be empty even when the page the user moved to is still valid.
+		const currentOffset = searchParameters.offset ?? 0;
 		if (
 			searchResults != null &&
+			(searchResults.offset ?? 0) === currentOffset &&
 			searchResults.total > 0 &&
 			searchResults.items.length === 0 &&
-			(searchParameters.offset ?? 0) > 0
+			currentOffset > 0
 		) {
 			setSearchParameters({ offset: 0 });
 		}
