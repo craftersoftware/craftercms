@@ -91,8 +91,22 @@ EOF
 # Avoid looking up or scanning remote SSH host keys
 cat > "$STUBS/ssh-keygen" <<'EOF'
 #!/bin/bash
-[ "${1:-}" = "-f" ] && [ -f "${2:-}" ] || exit 1
-grep "^$3 " "$2"
+host=""
+file=""
+while [ "$#" -ge 2 ]; do
+  case "$1" in
+    -F) host="$2" ;;
+    -f) file="$2" ;;
+    *) exit 255 ;;
+  esac
+  shift 2
+done
+[ "$#" -eq 0 ] && [ -n "$host" ] && [ -n "$file" ] || exit 255
+if [ ! -f "$file" ]; then
+  echo "Cannot stat $file: No such file or directory" >&2
+  exit 255
+fi
+awk -v host="$host" '$1 == host { print "# Host " host " found: line " NR; print; found=1 } END { exit !found }' "$file"
 EOF
 
 cat > "$STUBS/ssh-keyscan" <<'EOF'
@@ -128,6 +142,7 @@ for as_crafter in true false; do
 
     run_entrypoint "$as_crafter" "$action" 0
     rc=$?
+    grep -q '^Host keys for example.invalid already present' "$WORKDIR/out.log" || fail "$action ($mode): expected the existing SSH host key to be found: $(cat "$WORKDIR/out.log")"
     [ "$rc" = 0 ] || fail "$action ($mode): expected exit 0 after a successful upgrade, got $rc: $(cat "$WORKDIR/out.log")"
     if [ "$action" = run ]; then
       expected='catalina.sh run'
