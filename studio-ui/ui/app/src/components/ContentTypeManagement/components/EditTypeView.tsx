@@ -87,7 +87,7 @@ import { useDispatch } from 'react-redux';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import useEnv from '../../../hooks/useEnv';
-import { deserialize, fromString, serialize } from '../../../utils/xml';
+import { deserialize, fromString, parserRenamedFieldTwin, serialize } from '../../../utils/xml';
 import useSpreadState from '../../../hooks/useSpreadState';
 import { asArray } from '../../../utils/array';
 import { fetchContentItem } from '../../../services/content';
@@ -705,7 +705,10 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 				const twin = findContentTypeParserRenamedTwin(typeToSave.fields);
 				if (twin) {
 					showAlert(
-						formatMessage({ defaultMessage: 'This variable name conflicts with the existing name "{twin}".' }, { twin })
+						formatMessage(
+							{ defaultMessage: 'The variable name "{name}" conflicts with the existing name "{twin}"' },
+							{ name: parserRenamedFieldTwin(twin), twin }
+						)
 					);
 					break;
 				}

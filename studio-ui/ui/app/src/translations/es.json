@@ -29,7 +29,7 @@
 	"79lKyO": "Resultados de búsqueda",
 	"7IOQb4": "El proyecto activo se cambió de \"{currentProject}\" a \"{newProject}\" en otra pestaña.",
 	"7OW8BT": "Configuración",
-	"7OytIY": "Este nombre de variable entra en conflicto con el nombre existente \"{twin}\".",
+	"dvG9lL": "El nombre de variable \"{name}\" entra en conflicto con el nombre existente \"{twin}\"",
 	"7tNKa9": "El modelo está configurado para {modes}",
 	"7x9QsQ": "Imagen de vista previa actualizada correctamente.",
 	"7ziCvS": "Cree una copia exacta de un proyecto de Studio existente.",
