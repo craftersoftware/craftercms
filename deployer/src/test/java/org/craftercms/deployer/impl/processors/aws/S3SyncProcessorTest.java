@@ -15,6 +15,8 @@
  */
 package org.craftercms.deployer.impl.processors.aws;
 
+import org.apache.commons.configuration2.BaseConfiguration;
+import org.craftercms.commons.config.ConfigurationException;
 import org.craftercms.deployer.api.ChangeSet;
 import org.craftercms.deployer.api.Deployment;
 import org.craftercms.deployer.api.exceptions.DeployerException;
@@ -42,7 +44,11 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -306,6 +312,214 @@ public class S3SyncProcessorTest {
 		Throwable cause = error;
 		while (cause != null) {
 			if (cause instanceof TimeoutException) {
+				return true;
+			}
+			cause = cause.getCause();
+		}
+		return false;
+	}
+
+	@Test
+	public void testInitUsesDefaultUploadTimeoutSettings() throws Exception {
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 1;
+		processor.uploadMaxConsecutiveTimeouts = 1;
+
+		processor.doInit(config());
+
+		assertEquals(300, processor.uploadTimeoutSeconds);
+		assertEquals(5, processor.uploadMaxConsecutiveTimeouts);
+	}
+
+	@Test
+	public void testInitUsesCustomUploadTimeoutSettings() throws Exception {
+		S3SyncProcessor processor = processor(true);
+		BaseConfiguration config = config();
+		config.setProperty(S3SyncProcessor.CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS, 60);
+		config.setProperty(S3SyncProcessor.CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS, 2);
+
+		processor.doInit(config);
+
+		assertEquals(60, processor.uploadTimeoutSeconds);
+		assertEquals(2, processor.uploadMaxConsecutiveTimeouts);
+	}
+
+	@Test
+	public void testInitRejectsInvalidUploadTimeoutSettings() {
+		for (String key : List.of(S3SyncProcessor.CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS,
+			S3SyncProcessor.CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS)) {
+			for (Object value : List.of(0, -1, "invalid")) {
+				BaseConfiguration config = config();
+				config.setProperty(key, value);
+				try {
+					processor(true).doInit(config);
+					fail("Expected ConfigurationException for " + key + "=" + value);
+				} catch (ConfigurationException expected) {
+					assertTrue(expected.getMessage().contains(key));
+				}
+			}
+		}
+	}
+
+	@Test(timeout = 30000)
+	public void testInterruptedUploadIsCancelledAndRestoresInterrupt() throws Exception {
+		Files.writeString(repo.resolve(PAGE.substring(1)), "<page/>");
+		CompletableFuture<CompletedFileUpload> stalled = new CompletableFuture<>();
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch finished = new CountDownLatch(1);
+		AtomicReference<Thread> worker = new AtomicReference<>();
+		AtomicBoolean interruptRestored = new AtomicBoolean();
+		executor.shutdown();
+		executor = new ThreadPoolTaskExecutor() {
+			@Override
+			public void execute(Runnable task) {
+				super.execute(() -> {
+					worker.set(Thread.currentThread());
+					try {
+						task.run();
+					} finally {
+						interruptRestored.set(Thread.interrupted());
+						finished.countDown();
+					}
+				});
+			}
+		};
+		executor.setCorePoolSize(1);
+		executor.initialize();
+		when(fileUpload.completionFuture()).thenReturn(stalled);
+
+		S3SyncProcessor processor = processor(true);
+		Deployment deployment = deployment();
+		Thread interrupter = new Thread(() -> {
+			try {
+				// Wait until the worker is parked on the upload future
+				long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+				while (System.nanoTime() < deadline) {
+					Thread thread = worker.get();
+					if (thread != null && isWaitingForUpload(thread)) {
+						thread.interrupt();
+						started.countDown();
+						return;
+					}
+					Thread.sleep(10);
+				}
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
+		interrupter.start();
+
+		ChangeSet changes = new ChangeSet(List.of(PAGE), List.of(), List.of());
+		try {
+			processor.doMainProcess(deployment, null, changes, new ChangeSet());
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(causedBy(expected, InterruptedException.class));
+			assertTrue("Interrupted upload should be cancelled", stalled.isCancelled());
+		} finally {
+			stalled.cancel(true);
+			interrupter.join(1000);
+		}
+
+		assertEquals(0, started.getCount());
+		assertTrue(finished.await(10, TimeUnit.SECONDS));
+		assertTrue("Interrupt flag should be restored", interruptRestored.get());
+		assertTrue(stalled.isCancelled());
+		assertEquals(Set.of(), deployment.getParam(S3SyncProcessor.UPLOADED_FILES_PARAM_NAME));
+	}
+
+	@Test(timeout = 30000)
+	public void testConsecutiveTimeoutsStopQueuedUploadsAndStillRunDeletes() throws Exception {
+		List<String> files = createFiles(7);
+		List<CompletableFuture<CompletedFileUpload>> stalled = new CopyOnWriteArrayList<>();
+		when(transferManager.uploadFile(any(UploadFileRequest.class))).thenAnswer(invocation -> stalledUpload(stalled));
+		when(s3Client.deleteObjects(any(DeleteObjectsRequest.class)))
+			.thenReturn(DeleteObjectsResponse.builder().build());
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 1;
+		Deployment deployment = deployment();
+
+		try {
+			processor.doMainProcess(deployment, null, new ChangeSet(files, List.of(), List.of(DELETED)),
+				new ChangeSet());
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(expected.getMessage(),
+				expected.getMessage().startsWith("Stopped uploading files to S3 after 5 consecutive timeouts"));
+			assertTrue(causedByTimeout(expected));
+		}
+
+		verify(transferManager, times(5)).uploadFile(any(UploadFileRequest.class));
+		assertTrue(stalled.stream().allMatch(CompletableFuture::isCancelled));
+		assertEquals(Set.of(), deployment.getParam(S3SyncProcessor.UPLOADED_FILES_PARAM_NAME));
+		verify(s3Client).deleteObjects(any(DeleteObjectsRequest.class));
+		assertEquals(Set.of(DELETED), deployment.getParam(S3SyncProcessor.DELETED_FILES_PARAM_NAME));
+	}
+
+	@Test(timeout = 30000)
+	public void testSuccessfulUploadResetsConsecutiveTimeouts() throws Exception {
+		List<String> files = createFiles(5);
+		List<CompletableFuture<CompletedFileUpload>> stalled = new CopyOnWriteArrayList<>();
+		when(transferManager.uploadFile(any(UploadFileRequest.class))).thenAnswer(invocation -> {
+			UploadFileRequest request = invocation.getArgument(0);
+			return request.putObjectRequest().key().endsWith("/file-2.txt") ? fileUpload : stalledUpload(stalled);
+		});
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 1;
+		processor.uploadMaxConsecutiveTimeouts = 2;
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+
+		try {
+			processor.uploadFiles(null, files, uploadedFiles);
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(expected.getMessage(),
+				expected.getMessage().startsWith("Stopped uploading files to S3 after 2 consecutive timeouts"));
+		}
+
+		// file-1 times out, file-2 succeeds, file-3 and file-4 time out, file-5 is not started
+		verify(transferManager, times(4)).uploadFile(any(UploadFileRequest.class));
+		assertEquals(Set.of(files.get(1)), uploadedFiles);
+	}
+
+	private List<String> createFiles(int count) throws IOException {
+		List<String> files = new ArrayList<>();
+		for (int i = 1; i <= count; i++) {
+			String file = "/static-assets/file-" + i + ".txt";
+			Files.writeString(repo.resolve(file.substring(1)), "content");
+			files.add(file);
+		}
+		return files;
+	}
+
+	private static FileUpload stalledUpload(List<CompletableFuture<CompletedFileUpload>> stalled) {
+		CompletableFuture<CompletedFileUpload> future = new CompletableFuture<>();
+		stalled.add(future);
+		FileUpload upload = mock(FileUpload.class);
+		when(upload.completionFuture()).thenReturn(future);
+		return upload;
+	}
+
+	private static BaseConfiguration config() {
+		BaseConfiguration config = new BaseConfiguration();
+		config.setProperty(S3SyncProcessor.CONFIG_KEY_URL, "s3://test-bucket/sites/acme/");
+		return config;
+	}
+
+	private static boolean isWaitingForUpload(Thread thread) {
+		for (StackTraceElement element : thread.getStackTrace()) {
+			if (element.getClassName().equals(CompletableFuture.class.getName()) &&
+				element.getMethodName().equals("get")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean causedBy(Throwable error, Class<? extends Throwable> type) {
+		Throwable cause = error;
+		while (cause != null) {
+			if (type.isInstance(cause)) {
 				return true;
 			}
 			cause = cause.getCause();

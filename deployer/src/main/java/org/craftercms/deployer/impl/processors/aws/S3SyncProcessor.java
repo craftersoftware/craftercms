@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2022 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -49,6 +49,7 @@ import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
+import static org.craftercms.commons.config.ConfigUtils.getIntegerProperty;
 import static org.craftercms.commons.config.ConfigUtils.getLongProperty;
 
 /**
@@ -61,6 +62,11 @@ import static org.craftercms.commons.config.ConfigUtils.getLongProperty;
  *         <strong>uploadTimeoutSeconds:</strong> The maximum amount of seconds to wait for a single file upload to S3
  *         to complete, counted from the moment the upload starts. If the upload doesn't complete within this time, it is
  *         cancelled and the deployment fails. (defaults to 300)
+ *     </li>
+ *     <li>
+ *         <strong>uploadMaxConsecutiveTimeouts:</strong> The number of consecutive upload timeouts after which the
+ *         remaining queued uploads are not started and the deployment fails. A successful upload resets the count.
+ *         (defaults to 5)
  *     </li>
  * </ul>
  *
@@ -77,6 +83,13 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * Default value for {@link #CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS}
 	 */
 	public static final long DEFAULT_UPLOAD_TIMEOUT_SECONDS = 300;
+
+	public static final String CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS = "uploadMaxConsecutiveTimeouts";
+
+	/**
+	 * Default value for {@link #CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS}
+	 */
+	public static final int DEFAULT_MAX_CONSECUTIVE_TIMEOUTS = 5;
 
 	/**
 	 * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose upload to
@@ -110,6 +123,11 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 */
 	protected long uploadTimeoutSeconds = DEFAULT_UPLOAD_TIMEOUT_SECONDS;
 
+	/**
+	 * Number of consecutive upload timeouts after which the remaining queued uploads in a batch are failed
+	 */
+	protected int uploadMaxConsecutiveTimeouts = DEFAULT_MAX_CONSECUTIVE_TIMEOUTS;
+
 	@ConstructorProperties({"threadPoolTaskExecutor", "localRepoUrl", "blobExtension"})
 	public S3SyncProcessor(ThreadPoolTaskExecutor threadPoolTaskExecutor, String localRepoUrl, String blobExtension) {
 		super(threadPoolTaskExecutor);
@@ -126,6 +144,13 @@ public class S3SyncProcessor extends AbstractS3Processor {
 		uploadTimeoutSeconds = getLongProperty(config, CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS, DEFAULT_UPLOAD_TIMEOUT_SECONDS);
 		if (uploadTimeoutSeconds <= 0) {
 			throw new ConfigurationException(format("'%s' must be greater than 0", CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS));
+		}
+
+		uploadMaxConsecutiveTimeouts = getIntegerProperty(config, CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS,
+			DEFAULT_MAX_CONSECUTIVE_TIMEOUTS);
+		if (uploadMaxConsecutiveTimeouts <= 0) {
+			throw new ConfigurationException(
+				format("'%s' must be greater than 0", CONFIG_KEY_UPLOAD_MAX_CONSECUTIVE_TIMEOUTS));
 		}
 	}
 
@@ -227,19 +252,20 @@ public class S3SyncProcessor extends AbstractS3Processor {
 		logger.info("Uploading {} files", paths.size());
 
 		S3TransferManager transferManager = buildTransferManager(client);
+		UploadBatch batch = new UploadBatch(uploadMaxConsecutiveTimeouts);
 
 		try {
 			List<CompletableFuture<Void>> futures = paths.stream().map(item -> {
 				Path path = Paths.get(localRepoUrl, item);
 				if (path.toFile().exists()) {
-					return scheduleUpload(transferManager, path, item)
+					return scheduleUpload(transferManager, path, item, batch)
 						.thenRun(() -> uploadedFiles.add(item));
 				}
 				String pointerItem = item + blobExtension;
 				Path pointerPath = Paths.get(localRepoUrl, pointerItem);
 				if (pointerPath.toFile().exists()) {
 					if (!ignoreBlobs) {
-						return scheduleUpload(transferManager, pointerPath, pointerItem);
+						return scheduleUpload(transferManager, pointerPath, pointerItem, batch);
 					}
 					logger.debug("Blob-backed file found, no file to upload: {}", item);
 					return CompletableFuture.<Void>completedFuture(null);
@@ -252,6 +278,10 @@ public class S3SyncProcessor extends AbstractS3Processor {
 
 			logger.debug("Uploads completed");
 		} catch (Exception e) {
+			TimeoutException cutoff = batch.getCutoff();
+			if (cutoff != null) {
+				throw new DeployerException(cutoff.getMessage(), e);
+			}
 			throw new DeployerException(format("Error uploading files '%s'", paths), e);
 		}
 	}
@@ -260,16 +290,17 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * Uploads one local file to its S3 key. Failures are logged and complete the returned future exceptionally.
 	 * The upload is cancelled and fails if it doesn't complete within {@link #uploadTimeoutSeconds}.
 	 */
-	private CompletableFuture<Void> scheduleUpload(S3TransferManager transferManager, Path path, String item) {
+	private CompletableFuture<Void> scheduleUpload(S3TransferManager transferManager, Path path, String item,
+					UploadBatch batch) {
 		UploadFileRequest uploadFileRequest = UploadFileRequest.builder()
 			.putObjectRequest(p -> p.bucket(getBucket()).key(getS3Key(item)))
 			.source(path)
 			.build();
 		return CompletableFuture
-			.runAsync(() -> uploadFile(transferManager, uploadFileRequest, item), threadPoolTaskExecutor)
+			.runAsync(() -> uploadFile(transferManager, uploadFileRequest, item, batch), threadPoolTaskExecutor)
 			.thenRun(() -> logger.debug("Uploaded file: {}", item))
 			.whenComplete((ignored, error) -> {
-				if (error != null) {
+				if (error != null && !(error instanceof UploadSkippedException)) {
 					logger.error("Error uploading file: {}", item, error);
 				}
 			});
@@ -280,15 +311,22 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 * complete in time, it is cancelled and a {@link TimeoutException} is thrown, so a stalled S3 upload can't block the
 	 * worker thread and the deployment indefinitely.
 	 */
-	private void uploadFile(S3TransferManager transferManager, UploadFileRequest uploadFileRequest, String item) {
+	private void uploadFile(S3TransferManager transferManager, UploadFileRequest uploadFileRequest, String item,
+				UploadBatch batch) {
+		TimeoutException cutoff = batch.getCutoff();
+		if (cutoff != null) {
+			throw new UploadSkippedException(cutoff);
+		}
 		FileUpload upload = transferManager.uploadFile(uploadFileRequest);
 		CompletableFuture<?> completionFuture = upload.completionFuture();
 		try {
 			completionFuture.get(uploadTimeoutSeconds, TimeUnit.SECONDS);
+			batch.recordSuccess();
 		} catch (TimeoutException e) {
 			completionFuture.cancel(true);
 			logger.error("Timed out after {} seconds uploading file '{}' to S3; the upload was cancelled",
 				uploadTimeoutSeconds, item);
+			batch.recordTimeout();
 			throw new CompletionException(new TimeoutException(
 				format("Timed out after %d seconds uploading file '%s' to S3", uploadTimeoutSeconds, item)));
 		} catch (InterruptedException e) {
@@ -298,6 +336,51 @@ public class S3SyncProcessor extends AbstractS3Processor {
 		} catch (ExecutionException e) {
 			throw new CompletionException(e.getCause() != null ? e.getCause() : e);
 		}
+	}
+
+	/**
+	 * Tracks consecutive timeouts of a single upload batch.
+	 */
+	private final class UploadBatch {
+
+		private final int maxConsecutiveTimeouts;
+
+		private int consecutiveTimeouts;
+
+		private TimeoutException cutoff;
+
+		private UploadBatch(int maxConsecutiveTimeouts) {
+			this.maxConsecutiveTimeouts = maxConsecutiveTimeouts;
+		}
+
+		private synchronized void recordSuccess() {
+			consecutiveTimeouts = 0;
+		}
+
+		private synchronized void recordTimeout() {
+			consecutiveTimeouts++;
+			if (cutoff == null && consecutiveTimeouts >= maxConsecutiveTimeouts) {
+				cutoff = new TimeoutException(format(
+					"Stopped uploading files to S3 after %d consecutive timeouts", consecutiveTimeouts));
+				logger.warn("{}; skipping remaining queued uploads", cutoff.getMessage());
+			}
+		}
+
+		private synchronized TimeoutException getCutoff() {
+			return cutoff;
+		}
+
+	}
+
+	/**
+	 * Indicates that a queued upload was not started because the batch stopped after consecutive timeouts.
+	 */
+	private static final class UploadSkippedException extends CompletionException {
+
+		private UploadSkippedException(TimeoutException cause) {
+			super(cause);
+		}
+
 	}
 
 	/**
