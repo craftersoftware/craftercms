@@ -225,6 +225,13 @@ export const parserRenamedFieldNames = new Set([
 	'__lookupSetter__'
 ]);
 
+/** The other name in a parser-renamed pair such as `toString` / `__toString`, or undefined. */
+export function parserRenamedFieldTwin(fieldId: string): string | undefined {
+	if (parserRenamedFieldNames.has(fieldId)) return `__${fieldId}`;
+	if (fieldId.startsWith('__') && parserRenamedFieldNames.has(fieldId.slice(2))) return fieldId.slice(2);
+	return undefined;
+}
+
 export function getParsedField(source: object | null | undefined, fieldId: string): unknown {
 	if (source == null) return undefined;
 	const record = source as Record<string, unknown>;

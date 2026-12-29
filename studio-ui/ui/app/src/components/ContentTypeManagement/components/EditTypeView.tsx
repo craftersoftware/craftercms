@@ -45,6 +45,7 @@ import {
 	getSectionFromType,
 	getDataSourceSiblingIds,
 	extractPluginLocatorFromConfigEntry,
+	findContentTypeParserRenamedTwin,
 	getFieldIdSet,
 	getNewFieldFromDescriptor,
 	getSiblingFieldIds,
@@ -701,6 +702,13 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 				if (!(await performCurrentFormErrorCheckAndWarning())) break;
 				const latestUpdate = commitOpenFormChanges();
 				const typeToSave = latestUpdate ?? typeRef.current;
+				const twin = findContentTypeParserRenamedTwin(typeToSave.fields);
+				if (twin) {
+					showAlert(
+						formatMessage({ defaultMessage: 'This variable name conflicts with the existing name "{twin}".' }, { twin })
+					);
+					break;
+				}
 				if (formEngine.fieldNamePostfix) {
 					const postfixViolations = collectTopLevelFieldNamePostfixViolations(
 						typeToSave,
