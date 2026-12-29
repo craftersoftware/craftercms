@@ -30,6 +30,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
+import software.amazon.awssdk.transfer.s3.model.FileUpload;
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest;
 
 import java.beans.ConstructorProperties;
@@ -39,14 +40,29 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
+import static org.craftercms.commons.config.ConfigUtils.getLongProperty;
 
 /**
- * Implementation of {@link org.craftercms.deployer.api.DeploymentProcessor} that syncs files to an AWS S3 Bucket
+ * Implementation of {@link org.craftercms.deployer.api.DeploymentProcessor} that syncs files to an AWS S3 Bucket.
+ * A processor instance can be configured with the following YAML properties:
+ *
+ * <ul>
+ *     <li><strong>ignoreBlobs:</strong> Indicates if blob files should not be uploaded to S3. (defaults to true)</li>
+ *     <li>
+ *         <strong>uploadTimeoutSeconds:</strong> The maximum amount of seconds to wait for a single file upload to S3
+ *         to complete, counted from the moment the upload starts. If the upload doesn't complete within this time, it is
+ *         cancelled and the deployment fails. (defaults to 300)
+ *     </li>
+ * </ul>
  *
  * @author joseross
  * @since 3.1.0
@@ -54,6 +70,13 @@ import static org.craftercms.commons.config.ConfigUtils.getBooleanProperty;
 public class S3SyncProcessor extends AbstractS3Processor {
 
 	public static final String CONFIG_KEY_IGNORE_BLOBS = "ignoreBlobs";
+
+	public static final String CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS = "uploadTimeoutSeconds";
+
+	/**
+	 * Default value for {@link #CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS}
+	 */
+	public static final long DEFAULT_UPLOAD_TIMEOUT_SECONDS = 300;
 
 	/**
 	 * Name of the {@link Deployment} param that holds the {@code Set<String>} of repository paths whose upload to
@@ -82,6 +105,11 @@ public class S3SyncProcessor extends AbstractS3Processor {
 	 */
 	protected boolean ignoreBlobs;
 
+	/**
+	 * Maximum time in seconds to wait for a single file upload to S3 to complete
+	 */
+	protected long uploadTimeoutSeconds = DEFAULT_UPLOAD_TIMEOUT_SECONDS;
+
 	@ConstructorProperties({"threadPoolTaskExecutor", "localRepoUrl", "blobExtension"})
 	public S3SyncProcessor(ThreadPoolTaskExecutor threadPoolTaskExecutor, String localRepoUrl, String blobExtension) {
 		super(threadPoolTaskExecutor);
@@ -94,6 +122,11 @@ public class S3SyncProcessor extends AbstractS3Processor {
 		super.doInit(config);
 
 		ignoreBlobs = getBooleanProperty(config, CONFIG_KEY_IGNORE_BLOBS, true);
+
+		uploadTimeoutSeconds = getLongProperty(config, CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS, DEFAULT_UPLOAD_TIMEOUT_SECONDS);
+		if (uploadTimeoutSeconds <= 0) {
+			throw new ConfigurationException(format("'%s' must be greater than 0", CONFIG_KEY_UPLOAD_TIMEOUT_SECONDS));
+		}
 	}
 
 	@Override
@@ -225,6 +258,7 @@ public class S3SyncProcessor extends AbstractS3Processor {
 
 	/**
 	 * Uploads one local file to its S3 key. Failures are logged and complete the returned future exceptionally.
+	 * The upload is cancelled and fails if it doesn't complete within {@link #uploadTimeoutSeconds}.
 	 */
 	private CompletableFuture<Void> scheduleUpload(S3TransferManager transferManager, Path path, String item) {
 		UploadFileRequest uploadFileRequest = UploadFileRequest.builder()
@@ -232,13 +266,38 @@ public class S3SyncProcessor extends AbstractS3Processor {
 			.source(path)
 			.build();
 		return CompletableFuture
-			.runAsync(() -> transferManager.uploadFile(uploadFileRequest).completionFuture().join(), threadPoolTaskExecutor)
+			.runAsync(() -> uploadFile(transferManager, uploadFileRequest, item), threadPoolTaskExecutor)
 			.thenRun(() -> logger.debug("Uploaded file: {}", item))
 			.whenComplete((ignored, error) -> {
 				if (error != null) {
 					logger.error("Error uploading file: {}", item, error);
 				}
 			});
+	}
+
+	/**
+	 * Uploads one file and waits for it to complete, for at most {@link #uploadTimeoutSeconds}. If the upload doesn't
+	 * complete in time, it is cancelled and a {@link TimeoutException} is thrown, so a stalled S3 upload can't block the
+	 * worker thread and the deployment indefinitely.
+	 */
+	private void uploadFile(S3TransferManager transferManager, UploadFileRequest uploadFileRequest, String item) {
+		FileUpload upload = transferManager.uploadFile(uploadFileRequest);
+		CompletableFuture<?> completionFuture = upload.completionFuture();
+		try {
+			completionFuture.get(uploadTimeoutSeconds, TimeUnit.SECONDS);
+		} catch (TimeoutException e) {
+			completionFuture.cancel(true);
+			logger.error("Timed out after {} seconds uploading file '{}' to S3; the upload was cancelled",
+				uploadTimeoutSeconds, item);
+			throw new CompletionException(new TimeoutException(
+				format("Timed out after %d seconds uploading file '%s' to S3", uploadTimeoutSeconds, item)));
+		} catch (InterruptedException e) {
+			completionFuture.cancel(true);
+			Thread.currentThread().interrupt();
+			throw new CompletionException(e);
+		} catch (ExecutionException e) {
+			throw new CompletionException(e.getCause() != null ? e.getCause() : e);
+		}
 	}
 
 	/**

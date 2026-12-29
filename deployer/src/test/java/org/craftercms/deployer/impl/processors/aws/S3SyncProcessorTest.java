@@ -47,9 +47,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -214,6 +218,99 @@ public class S3SyncProcessorTest {
 			assertTrue(expected.getMessage().contains(IMAGE));
 		}
 		verify(transferManager, never()).uploadFile(any(UploadFileRequest.class));
+	}
+
+	@Test(timeout = 30000)
+	public void testStalledUploadTimesOutAndIsCancelled() throws Exception {
+		Files.writeString(repo.resolve("static-assets/index.xml"), "<page/>");
+		CompletableFuture<CompletedFileUpload> stalled = new CompletableFuture<>();
+		when(fileUpload.completionFuture()).thenReturn(stalled);
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 1;
+
+		try {
+			processor.uploadFiles(null, List.of(PAGE), uploadedFiles);
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(causedByTimeout(expected));
+			assertTrue(causedByMessage(expected, "Timed out after 1 seconds uploading file '" + PAGE + "'"));
+		}
+
+		assertTrue("Stalled upload should be cancelled on timeout", stalled.isCancelled());
+		assertEquals(Set.of(), uploadedFiles);
+	}
+
+	@Test(timeout = 30000)
+	public void testStalledUploadDoesNotBlockOtherUploadsFromCompleting() throws Exception {
+		Files.writeString(repo.resolve("static-assets/index.xml"), "<page/>");
+		Files.writeString(repo.resolve("static-assets/hero.png"), "bytes");
+		executor.setCorePoolSize(2);
+		executor.setMaxPoolSize(2);
+		CompletableFuture<CompletedFileUpload> stalled = new CompletableFuture<>();
+		when(transferManager.uploadFile(any(UploadFileRequest.class))).thenAnswer(invocation -> {
+			UploadFileRequest request = invocation.getArgument(0);
+			if (request.putObjectRequest().key().endsWith("index.xml")) {
+				FileUpload stalledUpload = mock(FileUpload.class);
+				when(stalledUpload.completionFuture()).thenReturn(stalled);
+				return stalledUpload;
+			}
+			return fileUpload;
+		});
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 1;
+
+		try {
+			processor.uploadFiles(null, List.of(PAGE, IMAGE), uploadedFiles);
+			fail("Expected DeployerException");
+		} catch (DeployerException expected) {
+			assertTrue(causedByTimeout(expected));
+		}
+
+		assertTrue(stalled.isCancelled());
+		assertEquals(Set.of(IMAGE), uploadedFiles);
+	}
+
+	@Test(timeout = 30000)
+	public void testUploadCompletingWithinTimeoutSucceeds() throws Exception {
+		Files.writeString(repo.resolve("static-assets/index.xml"), "<page/>");
+		CompletableFuture<CompletedFileUpload> slow = new CompletableFuture<>();
+		CountDownLatch started = new CountDownLatch(1);
+		when(fileUpload.completionFuture()).thenAnswer(invocation -> {
+			started.countDown();
+			return slow;
+		});
+		Thread completer = new Thread(() -> {
+			try {
+				started.await(10, TimeUnit.SECONDS);
+				Thread.sleep(300);
+				slow.complete(null);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
+		completer.start();
+		Set<String> uploadedFiles = ConcurrentHashMap.newKeySet();
+		S3SyncProcessor processor = processor(true);
+		processor.uploadTimeoutSeconds = 10;
+
+		processor.uploadFiles(null, List.of(PAGE), uploadedFiles);
+		completer.join();
+
+		assertEquals(Set.of(PAGE), uploadedFiles);
+		assertFalse(slow.isCancelled());
+	}
+
+	private static boolean causedByTimeout(Throwable error) {
+		Throwable cause = error;
+		while (cause != null) {
+			if (cause instanceof TimeoutException) {
+				return true;
+			}
+			cause = cause.getCause();
+		}
+		return false;
 	}
 
 	private List<UploadFileRequest> uploadedRequests(int count) {
