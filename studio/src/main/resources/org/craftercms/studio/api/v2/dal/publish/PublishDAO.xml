@@ -34,6 +34,8 @@
 	</resultMap>
 
 	<resultMap id="PublishItemMap" type="org.craftercms.studio.api.v2.dal.publish.PublishItem" autoMapping="true">
+		<!-- item_id is also the association column, so auto-mapping skips it -->
+		<result property="itemId" column="item_id"/>
 		<association property="itemTargets" column="item_id"
 			     select="org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO.getByItemId"/>
 	</resultMap>
