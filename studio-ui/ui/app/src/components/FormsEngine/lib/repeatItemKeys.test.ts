@@ -31,7 +31,13 @@ const {
 	repeatItemKeysFor,
 	repeatOccurrenceKeys
 } = await import('./repeatItemKeys.ts');
-const { reorderRepeatItems, repeatSortItems } = await import('../controls/repeatItemDisplay.ts');
+const { reorderRepeatItems } = await import('../controls/repeatItemDisplay.ts');
+
+const sortRowsOf = (
+	items: readonly Record<string, unknown>[],
+	keys: ReturnType<typeof createRepeatItemKeys<Record<string, unknown>>>
+) =>
+	repeatOccurrenceKeys(items, keys).map((key, index) => ({ key, value: String(items[index].n), data: items[index] }));
 
 describe('createRepeatItemKeys', () => {
 	it('gives each item its own key and returns the same one for the same object', () => {
@@ -149,11 +155,11 @@ describe('findRepeatItemIndex', () => {
 	});
 });
 
-describe('repeatSortItems and reorderRepeatItems', () => {
+describe('reorderRepeatItems', () => {
 	const setup = () => {
 		const keys = createRepeatItemKeys<Record<string, unknown>>();
 		const items = [{ n: 'a' }, { n: 'b' }, { n: 'c' }];
-		const sortList = repeatSortItems(items, ['n'], keys);
+		const sortList = sortRowsOf(items, keys);
 		return { keys, items, sortList, keyOf: (item: Record<string, unknown>) => keys.keyOf(item) };
 	};
 
@@ -175,7 +181,7 @@ describe('repeatSortItems and reorderRepeatItems', () => {
 
 	it('targets items by key when the stored array shifted after the list was built', () => {
 		const { keys, items, sortList } = setup();
-		const [a, b, c] = items;
+		const [, b, c] = items;
 		// Stored now: a was removed and a new item was prepended. Positions no longer match the list.
 		const added = { n: 'added' };
 		const stored = [added, b, c];
@@ -238,7 +244,7 @@ describe('an item object stored twice', () => {
 
 	it('keeps both occurrences through a reorder', () => {
 		const { keys, a, b, items } = setup();
-		const sortList = repeatSortItems(items, ['n'], keys);
+		const sortList = sortRowsOf(items, keys);
 		assert.equal(new Set(sortList.map((row) => row.key)).size, 3);
 		const next = reorderRepeatItems(items, [sortList[2], sortList[1], sortList[0]], keys);
 		assert.equal(next.length, 3);
@@ -247,7 +253,7 @@ describe('an item object stored twice', () => {
 
 	it('keeps both occurrences when the sorted list names only one of them', () => {
 		const { keys, a, b, items } = setup();
-		const sortList = repeatSortItems(items, ['n'], keys);
+		const sortList = sortRowsOf(items, keys);
 		const next = reorderRepeatItems(items, [sortList[2], sortList[0]], keys);
 		assert.ok(next.length === 3 && next[0] === b && next[1] === a && next[2] === a);
 	});
