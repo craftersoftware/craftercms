@@ -93,8 +93,6 @@ export interface ContentTypeField {
 			| 'allowResize'
 			| 'width'
 			| 'height'
-			| 'thumbnailWidth'
-			| 'thumbnailHeight'
 			| 'imageManager'
 			| 'forceRootBlockPTag'
 			| 'forcePTags'
