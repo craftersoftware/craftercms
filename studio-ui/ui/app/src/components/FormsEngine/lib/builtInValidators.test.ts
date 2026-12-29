@@ -174,7 +174,7 @@ describe('built-in validators on the new signature', () => {
 
 	it('variable: a parser-renamed name and its __ twin cannot both be used', async () => {
 		const variable = field('variable', 'v_s');
-		const fieldForm = { ...meta, additionalFields: [] };
+		const fieldForm = { ...meta, fieldForm: true };
 		const colliding = await validateFieldValue(variable, 'toString', {
 			...fieldForm,
 			siblingIds: ['toString', '__toString'],
@@ -199,11 +199,12 @@ describe('built-in validators on the new signature', () => {
 			).isValid,
 			true
 		);
-		// Data source forms omit additionalFields, and those ids are <id> text, so the same pair is allowed.
+		// Data source forms omit fieldForm, and those ids are <id> text, so the same pair is allowed.
 		assert.equal(
 			(
 				await validateFieldValue(variable, 'toString', {
 					...meta,
+					additionalFields: [],
 					siblingIds: ['toString', '__toString'],
 					currentIds: ['toString']
 				})
