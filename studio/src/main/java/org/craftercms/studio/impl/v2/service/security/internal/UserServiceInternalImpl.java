@@ -861,7 +861,21 @@ public class UserServiceInternalImpl implements UserService, ApplicationEventPub
 
 		// Iterate all sites. If the user has any of the site groups, it has access to the site
 		for (org.craftercms.studio.api.v2.dal.Site site : allSites) {
-			List<NormalizedGroup> siteGroups = configurationService.getSiteGroups(site.getSiteId());
+			String siteId = site.getSiteId();
+			// Skip sites being deleted (or left in a partially deleted state) so one broken site
+			// does not prevent listing the rest of the sites
+			if (Site.State.DELETING.equals(site.getState()) || Site.State.DELETED.equals(site.getState())) {
+				logger.debug("Skipping site '{}' in state '{}' while listing sites for user '{}'", siteId, site.getState(), username);
+				continue;
+			}
+			List<NormalizedGroup> siteGroups;
+			try {
+				siteGroups = configurationService.getSiteGroups(siteId);
+			} catch (Exception e) {
+				// e.g. the site repository or role mappings configuration is missing
+				logger.error("Skipping site '{}' while listing sites for user '{}' because its groups could not be loaded", siteId, username, e);
+				continue;
+			}
 			if (isSysAdmin || userGroups.stream().map(Group::getGroupName)
 					.map(NormalizedGroup::new)
 					.anyMatch(siteGroups::contains)) {
