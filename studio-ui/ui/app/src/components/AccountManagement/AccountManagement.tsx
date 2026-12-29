@@ -41,7 +41,6 @@ import PasswordTextField from '../PasswordTextField/PasswordTextField';
 import PrimaryButton from '../PrimaryButton';
 import { setMyPassword } from '../../services/users';
 import { useDispatch } from 'react-redux';
-import { SnackbarKey, useSnackbar } from 'notistack';
 import { showSystemNotification } from '../../state/actions/system';
 import { useActiveUser } from '../../hooks/useActiveUser';
 import { PasswordStrengthDisplayPopper } from '../PasswordStrengthDisplayPopper';
@@ -116,9 +115,6 @@ const translations = defineMessages({
 
 export { DEFAULT_SNACKBAR_DURATION };
 
-/** One language confirmation at a time. A later document language would otherwise speak the previous notice. */
-export const LANGUAGE_UPDATED_SNACKBAR_KEY = 'accountManagement.languageUpdated';
-
 export function AccountManagement(props: AccountManagementProps) {
 	const { passwordRequirementsMinComplexity = 4 } = props;
 	const user = useActiveUser();
@@ -129,7 +125,6 @@ export function AccountManagement(props: AccountManagementProps) {
 	const [verifiedPassword, setVerifiedPassword] = useState('');
 	const [validPassword, setValidPassword] = useState(false);
 	const dispatch = useDispatch();
-	const { closeSnackbar } = useSnackbar();
 	const { formatMessage } = useIntl();
 	const [anchorEl, setAnchorEl] = useState(null);
 	const projectLabelId = useId();
@@ -149,8 +144,6 @@ export function AccountManagement(props: AccountManagementProps) {
 	}, []);
 
 	const languageNotificationRef = useRef<Subscription | null>(null);
-	const languageSnackbarKeysRef = useRef<SnackbarKey[]>([]);
-	const languageSnackbarSerialRef = useRef(0);
 	useEffect(
 		() => () => {
 			languageNotificationRef.current?.unsubscribe();
@@ -159,38 +152,24 @@ export function AccountManagement(props: AccountManagementProps) {
 		[]
 	);
 
-	const dismissLanguageConfirmations = () => {
-		for (const key of languageSnackbarKeysRef.current) {
-			closeSnackbar(key);
-		}
-		languageSnackbarKeysRef.current = [];
-	};
-
 	const onLanguageChanged = (language: string) => {
 		setLanguage(language);
 		setStoredLanguage(language, user.username);
 		languageNotificationRef.current?.unsubscribe();
 		languageNotificationRef.current = null;
-		// Close before the catalog publishes the next `<html lang>`. Each notice keeps `lang` for its
-		// own text, including while it leaves, so a slow exit is still pronounced correctly.
-		dismissLanguageConfirmations();
 		dispatchLanguageChange(language);
 		const requestedLocale = toLanguageTag(language);
 		const notify = (activeIntl: ReturnType<typeof getCurrentIntl>) => {
-			dismissLanguageConfirmations();
 			const message = activeIntl.formatMessage(translations.languageUpdated);
-			// defaultMessage is English. A missing catalog entry must not inherit the destination lang.
-			const messageLang =
-				activeIntl.locale !== 'en' && message === translations.languageUpdated.defaultMessage
-					? 'en'
-					: activeIntl.locale;
-			const key = `${LANGUAGE_UPDATED_SNACKBAR_KEY}:${++languageSnackbarSerialRef.current}`;
-			languageSnackbarKeysRef.current = [key];
+			// English catalogs are empty, and a missing key falls back to the English defaultMessage.
+			// Tag the notice with the language of that text so a later `<html lang>` cannot re-voice it.
+			// Do not compare locale to "en": stored ids may be en-US or en_US.
+			const messageId = translations.languageUpdated.id;
+			const messageLang = messageId && activeIntl.messages[messageId] ? activeIntl.locale : 'en';
 			dispatch(
 				showSystemNotification({
 					message,
 					options: {
-						key,
 						SnackbarProps: { lang: messageLang }
 					}
 				})

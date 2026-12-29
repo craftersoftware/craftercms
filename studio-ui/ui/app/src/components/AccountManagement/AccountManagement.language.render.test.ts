@@ -17,8 +17,7 @@
 /**
  * The language confirmation is formatted with the intl that published `<html lang>`.
  * A catalog that loses the race, fails to load, or resolves after the page is gone must not notify.
- * A later successful switch dismisses the previous confirmation so leftover notices are not spoken
- * under the new document language.
+ * Each confirmation carries the language of its own text, so a later `<html lang>` cannot re-voice it.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -89,7 +88,7 @@ const { getCurrentIntl } = await import('../../utils/i18n.ts');
 const { I18nProvider } = await import('../I18nProvider/I18nProvider.tsx');
 const { AccountManagement } = await import('./AccountManagement.tsx');
 const { TOAST_HOST_CLASS } = await import('../../utils/a11y/toastHostClass.ts');
-const { NotistackDefaultVariant } = await import('../NotistackVariant/NotistackVariant.tsx');
+const { NotistackDefaultVariant, NotistackVariant } = await import('../NotistackVariant/NotistackVariant.tsx');
 
 const theme = createTheme();
 const user = {
@@ -105,7 +104,6 @@ const user = {
 };
 const messageId = 'accountManagement.languageUpdated';
 const englishConfirmation = 'Language preference changed';
-const unrelatedNotice = 'Preferences cleared';
 
 function catalogMessage(locale: 'es' | 'de' | 'ko'): string {
 	const catalog = JSON.parse(
@@ -113,6 +111,13 @@ function catalogMessage(locale: 'es' | 'de' | 'ko'): string {
 	) as Record<string, string>;
 	return catalog[messageId];
 }
+
+const confirmationLangByText: Record<string, string> = {
+	[englishConfirmation]: 'en',
+	[catalogMessage('es')]: 'es',
+	[catalogMessage('de')]: 'de',
+	[catalogMessage('ko')]: 'ko'
+};
 
 function confirmationFor(locale: string): string {
 	if (locale === 'en') return englishConfirmation;
@@ -133,8 +138,9 @@ function NotificationBridge() {
 		const onAction = (event: Event) => {
 			const action = (event as CustomEvent).detail as {
 				message: string;
-				options?: { key?: string | number };
+				options?: { SnackbarProps?: { lang?: string } };
 			};
+			// Same hand-off as GlobalDialogManager: message plus the original options object.
 			enqueueSnackbar(action.message, action.options);
 		};
 		window.addEventListener('crafter-test-notification', onAction);
@@ -198,7 +204,13 @@ async function render() {
 						{
 							maxSnack: 5,
 							transitionDuration: 0,
-							Components: { default: NotistackDefaultVariant }
+							Components: {
+								default: NotistackDefaultVariant,
+								error: NotistackVariant,
+								success: NotistackVariant,
+								warning: NotistackVariant,
+								info: NotistackVariant
+							}
 						},
 						React.createElement(
 							I18nProvider,
@@ -245,36 +257,36 @@ async function waitForToasts(predicate: () => boolean) {
 	assert.fail(`toasts did not settle: ${JSON.stringify(visibleToastTexts())}`);
 }
 
-function confirmationLang(toast: HTMLElement): string | null {
-	let node: HTMLElement | null = toast;
-	while (node && node !== document.documentElement) {
-		const lang = node.getAttribute('lang');
-		if (lang) return lang;
-		node = node.parentElement;
-	}
-	return null;
+/** notistack spreads SnackbarProps onto `.notistack-Snackbar`, which wraps both toast variants. */
+function renderedSnackbarLang(toast: HTMLElement): string | null {
+	const snackbar = toast.closest('.notistack-Snackbar');
+	assert.ok(snackbar, 'the toast is inside a notistack snackbar');
+	return snackbar.getAttribute('lang');
 }
 
-function assertVisibleNoticesMatchDocument(host: HTMLElement, locale: string) {
+function visibleLanguageConfirmations(): HTMLElement[] {
+	const known = Object.keys(confirmationLangByText);
+	return visibleToasts().filter((toast) => known.some((message) => (toast.textContent ?? '').includes(message)));
+}
+
+function assertEveryVisibleConfirmationHasItsOwnLanguage(host: HTMLElement, locale: string) {
 	assert.equal(document.documentElement.getAttribute('lang'), locale);
 	assert.equal(getCurrentIntl().locale, locale);
 	assert.equal(languageLabel(host), languageLabels[locale]);
-	const known = new Set(['en', 'es', 'de', 'ko'].map(confirmationFor));
-	const visibleConfirmations = visibleToasts().filter((toast) =>
-		[...known].some((message) => (toast.textContent ?? '').includes(message))
+	const confirmations = visibleLanguageConfirmations();
+	assert.ok(confirmations.length > 0, 'the latest confirmation is visible');
+	assert.ok(
+		confirmations.some((toast) => (toast.textContent ?? '').includes(confirmationFor(locale))),
+		`the latest ${locale} confirmation is visible`
 	);
-	assert.equal(
-		visibleConfirmations.length,
-		1,
-		`expected one language confirmation, saw ${JSON.stringify(visibleToastTexts())}`
-	);
-	for (const toast of visibleConfirmations) {
-		const text = [...known].find((message) => (toast.textContent ?? '').includes(message));
-		assert.equal(text, confirmationFor(locale), `visible confirmation "${text}" is not the ${locale} text`);
+	for (const toast of confirmations) {
+		const text = Object.keys(confirmationLangByText).find((message) => (toast.textContent ?? '').includes(message));
+		assert.ok(text, `unexpected confirmation text: ${toast.textContent}`);
+		const expectedLang = confirmationLangByText[text];
 		assert.equal(
-			confirmationLang(toast),
-			locale,
-			`visible confirmation "${text}" has lang=${confirmationLang(toast)}, expected ${locale}`
+			renderedSnackbarLang(toast),
+			expectedLang,
+			`visible confirmation "${text}" has lang=${renderedSnackbarLang(toast)}, expected ${expectedLang}`
 		);
 	}
 }
@@ -331,7 +343,7 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 		await waitForToasts(
 			() => languageLabel(host) === 'Idioma' && languageConfirmationsOnScreen().includes(catalogMessage('es'))
 		);
-		assertVisibleNoticesMatchDocument(host, 'es');
+		assertEveryVisibleConfirmationHasItsOwnLanguage(host, 'es');
 	});
 
 	it('drops a stale catalog when the user returns to the locale that is still active', async () => {
@@ -378,8 +390,8 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 		assert.equal(document.documentElement.getAttribute('lang'), 'en');
 	});
 
-	it('keeps every visible confirmation in the language of the successful switch', async () => {
-		const { host, store, notifications } = await render();
+	it('keeps every visible confirmation in the language of its own text after each successful switch', async () => {
+		const { host, notifications } = await render();
 		if (getCurrentIntl().locale !== 'en') {
 			act(() => {
 				selectLocale(host, 'en');
@@ -387,31 +399,62 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 			await flush();
 			await waitForToasts(() => getCurrentIntl().locale === 'en');
 		}
-		await act(async () => {
-			store.dispatch(showSystemNotification({ message: unrelatedNotice }));
-		});
-		await waitForToasts(() => visibleToastTexts().some((text) => text.includes(unrelatedNotice)));
 
 		// Same path as the ticket: let each catalog load, then switch again before the notice expires.
 		const sequence = ['es', 'de', 'ko', 'en'] as const;
+		const seen: string[] = [];
 		for (const locale of sequence) {
 			act(() => {
 				selectLocale(host, locale);
 			});
 			await flush();
+			seen.push(confirmationFor(locale));
 			await waitForToasts(
 				() =>
 					getCurrentIntl().locale === locale &&
 					languageLabel(host) === languageLabels[locale] &&
-					languageConfirmationsOnScreen().length === 1 &&
-					languageConfirmationsOnScreen()[0] === confirmationFor(locale)
+					seen.every((message) => languageConfirmationsOnScreen().includes(message))
 			);
-			assertVisibleNoticesMatchDocument(host, locale);
-			assert.ok(
-				visibleToastTexts().some((text) => text.includes(unrelatedNotice)),
-				'an unrelated notice stays on screen'
+			assertEveryVisibleConfirmationHasItsOwnLanguage(host, locale);
+			assert.deepEqual(
+				languageConfirmationsOnScreen()
+					.filter((text) => seen.includes(text))
+					.sort(),
+				[...seen].sort(),
+				'every confirmation from a completed switch stays tagged with its own language'
 			);
 			assert.equal(notifications.at(-1), confirmationFor(locale));
 		}
+	});
+
+	it('puts SnackbarProps.lang on the notistack snackbar for both toast variants', async () => {
+		const { store } = await render();
+		await act(async () => {
+			store.dispatch(
+				showSystemNotification({
+					message: catalogMessage('es'),
+					options: { SnackbarProps: { lang: 'es' } }
+				})
+			);
+			store.dispatch(
+				showSystemNotification({
+					message: catalogMessage('de'),
+					options: { variant: 'success', SnackbarProps: { lang: 'de' } }
+				})
+			);
+		});
+		await waitForToasts(
+			() =>
+				visibleToastTexts().some((text) => text.includes(catalogMessage('es'))) &&
+				visibleToastTexts().some((text) => text.includes(catalogMessage('de')))
+		);
+		const spanish = visibleToasts().find((toast) => (toast.textContent ?? '').includes(catalogMessage('es')));
+		const german = visibleToasts().find((toast) => (toast.textContent ?? '').includes(catalogMessage('de')));
+		assert.ok(spanish, 'the default-variant confirmation rendered');
+		assert.ok(german, 'the NotistackVariant confirmation rendered');
+		assert.equal(renderedSnackbarLang(spanish), 'es');
+		assert.equal(renderedSnackbarLang(german), 'de');
+		assert.equal(spanish.closest('.notistack-Snackbar')?.getAttribute('lang'), 'es');
+		assert.equal(german.closest('.notistack-Snackbar')?.getAttribute('lang'), 'de');
 	});
 });
