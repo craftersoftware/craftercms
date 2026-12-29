@@ -45,6 +45,7 @@ import {
 	getSectionFromType,
 	getDataSourceSiblingIds,
 	extractPluginLocatorFromConfigEntry,
+	findContentTypeParserRenamedTwin,
 	getFieldIdSet,
 	getNewFieldFromDescriptor,
 	getSiblingFieldIds,
@@ -86,7 +87,7 @@ import { useDispatch } from 'react-redux';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import { nanoid } from 'nanoid';
 import useEnv from '../../../hooks/useEnv';
-import { deserialize, fromString, serialize } from '../../../utils/xml';
+import { deserialize, fromString, getParserRenamedFieldTwin, serialize } from '../../../utils/xml';
 import useSpreadState from '../../../hooks/useSpreadState';
 import { asArray } from '../../../utils/array';
 import { fetchContentItem } from '../../../services/content';
@@ -270,6 +271,8 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 	const xmlDiffDialogState = useEnhancedDialogState();
 	const [xmlDiffContent, setXmlDiffContent] = useState<{ initialContent: string; currentContent }>(undefined);
 	const [selectedFieldIdPath, setSelectedFieldIdPath] = useState<string>(null);
+	const selectedFieldIdPathRef = useRef(selectedFieldIdPath);
+	selectedFieldIdPathRef.current = selectedFieldIdPath;
 	/** Id of the field that was open when closeAndCleanup last committed (post-rename). Used to rewrite child paths. */
 	const committedSelectedFieldIdOnCloseRef = useRef<string | null>(null);
 	const [hasPendingChanges, setHasPendingChanges] = useState(false);
@@ -330,7 +333,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		// Derive dirty from the active form's changedFieldIds so commit is not gated on the
 		// background-validation debounce that mirrors formFieldsChanged.
 		const currentType = typeRef.current;
-		if (!open || !activeFormHasChanges()) return;
+		if (!openRef.current || !activeFormHasChanges()) return;
 		const formContext = stateRef.current.activeFormContext;
 		let updatedType: ContentType;
 		const values = extractAtomValues(jotai, formContext.atoms.valueByFieldId);
@@ -339,7 +342,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 				currentType,
 				stateRef.current,
 				values,
-				selectedFieldIdPath,
+				selectedFieldIdPathRef.current,
 				configDescriptors.controlDescriptors
 			);
 		} else if (stateRef.current.selectedSection) {
@@ -518,6 +521,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 						configDescriptors.controlDescriptors ?? undefined
 					),
 					additionalFields: controlDescriptor.metadata?.additionalFields ?? undefined,
+					checkParserRenamedTwins: true,
 					// Nested fields (inside a repeat) are not postfix-checked; only the repeat itself is.
 					...(!isComposedPath(resolvedFieldIdPath) &&
 						formEngine.fieldNamePostfix && {
@@ -701,6 +705,16 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 				if (!(await performCurrentFormErrorCheckAndWarning())) break;
 				const latestUpdate = commitOpenFormChanges();
 				const typeToSave = latestUpdate ?? typeRef.current;
+				const twin = findContentTypeParserRenamedTwin(typeToSave.fields);
+				if (twin) {
+					showAlert(
+						formatMessage(
+							{ defaultMessage: 'The variable name "{name}" conflicts with the existing name "{twin}"' },
+							{ name: getParserRenamedFieldTwin(twin), twin }
+						)
+					);
+					break;
+				}
 				if (formEngine.fieldNamePostfix) {
 					const postfixViolations = collectTopLevelFieldNamePostfixViolations(
 						typeToSave,
@@ -1027,8 +1041,17 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		if (destinationPath !== resolvedFieldIdPath) {
 			const descriptors = configDescriptors.controlDescriptors ?? undefined;
 			const siblingIds = getSiblingFieldIds(baseType, destinationPath, descriptors);
-			if (getFieldIdSet(committedFieldId, field.type, descriptors).some((id) => siblingIds.includes(id))) {
-				showAlert(formatMessage({ defaultMessage: 'That variable name is already in use.' }));
+			const duplicate = getFieldIdSet(committedFieldId, field.type, descriptors).some((id) => siblingIds.includes(id));
+			const twin = getParserRenamedFieldTwin(committedFieldId);
+			if (duplicate || (twin && siblingIds.includes(twin))) {
+				showAlert(
+					duplicate
+						? formatMessage({ defaultMessage: 'That variable name is already in use.' })
+						: formatMessage(
+								{ defaultMessage: 'The variable name "{name}" conflicts with the existing name "{twin}"' },
+								{ name: committedFieldId, twin }
+							)
+				);
 				// Rename may already be committed; keep the open form on the resolved id.
 				if (resolvedFieldIdPath !== fieldIdPath) {
 					handleFieldSelected(resolvedFieldIdPath, field, originSectionId, baseType);
