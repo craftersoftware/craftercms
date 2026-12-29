@@ -54,6 +54,8 @@ const held: Array<{ url: string; release: Release }> = [];
 const mounted: Array<{ unmount(): void; host: HTMLElement }> = [];
 const theme = createTheme();
 let revertWithoutResponse = false;
+const previewRequests: FakeXhr[] = [];
+let abortedPreviewRequests = 0;
 
 class FakeXhr extends EventTarget {
 	status = 200;
@@ -71,10 +73,14 @@ class FakeXhr extends EventTarget {
 	getAllResponseHeaders() {
 		return '';
 	}
-	getResponseHeader() {
-		return null;
+	getResponseHeader(name: string) {
+		return this.url.includes('get_content_by_commit_id') && name.toLowerCase() === 'content-type' ? 'text/plain' : null;
 	}
-	abort() {}
+	abort() {
+		if (this.url.includes('get_content_by_commit_id')) {
+			abortedPreviewRequests++;
+		}
+	}
 	send() {
 		const release: Release = (status, body) => {
 			this.status = status;
@@ -82,6 +88,11 @@ class FakeXhr extends EventTarget {
 			this.responseText = JSON.stringify(body ?? null);
 			this.dispatchEvent(new Event('load'));
 		};
+		if (this.url.includes('get_content_by_commit_id')) {
+			this.readyState = 1;
+			previewRequests.push(this);
+			return;
+		}
 		if (this.url.includes('affected_packages')) {
 			release(200, { packages: [] });
 			return;
@@ -229,6 +240,80 @@ afterEach(async () => {
 		await act(async () => unmount());
 		host.remove();
 	}
+});
+
+async function mountPreview() {
+	const script: HistoryItem = {
+		path: '/scripts/rest/example.groovy',
+		label: 'Script',
+		systemType: 'script',
+		mimeType: 'text/plain',
+		stateMap: { locked: false },
+		availableActionsMap: { revert: true }
+	};
+	const actions: Array<{
+		type: string;
+		payload?: { error?: { message?: string }; props?: { content?: string; onOk?: () => void }; component?: string };
+	}> = [];
+	const store = createStore([script], actions);
+	const view = await mount(store, { item: script });
+	await releaseHistory(script.path, 'script-current');
+	const rows = [...view.host.querySelectorAll<HTMLElement>('[role="button"], li')];
+	const row = rows.reverse().find((entry) => entry.textContent?.includes('script-current'));
+	assert.ok(row, 'version row was not shown');
+	await act(async () => {
+		row.click();
+	});
+	assert.equal(previewRequests.length, 1);
+	return { actions, request: previewRequests[0] };
+}
+
+async function completePreview(request: FakeXhr, status: number, body: unknown) {
+	request.readyState = 4;
+	request.status = status;
+	request.response = body;
+	request.responseText = typeof body === 'string' ? body : '';
+	await act(async () => {
+		request.dispatchEvent(new Event('load'));
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	});
+}
+
+describe('HistoryDialogContainer preview', () => {
+	afterEach(() => {
+		previewRequests.splice(0);
+		abortedPreviewRequests = 0;
+	});
+
+	it('opens the preview dialog when the content loads', async () => {
+		const { actions, request } = await mountPreview();
+		await completePreview(request, 200, new Blob(['preview content'], { type: 'text/plain' }));
+		const previews = actions.filter(
+			(action) => action.type === 'PUSH_DIALOG' && action.payload?.component === 'craftercms.components.PreviewDialog'
+		);
+		assert.equal(previews.length, 1);
+		assert.equal(previews[0].payload?.props?.content, 'preview content');
+	});
+
+	it('aborts a pending preview request on unmount', async () => {
+		const { actions, request } = await mountPreview();
+		const view = mounted.pop();
+		assert.ok(view);
+		await act(async () => view.unmount());
+		view.host.remove();
+		assert.equal(abortedPreviewRequests, 1);
+		actions.splice(0);
+		await completePreview(request, 200, new Blob(['late content'], { type: 'text/plain' }));
+		assert.equal(actions.length, 0);
+	});
+
+	it('shows the error when loading the preview fails', async () => {
+		const { actions, request } = await mountPreview();
+		await completePreview(request, 500, 'Preview failed.');
+		const shown = actions.filter((action) => action.type === showErrorDialog.type);
+		assert.equal(shown.length, 1);
+		assert.deepEqual(shown[0].payload?.error, { code: 500, message: 'Preview failed.' });
+	});
 });
 
 describe('HistoryDialogContainer per instance', () => {
