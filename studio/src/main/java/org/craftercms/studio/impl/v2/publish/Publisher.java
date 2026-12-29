@@ -55,7 +55,6 @@ import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
 import org.craftercms.studio.api.v2.dal.publish.ItemTargetWithPath;
 import org.craftercms.studio.api.v2.dal.publish.PublishDAO;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
-import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.ADD;
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.DELETE;
 import org.craftercms.studio.api.v2.dal.publish.PublishPackage;
 import static org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageState.COMPLETED;
@@ -649,10 +648,10 @@ public class Publisher implements ApplicationEventPublisherAware {
 	/**
 	 * Find the previous paths of moved items that must not be deleted from the target, because another item is
 	 * published there. This happens when another item was published at the previous path after the move, for example
-	 * when a stale previous path was migrated from 4.x, when the other item is published in the same package, or when
-	 * an earlier package failed after deleting the previous path.
-	 * A previous path is in use if another item is published at it on the target, or if another item is published at
-	 * it by this package (a new item, which has no published record yet).
+	 * when a stale previous path was migrated from 4.x, or when an earlier package failed after deleting the previous path.
+	 * A previous path is in use if another item is already published at it on the target. If a new item is published at
+	 * that path in the same package, the target applies the deletion and the addition: the new item replaces the old
+	 * content if it succeeds, and the previous path is deleted if it fails.
 	 */
 	private Set<String> getPreviousPathsInUse(final PublishPackageTO packageTO, final String target, final boolean isLiveTarget,
 						  final Collection<PublishItem> publishItems) {
@@ -671,12 +670,6 @@ public class Publisher implements ApplicationEventPublisherAware {
 		itemTargetDAO.getItemsPublishedAtPaths(packageTO.getSite().getId(), target, previousPaths).stream()
 			.filter(published -> !movedItemIds.contains(published.getItemId()))
 			.map(ItemTargetWithPath::getPath)
-			.forEach(previousPathsInUse::add);
-		// New items published at the previous paths by this package
-		publishItems.stream()
-			.filter(pi -> pi.getAction() == ADD)
-			.map(PublishItem::getPath)
-			.filter(previousPaths::contains)
 			.forEach(previousPathsInUse::add);
 		return previousPathsInUse;
 	}

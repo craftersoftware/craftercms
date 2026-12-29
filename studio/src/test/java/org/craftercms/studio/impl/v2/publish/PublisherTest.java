@@ -1229,12 +1229,64 @@ public class PublisherTest {
 	}
 
 	@Test
-	public void publishingRenamedItemAndNewItemAtPreviousPathInSamePackageKeepsPreviousPath() throws Exception {
+	public void publishingRenamedItemAndNewItemAtPreviousPathInSamePackageEmitsDelete() throws Exception {
 		PublishItem newItem = publishItem(PublishItem.Action.ADD, OLD_PATH);
 		newItem.setItemId(2L);
 
 		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L), newItem));
 
-		assertEquals(List.of(), deletes);
+		assertEquals(List.of(OLD_PATH), deletes);
+	}
+
+	@Test
+	public void failedNewItemAtPreviousPathInSamePackageDeletesPreviousPath() throws Exception {
+		Map<String, String> published = assertSamePackageReplacement(false);
+		assertEquals(Map.of(NEW_PATH, "original"), published);
+	}
+
+	@Test
+	public void successfulNewItemAtPreviousPathInSamePackageReplacesPreviousPath() throws Exception {
+		Map<String, String> published = assertSamePackageReplacement(true);
+		assertEquals(Map.of(NEW_PATH, "original", OLD_PATH, "replacement"), published);
+	}
+
+	private Map<String, String> assertSamePackageReplacement(boolean replacementSucceeds) throws Exception {
+		PublishItem moved = renamedItem(1L);
+		PublishItem newItem = publishItem(PublishItem.Action.ADD, OLD_PATH);
+		newItem.setItemId(2L);
+		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
+		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(List.of(moved, newItem));
+		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
+		when(targetProgress.startStage(anyString())).thenReturn(mock(TaskProgress.Stage.class));
+		lenient().when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
+		doReturn(targetProgress).when(taskManager).getTask(any());
+
+		Map<String, String> published = new java.util.HashMap<>();
+		published.put(OLD_PATH, "original");
+		when(contentRepository.publish(any(), eq(LIVE), any())).thenAnswer(invocation -> {
+			Collection<PublishItemTOImpl> items = invocation.getArgument(2);
+			List<PublishItemTOImpl> successful = new java.util.ArrayList<>();
+			List<PublishItemTOImpl> failed = new java.util.ArrayList<>();
+			// Git applies deletions before additions in the same commit
+			items.stream().filter(item -> item.getAction() == PublishItem.Action.DELETE)
+				.forEach(item -> published.remove(item.getPath()));
+			for (PublishItemTOImpl item : items) {
+				if (item.getPublishItem() == newItem && !replacementSucceeds) {
+					failed.add(item);
+				} else {
+					if (item.getAction() != PublishItem.Action.DELETE) {
+						published.put(item.getPath(), item.getPublishItem() == newItem ? "replacement" : "original");
+					}
+					successful.add(item);
+				}
+			}
+			return new GitPublishChangeSet<>(LIVE + "-commit", successful, failed);
+		});
+
+		publisher.doPublish(publishPackage);
+
+		verify(contentRepository).updateRef(SITE_ID, PACKAGE_ID, LIVE + "-commit", LIVE);
+		return published;
 	}
 }

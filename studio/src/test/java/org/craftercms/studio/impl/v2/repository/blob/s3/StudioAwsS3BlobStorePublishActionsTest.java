@@ -225,6 +225,25 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		verifyNoInteractions(client);
 	}
 
+	@Test
+	public void failedNewItemAtPreviousPathDeletesPreviousObject() {
+		put("live", "old.png", "original");
+		put("preview", "new.png", "original");
+		// The replacement is missing from preview, so copying it fails
+		TestItem moved = new TestItem("new.png", UPDATE);
+		TestItem previous = previousItem("old.png", moved);
+		TestItem replacement = new TestItem("old.png", ADD);
+
+		List<BlobAwarePublishItemTOWrapper<TestItem>> items = wrap(replacement, moved, previous);
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		assertFalse(objects.containsKey(key("live", "old.png")));
+		assertEquals("original", get("live", "new.png"));
+		assertEquals(List.of(items.get(0)), List.copyOf(result.failedItems()));
+		assertEquals(List.of(items.get(1), items.get(2)), List.copyOf(result.successfulItems()));
+		assertTrue(previous.completed);
+	}
+
 	@Test(timeout = 10000)
 	public void timedOutMoveKeepsOldObjectAndStillDeletesUnrelatedItems() {
 		store.setCopyItemTimeout(Duration.ofMillis(500));
