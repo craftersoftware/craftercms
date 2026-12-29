@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2025 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -628,14 +628,19 @@ public class Publisher implements ApplicationEventPublisherAware {
 	private List<PublishItemTOImpl> expandPublishItem(final PublishItem pi, final String target, final boolean isLiveTarget,
 							  final Set<String> previousPathsInUse) {
 		List<PublishItemTOImpl> items = new ArrayList<>();
-		items.add(new PublishItemTOImpl(pi, pi.getPath(), pi.getAction(), isLiveTarget));
+		PublishItemTOImpl item = new PublishItemTOImpl(pi, pi.getPath(), pi.getAction(), isLiveTarget);
+		items.add(item);
 		String previousPath = pi.getPreviousPath(target, isLiveTarget);
 		if (previousPath != null) {
 			if (previousPathsInUse.contains(previousPath)) {
 				logger.debug("Not deleting previous path '{}' of item '{}' for target '{}': another item is published there",
 					previousPath, pi.getPath(), target);
 			} else {
-				items.add(new PublishItemTOImpl(pi, previousPath, DELETE, isLiveTarget));
+				PublishItemTOImpl previous = new PublishItemTOImpl(pi, previousPath, DELETE, isLiveTarget);
+				if (pi.getAction() != DELETE) {
+					previous.setCopyDependency(item);
+				}
+				items.add(previous);
 			}
 		}
 		return items;

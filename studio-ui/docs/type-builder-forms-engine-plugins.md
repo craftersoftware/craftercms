@@ -2,7 +2,7 @@
 
 > Companion to [`type-builder-forms-engine.md`](type-builder-forms-engine.md). Read this before designing or changing dynamic controls, data sources, FE form controllers, plugin loading, or TB plugin discovery.
 
-Last updated: 2026-12-16
+Last updated: 2026-12-22
 
 ## 1. Why plugins are part of the core design
 
@@ -53,7 +53,7 @@ Historically:
 - `form-datasource` adds a `<datasource>` there
 - modern UI widgets add `<widget>` declarations to `ui.xml`
 
-The legacy admin console that read `site-config-tools.xml` (`cstudio-admin/base.js`) has been removed; blueprints no longer ship that file. Since [#9277](https://github.com/craftersoftware/craftercms/issues/9277), `form-control` / `form-datasource` installs wire into the `ui.xml` Type Builder catalog (see below). Entries that earlier installs wrote to `site-config-tools.xml` are not moved, so the new TB doesn't show them until they are migrated.
+The legacy admin console that read `site-config-tools.xml` (`cstudio-admin/base.js`) has been removed; blueprints no longer ship that file. Since [#9277](https://github.com/craftersoftware/craftercms/issues/9277), `form-control` / `form-datasource` installs wire into the `ui.xml` Type Builder catalog (see below). Installation accepts a `form-control` / `form-datasource` entry only when it is a `<control>` / `<dataSource>` with a non-blank `id` and a `<descriptor>`, and it checks that before writing anything to the site. Entries that earlier installs wrote to `site-config-tools.xml` are not moved, so the new TB doesn't show them until they are migrated.
 
 #### Current wiring targets
 
@@ -61,7 +61,7 @@ The legacy admin console that read `site-config-tools.xml` (`cstudio-admin/base.
 - `form-datasource` appends its element under `.../configuration/dataSources` in `ui.xml` (`datasource.xslt`)
 - `preview-app` adds `<widget>` declarations to `ui.xml` at the installation `parentXpath` (`ui.xslt`)
 
-`form-control` and `form-datasource` packages omit `parentXpath` (the model default is the string `"null"`). Their transforms therefore choose the catalog parent themselves. The inserted subtree is still the package `element`. Type Builder lists a control or data source from that entry when it has an `id` and a `<descriptor>`, and it reads data-source entries as `dataSource`.
+`form-control` and `form-datasource` packages omit `parentXpath` (the model default is the string `"null"`). Their transforms therefore choose the catalog parent themselves. The inserted subtree is still the package `element`. Before writing anything to the site, `installPlugin` and `copyPlugin` check that each `form-control` / `form-datasource` entry is a `<control>` / `<dataSource>` with a non-blank `id` (attribute or child) and a `<descriptor>`. An entry in the legacy FE1 format fails the installation and leaves the site unchanged. Type Builder lists a control or data source from a catalog entry when it has an `id` and a `<descriptor>`, and it reads data-source entries as `dataSource`.
 
 Type Builder looks up that descriptor code-first, for controls and for data sources. `resolveCatalogDescriptor` (`components/ContentTypeManagement/catalogDescriptorLookup.ts`) returns the built-in descriptor when the type id is one Studio ships, and the `ui.xml` descriptor otherwise. A plugin or site config entry cannot override a built-in type. Insert, the properties form, field commit, field-name suffixes, and data-source property serialization all use that lookup (`resolveControlDescriptor` / `resolveDataSourceDescriptor`). Forms Engine control hooks follow the same rule (`resolveControlDescriptors`).
 
@@ -449,7 +449,6 @@ TB2 reads control entries/descriptors from the `ContentTypeManagement` widget in
 
 Remaining gaps:
 
-- package installers write `form-control` and `form-datasource` entries into the `ui.xml` catalog; an entry still needs an `id` and a `<descriptor>` before Type Builder offers it, and a legacy `<datasource>` element name is not `dataSource`;
 - a general `PluginDescriptor.widgets` control is not connected to FE's control resolver.
 
 ### FE2 data sources: runtime + built-in modules
@@ -509,7 +508,7 @@ Remote S3/WebDAV modules that lack platform services throw visibly via `unsuppor
 
 ## 7. Design requirements derived from the plugin ecosystem
 
-1. **Installation and runtime must agree.** `form-control` and `form-datasource` auto-wiring writes into the `ui.xml` Type Builder catalog. Entries already stored in `site-config-tools.xml` are not moved by installation.
+1. **Installation and runtime must agree.** `form-control` and `form-datasource` auto-wiring writes into the `ui.xml` Type Builder catalog. Installation rejects an entry that is not a `<control>` / `<dataSource>` with a non-blank `id` and a `<descriptor>`. Entries already stored in `site-config-tools.xml` are not moved by installation.
 2. **Keep package, asset, runtime, and type identities explicit.** Persist a normalized locator rather than relying on naming coincidence.
 3. **Use one modern plugin format.** Every authoring extension (widgets, libs, FE controls, FE data sources) is a `PluginDescriptor` bundle loaded through `importPlugin` / `registerPlugin`. Do not invent a parallel “DS module file” or “control component file” packaging model; contributions are fields on the descriptor (see §9).
 4. **Preserve Studio host externals.** Publish the supported host API surface and avoid bundling duplicate React/MUI/Redux.
@@ -519,7 +518,7 @@ Remote S3/WebDAV modules that lack platform services throw visibly via `unsuppor
 8. **Version contracts.** See [§10](#10-plugin-api-versioning). Each FE contract version is a single integer, separate from the package's `crafterCmsVersions` range.
 9. **Failure isolation and cache invalidation.** Plugins need load/runtime error boundaries and a development-time way to refresh cached modules.
 10. **Security.** Plugin code executes with Studio privileges; installation permissions, asset origin, CSP, auth, and trust boundaries are architectural concerns.
-11. **Migration.** FE1 control/DS packages whose installation element has no catalog `id` or `<descriptor>`, and sites that already have those entries only in `site-config-tools.xml`, still need a conversion story.
+11. **Migration.** Installing a legacy FE1 control/DS package whose installation element has no catalog `id`, no `<descriptor>`, or a name other than `<control>` / `<dataSource>` is rejected until the package is converted. Sites that already have those entries only in `site-config-tools.xml` still need a conversion story.
 12. **Support lib-style plugins.** Bundles that contribute `utils` / shared runtime APIs must load and publish without requiring a rendered widget (see §9).
 
 ## 8. Key source paths

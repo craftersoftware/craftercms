@@ -548,8 +548,6 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 
 			validatePluginParameters(marketplacePlugin, parameters);
 
-			createPluginConfig(siteDir, pluginIdPath, parameters, changedFiles);
-
 			Path temp = Files.createTempDirectory("plugin-" + marketplacePlugin.getId());
 			if (!marketplacePlugin.getSource().equals(SOURCE_GIT)) {
 				throw new IncompatiblePluginException(
@@ -562,6 +560,11 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 			try (InputStream is = Files.newInputStream(temp.resolve(pluginDescriptorFilename))) {
 				// Load the plugin descriptor from the temp directory
 				Plugin localPlugin = pluginDescriptorReader.read(is).getPlugin();
+
+				// Check catalog entries before writing anything into the site
+				validateCatalogInstallationEntries(localPlugin);
+
+				createPluginConfig(siteDir, pluginIdPath, parameters, changedFiles);
 
 				// Copy the required files from the temp directory into the site repo
 				List<FileRecord> files = copyPluginFiles(temp, siteId, localPlugin, parameters);
@@ -743,6 +746,9 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 
 				validatePluginParameters(plugin, parameters);
 
+				// Check catalog entries before writing anything into the site
+				validateCatalogInstallationEntries(plugin);
+
 				createPluginConfig(siteDir, pluginIdPath, parameters, changedFiles);
 
 				var files = new LinkedList<FileRecord>();
@@ -791,6 +797,9 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 			}
 			if (e instanceof MissingPluginParameterException) {
 				throw (MissingPluginParameterException) e;
+			}
+			if (e instanceof PluginInstallationException) {
+				throw (PluginInstallationException) e;
 			}
 			throw new PluginInstallationException(format("Failed to copy the plugin from '%s' to site '%s'",
 				localPath, siteId), e);
@@ -984,6 +993,55 @@ public class MarketplaceServiceInternalImpl implements MarketplaceService, Initi
 					List.of(commit.getName()), null, substring(message, 0, PublishService.PACKAGE_TITLE_MAX_LENGTH), message, false);
 			}
 		}
+	}
+
+	/**
+	 * Checks that every {@code form-control} / {@code form-datasource} installation entry of the plugin is a catalog
+	 * entry that Type Builder can list: a {@code <control>} / {@code <dataSource>} element with a non-blank
+	 * {@code id} and a {@code <descriptor>}. Entries in the legacy FE1 format are rejected.
+	 */
+	protected void validateCatalogInstallationEntries(Plugin plugin) throws PluginInstallationException {
+		if (CollectionUtils.isEmpty(plugin.getInstallation())) {
+			return;
+		}
+		for (Installation installation : plugin.getInstallation()) {
+			String type = installation.getType();
+			if (type == null || !CATALOG_WIRING_TYPES.contains(type)) {
+				continue;
+			}
+			String expectedName = "form-control".equals(type) ? "control" : "dataSource";
+			Installation.Element element = installation.getElement();
+			if (element == null || !expectedName.equals(element.getName()) || !hasCatalogId(element) ||
+				!hasChild(element, "descriptor")) {
+				throw new PluginInstallationException(format(
+					"The '%s' installation entry of plugin '%s' is in the legacy FE1 format, which is not " +
+						"supported by Type Builder; the entry must be a <%s> with an id and a <descriptor>",
+					type, plugin.getId(), expectedName));
+			}
+		}
+	}
+
+	protected boolean hasCatalogId(Installation.Element element) {
+		if (CollectionUtils.isNotEmpty(element.getAttributes())) {
+			for (Installation.Attribute attribute : element.getAttributes()) {
+				if ("id".equals(attribute.getName()) && isNotBlank(attribute.getValue())) {
+					return true;
+				}
+			}
+		}
+		if (CollectionUtils.isNotEmpty(element.getChildren())) {
+			for (Installation.Element child : element.getChildren()) {
+				if ("id".equals(child.getName()) && isNotBlank(child.getValue())) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	protected boolean hasChild(Installation.Element element, String name) {
+		return CollectionUtils.isNotEmpty(element.getChildren()) &&
+			element.getChildren().stream().anyMatch(child -> child != null && name.equals(child.getName()));
 	}
 
 	protected void performConfigurationWiring(Plugin plugin, String siteId, List<String> changedFiles,

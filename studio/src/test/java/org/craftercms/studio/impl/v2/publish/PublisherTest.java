@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2025 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -422,6 +422,28 @@ public class PublisherTest {
 			}
 			Thread.sleep(5);
 		}
+	}
+
+	@Test
+	public void movedItemDeletionDependsOnCopyOfNewPath() throws Exception {
+		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItem",
+			PublishItem.class, String.class, boolean.class, Set.class);
+		expand.setAccessible(true);
+
+		PublishItem moved = new PublishItem();
+		moved.setPath("/new.png.blob");
+		moved.setAction(PublishItem.Action.UPDATE);
+		moved.setLivePreviousPath("/old.png.blob");
+		List<?> items = (List<?>) expand.invoke(publisher, moved, LIVE, true, Set.of());
+
+		assertEquals(2, items.size());
+		assertNull(((PublishItemTO) items.get(0)).getCopyDependency());
+		assertEquals(PublishItem.Action.DELETE, ((PublishItemTO) items.get(1)).getAction());
+		assertSame(items.get(0), ((PublishItemTO) items.get(1)).getCopyDependency());
+
+		moved.setAction(PublishItem.Action.DELETE);
+		items = (List<?>) expand.invoke(publisher, moved, LIVE, true, Set.of());
+		assertNull(((PublishItemTO) items.get(1)).getCopyDependency());
 	}
 
 	@Test
