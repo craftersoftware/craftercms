@@ -64,7 +64,8 @@ class LanguagesXHR extends EventTarget {
 				{ id: 'en', label: 'English' },
 				{ id: 'es', label: 'Español' },
 				{ id: 'de', label: 'Deutsch' },
-				{ id: 'ko', label: '한국어' }
+				{ id: 'ko', label: '한국어' },
+				{ id: 'fr', label: 'Français' }
 			]
 		};
 		this.status = 200;
@@ -489,5 +490,31 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 		assert.equal(renderedSnackbarLang(german), 'de');
 		assert.equal(spanish.closest('.notistack-Snackbar')?.getAttribute('lang'), 'es');
 		assert.equal(german.closest('.notistack-Snackbar')?.getAttribute('lang'), 'de');
+	});
+
+	it('tags an English fallback confirmation as en when the destination catalog lacks the message', async () => {
+		// i18n caches a locale after the first import. No other test in this file loads French, and
+		// Studio has no bundled fr catalog, so formatMessage falls back to the English default.
+		mock.method(console, 'error', () => {});
+		const { host, notifications } = await render();
+		if (getCurrentIntl().locale !== 'en') {
+			act(() => {
+				selectLocale(host, 'en');
+			});
+			await flush();
+			await waitForToasts(() => getCurrentIntl().locale === 'en');
+		}
+		act(() => {
+			selectLocale(host, 'fr');
+		});
+		await flush();
+		await waitForToasts(() => getCurrentIntl().locale === 'fr' && visibleToastTexts().includes(englishConfirmation));
+		assert.deepEqual(notifications, [englishConfirmation]);
+		assert.equal(getCurrentIntl().locale, 'fr');
+		assert.equal(document.documentElement.getAttribute('lang'), 'fr');
+		assert.equal(getCurrentIntl().messages['accountManagement.languageUpdated'], undefined);
+		const toast = visibleToasts().find((node) => toastMessageText(node) === englishConfirmation);
+		assert.ok(toast, 'the fallback confirmation is visible');
+		assert.equal(renderedSnackbarLang(toast), 'en');
 	});
 });
