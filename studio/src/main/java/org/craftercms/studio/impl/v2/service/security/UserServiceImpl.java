@@ -318,7 +318,7 @@ public class UserServiceImpl implements UserService {
                 siteGroups = groupServiceInternal.getSiteGroups(siteId);
             } catch (Exception e) {
                 // e.g. the site repository or role mappings configuration is missing
-                logger.error("Skipping site '{}' while listing sites for user '{}' because its groups could not be loaded", siteId, username, e);
+                logger.warn("Skipping site '{}' while listing sites for user '{}' because its groups could not be loaded", siteId, username, e);
                 continue;
             }
             if (isSysAdmin || userGroups.stream().anyMatch(userGroup ->
