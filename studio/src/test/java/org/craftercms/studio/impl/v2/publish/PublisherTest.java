@@ -23,6 +23,7 @@ import org.craftercms.studio.api.v1.service.configuration.ServicesConfig;
 import org.craftercms.studio.api.v2.dal.Site;
 import org.craftercms.studio.api.v2.dal.SiteDAO;
 import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
+import org.craftercms.studio.api.v2.dal.publish.ItemTargetWithPath;
 import org.craftercms.studio.api.v2.dal.publish.PublishDAO;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 import org.craftercms.studio.api.v2.dal.publish.PublishPackage;
@@ -1129,5 +1130,89 @@ public class PublisherTest {
 		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(emptyList());
 		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn(LIVE);
 		doNothing().when(publisher).auditPublishOperation(any(), any());
+	}
+
+	// --- #9872: previous path of a renamed item ---
+
+	private static final String OLD_PATH = "/static-assets/images/hero.jpg";
+	private static final String NEW_PATH = "/static-assets/images/hero-old.jpg";
+
+	private PublishItem renamedItem(long itemId) {
+		PublishItem item = publishItem(PublishItem.Action.UPDATE, NEW_PATH);
+		item.setItemId(itemId);
+		item.setLivePreviousPath(OLD_PATH);
+		return item;
+	}
+
+	private static ItemTargetWithPath publishedAt(String path, long itemId) {
+		ItemTargetWithPath target = new ItemTargetWithPath();
+		target.setPath(path);
+		target.setItemId(itemId);
+		target.setTarget(LIVE);
+		return target;
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<String> publishAndCaptureDeletes(PublishPackage.PackageType packageType, List<PublishItem> items) throws Exception {
+		preparePackagePublish(packageType, LIVE);
+		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
+		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(items);
+		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
+		when(targetProgress.startStage(anyString())).thenReturn(mock(TaskProgress.Stage.class));
+		lenient().when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
+		doReturn(targetProgress).when(taskManager).getTask(any());
+		when(contentRepository.publish(any(), anyString(), any())).thenAnswer(invocation ->
+			new GitPublishChangeSet<>(LIVE + "-commit", invocation.getArgument(2), emptyList()));
+
+		publisher.doPublish(publishPackage);
+
+		ArgumentCaptor<Collection<PublishItemTO>> captor = ArgumentCaptor.forClass(Collection.class);
+		verify(contentRepository).publish(any(), eq(LIVE), captor.capture());
+		return captor.getValue().stream()
+			.filter(item -> item.getAction() == PublishItem.Action.DELETE)
+			.map(PublishItemTO::getPath)
+			.toList();
+	}
+
+	@Test
+	public void publishingRenamedItemKeepsPreviousPathOccupiedByAnotherPublishedItem() throws Exception {
+		// Stale previous path, e.g. migrated from 4.x, or left by a failed package: another item is published at /hero.jpg
+		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
+			.thenReturn(List.of(publishedAt(OLD_PATH, 2L)));
+
+		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L)));
+
+		assertEquals(List.of(), deletes);
+	}
+
+	@Test
+	public void publishAllOfRenamedItemKeepsPreviousPathOccupiedByAnotherPublishedItem() throws Exception {
+		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
+			.thenReturn(List.of(publishedAt(OLD_PATH, 2L)));
+
+		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.PUBLISH_ALL, List.of(renamedItem(1L)));
+
+		assertEquals(List.of(), deletes);
+	}
+
+	@Test
+	public void publishingRenamedItemDeletesPreviousPathWhenNoOtherItemIsPublishedThere() throws Exception {
+		// Only the renamed item itself is published at its previous path
+		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
+			.thenReturn(List.of(publishedAt(OLD_PATH, 1L)));
+
+		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L)));
+
+		assertEquals(List.of(OLD_PATH), deletes);
+	}
+
+	@Test
+	public void publishingRenamedItemAndNewItemAtPreviousPathInSamePackageKeepsPreviousPath() throws Exception {
+		PublishItem newItem = publishItem(PublishItem.Action.ADD, OLD_PATH);
+		newItem.setItemId(2L);
+
+		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L), newItem));
+
+		assertEquals(List.of(), deletes);
 	}
 }

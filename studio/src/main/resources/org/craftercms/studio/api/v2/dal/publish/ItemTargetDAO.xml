@@ -97,6 +97,32 @@
 		  AND it.target = #{liveTarget}
 	</insert>
 
+	<!--
+		Items published at the given paths on the given target, with the path they are published at.
+		An item is published at its previous_path if it was moved and the move has not been published to the target yet,
+		otherwise it is published at its current path.
+	-->
+	<select id="getItemsPublishedAtPathsInternal" resultMap="ItemTargetWithPathMap">
+		SELECT it.*, i.path AS path
+		FROM item_target it INNER JOIN item i ON it.item_id = i.id
+		WHERE i.site_id = #{siteId}
+		AND it.target = #{target}
+		AND it.previous_path IS NULL
+		AND i.path IN
+		<foreach collection="paths" item="path" index="index" open="(" separator="," close=")">
+			#{path}
+		</foreach>
+		UNION
+		SELECT it.*, it.previous_path AS path
+		FROM item_target it INNER JOIN item i ON it.item_id = i.id
+		WHERE i.site_id = #{siteId}
+		AND it.target = #{target}
+		AND it.previous_path IN
+		<foreach collection="paths" item="path" index="index" open="(" separator="," close=")">
+			#{path}
+		</foreach>
+	</select>
+
 	<select id="getItemListTargets" resultMap="ItemTargetWithPathMap">
 		SELECT it.*, i.path
 		FROM item_target it INNER JOIN item i ON it.item_id = i.id

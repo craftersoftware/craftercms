@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import static java.util.Collections.emptyList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,8 +52,10 @@ import static org.craftercms.studio.api.v2.dal.AuditLogConstants.TARGET_TYPE_PUB
 import org.craftercms.studio.api.v2.dal.Site;
 import org.craftercms.studio.api.v2.dal.SiteDAO;
 import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
+import org.craftercms.studio.api.v2.dal.publish.ItemTargetWithPath;
 import org.craftercms.studio.api.v2.dal.publish.PublishDAO;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
+import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.ADD;
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.DELETE;
 import org.craftercms.studio.api.v2.dal.publish.PublishPackage;
 import static org.craftercms.studio.api.v2.dal.publish.PublishPackage.PackageState.COMPLETED;
@@ -622,14 +625,55 @@ public class Publisher implements ApplicationEventPublisherAware {
 		doPublishTarget(publishPackage, target, publishItems, contentRepository::publish);
 	}
 
-	private List<PublishItemTOImpl> expandPublishItem(final PublishItem pi, final String target, final boolean isLiveTarget) {
+	private List<PublishItemTOImpl> expandPublishItem(final PublishItem pi, final String target, final boolean isLiveTarget,
+							  final Set<String> previousPathsInUse) {
 		List<PublishItemTOImpl> items = new ArrayList<>();
 		items.add(new PublishItemTOImpl(pi, pi.getPath(), pi.getAction(), isLiveTarget));
 		String previousPath = pi.getPreviousPath(target, isLiveTarget);
 		if (previousPath != null) {
-			items.add(new PublishItemTOImpl(pi, previousPath, DELETE, isLiveTarget));
+			if (previousPathsInUse.contains(previousPath)) {
+				logger.debug("Not deleting previous path '{}' of item '{}' for target '{}': another item is published there",
+					previousPath, pi.getPath(), target);
+			} else {
+				items.add(new PublishItemTOImpl(pi, previousPath, DELETE, isLiveTarget));
+			}
 		}
 		return items;
+	}
+
+	/**
+	 * Find the previous paths of moved items that must not be deleted from the target, because another item is
+	 * published there. This happens when another item was published at the previous path after the move, for example
+	 * when a stale previous path was migrated from 4.x, when the other item is published in the same package, or when
+	 * an earlier package failed after deleting the previous path.
+	 * A previous path is in use if another item is published at it on the target, or if another item is published at
+	 * it by this package (a new item, which has no published record yet).
+	 */
+	private Set<String> getPreviousPathsInUse(final PublishPackageTO packageTO, final String target, final boolean isLiveTarget,
+						  final Collection<PublishItem> publishItems) {
+		List<PublishItem> movedItems = publishItems.stream()
+			.filter(pi -> pi.getPreviousPath(target, isLiveTarget) != null)
+			.toList();
+		if (movedItems.isEmpty()) {
+			return Set.of();
+		}
+		Set<String> previousPaths = movedItems.stream()
+			.map(pi -> pi.getPreviousPath(target, isLiveTarget))
+			.collect(Collectors.toSet());
+		Set<String> previousPathsInUse = new HashSet<>();
+		// Items published at the previous paths on the target, other than the moved items themselves
+		Set<Long> movedItemIds = movedItems.stream().map(PublishItem::getItemId).collect(Collectors.toSet());
+		itemTargetDAO.getItemsPublishedAtPaths(packageTO.getSite().getId(), target, previousPaths).stream()
+			.filter(published -> !movedItemIds.contains(published.getItemId()))
+			.map(ItemTargetWithPath::getPath)
+			.forEach(previousPathsInUse::add);
+		// New items published at the previous paths by this package
+		publishItems.stream()
+			.filter(pi -> pi.getAction() == ADD)
+			.map(PublishItem::getPath)
+			.filter(previousPaths::contains)
+			.forEach(previousPathsInUse::add);
+		return previousPathsInUse;
 	}
 
 	/**
@@ -654,10 +698,12 @@ public class Publisher implements ApplicationEventPublisherAware {
 			initStaging.complete();
 		}
 
+		Set<String> previousPathsInUse = getPreviousPathsInUse(packageTO, target, isLiveTarget, publishItems);
+
 		Stage prepareStage = taskProgress.startStage("Prepare items for '%s'".formatted(target), publishItems.size());
 		List<PublishItemTOImpl> publishItemTOs = publishItems.stream()
 			.peek(pi -> logger.debug("Processing publish item '{}' for package '{}' to target '{}', site '{}'", pi.getPath(), packageId, target, siteId))
-			.map(pi -> expandPublishItem(pi, target, isLiveTarget))
+			.map(pi -> expandPublishItem(pi, target, isLiveTarget, previousPathsInUse))
 			.peek(pi -> prepareStage.advanceOne())
 			.flatMap(List::stream)
 			.toList();

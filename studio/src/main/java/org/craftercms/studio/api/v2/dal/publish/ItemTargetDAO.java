@@ -137,6 +137,37 @@ public interface ItemTargetDAO {
 	boolean targetExists(@Param(SITE_ID) long siteId, @Param(TARGET) String target);
 
 	/**
+	 * Get the items published at the given paths on the given target, with the path they are published at
+	 * (their previous path if they were moved and the move has not been published yet, otherwise their current path).
+	 *
+	 * @param siteId the numeric site id
+	 * @param target the publishing target
+	 * @param paths  the paths
+	 * @return the item targets of the items published at the paths, with the published path
+	 */
+	default Collection<ItemTargetWithPath> getItemsPublishedAtPaths(final long siteId, final String target, final Collection<String> paths) {
+		if (paths.isEmpty()) {
+			return List.of();
+		}
+		return ListUtils.partition(List.copyOf(paths), DalUtils.MY_BATIS_QUERY_BATCH_SIZE).stream()
+				.map(partition -> getItemsPublishedAtPathsInternal(siteId, target, partition))
+				.flatMap(Collection::stream)
+				.toList();
+	}
+
+	/**
+	 * Get the items published at the given paths on the given target
+	 *
+	 * @param siteId the numeric site id
+	 * @param target the publishing target
+	 * @param paths  the paths
+	 * @return the item targets of the items published at the paths, with the published path
+	 */
+	Collection<ItemTargetWithPath> getItemsPublishedAtPathsInternal(@Param(SITE_ID) long siteId,
+								       @Param(TARGET) String target,
+								       @Param(PATHS) Collection<String> paths);
+
+	/**
 	 * Get the item targets for the given paths, grouped by path
 	 *
 	 * @param siteId the site id
