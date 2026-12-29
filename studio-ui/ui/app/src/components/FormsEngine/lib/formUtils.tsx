@@ -325,7 +325,10 @@ export type ValidatorsData = {
 	siblingIds?: string[];
 	/** IDs belonging to the field/data source being edited (for example fieldId + additionalFieldId(s)); excluded from duplicate checks. */
 	currentIds?: string[];
-	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
+	/**
+	 * `additionalFields` templates from the field's descriptor; expands the candidate variable name.
+	 * Present on Type Builder field forms (empty when the control has none). Omitted for data sources.
+	 */
 	additionalFields?: string[];
 	/**
 	 * Site-config variable-name postfix rules for a top-level Type Builder field form.

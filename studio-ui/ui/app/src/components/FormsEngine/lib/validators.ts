@@ -75,7 +75,10 @@ export interface ValidatorMetaData {
 	siblingIds?: string[];
 	/** IDs belonging to the field/data source being edited; excluded from duplicate checks. */
 	currentIds?: string[];
-	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
+	/**
+	 * `additionalFields` templates from the field's descriptor; expands the candidate variable name.
+	 * Present on Type Builder field forms (empty when the control has none). Omitted for data sources.
+	 */
 	additionalFields?: string[];
 	/** Qualified field paths the owning form's controller rejected. `null`/absent means no filtering. */
 	irrelevantFieldPaths?: Set<string> | null;
@@ -1028,7 +1031,8 @@ function pathWithMacroValidator(currentValue: string): ValidatorResult {
 }
 
 // Same names fast-xml-parser rewrites with a __ prefix. A sibling pair such as toString / __toString
-// lands on one parsed key, so Type Builder rejects that pair when validating variable names.
+// lands on one parsed key, so Type Builder rejects that pair when validating field variable names.
+// Data source ids are stored as <id> text, so the twin check is limited to field forms.
 // Known limitation: this only runs during variable-name validation (not on field moves or pre-existing
 // types edited outside Type Builder), and content XML containing both elements still merges under the __ key.
 function parserRenamedFieldTwin(fieldId: string): string | undefined {
@@ -1065,17 +1069,20 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		if (isDuplicate) {
 			messages.push(defineMessage({ defaultMessage: 'That variable name is already in use.' }));
 		}
-		const collidingId = candidateIds.find((id) => {
-			const twin = parserRenamedFieldTwin(id);
-			return Boolean(twin && meta.siblingIds!.includes(twin) && !ownIds.has(twin));
-		});
-		if (collidingId) {
-			messages.push([
-				defineMessage({
-					defaultMessage: 'This variable name conflicts with the existing name "{twin}".'
-				}),
-				{ twin: parserRenamedFieldTwin(collidingId) }
-			]);
+		// Field forms pass additionalFields; data source forms do not. Twin names only collide as element names.
+		if (meta.additionalFields) {
+			const collidingId = candidateIds.find((id) => {
+				const twin = parserRenamedFieldTwin(id);
+				return Boolean(twin && meta.siblingIds!.includes(twin) && !ownIds.has(twin));
+			});
+			if (collidingId) {
+				messages.push([
+					defineMessage({
+						defaultMessage: 'This variable name conflicts with the existing name "{twin}".'
+					}),
+					{ twin: parserRenamedFieldTwin(collidingId) }
+				]);
+			}
 		}
 	}
 	return { valid: messages.length === 0, messages };

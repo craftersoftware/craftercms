@@ -174,14 +174,15 @@ describe('built-in validators on the new signature', () => {
 
 	it('variable: a parser-renamed name and its __ twin cannot both be used', async () => {
 		const variable = field('variable', 'v_s');
+		const fieldForm = { ...meta, additionalFields: [] };
 		const colliding = await validateFieldValue(variable, 'toString', {
-			...meta,
+			...fieldForm,
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['toString']
 		});
 		assert.deepEqual(texts(colliding.messages), ['This variable name conflicts with the existing name "{twin}".']);
 		const twin = await validateFieldValue(variable, '__toString', {
-			...meta,
+			...fieldForm,
 			siblingIds: ['toString', '__toString'],
 			currentIds: ['__toString']
 		});
@@ -189,8 +190,19 @@ describe('built-in validators on the new signature', () => {
 		assert.equal(
 			(
 				await validateFieldValue(variable, 'toString', {
-					...meta,
+					...fieldForm,
 					siblingIds: ['toString', 'title'],
+					currentIds: ['toString']
+				})
+			).isValid,
+			true
+		);
+		// Data source forms omit additionalFields, and those ids are <id> text, so the same pair is allowed.
+		assert.equal(
+			(
+				await validateFieldValue(variable, 'toString', {
+					...meta,
+					siblingIds: ['toString', '__toString'],
 					currentIds: ['toString']
 				})
 			).isValid,
