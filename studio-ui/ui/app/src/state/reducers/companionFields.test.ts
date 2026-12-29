@@ -31,7 +31,7 @@ const { fetchSiteUiConfig, fetchSiteUiConfigComplete, fetchSiteUiConfigFailed } 
 	await import('../actions/configuration.ts');
 const contentTypesReducer = (await import('./contentTypes.ts')).default;
 const uiConfigReducer = (await import('./uiConfig.ts')).default;
-const { applyCompanionFields, canParseGuestContent } = await import('../../utils/additionalFields.ts');
+const { applyAdditionalFields, canParseGuestContent } = await import('../../utils/additionalFields.ts');
 const { fromString } = await import('../../utils/xml.ts');
 const { parseContentXML } = await import('../../utils/content.ts');
 
@@ -72,14 +72,14 @@ const article = {
 	}
 };
 
-/** Same order as the root reducer: slice reducers, then companion projection on the two actions that replace either input. */
+/** Same order as the root reducer: slice reducers, then additional-field projection on the two actions that replace either input. */
 function step(contentTypes, uiConfig, action) {
 	const nextContentTypes = contentTypesReducer(contentTypes, action);
 	const nextUiConfig = uiConfigReducer(uiConfig, action);
 	if (action.type !== fetchContentTypesComplete.type && action.type !== fetchSiteUiConfigComplete.type) {
 		return { contentTypes: nextContentTypes, uiConfig: nextUiConfig };
 	}
-	return { contentTypes: applyCompanionFields(nextContentTypes, nextUiConfig), uiConfig: nextUiConfig };
+	return { contentTypes: applyAdditionalFields(nextContentTypes, nextUiConfig), uiConfig: nextUiConfig };
 }
 
 function captureConsoleErrors(run: () => void): string[] {
@@ -96,10 +96,10 @@ function captureConsoleErrors(run: () => void): string[] {
 	}
 }
 
-describe('companion fields in the content-type store', () => {
-	it('root reducer projects companion ids when content types or uiConfig are replaced', () => {
+describe('additional fields in the content-type store', () => {
+	it('root reducer projects additional field ids when content types or uiConfig are replaced', () => {
 		const source = readFileSync(new URL('./root.ts', import.meta.url), 'utf8');
-		assert.match(source, /applyCompanionFields\(next\.contentTypes, next\.uiConfig\)/);
+		assert.match(source, /applyAdditionalFields\(next\.contentTypes, next\.uiConfig\)/);
 		assert.match(source, /fetchContentTypesComplete\.type/);
 		assert.match(source, /fetchSiteUiConfigComplete\.type/);
 	});
@@ -203,7 +203,7 @@ describe('companion fields in the content-type store', () => {
 		assert.deepEqual(contentTypes.byId['/page/article'].fields.title_s.additionalFields, ['title_s_bk']);
 	});
 
-	it('lets Preview proceed after a failed uiConfig fetch without inventing companion ids', () => {
+	it('lets Preview proceed after a failed uiConfig fetch without inventing additional field ids', () => {
 		let contentTypes = contentTypesReducer(undefined, { type: '@@INIT' });
 		let uiConfig = uiConfigReducer(undefined, { type: '@@INIT' });
 		({ contentTypes, uiConfig } = step(contentTypes, uiConfig, fetchContentTypesComplete([article] as never)));

@@ -34,7 +34,7 @@ import publishing from './publishing';
 import GlobalState from '../../models/GlobalState';
 import { fetchContentTypesComplete } from '../actions/preview';
 import { fetchSiteUiConfigComplete } from '../actions/configuration';
-import { applyCompanionFields } from '../../utils/additionalFields';
+import { applyAdditionalFields } from '../../utils/additionalFields';
 
 const combined = combineReducers({
 	auth,
@@ -55,13 +55,13 @@ const combined = combineReducers({
 	publishing
 });
 
-/** Companion ids are resolved once both slices are loaded, and again when either is replaced. */
+/** Additional field ids are resolved once both slices are loaded, and again when either is replaced. */
 const reducer: Reducer<GlobalState, AnyAction> = (state, action) => {
 	const next = combined(state, action);
 	if (action.type !== fetchContentTypesComplete.type && action.type !== fetchSiteUiConfigComplete.type) {
 		return next;
 	}
-	const contentTypes = applyCompanionFields(next.contentTypes, next.uiConfig);
+	const contentTypes = applyAdditionalFields(next.contentTypes, next.uiConfig);
 	if (contentTypes === next.contentTypes) return next;
 	return { ...next, contentTypes };
 };

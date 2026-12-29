@@ -118,10 +118,10 @@ export function projectFieldCompanionIds(
 }
 
 /**
- * Root-reducer step: when content types and uiConfig are both loaded, `byId` carries expanded companion ids.
+ * Root-reducer step: when content types and uiConfig are both loaded, `byId` carries expanded additional field ids.
  * Same state reference when nothing changed, so `useContentTypes()` stays stable apart from real changes.
  */
-export function applyCompanionFields<
+export function applyAdditionalFields<
 	T extends { byId: LookupTable<{ fields?: LookupTable<ContentTypeField> }> | null }
 >(
 	contentTypes: T,
@@ -137,7 +137,7 @@ export function applyCompanionFields<
 	return { ...contentTypes, byId };
 }
 
-/** Projects companion ids onto every content type. Same `byId` reference when nothing changed. */
+/** Projects additional field ids onto every content type. Same `byId` reference when nothing changed. */
 export function projectContentTypeLookup<T extends { fields?: LookupTable<ContentTypeField> }>(
 	byId: LookupTable<T> | null | undefined,
 	controls: AdditionalFieldsControlLookup | null | undefined
