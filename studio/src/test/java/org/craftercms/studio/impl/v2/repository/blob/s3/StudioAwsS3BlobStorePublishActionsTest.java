@@ -15,11 +15,13 @@
  */
 package org.craftercms.studio.impl.v2.repository.blob.s3;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -66,6 +68,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 
 	private final Map<String, String> objects = new ConcurrentHashMap<>();
 	private final List<String> operations = new CopyOnWriteArrayList<>();
+	private final Map<String, CompletableFuture<CopyObjectResponse>> hungCopies = new ConcurrentHashMap<>();
 	private S3AsyncClient asyncClient;
 	private S3Client client;
 	private ThreadPoolExecutor executor;
@@ -84,6 +87,13 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 
 		when(asyncClient.copyObject(any(CopyObjectRequest.class))).thenAnswer(invocation -> {
 			CopyObjectRequest request = invocation.getArgument(0);
+			String name = request.sourceKey().substring(request.sourceKey().lastIndexOf('/') + 1);
+			if (name.startsWith("hung")) {
+				CompletableFuture<CopyObjectResponse> future = new CompletableFuture<>();
+				hungCopies.put(name, future);
+				operations.add("copy " + request.destinationKey());
+				return future;
+			}
 			String content = objects.get(request.sourceBucket() + "/" + request.sourceKey());
 			if (content == null) {
 				return CompletableFuture.failedFuture(NoSuchKeyException.builder().message("missing").build());
@@ -213,6 +223,107 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		assertTrue(previous.completed);
 		verify(stage, times(3)).advanceOne();
 		verifyNoInteractions(client);
+	}
+
+	@Test(timeout = 10000)
+	public void timedOutMoveKeepsOldObjectAndStillDeletesUnrelatedItems() {
+		store.setCopyItemTimeout(Duration.ofMillis(500));
+		store.setCopyApiCallAttemptTimeout(Duration.ofMillis(250));
+		store.setCopyMaxConcurrency(1);
+
+		TestItem failedMove = movedItem("hung.png", "old.png");
+		TestItem previous = previousItem("old.png", failedMove);
+		TestItem successfulMove = movedItem("new.png", "other-old.png");
+		TestItem successfulPrevious = previousItem("other-old.png", successfulMove);
+		put("live", "deleted.png", "deleted");
+		TestItem deleted = new TestItem("deleted.png", DELETE);
+
+		List<BlobAwarePublishItemTOWrapper<TestItem>> items =
+			wrap(successfulMove, successfulPrevious, failedMove, previous, deleted);
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		assertTrue(hungCopies.get("hung.png").isCancelled());
+		assertEquals("hung.png", get("live", "old.png"));
+		assertFalse(objects.containsKey(key("live", "hung.png")));
+		assertEquals("new.png", get("live", "new.png"));
+		assertFalse(objects.containsKey(key("live", "other-old.png")));
+		assertFalse(objects.containsKey(key("live", "deleted.png")));
+		assertEquals(List.of(items.get(2), items.get(3)), List.copyOf(result.failedItems()));
+		assertEquals(List.of(items.get(0), items.get(1), items.get(4)), List.copyOf(result.successfulItems()));
+		assertFalse(failedMove.completed);
+		assertFalse(previous.completed);
+		assertNotEquals(0, failedMove.getError());
+		assertEquals(failedMove.getError(), previous.getError());
+		assertTrue(deleted.completed);
+		verify(stage, times(3)).advanceOne();
+		verify(stage).advance(2);
+	}
+
+	@Test(timeout = 10000)
+	public void consecutiveTimeoutCutoffKeepsOldObjectsAndStillDeletesUnrelatedItems() {
+		store.setCopyItemTimeout(Duration.ofMillis(300));
+		store.setCopyApiCallAttemptTimeout(Duration.ofMillis(150));
+		store.setCopyMaxConcurrency(1);
+		store.setCopyMaxConsecutiveTimeouts(2);
+
+		TestItem successfulMove = movedItem("new.png", "other-old.png");
+		TestItem successfulPrevious = previousItem("other-old.png", successfulMove);
+		put("live", "deleted.png", "deleted");
+		TestItem deleted = new TestItem("deleted.png", DELETE);
+		List<TestItem> publishItems = new ArrayList<>(List.of(successfulMove, successfulPrevious, deleted));
+		List<TestItem> expectedFailed = new ArrayList<>();
+		for (String name : List.of("hung1.png", "hung2.png", "queued.png")) {
+			String oldName = "old-" + name;
+			TestItem moved = movedItem(name, oldName);
+			TestItem previous = previousItem(oldName, moved);
+			publishItems.add(moved);
+			publishItems.add(previous);
+			expectedFailed.add(moved);
+			expectedFailed.add(previous);
+		}
+
+		var items = wrap(publishItems.toArray(new TestItem[0]));
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		// The cutoff fails the remaining copy without dispatching it
+		assertTrue(hungCopies.get("hung1.png").isCancelled());
+		assertTrue(hungCopies.get("hung2.png").isCancelled());
+		assertFalse(operations.contains("copy live/static-assets/queued.png"));
+		assertFalse(objects.containsKey(key("live", "queued.png")));
+		for (String name : List.of("hung1.png", "hung2.png", "queued.png")) {
+			assertEquals(name, get("live", "old-" + name));
+		}
+		for (TestItem item : expectedFailed) {
+			assertFalse(item.completed);
+			assertNotEquals(0, item.getError());
+		}
+		assertEquals(items.subList(3, 9).size(), result.failedItems().size());
+		assertTrue(result.failedItems().containsAll(items.subList(3, 9)));
+		assertEquals(items.subList(0, 3), List.copyOf(result.successfulItems()));
+		assertEquals("new.png", get("live", "new.png"));
+		assertFalse(objects.containsKey(key("live", "other-old.png")));
+		assertFalse(objects.containsKey(key("live", "deleted.png")));
+		assertTrue(deleted.completed);
+		verify(stage, times(7)).advanceOne();
+		verify(stage).advance(2);
+	}
+
+	private TestItem movedItem(String newName, String oldName) {
+		put("preview", newName, newName);
+		put("live", oldName, newName);
+		return new TestItem(newName, UPDATE);
+	}
+
+	private TestItem previousItem(String oldName, TestItem moved) {
+		TestItem previous = new TestItem(oldName, DELETE);
+		previous.copyDependency = moved;
+		return previous;
+	}
+
+	private List<BlobAwarePublishItemTOWrapper<TestItem>> wrap(TestItem... items) {
+		return List.of(items).stream()
+			.map(item -> new BlobAwarePublishItemTOWrapper<>(item, item.getPath()))
+			.toList();
 	}
 
 	@Test
