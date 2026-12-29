@@ -19,6 +19,7 @@ import type { ContentTypeField } from '../../../models/ContentType';
 import type { RepeatItem } from './Repeat';
 import { formatFieldValue } from '../lib/fieldValueFormatters';
 import { xmlAttributePrefix } from '../lib/formConsts';
+import { nnou } from '../../../utils/object';
 import { repeatOccurrenceKeys, type RepeatItemKeys } from '../lib/repeatItemKeys';
 
 /** Longest title and longest summary line, in characters. Longer text ends in an ellipsis. */
@@ -96,7 +97,8 @@ export function getRepeatItemDisplay(
 	intl?: IntlShape
 ): { title: string; summary: string } {
 	const formatted = new Map(fields.map((field) => [field, formatFieldValue(field, item, intl)]));
-	const filled = fields.filter((field) => formatted.get(field) !== '');
+	// Show a checkbox when it is set, including `false`. Skip it when the value is missing.
+	const filled = fields.filter((field) => formatted.get(field) !== '' && nnou(item[field.id]));
 	const titleField = findTitleField(item, filled);
 	const title = titleField ? truncate(formatted.get(titleField) ?? '', maxTitleLength) : '';
 	// Exclude the title field from the summary.

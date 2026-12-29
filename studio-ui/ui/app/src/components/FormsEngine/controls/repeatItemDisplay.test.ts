@@ -184,6 +184,13 @@ describe('repeat item summary', () => {
 		assert.equal(getRepeatItemSummary({ key: '', active_b: true }, fields), 'ACTIVE_B: Yes');
 	});
 
+	it('lists a set checkbox, including false, and skips a missing one', () => {
+		const fields = fieldsOf({ id: 'active_b', type: 'checkbox' }, 'url_s', 'title_s');
+		assert.equal(getRepeatItemSummary({ active_b: false, url_s: '', title_s: '' }, fields), 'ACTIVE_B: No');
+		assert.equal(getRepeatItemSummary({ active_b: null, url_s: '#', title_s: 'Home' }, fields), 'URL_S: #');
+		assert.equal(getRepeatItemSummary({ url_s: '#', title_s: 'Home' }, fields), 'URL_S: #');
+	});
+
 	it('cuts the total summary at 120 characters', () => {
 		const item = { key: 'k', value: 'x'.repeat(120), other_s: 'after' };
 		assert.equal(getRepeatItemSummary(item, fieldsOf('key', 'value', 'other_s')), `VALUE: ${'x'.repeat(112)}…`);
