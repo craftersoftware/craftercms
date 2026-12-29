@@ -66,12 +66,12 @@ export function mergeAdditionalFieldIds(
 }
 
 /**
- * True when `tagName` is a companion of a sibling field (not a content-type field itself).
+ * True when `tagName` is an additional field of a sibling field (not a content-type field itself).
  * `field.additionalFields` is filled in the store from uiConfig control templates.
  * Also accepts legacy `{id}_tz` when a sibling `{id}` exists, so date-time stays quiet when
  * uiConfig has no date-time descriptor (built-in `{id}_tz` lives on the code descriptor, not in controls).
  */
-export function isCompanionFieldTag(tagName: string, fields: LookupTable<ContentTypeField> | undefined): boolean {
+export function isAdditionalFieldTag(tagName: string, fields: LookupTable<ContentTypeField> | undefined): boolean {
 	if (!fields) return false;
 	for (const field of Object.values(fields)) {
 		if (field.additionalFields?.includes(tagName)) return true;

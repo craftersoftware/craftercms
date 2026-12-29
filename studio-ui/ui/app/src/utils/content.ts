@@ -88,7 +88,7 @@ import { createComponentId, showContentForm } from './system';
 import { getCodeEditorSingletonKey } from './singletonKeys';
 import { popCodeEditorDialog } from '../state/actions/dialogs';
 import { ImageRestrictions } from '../components/ImageEditorDialog/types';
-import { isCompanionFieldTag } from './additionalFields';
+import { isAdditionalFieldTag } from './additionalFields';
 
 export function isEditableAsset(path: string) {
 	return (
@@ -298,9 +298,9 @@ export function parseContentXML(
 				const contentTypeFields = contentTypesLookup[sourceContentTypeId ?? contentTypeId]?.fields;
 				const field = contentTypeFields?.[tagName];
 				if (!field) {
-					// Companions (e.g. `{id}_tz`, `{id}_bk`) are not content-type fields. Ids come from
+					// Additional fields (e.g. `{id}_tz`, `{id}_bk`) are not content-type fields. Ids come from
 					// field.additionalFields (expanded in the store); `{id}_tz` is also accepted as a fallback.
-					if (!isCompanionFieldTag(tagName, contentTypeFields)) {
+					if (!isAdditionalFieldTag(tagName, contentTypeFields)) {
 						console.error(
 							`[parseContentXML] Field "${tagName}" was not found on "${
 								sourceContentTypeId ?? contentTypeId
