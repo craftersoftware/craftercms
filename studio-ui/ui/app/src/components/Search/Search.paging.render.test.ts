@@ -19,7 +19,8 @@
  * old offset against a smaller total, so the caption read past the end, the dialog said there were
  * no results, and the status region stayed empty. Query, filter and page-size changes start at
  * page one. A refresh that shrinks the total while a later page is open recovers the same way.
- * A late empty response for a page the user already left must not reset a still-valid earlier page.
+ * A late empty response for a page the user already left must not reset a still-valid earlier page,
+ * whether that stale response arrives before or after the valid one.
  * Standalone Search already drops offset from the URL; that path stays as it is.
  */
 
@@ -426,50 +427,64 @@ describe('Preview Search paging and status', () => {
 			assert.equal(cardNames(host).length, 9);
 		});
 
-		it(`keeps a valid earlier page when a stale later-page refresh returns empty (${mode})`, async () => {
-			const host = await renderSearch(mode);
-			await act(async () => {
-				nextPage(host)?.click();
-			});
-			await waitFor(() => status(host) === 'Showing 22 to 42 of 103 results', `${mode} second page`);
-			await act(async () => {
-				nextPage(host)?.click();
-			});
-			await waitFor(() => status(host) === 'Showing 43 to 63 of 103 results', `${mode} third page`);
+		for (const staleFirst of [true, false]) {
+			it(`keeps a valid earlier page when a stale later-page refresh returns empty (${mode}, ${
+				staleFirst ? 'stale response first' : 'valid response first'
+			})`, async () => {
+				const host = await renderSearch(mode);
+				await act(async () => {
+					nextPage(host)?.click();
+				});
+				await waitFor(() => status(host) === 'Showing 22 to 42 of 103 results', `${mode} second page`);
+				await act(async () => {
+					nextPage(host)?.click();
+				});
+				await waitFor(() => status(host) === 'Showing 43 to 63 of 103 results', `${mode} third page`);
 
-			holdSearch = true;
-			catalogLimit = 30;
-			await act(async () => {
-				getHostToHostBus().next(contentEvent({} as never));
-			});
-			await waitFor(() => heldSearches.some((entry) => entry.offset === 42), `${mode} held page-three refresh`);
-			await act(async () => {
-				previousPage(host)?.click();
-			});
-			await waitFor(() => heldSearches.some((entry) => entry.offset === 21), `${mode} held page-two request`);
+				holdSearch = true;
+				catalogLimit = 30;
+				await act(async () => {
+					getHostToHostBus().next(contentEvent({} as never));
+				});
+				await waitFor(() => heldSearches.some((entry) => entry.offset === 42), `${mode} held page-three refresh`);
+				await act(async () => {
+					previousPage(host)?.click();
+				});
+				await waitFor(() => heldSearches.some((entry) => entry.offset === 21), `${mode} held page-two request`);
 
-			const requestsBeforeRelease = requests.length;
-			await releaseHeld(42);
-			await act(async () => {
-				await new Promise((resolve) => setTimeout(resolve, 40));
+				const requestsBeforeRelease = requests.length;
+				if (staleFirst) {
+					await releaseHeld(42);
+					await act(async () => {
+						await new Promise((resolve) => setTimeout(resolve, 40));
+					});
+					assert.equal(
+						requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
+						false,
+						'a stale empty page-three response reset to page one'
+					);
+					await releaseHeld(21);
+				} else {
+					await releaseHeld(21);
+				}
+				holdSearch = false;
+				await waitFor(() => status(host) === 'Showing 22 to 30 of 30 results', `${mode} stayed on valid page two`);
+				if (!staleFirst) {
+					await releaseHeld(42);
+					await act(async () => {
+						await new Promise((resolve) => setTimeout(resolve, 40));
+					});
+				}
+				assert.equal(status(host), 'Showing 22 to 30 of 30 results');
+				assert.match(caption(host), /22-30 of 30 results/);
+				assert.equal(noResults(host), false);
+				assert.equal(cardNames(host).length, 9);
+				assert.equal(
+					requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
+					false
+				);
 			});
-			assert.equal(
-				requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
-				false,
-				'a stale empty page-three response reset to page one'
-			);
-
-			await releaseHeld(21);
-			holdSearch = false;
-			await waitFor(() => status(host) === 'Showing 22 to 30 of 30 results', `${mode} stayed on valid page two`);
-			assert.match(caption(host), /22-30 of 30 results/);
-			assert.equal(noResults(host), false);
-			assert.equal(cardNames(host).length, 9);
-			assert.equal(
-				requests.slice(requestsBeforeRelease).some((request) => (request.offset ?? 0) === 0),
-				false
-			);
-		});
+		}
 	}
 });
 
