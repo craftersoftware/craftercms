@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -32,6 +32,7 @@ class PublishItemTOImpl implements PublishItemTO {
 	private final String path;
 	private final PublishItem.Action action;
 	private final TargetStrategy targetStrategy;
+	private PublishItemTO copyDependency;
 
 	private static final TargetStrategy LIVE_STRATEGY = new LiveStrategy();
 	private static final TargetStrategy STAGING_STRATEGY = new StagingStrategy();
@@ -50,6 +51,15 @@ class PublishItemTOImpl implements PublishItemTO {
 	@Override
 	public String getPath() {
 		return path;
+	}
+
+	@Override
+	public PublishItemTO getCopyDependency() {
+		return copyDependency;
+	}
+
+	void setCopyDependency(final PublishItemTO copyDependency) {
+		this.copyDependency = copyDependency;
 	}
 
 	@Override

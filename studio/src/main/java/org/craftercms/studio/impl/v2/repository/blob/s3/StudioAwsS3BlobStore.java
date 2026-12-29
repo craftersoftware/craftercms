@@ -33,6 +33,7 @@ import org.craftercms.studio.api.v2.exception.publish.PublishException;
 import org.craftercms.studio.api.v2.repository.PublishItemTO;
 import org.craftercms.studio.api.v2.repository.blob.StudioBlobStore;
 import org.craftercms.studio.api.v2.task.TaskProgress;
+import org.craftercms.studio.impl.v2.repository.blob.BlobAwarePublishItemTOWrapper;
 import org.craftercms.studio.impl.v2.utils.PublishUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,11 +46,9 @@ import java.beans.ConstructorProperties;
 import java.io.InputStream;
 import java.nio.file.Paths;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static java.util.Collections.emptyList;
-import static java.util.stream.Collectors.groupingBy;
 import static org.apache.commons.collections4.CollectionUtils.subtract;
 import static org.apache.commons.io.FilenameUtils.getExtension;
 import static org.apache.commons.lang3.ObjectUtils.isNotEmpty;
@@ -437,14 +436,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 
 		logger.info("Perform Publish for site '{}' to target '{}'", siteId, publishingTarget);
 
-		Map<PublishItem.Action, List<T>> itemsByAction = blobStoreItems.stream().collect(groupingBy(PublishItemTO::getAction, Collectors.toList()));
 		Collection<T> failedItems = new ArrayList<>();
-		for (List<? extends PublishItemTO> batch : ListUtils.partition(new LinkedList<>(itemsByAction.computeIfAbsent(DELETE, k -> emptyList())), DELETE_BATCH_SIZE)) {
-			String[] keys = batch.stream().map(PublishItemTO::getPath).map(path -> getKey(targetMapping, path)).toArray(String[]::new);
-			deleteS3Objects(getClient(), targetMapping.target, keys);
-			batch.forEach(PublishItemTO::setCompleted);
-			stage.advance(batch.size());
-		}
 
 		// Moved items are published as an UPDATE of the new path (and a DELETE of the previous path)
 		List<AwsUtils.CopyPathRequest> updatedPaths = blobStoreItems.stream()
@@ -456,6 +448,42 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			AwsUtils.copyObjectsResultAware(getAsyncClient(), taskExecutor.getThreadPoolExecutor(),
 				previewMapping.target, previewMapping.prefix,
 				targetMapping.target, targetMapping.prefix, updatedPaths);
+		}
+		// Delete after copying so that a moved item's previous path is kept if copying the new path fails
+		Set<PublishItemTO> failedCopies = Collections.newSetFromMap(new IdentityHashMap<>());
+		failedCopies.addAll(failedItems);
+		for (T failedItem : failedItems) {
+			if (failedItem instanceof BlobAwarePublishItemTOWrapper<?> wrapper) {
+				failedCopies.add(wrapper.getWrappedItem());
+			}
+		}
+		Set<String> copiedKeys = new HashSet<>();
+		for (T item : blobStoreItems) {
+			if ((item.getAction() == ADD || item.getAction() == UPDATE) && !failedCopies.contains(item)) {
+				copiedKeys.add(getKey(targetMapping, item.getPath()));
+			}
+		}
+		List<T> deleteItems = new LinkedList<>();
+		for (T item : blobStoreItems.stream().filter(i -> i.getAction() == DELETE).toList()) {
+			PublishItemTO copyDependency = item.getCopyDependency();
+			if (copiedKeys.contains(getKey(targetMapping, item.getPath()))) {
+				// Another item was published to this path and overwrote it; don't delete the new object
+				item.setCompleted();
+				stage.advanceOne();
+			} else if (copyDependency != null && failedCopies.contains(copyDependency)) {
+				item.setFailed(copyDependency.getError());
+				failedItems.add(item);
+				stage.advanceOne();
+				stage.setErrors();
+			} else {
+				deleteItems.add(item);
+			}
+		}
+		for (List<? extends PublishItemTO> batch : ListUtils.partition(deleteItems, DELETE_BATCH_SIZE)) {
+			String[] keys = batch.stream().map(PublishItemTO::getPath).map(path -> getKey(targetMapping, path)).toArray(String[]::new);
+			deleteS3Objects(getClient(), targetMapping.target, keys);
+			batch.forEach(PublishItemTO::setCompleted);
+			stage.advance(batch.size());
 		}
 		logger.info("Completed Publish for site '{}', package '{}' to target '{}'", siteId, publishPackage.getId(), publishingTarget);
 		return new PublishChangeSet<>(subtract(blobStoreItems, failedItems), failedItems);

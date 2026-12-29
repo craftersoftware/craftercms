@@ -16,6 +16,7 @@
 package org.craftercms.studio.impl.v2.repository.blob.s3;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +32,7 @@ import org.craftercms.studio.api.v2.dal.publish.PublishPackage;
 import org.craftercms.studio.api.v2.repository.PublishItemTO;
 import org.craftercms.studio.api.v2.repository.blob.StudioBlobStore.PublishChangeSet;
 import org.craftercms.studio.api.v2.task.TaskProgress;
+import org.craftercms.studio.impl.v2.repository.blob.BlobAwarePublishItemTOWrapper;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -63,6 +65,7 @@ import static org.mockito.Mockito.when;
 public class StudioAwsS3BlobStorePublishActionsTest {
 
 	private final Map<String, String> objects = new ConcurrentHashMap<>();
+	private final List<String> operations = new CopyOnWriteArrayList<>();
 	private S3AsyncClient asyncClient;
 	private S3Client client;
 	private ThreadPoolExecutor executor;
@@ -86,11 +89,15 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 				return CompletableFuture.failedFuture(NoSuchKeyException.builder().message("missing").build());
 			}
 			objects.put(request.destinationBucket() + "/" + request.destinationKey(), content);
+			operations.add("copy " + request.destinationKey());
 			return CompletableFuture.completedFuture(CopyObjectResponse.builder().build());
 		});
 		when(client.deleteObjects(any(DeleteObjectsRequest.class))).thenAnswer(invocation -> {
 			DeleteObjectsRequest request = invocation.getArgument(0);
-			request.delete().objects().forEach(object -> objects.remove(request.bucket() + "/" + object.key()));
+			request.delete().objects().forEach(object -> {
+				objects.remove(request.bucket() + "/" + object.key());
+				operations.add("delete " + object.key());
+			});
 			return DeleteObjectsResponse.builder().build();
 		});
 
@@ -133,8 +140,11 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		// The publisher expands a move into an UPDATE of the new path and a DELETE of the previous path
 		TestItem moved = new TestItem("new.png", UPDATE);
 		TestItem previous = new TestItem("old.png", DELETE);
+		previous.copyDependency = moved;
 
-		PublishChangeSet<TestItem> result = publish("live", moved, previous);
+		PublishChangeSet<TestItem> result = publish("live", previous, moved);
+
+		assertEquals(List.of("copy live/static-assets/new.png", "delete live/static-assets/old.png"), operations);
 
 		assertFalse(objects.containsKey(key("live", "old.png")));
 		assertEquals("moved content", get("live", "new.png"));
@@ -142,6 +152,67 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		assertTrue(result.failedItems().isEmpty());
 		assertTrue(moved.completed);
 		assertTrue(previous.completed);
+	}
+
+	@Test
+	public void failedMoveKeepsOldObjectAndStillDeletesUnrelatedItems() {
+		put("live", "old.png", "old content");
+		put("live", "deleted.png", "deleted");
+		put("preview", "other-new.png", "other");
+		put("live", "other-old.png", "other");
+		TestItem failedMove = new TestItem("new.png", UPDATE);
+		TestItem previous = new TestItem("old.png", DELETE);
+		previous.copyDependency = failedMove;
+		TestItem deleted = new TestItem("deleted.png", DELETE);
+		TestItem successfulMove = new TestItem("other-new.png", UPDATE);
+		TestItem successfulPrevious = new TestItem("other-old.png", DELETE);
+		successfulPrevious.copyDependency = successfulMove;
+
+		// The repository wraps every item before passing it to the blob store
+		List<BlobAwarePublishItemTOWrapper<TestItem>> items =
+			List.of(failedMove, previous, deleted, successfulMove, successfulPrevious).stream()
+				.map(item -> new BlobAwarePublishItemTOWrapper<>(item, item.getPath()))
+				.toList();
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		assertEquals("old content", get("live", "old.png"));
+		assertFalse(objects.containsKey(key("live", "new.png")));
+		assertFalse(objects.containsKey(key("live", "deleted.png")));
+		assertEquals("other", get("live", "other-new.png"));
+		assertFalse(objects.containsKey(key("live", "other-old.png")));
+		assertEquals(List.of(items.get(0), items.get(1)), List.copyOf(result.failedItems()));
+		assertEquals(List.of(items.get(2), items.get(3), items.get(4)), List.copyOf(result.successfulItems()));
+		assertFalse(failedMove.completed);
+		assertFalse(previous.completed);
+		assertNotEquals(0, failedMove.getError());
+		assertEquals(failedMove.getError(), previous.getError());
+		assertTrue(deleted.completed);
+		assertTrue(successfulMove.completed);
+		assertTrue(successfulPrevious.completed);
+		verify(stage, times(3)).advanceOne();
+		verify(stage).advance(2);
+		verify(stage, times(2)).setErrors();
+	}
+
+	@Test
+	public void deletingPreviousPathDoesNotRemoveAnObjectPublishedToThatPath() {
+		put("live", "old.png", "original");
+		put("preview", "new.png", "original");
+		put("preview", "old.png", "replacement");
+		TestItem moved = new TestItem("new.png", UPDATE);
+		TestItem previous = new TestItem("old.png", DELETE);
+		previous.copyDependency = moved;
+		TestItem replacement = new TestItem("old.png", ADD);
+
+		PublishChangeSet<TestItem> result = publish("live", moved, previous, replacement);
+
+		assertEquals("original", get("live", "new.png"));
+		assertEquals("replacement", get("live", "old.png"));
+		assertEquals(3, result.successfulItems().size());
+		assertTrue(result.failedItems().isEmpty());
+		assertTrue(previous.completed);
+		verify(stage, times(3)).advanceOne();
+		verifyNoInteractions(client);
 	}
 
 	@Test
@@ -241,6 +312,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		private final PublishItem.Action action;
 		private int error;
 		private boolean completed;
+		private PublishItemTO copyDependency;
 
 		TestItem(String name, PublishItem.Action action) {
 			this.path = "/static-assets/" + name;
@@ -270,6 +342,11 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		@Override
 		public void setCompleted() {
 			completed = true;
+		}
+
+		@Override
+		public PublishItemTO getCopyDependency() {
+			return copyDependency;
 		}
 	}
 
