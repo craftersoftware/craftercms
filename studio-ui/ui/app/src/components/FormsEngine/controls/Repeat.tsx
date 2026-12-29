@@ -52,7 +52,7 @@ import FieldBox from '../components/FieldBox';
 import { buttonClasses } from '@mui/material/Button';
 import { repeatIndexOutOfRangeWarning, visibleRepeatItems } from '../lib/formVisibility';
 import { repeatItemFormProps } from '../lib/repeatItemForm';
-import { getRepeatItemSummary, getRepeatItemTitle, reorderRepeatItems, repeatDisplayFields } from './repeatItemDisplay';
+import { getRepeatItemDisplay, getRepeatItemTitle, reorderRepeatItems, repeatDisplayFields } from './repeatItemDisplay';
 import {
 	findRepeatItemIndex,
 	removeRepeatItem,
@@ -209,11 +209,14 @@ export function Repeat(props: RepeatProps) {
 		formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 });
 	const rowDisplay = useMemo(
 		() =>
-			value.map((item, index) => ({
-				label: repeatItemLabel(item, index),
-				summary: getRepeatItemSummary(item, displayFields, intl)
-			})),
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFields and intl.
+			value.map((item, index) => {
+				const { title, summary } = getRepeatItemDisplay(item, displayFields, intl);
+				return {
+					label: title || formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 }),
+					summary
+				};
+			}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- formatMessage comes from intl.
 		[value, displayFields, intl]
 	);
 	const sortList = useMemo<Array<TItem<RepeatItem>>>(

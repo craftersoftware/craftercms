@@ -83,27 +83,22 @@ function matchingFirst(fields: readonly ContentTypeField[], idPattern: RegExp): 
 	];
 }
 
-/** The fields that have displayable text in `item`. */
-const filledFields = (item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape) =>
-	fields.filter((field) => formatFieldValue(field, item, intl) !== '');
-
 /**
- * Title for a repeat item. `fields` come from {@link repeatDisplayFields}. See {@link findTitleField} for the choice.
- * An item with nothing to show is blank, and the caller names it by position.
+ * Title and summary for a repeat item, both built from one pass over `fields`. `fields` come from
+ * {@link repeatDisplayFields}. An item with nothing to show has a blank title, and the caller names it by position.
+ * The summary is `Label: value` for the first filled fields other than the title. A `value` field goes first, as the
+ * pair of a `key` title. When the title was picked only for its `_s`/`_t` postfix, the next fields with that postfix
+ * go first instead.
  */
-export function getRepeatItemTitle(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
-	const titleField = findTitleField(item, filledFields(item, fields, intl));
-	return titleField ? truncate(formatFieldValue(titleField, item, intl), maxTitleLength) : '';
-}
-
-/**
- * Summary for a repeat item: `Label: value` for the first filled fields other than the title. `fields` come from
- * {@link repeatDisplayFields}. A `value` field goes first, as the pair of a `key` title. When the title was picked
- * only for its `_s`/`_t` postfix, the next fields with that postfix go first instead.
- */
-export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
-	const filled = filledFields(item, fields, intl);
+export function getRepeatItemDisplay(
+	item: RepeatItem,
+	fields: readonly ContentTypeField[],
+	intl?: IntlShape
+): { title: string; summary: string } {
+	const formatted = new Map(fields.map((field) => [field, formatFieldValue(field, item, intl)]));
+	const filled = fields.filter((field) => formatted.get(field) !== '');
 	const titleField = findTitleField(item, filled);
+	const title = titleField ? truncate(formatted.get(titleField) ?? '', maxTitleLength) : '';
 	// Exclude the title field from the summary.
 	const rest = filled.filter((field) => field !== titleField);
 	const isTextPostfixTitle =
@@ -115,10 +110,25 @@ export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentT
 	const summaryFields = isTextPostfixTitle
 		? matchingFirst(rest, textPostfixId).slice(0, maxTextPostfixSummaryFields)
 		: matchingFirst(rest, /^value$/i).slice(0, maxSummaryFields);
-	const summary = summaryFields
-		.map((field) => `${field.name || field.id}: ${formatFieldValue(field, item, intl)}`)
-		.join(' · ');
-	return truncate(summary, maxSummaryLength);
+	const summary = summaryFields.map((field) => `${field.name || field.id}: ${formatted.get(field) ?? ''}`).join(' · ');
+	return { title, summary: truncate(summary, maxSummaryLength) };
+}
+
+/**
+ * Title for a repeat item. `fields` come from {@link repeatDisplayFields}. See {@link findTitleField} for the choice.
+ * An item with nothing to show is blank, and the caller names it by position.
+ */
+export function getRepeatItemTitle(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
+	return getRepeatItemDisplay(item, fields, intl).title;
+}
+
+/**
+ * Summary for a repeat item: `Label: value` for the first filled fields other than the title. `fields` come from
+ * {@link repeatDisplayFields}. A `value` field goes first, as the pair of a `key` title. When the title was picked
+ * only for its `_s`/`_t` postfix, the next fields with that postfix go first instead.
+ */
+export function getRepeatItemSummary(item: RepeatItem, fields: readonly ContentTypeField[], intl?: IntlShape): string {
+	return getRepeatItemDisplay(item, fields, intl).summary;
 }
 
 /**
