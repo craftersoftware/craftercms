@@ -99,6 +99,13 @@ describe('fieldValueFormatters', () => {
 		const dateAndTime = field('d', 'date-time', { showDate: { value: true }, showTime: { value: true } });
 		assert.match(formatFieldValue(dateAndTime, { d: iso, d_tz: 'UTC' }, intl), /Jun 15, 2026.*2:30\s*PM/);
 
+		// Omitted showTime matches the editor default: date only. Time-only when showTime is true and showDate is not.
+		assert.equal(formatFieldValue(field('d', 'date-time'), { d: iso, d_tz: 'UTC' }, intl), 'Jun 15, 2026');
+		assert.match(
+			formatFieldValue(field('d', 'date-time', { showTime: { value: true } }), { d: iso, d_tz: 'UTC' }, intl),
+			/^2:30\s*PM$/
+		);
+
 		// Invalid timezone falls back instead of throwing; invalid date returns empty.
 		assert.ok(formatFieldValue(dateOnly, { d: iso, d_tz: 'Not/A_Zone' }, intl).includes('2026'));
 		assert.equal(formatFieldValue(dateOnly, { d: 'not-a-date' }, intl), '');

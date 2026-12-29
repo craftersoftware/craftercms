@@ -106,12 +106,13 @@ export function dateTimeValueFormatter(value: unknown, { field, item, intl }: Fi
 	if (typeof value !== 'string' || !value.trim()) return '';
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return '';
-	const showDate = field.properties?.showDate?.value !== false;
-	const showTime = field.properties?.showTime?.value !== false;
+	// Match DateTime.tsx: time only when showTime is true; date when showDate is true, or when time is off.
+	const showTime = field.properties?.showTime?.value === true;
+	const showDate = field.properties?.showDate?.value === true || !showTime;
 	const rawTimeZone = item?.[`${field.id}_tz`];
 	const timeZone = typeof rawTimeZone === 'string' && rawTimeZone.trim() ? rawTimeZone.trim() : undefined;
 	const options: Intl.DateTimeFormatOptions = {
-		...(showDate || !showTime ? { dateStyle: 'medium' } : {}),
+		...(showDate ? { dateStyle: 'medium' } : {}),
 		...(showTime ? { timeStyle: 'short' } : {})
 	};
 	try {
