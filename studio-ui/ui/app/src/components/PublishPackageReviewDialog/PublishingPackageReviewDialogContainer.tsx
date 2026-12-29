@@ -365,7 +365,6 @@ export function PublishingPackageReviewDialogContainer(props: PublishingPackageR
 												labelId={cannedCommentsLabelId}
 												fullWidth
 												label={<FormattedMessage defaultMessage="Canned Comments" />}
-												autoFocus
 												value={state.rejectReason}
 												onChange={(e) =>
 													onArgumentChange({
