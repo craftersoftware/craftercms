@@ -23,7 +23,7 @@ export type AdditionalFieldsControlLookup = LookupTable<{
 }>;
 
 /** uiConfig has finished loading for the active site (controls may still be empty). */
-export function isUiConfigReadyForCompanions(uiConfig: {
+export function isUiConfigReadyForAdditionalFields(uiConfig: {
 	isFetching: boolean | null;
 	currentSite?: string | null;
 }): boolean {
@@ -32,7 +32,7 @@ export function isUiConfigReadyForCompanions(uiConfig: {
 
 /**
  * Guest XML must not be parsed until content types exist and uiConfig has settled.
- * A failed uiConfig fetch counts as settled so Preview is not stuck; companions then rely on the `_tz` fallback.
+ * A failed uiConfig fetch counts as settled so Preview is not stuck; additional fields then rely on the `_tz` fallback.
  */
 export function canParseGuestContent(
 	contentTypesById: object | null | undefined,
@@ -131,7 +131,7 @@ export function applyAdditionalFields<
 		controls?: AdditionalFieldsControlLookup | null;
 	}
 ): T {
-	if (!contentTypes.byId || !isUiConfigReadyForCompanions(uiConfig)) return contentTypes;
+	if (!contentTypes.byId || !isUiConfigReadyForAdditionalFields(uiConfig)) return contentTypes;
 	const byId = projectContentTypeLookup(contentTypes.byId, uiConfig.controls);
 	if (!byId || byId === contentTypes.byId) return contentTypes;
 	return { ...contentTypes, byId };
