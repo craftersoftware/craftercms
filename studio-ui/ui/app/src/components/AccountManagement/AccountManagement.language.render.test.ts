@@ -516,5 +516,8 @@ describe('Account language change confirmation', { concurrency: false }, () => {
 		const toast = visibleToasts().find((node) => toastMessageText(node) === englishConfirmation);
 		assert.ok(toast, 'the fallback confirmation is visible');
 		assert.equal(renderedSnackbarLang(toast), 'en');
+		const close = toast.closest('.notistack-Snackbar')?.querySelector('button');
+		assert.ok(close, 'the fallback confirmation has a close button');
+		assert.equal(close.getAttribute('lang'), 'en');
 	});
 });

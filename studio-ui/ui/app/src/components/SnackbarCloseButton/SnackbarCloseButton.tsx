@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2022 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -33,9 +33,8 @@ export function SnackbarCloseButton(props: SnackbarCloseButtonProps) {
 			onClick={() => closeSnackbar(id)}
 			size="small"
 			color="secondary"
-			// A retained language confirmation may set lang on the snackbar root. Keep this label in the
-			// current UI language so it is not pronounced as the older notice.
-			lang={intl.locale}
+			// The snackbar root may carry the confirmation language. Tag this label with the language of its own text.
+			lang={intl.messages['words.close'] ? intl.locale : 'en'}
 			aria-label={intl.formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
 		>
 			<CloseIcon fontSize="small" />
