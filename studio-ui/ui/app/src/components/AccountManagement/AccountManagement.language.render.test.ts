@@ -18,6 +18,7 @@
  * The language confirmation is formatted with the intl that published `<html lang>`.
  * A catalog that loses the race, fails to load, or resolves after the page is gone must not notify.
  * Each confirmation carries the language of its own text, so a later `<html lang>` cannot re-voice it.
+ * The close button keeps the current UI language, because its label follows that language.
  */
 
 import '../../../test/stringListDomSetup.mjs';
@@ -89,6 +90,7 @@ const { I18nProvider } = await import('../I18nProvider/I18nProvider.tsx');
 const { AccountManagement } = await import('./AccountManagement.tsx');
 const { TOAST_HOST_CLASS } = await import('../../utils/a11y/toastHostClass.ts');
 const { NotistackDefaultVariant, NotistackVariant } = await import('../NotistackVariant/NotistackVariant.tsx');
+const { SnackbarCloseButton } = await import('../SnackbarCloseButton/SnackbarCloseButton.tsx');
 
 const theme = createTheme();
 const user = {
@@ -129,6 +131,13 @@ const languageLabels: Record<string, string> = {
 	es: 'Idioma',
 	de: 'Sprache',
 	ko: '언어'
+};
+
+const closeLabels: Record<string, string> = {
+	en: 'Close',
+	es: 'Cerrar',
+	de: 'Schließen',
+	ko: '닫기'
 };
 
 /** Turns SHOW_SYSTEM_NOTIFICATION into a real toast, matching GlobalDialogManager. */
@@ -200,21 +209,22 @@ async function render() {
 					ThemeProvider,
 					{ theme },
 					React.createElement(
-						SnackbarProvider,
-						{
-							maxSnack: 5,
-							transitionDuration: 0,
-							Components: {
-								default: NotistackDefaultVariant,
-								error: NotistackVariant,
-								success: NotistackVariant,
-								warning: NotistackVariant,
-								info: NotistackVariant
-							}
-						},
+						I18nProvider,
+						null,
 						React.createElement(
-							I18nProvider,
-							null,
+							SnackbarProvider,
+							{
+								maxSnack: 5,
+								transitionDuration: 0,
+								action: (id) => React.createElement(SnackbarCloseButton, { id }),
+								Components: {
+									default: NotistackDefaultVariant,
+									error: NotistackVariant,
+									success: NotistackVariant,
+									warning: NotistackVariant,
+									info: NotistackVariant
+								}
+							},
 							React.createElement(
 								React.Fragment,
 								null,
@@ -237,10 +247,14 @@ function visibleToasts(): HTMLElement[] {
 	});
 }
 
+function toastMessageText(toast: HTMLElement): string {
+	const copy = toast.cloneNode(true) as HTMLElement;
+	copy.querySelectorAll('button').forEach((button) => button.remove());
+	return copy.textContent?.trim() ?? '';
+}
+
 function visibleToastTexts(): string[] {
-	return visibleToasts()
-		.map((toast) => toast.textContent?.replace(/Close$/, '').trim() ?? '')
-		.filter(Boolean);
+	return visibleToasts().map(toastMessageText).filter(Boolean);
 }
 
 function languageConfirmationsOnScreen(): string[] {
@@ -287,6 +301,25 @@ function assertEveryVisibleConfirmationHasItsOwnLanguage(host: HTMLElement, loca
 			renderedSnackbarLang(toast),
 			expectedLang,
 			`visible confirmation "${text}" has lang=${renderedSnackbarLang(toast)}, expected ${expectedLang}`
+		);
+		const snackbar = toast.closest('.notistack-Snackbar');
+		assert.ok(snackbar, 'the toast is inside a notistack snackbar');
+		const close = snackbar.querySelector('button');
+		assert.ok(close, `confirmation "${text}" has a close button`);
+		assert.equal(
+			close.getAttribute('aria-label'),
+			closeLabels[locale],
+			`close button on "${text}" should use the current UI label`
+		);
+		assert.equal(
+			close.getAttribute('lang'),
+			locale,
+			`close button on "${text}" has lang=${close.getAttribute('lang')}, expected current UI language ${locale}`
+		);
+		assert.equal(
+			close.closest('[lang]')?.getAttribute('lang'),
+			locale,
+			`close button on "${text}" resolves to lang=${close.closest('[lang]')?.getAttribute('lang')}`
 		);
 	}
 }

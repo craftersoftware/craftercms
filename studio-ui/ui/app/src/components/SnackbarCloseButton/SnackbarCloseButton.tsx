@@ -27,13 +27,16 @@ export interface SnackbarCloseButtonProps {
 export function SnackbarCloseButton(props: SnackbarCloseButtonProps) {
 	const { id } = props;
 	const { closeSnackbar } = useSnackbar();
-	const { formatMessage } = useIntl();
+	const intl = useIntl();
 	return (
 		<IconButton
 			onClick={() => closeSnackbar(id)}
 			size="small"
 			color="secondary"
-			aria-label={formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
+			// A retained language confirmation may set lang on the snackbar root. Keep this label in the
+			// current UI language so it is not pronounced as the older notice.
+			lang={intl.locale}
+			aria-label={intl.formatMessage({ id: 'words.close', defaultMessage: 'Close' })}
 		>
 			<CloseIcon fontSize="small" />
 		</IconButton>
