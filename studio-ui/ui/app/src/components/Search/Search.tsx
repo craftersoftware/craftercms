@@ -96,7 +96,7 @@ export function Search(props: SearchProps) {
 	// region Callbacks
 
 	const clearFilter = (facet: string) => {
-		setSearchParameters({ filters: { ...searchParameters.filters, [facet]: undefined } });
+		setSearchParameters({ filters: { ...searchParameters.filters, [facet]: undefined }, offset: 0 });
 		setCheckedFilters({ ...reversePluckProps(checkedFilters, facet) });
 	};
 
@@ -117,7 +117,7 @@ export function Search(props: SearchProps) {
 			case 'sortBy':
 			case 'sortOrder': {
 				setFilters({ [filter.name]: filter.value });
-				setSearchParameters({ [filter.name]: filter.value });
+				setSearchParameters({ [filter.name]: filter.value, offset: 0 });
 				break;
 			}
 			default: {
@@ -143,7 +143,7 @@ export function Search(props: SearchProps) {
 					// for this filters checkedFilters is already handle on onCheckedFiltersChanges
 					filters[filter.name] = filter.value;
 				}
-				setSearchParameters({ filters });
+				setSearchParameters({ filters, offset: 0 });
 				break;
 			}
 		}
@@ -159,7 +159,8 @@ export function Search(props: SearchProps) {
 	};
 
 	const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-		setSearchParameters({ limit: parseInt(event.target.value, 10) });
+		// A later page's offset can sit past the new last page, which would show no rows and an empty status.
+		setSearchParameters({ limit: parseInt(event.target.value, 10), offset: 0 });
 	};
 
 	const onCheckedFiltersChanges = (checkedFilters: LookupTable<CheckedFilter>) => {
@@ -171,10 +172,24 @@ export function Search(props: SearchProps) {
 	// region Effects
 	useEffect(() => {
 		const subscription = onSearch$.pipe(debounceTime(400), distinctUntilChanged()).subscribe((keywords: string) => {
-			setSearchParameters({ keywords });
+			// Standalone Search drops offset from the URL when the query changes. Keep the same first page here.
+			setSearchParameters({ keywords, offset: 0 });
 		});
 		return () => subscription.unsubscribe();
 	}, [onSearch$, setSearchParameters]);
+
+	useEffect(() => {
+		// A refresh can shrink the total while a later page is still requested. That response has a
+		// positive total and no rows, so SearchUI leaves the status empty and the caption reads past the end.
+		if (
+			searchResults != null &&
+			searchResults.total > 0 &&
+			searchResults.items.length === 0 &&
+			(searchParameters.offset ?? 0) > 0
+		) {
+			setSearchParameters({ offset: 0 });
+		}
+	}, [searchResults, searchParameters.offset, setSearchParameters]);
 	// endregion
 
 	return (
