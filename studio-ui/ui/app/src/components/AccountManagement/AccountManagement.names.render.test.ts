@@ -52,6 +52,7 @@ const { RawIntlProvider, createIntl } = await import('react-intl');
 const { Provider } = await import('react-redux');
 const { configureStore } = await import('@reduxjs/toolkit');
 const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+const { SnackbarProvider } = await import('notistack');
 const { AccountManagement } = await import('./AccountManagement.tsx');
 const { accessibleName } = await import('../../../test/accessibleName.ts');
 
@@ -113,7 +114,11 @@ async function render(locale: string) {
 				React.createElement(
 					ThemeProvider,
 					{ theme },
-					React.createElement(RawIntlProvider, { value: intl }, React.createElement(AccountManagement))
+					React.createElement(
+						SnackbarProvider,
+						null,
+						React.createElement(RawIntlProvider, { value: intl }, React.createElement(AccountManagement))
+					)
 				)
 			)
 		);
