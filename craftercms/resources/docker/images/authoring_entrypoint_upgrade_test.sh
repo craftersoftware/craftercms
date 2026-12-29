@@ -22,7 +22,7 @@
 
 set -uo pipefail
 
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 ENTRYPOINT="$ROOT/craftercms/resources/docker/images/authoring/tomcat/docker-entrypoint.sh"
 SETENV="$ROOT/craftercms/resources/env/authoring/bin/crafter-setenv.sh"
 
@@ -88,12 +88,24 @@ echo "su $*" >> "$CALLS"
 exec bash -c "$3"
 EOF
 
+# Avoid looking up or scanning remote SSH host keys
+cat > "$STUBS/ssh-keygen" <<'EOF'
+#!/bin/bash
+[ "${1:-}" = "-f" ] && [ -f "${2:-}" ] || exit 1
+grep "^$3 " "$2"
+EOF
+
+cat > "$STUBS/ssh-keyscan" <<'EOF'
+#!/bin/bash
+echo "$1 ssh-ed25519 AAAAtest"
+EOF
+
 chmod +x "$HOME_DIR/bin/crafter.sh" "$HOME_DIR/bin/apache-tomcat/bin/catalina.sh" "$STUBS"/*
 
 # run_entrypoint <as_crafter> <action> <upgrade_rc>
 run_entrypoint() {
   : > "$CALLS"
-  AS_CRAFTER=$1 UPGRADE_RC=$3 CALLS="$CALLS" SSH_KEYSCAN_DOMAINS="" \
+  AS_CRAFTER=$1 UPGRADE_RC=$3 CALLS="$CALLS" SSH_KEYSCAN_DOMAINS="example.invalid" \
     PATH="$STUBS:$PATH" bash "$HOME_DIR/docker-entrypoint.sh" "$2" > "$WORKDIR/out.log" 2>&1
 }
 
