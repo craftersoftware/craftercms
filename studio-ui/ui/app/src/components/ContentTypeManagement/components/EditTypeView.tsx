@@ -519,6 +519,7 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 						configDescriptors.controlDescriptors ?? undefined
 					),
 					additionalFields: asArray(controlDescriptor.metadata?.additionalFields),
+					fieldForm: true,
 					// Nested fields (inside a repeat) are not postfix-checked; only the repeat itself is.
 					...(!isComposedPath(resolvedFieldIdPath) &&
 						formEngine.fieldNamePostfix && {

@@ -75,11 +75,13 @@ export interface ValidatorMetaData {
 	siblingIds?: string[];
 	/** IDs belonging to the field/data source being edited; excluded from duplicate checks. */
 	currentIds?: string[];
-	/**
-	 * `additionalFields` templates from the field's descriptor; expands the candidate variable name.
-	 * Present on Type Builder field forms (empty when the control has none). Omitted for data sources.
-	 */
+	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
 	additionalFields?: string[];
+	/**
+	 * Type Builder field form. Twin names such as `toString` / `__toString` collide as element names,
+	 * so the variable validator checks them only when this is set. Data source ids are `<id>` text.
+	 */
+	fieldForm?: boolean;
 	/** Qualified field paths the owning form's controller rejected. `null`/absent means no filtering. */
 	irrelevantFieldPaths?: Set<string> | null;
 	/**
@@ -1058,8 +1060,7 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		if (isDuplicate) {
 			messages.push(defineMessage({ defaultMessage: 'That variable name is already in use.' }));
 		}
-		// Field forms pass additionalFields; data source forms do not. Twin names only collide as element names.
-		if (meta.additionalFields) {
+		if (meta.fieldForm) {
 			const collidingId = candidateIds.find((id) => {
 				const twin = parserRenamedFieldTwin(id);
 				return Boolean(twin && meta.siblingIds!.includes(twin) && !ownIds.has(twin));

@@ -325,11 +325,10 @@ export type ValidatorsData = {
 	siblingIds?: string[];
 	/** IDs belonging to the field/data source being edited (for example fieldId + additionalFieldId(s)); excluded from duplicate checks. */
 	currentIds?: string[];
-	/**
-	 * `additionalFields` templates from the field's descriptor; expands the candidate variable name.
-	 * Present on Type Builder field forms (empty when the control has none). Omitted for data sources.
-	 */
+	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
 	additionalFields?: string[];
+	/** Type Builder field form. See {@link ValidatorMetaData.fieldForm}. */
+	fieldForm?: boolean;
 	/**
 	 * Site-config variable-name postfix rules for a top-level Type Builder field form.
 	 * Omitted for nested fields, data sources, and when `<field-name-postfix>` is not `true`.
@@ -684,6 +683,7 @@ export function createFieldAtoms(
 			siblingIds: validatorsData?.siblingIds,
 			currentIds: validatorsData?.currentIds,
 			additionalFields: validatorsData?.additionalFields,
+			fieldForm: validatorsData?.fieldForm,
 			fieldNamePostfix: validatorsData?.fieldNamePostfix,
 			signal,
 			itemMeta: formContextRef.current.itemMeta as FormsEngineItemMetaContextProps,
