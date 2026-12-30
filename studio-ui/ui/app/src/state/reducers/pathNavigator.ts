@@ -204,8 +204,10 @@ const reducer = createReducer<GlobalState['pathNavigator']>({}, (builder) => {
       chunk.isFetching = false;
       chunk.error = error;
     })
-    .addCase(pathNavigatorBulkFetchPathFailed, (state, { payload: { requests, error } }) => {
-      requests.forEach(({ id, path }) => {
+    .addCase(pathNavigatorBulkFetchPathFailed, (state, { payload }) => {
+      const { requests, ids, error } = payload as typeof payload & { ids?: string[] };
+      const items = requests ?? ids?.map((id) => ({ id, path: undefined })) ?? [];
+      items.forEach(({ id, path }) => {
         const chunk = state[id];
         if (!chunk || isStaleResult(chunk, path)) {
           return;
