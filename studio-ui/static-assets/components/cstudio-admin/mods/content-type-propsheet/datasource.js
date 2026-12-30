@@ -56,17 +56,21 @@ YAHOO.extend(
       });
 
       if (datasources.length) {
+        var isAllowedDatasource = function (ds) {
+          return !(isControlNodeSelector && ds.type === 'simpleTaxonomy');
+        };
+
         this.fieldValue = !value
           ? []
           : typeof value == 'string'
-            ? value.split(',').filter((name) => datasources.some((ds) => ds.id === name))
+            ? value.split(',').filter((name) => datasources.some((ds) => ds.id === name && isAllowedDatasource(ds)))
             : value;
 
         valuesEl = document.createElement('div');
 
         for (var i = 0; i < datasources.length; i++) {
           var datasource = datasources[i];
-          if (datasource['interface'] === type && !(isControlNodeSelector && datasource.type === 'simpleTaxonomy')) {
+          if (datasource['interface'] === type && isAllowedDatasource(datasource)) {
             controlEl = this.createControl(datasource, updateFn, type, itemId);
             valuesEl.appendChild(controlEl);
           }
