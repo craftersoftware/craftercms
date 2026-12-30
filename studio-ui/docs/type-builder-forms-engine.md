@@ -78,6 +78,7 @@ FormsEngine/
   types.ts
   components/              # FormLayout, headers, SectionAccordion, SaveCard, …
   controls/                # Text, RTE, NodeSelector, Repeat, ImagePicker, …
+    repeatItemDisplay.ts   # repeat row title/summary and reorder rows (§5.5)
   dataSourceHooks/
   lib/
     formsEngineContext.ts  # React contexts
@@ -90,6 +91,7 @@ FormsEngine/
     useSaveForm.tsx
     formItem.ts            # useFormItem*: the form's content item, subscribed at the leaf
     useFormEntryWiring.ts  # item gate; getItem / dataSourceServices published on the stable entry
+    fieldValueFormatters.ts # per-control display text for a field value (repeat rows)
     repeatItemKeys.ts      # row keys per repeat field (WeakMap, never saved); carry on every item replacement (item form save, selected-fields write, close restore, controller `setValue`)
     formConsts.ts          # XmlKeys, errors
 ```
@@ -315,6 +317,26 @@ Additional current FE control gaps:
 **System-field catalog vs FE2 render type:** TB palette entries `disabled` and `internal-name` are not separate FE2 control implementations. On insert, `getNewFieldFromDescriptor` applies `systemFieldsTypesMap` (`disabled` → `checkbox`, `internal-name` → `input`) and locks the field id via `systemFieldsIdsMap` / `readOnlyFieldsIds`, so new form-definitions persist the remapped built-in. Existing 4.x types may still store `<type>disabled</type>` / `<type>internal-name</type>` (TB1 blueprints offered those catalog ids). `parseLegacyFormDefinitionFields` remaps those once at load via `legacyTypeRemap` (`disabled` → `checkbox`, `internal-name` → `input`), so FE2 only sees the built-in types. `controlMap` may still list `disabled` / `internal-name` as `null` for the TB catalog ids.
 
 `proposal.xml` sketches a `craftercms.components.FormsEngine` widget with a configurable control/validator map, but no current new-FE code path was found that reads that widget configuration.
+
+#### Repeat item title and summary
+
+`controls/repeatItemDisplay.ts` picks a title and summary for each repeat item from its filled child fields. `Repeat.tsx` uses the title for the list rows, their accessible names, the reorder announcements and the reorder dialog.
+
+**Title** (up to 80 characters), first match wins:
+
+1. An id containing `title`, `name`, `label` or `heading`. A required text field (`input`, `textarea`, `rte`) goes before the others.
+2. The id `key`, as in taxonomies.
+3. The first id ending in `_s` or `_t`.
+4. Any other filled field.
+5. Nothing found: "Item N" (localized).
+
+Booleans are never the title, because an unset checkbox loads as `false`.
+
+**Summary** (up to 120 characters for the whole line): `Label: value` pairs joined with ` · `, never the title field. It lists up to 3 fields, with `value` first. When the title came from rule 3 it lists up to 2, with the next `_s`/`_t` fields first.
+
+Nested `repeat`, `label` and `uuid` fields are never shown (`hiddenControlTypes`).
+
+**Formatting** goes through `fieldValueFormatterLookup` in `lib/fieldValueFormatters.ts`, keyed by control type. To change how a control's value reads, edit its entry there instead of branching on `field.type` in display code. A type with no entry, such as a plugin control, shows strings, numbers and booleans, and omits objects.
 
 #### Data sources
 
@@ -908,6 +930,7 @@ This is distinct from `controller.groovy`, which is a server-side content-type c
 
 Keep newest first. One short bullet per meaningful session.
 
+- **2026-12-28** — [#9371](https://github.com/craftersoftware/craftercms/issues/9371): better default title and summary for repeat rows. The title guess covers more ids, the summary has labels and no longer repeats the title, and values are formatted per control (`lib/fieldValueFormatters.ts`). The configurable `itemTitle` / `itemSummary` properties and their Type Builder controls are not part of this change. See "Repeat item title and summary" in §5.5.
 - **2026-12-22** — Pre-GA FE2 API cleanup. `form-controller.js` is read from its default export only; the named `formController` fallback is gone. `craftercms.formsEngine.formControllers` no longer has `__internal` (it exposes `apiVersion` only). The deprecated `DataSourceServices.pushForm` is removed; use `createContent`. The FE1-era `getFetchLegacyFormControllerUrl` alias is removed; use `getFormControllerUrl`. API versions stay at 1.
 - **2026-12-16** — [#9655](https://github.com/craftersoftware/craftercms/issues/9655) (B16): plugins can read the item a form edits. `craftercms.formsEngine.controls.useFormItemInfo()` and the plugin validator's `ctx.item` give a frozen `{ path, pathInSite, mode }` (`FormItemInfo`, lib/formItemInfo.ts), derived from the form's item meta by the form controllers' path/mode rules; the meta now records `mode` where it is built. `pathInSite` is normalized for plugins (`toPathInSite`): a create form's meta holds the full `/site/website/...` create path, an edit form's the in-site folder, and plugins get `/articles/2020/6/` in both. Installed like `useFieldValue` (lazyHostMembers / hostMembersImpl).
 - **2026-12-16** — Documented descriptor `metadata/nativeUndo` in §5.4. A control with its own Ctrl+Z sets `<nativeUndo>true</nativeUndo>` (a boolean through fast-xml-parser, kept by `...descriptor.metadata`). Without it the field menu offers Undo last change, one step per burst of writes.

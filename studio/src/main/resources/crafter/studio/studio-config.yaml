@@ -163,6 +163,18 @@ studio.blob.publishingTarget: preview
 # The patterns of urls that should be handled by blob stores
 studio.blob.intercepted.paths:
     - /static-assets/.*
+# Timeout in seconds for copying a single object in an S3 blob store operation
+studio.blob.s3.copy.timeoutSeconds: 300
+# Per-attempt AWS SDK API call timeout in seconds for S3 blob store copy requests.
+# If this value is greater than studio.blob.s3.copy.timeoutSeconds, it is reduced to that value.
+# Raising only studio.blob.s3.copy.timeoutSeconds for large objects still limits each attempt to this value;
+# raise this property as well to allow longer attempts.
+studio.blob.s3.copy.apiCallAttemptTimeoutSeconds: 120
+# Maximum number of concurrent S3 object copies per batch
+studio.blob.s3.copy.maxConcurrency: 32
+# Number of consecutive per-item timeouts after which the remaining S3 object copies in a batch are failed.
+# A successful copy resets the count.
+studio.blob.s3.copy.maxConsecutiveTimeouts: 5
 
 ##################################################
 ##                Content Service               ##

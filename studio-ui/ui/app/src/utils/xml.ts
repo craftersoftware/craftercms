@@ -225,6 +225,19 @@ const parserRenamedFieldNames = new Set([
 	'__lookupSetter__'
 ]);
 
+/**
+ * The other name in a parser-renamed pair.
+ *
+ * fast-xml-parser renames these element names with a `__` prefix, so `toString` and `__toString`
+ * can't both be used as sibling field ids. Given `toString`, returns `__toString`. Given
+ * `__toString`, returns `toString`. Returns undefined when `fieldId` is not one of those names.
+ */
+export function getParserRenamedFieldTwin(fieldId: string): string | undefined {
+	if (parserRenamedFieldNames.has(fieldId)) return `__${fieldId}`;
+	const unprefixed = fieldId.startsWith('__') ? fieldId.slice(2) : undefined;
+	return unprefixed && parserRenamedFieldNames.has(unprefixed) ? unprefixed : undefined;
+}
+
 export function getParsedField(source: object | null | undefined, fieldId: string): unknown {
 	if (source == null) return undefined;
 	const record = source as Record<string, unknown>;

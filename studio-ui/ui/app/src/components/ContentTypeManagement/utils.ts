@@ -82,6 +82,7 @@ import {
 	type ItemCountEditorSpec
 } from '../../utils/countLimits';
 import { XmlKeys } from '../FormsEngine/lib/formConsts';
+import { getParserRenamedFieldTwin } from '../../utils/xml';
 import { getPossibleTranslation } from '../../utils/i18n';
 import { FormatXMLElementFn, PrimitiveType } from 'intl-messageformat';
 import { commonControlFieldsDescriptors, defaultDataSourcesSection } from './descriptors/controls/commonDescriptors';
@@ -1225,6 +1226,23 @@ export function getFieldIdSet(
 	if (!fieldId) return [];
 	const descriptor = resolveControlDescriptors(customControlDescriptors)[fieldType];
 	return descriptor ? [fieldId, ...getAdditionalFieldsIdsFromDescriptor(fieldId, descriptor)] : [fieldId];
+}
+
+/**
+ * Twin of the first sibling parser-renamed pair in a field map, including nested repeat scopes.
+ * Data source ids are not checked: they are stored as `<id>` text, not as element names.
+ */
+export function findContentTypeParserRenamedTwin(
+	fields: LookupTable<ContentTypeField> | undefined
+): string | undefined {
+	const map = fields ?? {};
+	for (const [id, field] of Object.entries(map)) {
+		const twin = getParserRenamedFieldTwin(id);
+		if (twin && Object.hasOwn(map, twin)) return twin;
+		const nested = findContentTypeParserRenamedTwin(field.fields);
+		if (nested) return nested;
+	}
+	return undefined;
 }
 
 /**

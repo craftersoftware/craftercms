@@ -52,13 +52,7 @@ import FieldBox from '../components/FieldBox';
 import { buttonClasses } from '@mui/material/Button';
 import { repeatIndexOutOfRangeWarning, visibleRepeatItems } from '../lib/formVisibility';
 import { repeatItemFormProps } from '../lib/repeatItemForm';
-import {
-	getRepeatItemSummary,
-	getRepeatItemTitle,
-	reorderRepeatItems,
-	repeatDisplayFieldIds,
-	repeatSortItems
-} from './repeatItemDisplay';
+import { getRepeatItemDisplay, getRepeatItemTitle, reorderRepeatItems, repeatDisplayFields } from './repeatItemDisplay';
 import {
 	findRepeatItemIndex,
 	removeRepeatItem,
@@ -114,7 +108,8 @@ const TouchSortableList = lazy(() => import('../components/TouchSortableList'));
 /** Repeating group. Add stops at maxCount; delete stops at minCount. See utils/countLimits.ts. */
 export function Repeat(props: RepeatProps) {
 	const { field, value, setValue, readonly, autoFocus, labelId } = props;
-	const { formatMessage } = useIntl();
+	const intl = useIntl();
+	const { formatMessage } = intl;
 	const [sortMode, setSortMode] = useState(false);
 	const useTouchSorting = useMemo(() => isTouchDevice(), []);
 	const handleCancelReorder = () => setSortMode(false);
@@ -207,21 +202,33 @@ export function Repeat(props: RepeatProps) {
 		if (isAddDisabled || isRepeatAddDisabled(Boolean(readonly), getStoredItems().length, maxCount)) return;
 		openItemForm();
 	};
-	const displayFieldIds = useMemo(() => repeatDisplayFieldIds(field.fields), [field.fields]);
+	const displayFields = useMemo(() => repeatDisplayFields(field.fields), [field.fields]);
 	/** The row's title, or its position when no child has text, so names and announcements are never blank. */
 	const repeatItemLabel = (item: RepeatItem, index: number) =>
-		getRepeatItemTitle(item, displayFieldIds) ||
+		getRepeatItemTitle(item, displayFields, intl) ||
 		formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 });
+	const rowDisplay = useMemo(
+		() =>
+			value.map((item, index) => {
+				const { title, summary } = getRepeatItemDisplay(item, displayFields, intl);
+				return {
+					label: title || formatMessage({ defaultMessage: 'Item {position}' }, { position: index + 1 }),
+					summary
+				};
+			}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- formatMessage comes from intl.
+		[value, displayFields, intl]
+	);
 	const sortList = useMemo<Array<TItem<RepeatItem>>>(
 		() =>
 			sortMode
-				? repeatSortItems(value, displayFieldIds, itemKeys).map((row, index) => ({
-						...row,
-						value: repeatItemLabel(row.data, index)
+				? value.map((item, index) => ({
+						key: rowKeys[index],
+						value: rowDisplay[index].label,
+						data: item
 					}))
 				: [],
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- repeatItemLabel only reads displayFieldIds and formatMessage.
-		[sortMode, value, displayFieldIds, itemKeys, formatMessage]
+		[sortMode, value, rowKeys, rowDisplay]
 	);
 	/** Stores the new order, built from the latest stored array so an item saved since the list was built is kept. */
 	const onSortChange = (newList: TItem<RepeatItem>[]) => {
@@ -280,7 +287,7 @@ export function Repeat(props: RepeatProps) {
 					{hasContent ? (
 						<List dense ref={rootRef}>
 							{visibleItems.map(({ item, index }, position) => {
-								const itemLabel = repeatItemLabel(item, index);
+								const { label: itemLabel, summary: itemSummary } = rowDisplay[index];
 								const editLabel = formatMessage({ defaultMessage: 'Edit {item}' }, { item: itemLabel });
 								const deleteLabel = formatMessage({ defaultMessage: 'Delete {item}' }, { item: itemLabel });
 								// A scoped list shows one item, so there is nothing to reorder it against.
@@ -321,7 +328,7 @@ export function Repeat(props: RepeatProps) {
 													: undefined
 											}}
 											primary={itemLabel}
-											secondary={getRepeatItemSummary(item, displayFieldIds)}
+											secondary={itemSummary}
 											slotProps={{
 												primary: {
 													noWrap: true
