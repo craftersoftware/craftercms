@@ -422,7 +422,11 @@ export default [
           },
           state
         ]) => {
-          if (type !== pathNavigatorConditionallySetPathComplete.type || parent?.childrenCount > 0) {
+          if (
+            // The navigator may have been removed (e.g. site change, ui config reload) while the request was in flight.
+            state.pathNavigator[id] &&
+            (type !== pathNavigatorConditionallySetPathComplete.type || parent?.childrenCount > 0)
+          ) {
             const uuid = state.sites.byId[state.sites.active].uuid;
             setStoredPathNavigator(uuid, state.user.username, id, {
               currentPath: state.pathNavigator[id].currentPath,
