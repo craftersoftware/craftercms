@@ -5,6 +5,12 @@
   * `SearchBar`: Update the default DecoratorIcon to select the search input on click.
   * `PathNavigator/PathNavigatorTree`: Updated `label` prop to be of type `TranslationOrText`.
   * `PathNavigatorTreeUI/PathNavigatorUI/PathNavigatorTreeHeader`: Updated `title` prop to be of type `string | ReactNode`.
+* [state]
+  * `actions/pathNavigator`:
+    * Updated `pathNavigatorFetchPathComplete`, `pathNavigatorFetchParentItemsComplete` and `pathNavigatorFetchPathFailed` action payloads to include a `path` property.
+    * Updated `pathNavigatorConditionallySetPathFailed` action payload to include a `path` property.
+    * Updated `pathNavigatorBulkFetchPathComplete` action payload: each entry in `paths` now includes a `path` property.
+    * Updated `pathNavigatorBulkFetchPathFailed` action payload: replaced `ids` with `requests` of type `PayloadWithId<{ path: string }>[]`.
 * Upgraded:
   * react to 19.1.1
   * react-dom to 19.1.1
