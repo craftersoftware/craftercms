@@ -752,6 +752,16 @@ public class ExceptionHandlers {
 	}
 
 	@ExceptionHandler
+	@ResponseStatus(BAD_REQUEST)
+	public Result handleException(HttpServletRequest request, BlueprintNotFoundException e) {
+		ApiResponse response = new ApiResponse(ApiResponse.BLUEPRINT_NOT_FOUND);
+		handleExceptionInternal(request, e, response);
+		ResultOne<String> result = new ResultOne<>();
+		result.setResponse(response);
+		return result;
+	}
+
+	@ExceptionHandler
 	@ResponseStatus(NOT_FOUND)
 	public Result handleException(HttpServletRequest request, RepositoryNotFoundException e) {
 		ApiResponse response = new ApiResponse(ApiResponse.REPOSITORY_NOT_FOUND);

@@ -76,6 +76,8 @@ public class ApiResponse {
 			"Wait for the site bootstrap to complete before performing this operation", StringUtils.EMPTY);
 	public static final ApiResponse STAGING_ALREADY_ENABLED = new ApiResponse(5004, "Staging is already enabled",
 			"Staging cannot be disabled. Recreate the site to remove it", StringUtils.EMPTY);
+	public static final ApiResponse BLUEPRINT_NOT_FOUND = new ApiResponse(5005, "Blueprint not found",
+		"Check if you sent in the right Blueprint Id", StringUtils.EMPTY);
 
 	// 6000 - 7000
 	public static final ApiResponse USER_NOT_FOUND = new ApiResponse(6000, "User not found",
