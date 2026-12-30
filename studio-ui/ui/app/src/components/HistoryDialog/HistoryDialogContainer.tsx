@@ -200,6 +200,12 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 		};
 	}, []);
 
+	useEffect(() => {
+		return () => {
+			previewSubscriptionRef.current?.unsubscribe();
+		};
+	}, [site, targetPath, path]);
+
 	const handleOpenMenu = useCallback(
 		(anchorEl, version, isCurrent = false, initialCommit) => {
 			const hasOptions = ['page', 'component', 'taxonomy', 'asset'].includes(item.systemType);

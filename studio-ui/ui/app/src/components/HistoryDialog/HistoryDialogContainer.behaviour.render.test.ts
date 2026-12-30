@@ -179,7 +179,8 @@ function createStore(
 	}>
 ) {
 	const store = configureStore({
-		reducer: (state = {}) => state,
+		reducer: (state: Record<string, unknown> = {}, action: { type: string; payload?: string }) =>
+			action.type === 'TEST_CHANGE_SITE' ? { ...state, sites: { active: action.payload } } : state,
 		preloadedState: {
 			sites: { active: 'editorial' },
 			uiConfig: { locale: { localeCode: 'en-US', dateTimeFormatOptions: { hour12: true } } },
@@ -265,7 +266,7 @@ async function mountPreview() {
 		row.click();
 	});
 	assert.equal(previewRequests.length, 1);
-	return { actions, request: previewRequests[0] };
+	return { actions, request: previewRequests[0], view, store, script };
 }
 
 async function completePreview(request: FakeXhr, status: number, body: unknown) {
@@ -325,6 +326,54 @@ describe('HistoryDialogContainer preview', () => {
 			assert.deepEqual(shown[0].payload?.error, expected);
 		});
 	}
+});
+
+describe('HistoryDialogContainer preview cancellation', () => {
+	afterEach(() => {
+		previewRequests.splice(0);
+		abortedPreviewRequests = 0;
+	});
+
+	for (const change of ['item', 'site'] as const) {
+		it('aborts a pending preview request when the ' + change + ' changes', async () => {
+			const { actions, request, view, store, script } = await mountPreview();
+			await view.render({ item: script });
+			assert.equal(abortedPreviewRequests, 0);
+			if (change === 'item') {
+				const other: HistoryItem = { ...script, path: '/scripts/rest/other.groovy', label: 'Other' };
+				await view.render({ item: other });
+			} else {
+				await act(async () => {
+					store.dispatch({ type: 'TEST_CHANGE_SITE', payload: 'another-site' });
+				});
+				await view.render({ item: script });
+			}
+			assert.equal(abortedPreviewRequests, 1);
+			actions.splice(0);
+			await completePreview(request, 200, new Blob(['late content'], { type: 'text/plain' }));
+			assert.equal(actions.length, 0);
+		});
+	}
+
+	it('opens a new preview after the selected item changes', async () => {
+		const { actions, view, script } = await mountPreview();
+		const other: HistoryItem = { ...script, path: '/scripts/rest/other.groovy', label: 'Other' };
+		await view.render({ item: other });
+		await releaseHistory(other.path, 'other-current');
+		const rows = [...view.host.querySelectorAll<HTMLElement>('[role="button"], li')];
+		const row = rows.reverse().find((entry) => entry.textContent?.includes('other-current'));
+		assert.ok(row, 'other version row was not shown');
+		await act(async () => {
+			row.click();
+		});
+		assert.equal(previewRequests.length, 2);
+		await completePreview(previewRequests[1], 200, new Blob(['other content'], { type: 'text/plain' }));
+		const previews = actions.filter(
+			(action) => action.type === 'PUSH_DIALOG' && action.payload?.component === 'craftercms.components.PreviewDialog'
+		);
+		assert.equal(previews.length, 1);
+		assert.equal(previews[0].payload?.props?.content, 'other content');
+	});
 });
 
 describe('HistoryDialogContainer per instance', () => {
