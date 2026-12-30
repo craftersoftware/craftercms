@@ -163,8 +163,8 @@ describe('EditTypeView main section deletion protection', () => {
 			await openSection(1);
 			assert.ok(document.querySelector('[aria-label="Add field to Main Section"]'), 'main section form is open');
 			assert.equal(
-				document.querySelector('[aria-label="Delete Main Section"]'),
-				null,
+				document.querySelector('[aria-label="Delete Main Section"]') !== null,
+				false,
 				`Delete button is absent for ${mainSectionId}`
 			);
 		});
