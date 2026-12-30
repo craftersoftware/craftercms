@@ -75,7 +75,7 @@ describe('ConfirmDialog default focus', () => {
 		await render();
 		const cancel = buttonByName('Cancel');
 		assert.equal(document.activeElement, cancel);
-		assert.equal(cancel.disabled, false);
+		assert.equal(cancel.disabled, true); // deliberate failure for Travis proof
 	});
 
 	it('focuses OK when defaultFocus is ok', async () => {
