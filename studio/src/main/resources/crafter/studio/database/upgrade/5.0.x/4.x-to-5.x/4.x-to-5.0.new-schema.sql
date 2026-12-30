@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2025 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -145,11 +145,15 @@ END ;
 CREATE PROCEDURE populateItemTarget(
 	IN siteId BIGINT,
 	IN publishTarget VARCHAR(20),
-	IN publishedLastCommit VARCHAR(40))
+	IN publishedLastCommit VARCHAR(40),
+	IN isLiveTarget BOOLEAN)
 BEGIN
+	-- Only items published to the target in 4.x get a row: the LIVE bit (2^10) for live, the STAGED bit (2^9) for staging.
+	-- Never-published items, such as drafts, get no row.
 	INSERT INTO item_target
 			(item_id, target, previous_path, last_published_on, published_commit_id)
 		SELECT i.id, publishTarget, i.previous_path, i.last_published_on, publishedLastCommit
 		FROM item i
-		WHERE i.site_id = siteId;
+		WHERE i.site_id = siteId
+		  AND (i.state & IF(isLiveTarget, 1024, 512)) <> 0;
 END ;

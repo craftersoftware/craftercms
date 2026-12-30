@@ -134,7 +134,7 @@ public class PopulateItemTargetTableUpgradeOperationTest {
 		when(servicesConfig.getStagingEnvironment(SITE_ID)).thenReturn(STAGING);
 		when(gitRepositoryHelper.getRepository(SITE_ID, PUBLISHED)).thenReturn(repository);
 		when(context.getConnection()).thenReturn(connection);
-		when(connection.prepareCall("call " + POPULATE_PROCEDURE + "(?, ?, ?)")).thenReturn(populateCall);
+		when(connection.prepareCall("call " + POPULATE_PROCEDURE + "(?, ?, ?, ?)")).thenReturn(populateCall);
 	}
 
 	@After

@@ -52,7 +52,7 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	protected static final String CONFIG_KEY_STORED_PROCEDURE_NAME = "spName";
 
 	protected static final String QUERY_CALL_STORED_PROCEDURE =
-			"call @spName(?, ?, ?)";
+			"call @spName(?, ?, ?, ?)";
 	protected static final String STORED_PROCEDURE_NAME = "@spName";
 
 	protected final SitesService sitesService;
@@ -116,7 +116,7 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	private void populateItemTarget(final StudioUpgradeContext context, long siteId, String site) throws ServiceLayerException, IOException, UpgradeException, RepositoryException {
 		String liveTarget = servicesConfig.getLiveEnvironment(site);
 		Repository repository = gitRepositoryHelper.getRepository(site, PUBLISHED);
-		populateItemTarget(context, siteId, site, liveTarget, repository);
+		populateItemTarget(context, siteId, site, liveTarget, repository, true);
 		// This step runs before site.staging_enabled exists. The flag still lives in site-config.xml.
 		if (StudioUtils.isLegacyStagingEnabled(site, studioConfiguration, configurationService)) {
 			String stagingTarget = servicesConfig.getStagingEnvironment(site);
@@ -127,11 +127,12 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 					"Leaving it to the staging backfill", stagingTarget, site);
 				return;
 			}
-			populateItemTarget(context, siteId, site, stagingTarget, repository);
+			populateItemTarget(context, siteId, site, stagingTarget, repository, false);
 		}
 	}
 
-	private void populateItemTarget(final StudioUpgradeContext context, long siteId, String site, String target, Repository repository) throws IOException, UpgradeException {
+	private void populateItemTarget(final StudioUpgradeContext context, long siteId, String site, String target, Repository repository,
+								   boolean isLiveTarget) throws IOException, UpgradeException {
 		ObjectId lastCommitObjectId = repository.resolve(target);
 		if (lastCommitObjectId == null) {
 			throw new UpgradeException(format("The target '%s' does not exist in the published repository for site '%s'", target, site));
@@ -144,6 +145,7 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 			stmt.setLong(1, siteId);
 			stmt.setString(2, target);
 			stmt.setString(3, lastCommit);
+			stmt.setBoolean(4, isLiveTarget);
 			stmt.execute();
 		} catch (SQLException e) {
 			logger.error("Failed to populate item_target table for site '{}' target '{}'", site, target, e);
