@@ -33,9 +33,24 @@ ext.crafterManifestTitle = 'Crafter Deployer'
 
 // Override Spring Boot BOM-managed versions (matches former spring-boot/pom.xml)
 ext['httpclient5.version'] = libs.versions.httpclient5.get()
-ext['tomcat.version'] = libs.versions.tomcat.embed.get()
+ext['httpcore5.version'] = libs.versions.httpcore5.get()
+ext['tomcat.version'] = libs.versions.tomcat.get()
 ext['netty.version'] = libs.versions.netty.get()
 ext['log4j2.version'] = libs.versions.log4j.get()
+ext['jackson-bom.version'] = libs.versions.jackson3.get()
+ext['jackson-2-bom.version'] = libs.versions.jackson.asProvider().get()
+ext['protobuf-java.version'] = libs.versions.protobuf.java.get()
+ext['jakarta-xml-bind.version'] = libs.versions.jakarta.xml.bind.api.get()
+
+// Fail the build when Spring Boot's dependency management replaces a version pinned in a version catalog
+ext.pinnedVersionGroups = ['org.apache.tomcat': libs.versions.tomcat.get()]
+ext.allowedVersionDifferences = [
+	'jaxen:jaxen': 'Jaxen version managed by Spring Boot, kept on purpose',
+	'org.apache.groovy:groovy': 'Groovy version managed by Spring Boot, kept on purpose',
+	'org.apache.groovy:groovy-sql': 'Groovy version managed by Spring Boot, kept on purpose',
+	'org.mongodb:bson': 'MongoDB version managed by Spring Boot, kept on purpose'
+]
+apply from: "${rootDir}/gradle/verify-pinned-versions.gradle"
 
 dependencies {
 	implementation project(':commons:utilities')
@@ -93,7 +108,9 @@ dependencies {
 	implementation libs.spring.core
 
 	testImplementation libs.spring.boot.starter.test
-	testImplementation libs.junit.vintage.engine
+	// JUnit 4 tests compile against junit:junit. The vintage engine is test runtime
+	// only and no longer exposes that API.
+	testImplementation libs.junit
 }
 
 configurations.configureEach {

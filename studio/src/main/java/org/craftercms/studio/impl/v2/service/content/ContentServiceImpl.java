@@ -306,7 +306,6 @@ public class ContentServiceImpl implements ContentService, ApplicationContextAwa
                 throw new ContentLockedByAnotherUserException(item.getLockOwner().getUsername());
             }
 
-            contentServiceInternal.itemLockByPath(siteId, path);
             itemServiceInternal.lockItemByPath(siteId, path, username);
             applicationContext.publishEvent(
                     new LockContentEvent(securityService.getAuthentication(), siteId, path, true));
@@ -334,7 +333,6 @@ public class ContentServiceImpl implements ContentService, ApplicationContextAwa
                 logger.warn("Skipping unlock operation for item in site '{}' at path '{}': Item is already unlocked.", siteId, path);
                 return;
             }
-            contentServiceInternal.itemUnlockByPath(siteId, path);
             itemServiceInternal.unlockItemByPath(siteId, path);
             logger.debug("Item in site '{}' path '{}' successfully unlocked", siteId, path);
             applicationContext.publishEvent(

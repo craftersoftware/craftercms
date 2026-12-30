@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright (C) 2007-2024 Crafter Software Corporation. All Rights Reserved.
+# Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License version 3 as published by
@@ -20,6 +20,15 @@ run_as() {
         exec su crafter -c "$*"
     else
         exec "$@"
+    fi
+}
+
+# Like run_as, but returns so the caller can continue (used before starting Tomcat)
+run_as_wait() {
+    if [ "$(id -u)" != "$(id -u crafter)" ]; then
+        su crafter -c "$*"
+    else
+        "$@"
     fi
 }
 
@@ -121,10 +130,10 @@ if [ -d $TRUSTED_CERTS_DIR ]; then
 fi
 
 if [ "$1" = 'run' ]; then
-    su crafter -c "$CRAFTER_BIN_DIR/crafter.sh upgradedb_if_needed"
+    run_as_wait "$CRAFTER_BIN_DIR/crafter.sh" upgradedb_if_needed || exit $?
     run_as $CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh run
 elif [ "$1" = 'debug' ]; then
-    su crafter -c "$CRAFTER_BIN_DIR/crafter.sh upgradedb_if_needed"
+    run_as_wait "$CRAFTER_BIN_DIR/crafter.sh" upgradedb_if_needed || exit $?
     run_as $CRAFTER_BIN_DIR/apache-tomcat/bin/catalina.sh jpda run
 elif [ "$1" = 'backup' ]; then
     run_as $CRAFTER_BIN_DIR/crafter.sh backup

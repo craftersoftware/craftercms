@@ -32,11 +32,13 @@ dependencies {
 	implementation project(':core')
 	implementation project(':commons:utilities')
 
+	api platform(libs.jackson3.bom)
 	implementation libs.opensearch.rest.high.level.client
 	implementation libs.opensearch.java
 	implementation libs.tika.core
 	implementation libs.tika.parsers.standard.package
-	implementation libs.poi.scratchpad
+	implementation libs.jakarta.activation.api
+	implementation libs.angus.activation
 	implementation libs.jdom2
 	implementation libs.bcmail.jdk18on
 	implementation libs.metadata.extractor

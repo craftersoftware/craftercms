@@ -97,30 +97,6 @@ public interface StudioBlobStoreAdapter extends StudioBlobStore {
     }
 
     @Override
-    default void lockItem(String site, String path) {
-        // This should be handled by the local repository
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    default void lockItemForPublishing(String site, String path) {
-        // This should be handled by the local repository
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    default void unLockItem(String site, String path) {
-        // This should be handled by the local repository
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    default void unLockItemForPublishing(String site, String path) {
-        // This should be handled by the local repository
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
     default boolean isFolder(String siteId, String path) {
         // This should be handled by the local repository
         throw new UnsupportedOperationException();
@@ -284,11 +260,6 @@ public interface StudioBlobStoreAdapter extends StudioBlobStore {
 
     @Override
     default String getPreviousCommitId(String siteId, String commitId) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    default void itemUnlock(String site, String path) {
         throw new UnsupportedOperationException();
     }
 

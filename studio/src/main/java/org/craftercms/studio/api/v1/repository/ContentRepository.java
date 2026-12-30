@@ -194,33 +194,6 @@ public interface ContentRepository {
     String revertContent(String site, String path, String version, boolean major, String comment);
 
     /**
-     * lock an item
-     * NOTE: site will be removed from this interface
-     *
-     * @param site site id where the operation will be executed
-     * @param path path of the item
-     */
-    void lockItemForPublishing(String site, String path); // TODO: SJ: Change to have a return
-
-    /**
-     * unlock an item for publishing
-     * NOTE: site will be removed from this interface
-     *
-     * @param site site id where the operation will be executed
-     * @param path path of the item
-     */
-    void unLockItem(String site, String path); // TODO: SJ: Change to have a return
-
-    /**
-     * unlock an item for publishing
-     * NOTE: site will be removed from this interface
-     *
-     * @param site site id where the operation will be executed
-     * @param path path of the item
-     */
-    void unLockItemForPublishing(String site, String path); // TODO: SJ: Change to have a return
-
-    /**
      * Deletes an existing site.
      *
      * @param siteId site to delete

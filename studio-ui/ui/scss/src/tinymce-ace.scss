@@ -35,7 +35,13 @@
     position: relative;
 
     * {
-      font: 12px / normal 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', 'source-code-pro', monospace !important;
+      font:
+        12px / normal 'Monaco',
+        'Menlo',
+        'Ubuntu Mono',
+        'Consolas',
+        'source-code-pro',
+        monospace !important;
       font-family: monospace !important;
       white-space: pre;
     }
@@ -99,7 +105,8 @@
   }
 
   .ace_fold:hover {
-    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABEAAAAJCAYAAADU6McMAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAJpJREFUeNpi/P//PwOlgAXGYGRklAVSokD8GmjwY1wasKljQpYACtpCFeADcHVQfQyMQAwzwAZI3wJKvCLkfKBaMSClBlR7BOQikCFGQEErIH0VqkabiGCAqwUadAzZJRxQr/0gwiXIal8zQQPnNVTgJ1TdawL0T5gBIP1MUJNhBv2HKoQHHjqNrA4WO4zY0glyNKLT2KIfIMAAQsdgGiXvgnYAAAAASUVORK5CYII='),
+    background-image:
+      url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABEAAAAJCAYAAADU6McMAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAJpJREFUeNpi/P//PwOlgAXGYGRklAVSokD8GmjwY1wasKljQpYACtpCFeADcHVQfQyMQAwzwAZI3wJKvCLkfKBaMSClBlR7BOQikCFGQEErIH0VqkabiGCAqwUadAzZJRxQr/0gwiXIal8zQQPnNVTgJ1TdawL0T5gBIP1MUJNhBv2HKoQHHjqNrA4WO4zY0glyNKLT2KIfIMAAQsdgGiXvgnYAAAAASUVORK5CYII='),
       url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAA3CAYAAADNNiA5AAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAACBJREFUeNpi+P//fz4TAwPDZxDxD5X4i5fLMEwJgAADAEPVDbjNw87ZAAAAAElFTkSuQmCC');
   }
 
@@ -140,6 +147,172 @@
   .tox-dialog__body-content [role='presentation'] .ace_editor {
     height: 100%;
   }
+
+  // Ace injects its search box CSS (ace-builds ext-searchbox) at the top of <head>, and TinyMCE's
+  // `.tox :not(svg):not(rect)` reset (position: static; margin, padding, border and background cleared)
+  // beats its single-class selectors. The box then rendered in the flow and pushed the code out of line
+  // with the gutter (ticket 7099). These rules restore Ace 1.43's search box CSS under .tox-dialog;
+  // re-sync them when ace-builds in ui/npm-content/package.json is upgraded.
+  .ace_search {
+    background-color: #ddd;
+    color: #666;
+    border: 1px solid #cbcbcb;
+    border-top: 0 none;
+    overflow: hidden;
+    margin: 0;
+    padding: 4px 6px 0 4px;
+    position: absolute;
+    top: 0;
+    z-index: 99;
+    white-space: normal;
+  }
+
+  .ace_search.left {
+    border-left: 0 none;
+    border-radius: 0px 0px 5px 0px;
+    left: 0;
+  }
+  .ace_search.right {
+    border-radius: 0px 0px 0px 5px;
+    border-right: 0 none;
+    right: 0;
+  }
+
+  .ace_search_form,
+  .ace_replace_form {
+    margin: 0 20px 4px 0;
+    overflow: hidden;
+    line-height: 1.9 !important;
+  }
+
+  .ace_replace_form {
+    margin-right: 0;
+  }
+
+  .ace_search_field {
+    border-radius: 3px 0 0 3px;
+    background-color: white;
+    color: black;
+    border: 1px solid #cbcbcb;
+    border-right: 0 none;
+    font-size: inherit;
+    margin: 0;
+    line-height: inherit !important;
+    padding: 0 6px;
+    min-width: 17em;
+    vertical-align: top;
+    min-height: 1.8em;
+    box-sizing: content-box;
+
+    // The .tox reset sets outline: 0, so the ring has to be explicit. Inset because .ace_search and its
+    // forms clip overflow. Colour and width match the 5.x focus ring.
+    &:focus-visible {
+      outline: 2px solid #0068da;
+      outline-offset: -2px;
+    }
+  }
+
+  .ace_searchbtn {
+    border: 1px solid #cbcbcb;
+    line-height: inherit !important;
+    display: inline-block;
+    padding: 0 6px;
+    background: #fff;
+    border-right: 0 none;
+    border-left: 1px solid #dcdcdc;
+    cursor: pointer;
+    margin: 0;
+    position: relative;
+    color: #666;
+  }
+
+  .ace_searchbtn:last-child {
+    border-radius: 0 3px 3px 0;
+    border-right: 1px solid #cbcbcb;
+  }
+
+  .ace_searchbtn:disabled {
+    background: none;
+    cursor: default;
+  }
+
+  .ace_searchbtn:hover {
+    background-color: #eef1f6;
+  }
+
+  .ace_searchbtn.prev,
+  .ace_searchbtn.next {
+    padding: 0px 0.7em;
+  }
+
+  .ace_searchbtn_close {
+    background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAcCAYAAABRVo5BAAAAZ0lEQVR42u2SUQrAMAhDvazn8OjZBilCkYVVxiis8H4CT0VrAJb4WHT3C5xU2a2IQZXJjiQIRMdkEoJ5Q2yMqpfDIo+XY4k6h+YXOyKqTIj5REaxloNAd0xiKmAtsTHqW8sR2W5f7gCu5nWFUpVjZwAAAABJRU5ErkJggg==)
+      no-repeat 50% 0;
+    border-radius: 50%;
+    border: 0 none;
+    color: #656565;
+    cursor: pointer;
+    font: 16px/16px Arial;
+    padding: 0;
+    height: 14px;
+    width: 14px;
+    top: 9px;
+    right: 7px;
+    position: absolute;
+  }
+
+  .ace_searchbtn_close:hover {
+    background-color: #656565;
+    background-position: 50% 100%;
+    color: white;
+  }
+
+  .ace_button {
+    margin-left: 2px;
+    cursor: pointer;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -o-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    overflow: hidden;
+    opacity: 0.7;
+    border: 1px solid rgba(100, 100, 100, 0.23);
+    padding: 1px;
+    box-sizing: border-box !important;
+    color: black;
+  }
+
+  .ace_button:hover {
+    background-color: #eee;
+    opacity: 1;
+  }
+
+  .ace_button:active {
+    background-color: #ddd;
+  }
+
+  .ace_button.checked {
+    border-color: #3399ff;
+    opacity: 1;
+  }
+
+  .ace_search_options {
+    margin-bottom: 3px;
+    text-align: right;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -o-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    clear: both;
+  }
+
+  .ace_search_counter {
+    float: left;
+    font-family: arial;
+    padding: 0 8px;
+  }
 }
 
 .acecode-inline {
@@ -155,7 +328,13 @@
     position: relative;
 
     * {
-      font: 12px / normal 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', 'source-code-pro', monospace !important;
+      font:
+        12px / normal 'Monaco',
+        'Menlo',
+        'Ubuntu Mono',
+        'Consolas',
+        'source-code-pro',
+        monospace !important;
       font-family: monospace !important;
       white-space: pre;
     }

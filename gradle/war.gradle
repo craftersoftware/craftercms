@@ -19,6 +19,13 @@
  */
 
 import org.apache.tools.ant.filters.ReplaceTokens
+import org.gradle.api.component.SoftwareComponentFactory
+import javax.inject.Inject
+
+interface WarComponentServices {
+	@Inject
+	SoftwareComponentFactory getSoftwareComponentFactory()
+}
 
 apply from: "${rootDir}/gradle/build-metadata.gradle"
 
@@ -50,6 +57,46 @@ plugins.withId('war') {
 		add('archives', tasks.named('classesJar'))
 		add('classes', tasks.named('classesJar'))
 	}
+
+	// Published variants of the classes jar. Unlike a WAR, a consumer compiling against the
+	// classes jar needs the libraries, so both variants carry the module dependencies.
+	def attrs = { Configuration c, String usage ->
+		c.attributes {
+			attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, usage))
+			attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+			attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+			attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+		}
+	}
+	// Enforced platforms (e.g. netty-bom) pin versions inside the WAR only. They must not force
+	// versions on consumers of the classes jar, so the published variants copy the module
+	// dependencies without them instead of extending the source configurations.
+	def isEnforcedPlatform = { Dependency d ->
+		d instanceof ModuleDependency &&
+			d.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name == Category.ENFORCED_PLATFORM
+	}
+	def publishedClassesConfiguration = { String name, List<String> sources ->
+		configurations.create(name) { c ->
+			c.canBeConsumed = true
+			c.canBeResolved = false
+			sources.each { source ->
+				def from = configurations.named(source)
+				c.dependencies.addAllLater(from.map { it.allDependencies.toList().findAll { !isEnforcedPlatform(it) } })
+				c.dependencyConstraints.addAllLater(from.map { it.allDependencyConstraints.toList() })
+			}
+		}
+	}
+	def classesApiElements = publishedClassesConfiguration('classesApiElements', ['implementation'])
+	def classesRuntimeElements = publishedClassesConfiguration('classesRuntimeElements', ['implementation', 'runtimeOnly'])
+	attrs(classesApiElements, Usage.JAVA_API)
+	attrs(classesRuntimeElements, Usage.JAVA_RUNTIME)
+	classesApiElements.outgoing.artifact(tasks.named('classesJar'))
+	classesRuntimeElements.outgoing.artifact(tasks.named('classesJar'))
+
+	def classesComponent = objects.newInstance(WarComponentServices).softwareComponentFactory.adhoc('classes')
+	components.add(classesComponent)
+	classesComponent.addVariantsFromConfiguration(classesApiElements) { mapToMavenScope('compile') }
+	classesComponent.addVariantsFromConfiguration(classesRuntimeElements) { mapToMavenScope('runtime') }
 }
 
 

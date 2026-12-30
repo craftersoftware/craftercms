@@ -11,17 +11,27 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-FROM eclipse-temurin:21-jdk-alpine AS main
+FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS main
 
 ############# INSTALL NATIVE TOMCAT #############
-ENV CATALINA_HOME=/usr/local/tomcat \
-    TOMCAT_MAJOR="11" \
-    TOMCAT_VERSION="11.0.26"
+# Build-time only. Gradle passes these from the version catalog and gradle/tomcat.sha512; nothing in the image reads
+# them at runtime. TOMCAT_SHA512 is the SHA-512 of the apache-tomcat-${TOMCAT_VERSION}.tar.gz download.
+ARG TOMCAT_VERSION
+ARG TOMCAT_SHA512
+ENV CATALINA_HOME=/usr/local/tomcat
+# Tomcat Native is installed in $CATALINA_HOME/lib, which is not on the default library path
+ENV LD_LIBRARY_PATH=$CATALINA_HOME/lib
 
 # Download Tomcat, and then Build tc-native
-RUN apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
+RUN if [ -z "$TOMCAT_VERSION" ] || [ -z "$TOMCAT_SHA512" ]; then \
+        echo "ERROR: TOMCAT_VERSION and TOMCAT_SHA512 build-args are required. Pass --build-arg TOMCAT_VERSION=<version> --build-arg TOMCAT_SHA512=<sha512 of the tar.gz>, see gradle/tomcat.sha512." >&2; \
+        exit 1; \
+    fi && \
+    apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && \
     cd /tmp && \
-    wget -O apache-tomcat.tar.gz http://archive.apache.org/dist/tomcat/tomcat-${TOMCAT_MAJOR}/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz && \
+    TOMCAT_MAJOR="${TOMCAT_VERSION%%.*}" && \
+    wget -O apache-tomcat.tar.gz https://archive.apache.org/dist/tomcat/tomcat-${TOMCAT_MAJOR}/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz && \
+    echo "${TOMCAT_SHA512}  apache-tomcat.tar.gz" | sha512sum -c - && \
     tar -C /opt -xf apache-tomcat.tar.gz && \
     ln -s /opt/apache-tomcat-$TOMCAT_VERSION $CATALINA_HOME && \
     cd $CATALINA_HOME/bin && \
@@ -47,6 +57,9 @@ RUN apk add --no-cache --virtual .my-build-deps apr-dev openssl-dev make g++ && 
 RUN set -eux; \
     apk update; \
     apk upgrade; \
+    # binutils ships in the Temurin Alpine base and is only needed to compile
+    # Tomcat Native, which the previous step already finished.
+    apk del --no-cache binutils; \
     apk add --no-cache bash; \
     apk add --no-cache curl; \
     apk add --no-cache lsof; \
@@ -57,7 +70,11 @@ RUN set -eux; \
     apk add --no-cache procps; \
 #    apk add --no-cache vim; \
     apk add --no-cache nano; \
-    apk add --no-cache tini;
+    apk add --no-cache tini; \
+    # Runtime dependency of Tomcat Native (the build dependencies were removed above)
+    apk add --no-cache apr; \
+    # Fail the build if Tomcat Native has an unresolved shared library dependency
+    ldd $CATALINA_HOME/lib/libtcnative-2.so;
 
 # Install MariaDB depdendencies
 RUN apk add --update --no-cache -t .mariadb-run-deps \
@@ -112,6 +129,11 @@ COPY --chown=crafter:crafter ./bin/apache-tomcat/bin/setenv.sh ./bin/apache-tomc
 COPY --chown=crafter:crafter ./bin/apache-tomcat/conf ./bin/apache-tomcat/conf/
 COPY --chown=crafter:crafter ./bin/apache-tomcat/webapps ./bin/apache-tomcat/webapps/
 COPY --chown=crafter:crafter ./bin/apache-tomcat/shared ./bin/apache-tomcat/shared/
+
+# Keep JSSE as the default TLS implementation now that Tomcat Native is loaded.
+# Only the Listener element is changed (not the comment that mentions the class), and the build fails if the element is not found.
+RUN sed -i 's|<Listener className="org.apache.catalina.core.AprLifecycleListener" />|<Listener className="org.apache.catalina.core.AprLifecycleListener" useOpenSSL="false" />|' ./bin/apache-tomcat/conf/server.xml && \
+    grep -q 'useOpenSSL="false"' ./bin/apache-tomcat/conf/server.xml
 
 # Remove CATALINA_HOME from crafter-setenv.sh
 # Replace ports for default ones

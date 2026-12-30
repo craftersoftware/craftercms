@@ -2569,7 +2569,6 @@ public class ContentServiceImpl implements ContentService, ApplicationContextAwa
             throws UserNotFoundException, ServiceLayerException {
         // TODO: SJ: Where is the object state update to indicate item is now locked?
         // TODO: SJ: Dejan to look into this
-        contentRepository.lockItem(site, path);
         itemServiceInternal.lockItemByPath(site, path, securityService.getCurrentUser());
         applicationContext.publishEvent(new LockContentEvent(securityService.getAuthentication(), site, path, true));
     }

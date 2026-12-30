@@ -99,9 +99,20 @@ public class NotificationServiceImpl implements NotificationService {
     protected Cache<String, NotificationConfigTO> cache;
 
     public void init() {
-        configuration = new Configuration(Configuration.VERSION_2_3_23);
-        configuration.setTimeZone(TimeZone.getTimeZone(getTemplateTimezone()));
+        configuration = createTemplateConfiguration(getTemplateTimezone());
+    }
+
+    /**
+     * Creates the FreeMarker configuration used to render the notification templates
+     *
+     * @param timezone the time zone for the dates in the templates
+     * @return the FreeMarker configuration
+     */
+    public static Configuration createTemplateConfiguration(final String timezone) {
+        Configuration configuration = new Configuration(Configuration.VERSION_2_3_23);
+        configuration.setTimeZone(TimeZone.getTimeZone(timezone));
         configuration.setObjectWrapper(new DefaultObjectWrapperBuilder(Configuration.VERSION_2_3_23).build());
+        return configuration;
     }
 
     @Override
@@ -251,6 +262,11 @@ public class NotificationServiceImpl implements NotificationService {
                 }
                 final String messageBody = processMessage(key, emailTemplate.getMessage(), templateModel);
                 final String subject = processMessage(key, emailTemplate.getSubject(), templateModel);
+                if (messageBody == null || subject == null) {
+                    logger.error("Failed to send notification with key '{}' for site '{}' because the email " +
+                            "template could not be processed", key, site);
+                    return;
+                }
                 sendEmail(messageBody, subject, toUsers);
             } else {
                 logger.error("Failed to find key '{}' in site '{}'", key, site);

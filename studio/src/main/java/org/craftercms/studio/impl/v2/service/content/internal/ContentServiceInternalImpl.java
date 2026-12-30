@@ -308,16 +308,6 @@ public class ContentServiceInternalImpl implements ContentServiceInternal {
     }
 
     @Override
-    public void itemLockByPath(String siteId, String path) {
-        contentRepository.lockItem(siteId, path);
-    }
-
-    @Override
-    public void itemUnlockByPath(String siteId, String path) {
-        contentRepository.itemUnlock(siteId, path);
-    }
-
-    @Override
     public Optional<Resource> getContentByCommitId(String siteId, String path, String commitId)
             throws ContentNotFoundException {
         return contentRepository.getContentByCommitId(siteId, path, commitId);
