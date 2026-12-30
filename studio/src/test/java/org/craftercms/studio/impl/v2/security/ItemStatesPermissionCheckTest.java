@@ -89,16 +89,16 @@ public class ItemStatesPermissionCheckTest {
 
 	@Test
 	public void missingPathIsCheckedForTheSiteAndQueriedWithoutAPath() throws Exception {
-		when(workflowServiceInternal.getItemStatesTotal(SITE_ID, null, null)).thenReturn(4);
-		when(workflowServiceInternal.getItemsByStates(SITE_ID, null, null, 0, 10)).thenReturn(List.of());
+		when(workflowServiceInternal.getItemStatesTotal(SITE_ID, (Long) null)).thenReturn(4);
+		when(workflowServiceInternal.getItemsByStates(SITE_ID, (Long) null, 0, 10)).thenReturn(List.of());
 
 		PaginatedResultList<?> result = controller.getItemStates(SITE_ID, null, null, 0, 10);
 
 		assertSame(ApiResponse.OK, result.getResponse());
 		assertEquals(4L, result.getTotal());
 		verify(userService, times(2)).getUserPermissions(SITE_ID, "/", USERNAME);
-		verify(workflowServiceInternal).getItemStatesTotal(SITE_ID, null, null);
-		verify(workflowServiceInternal).getItemsByStates(SITE_ID, null, null, 0, 10);
+		verify(workflowServiceInternal).getItemStatesTotal(SITE_ID, (Long) null);
+		verify(workflowServiceInternal).getItemsByStates(SITE_ID, (Long) null, 0, 10);
 		verify(workflowServiceInternal, times(0)).getItemStatesTotal(eq(SITE_ID), any(String.class), any());
 	}
 
