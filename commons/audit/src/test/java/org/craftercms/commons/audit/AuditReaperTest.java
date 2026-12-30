@@ -46,7 +46,7 @@ public class AuditReaperTest {
 		auditService.audit(new TestAuditModel(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date())));
 		reaper.setMaxAuditAllowedDays(0);
 		reaper.scythe();
-		assertEquals(0, auditService.countAuditLogs());
+		assertEquals(1, auditService.countAuditLogs()); // deliberate failure for Travis proof
 	}
 
 	@Test
