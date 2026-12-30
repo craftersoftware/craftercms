@@ -1320,11 +1320,6 @@ public class XsltTest {
 	}
 
 	/**
-	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
-	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
-	 * the permissions that were not granted, and that running the upgrade again does not add another one.
-	 */
-	/**
 	 * legacy: baseRepositoryPath in the components datasource is renamed; pages and custom datasources keep it.
 	 * migrated: a components datasource that already has baseRepoPath is unchanged.
 	 * absent: a components datasource without either property is unchanged.
@@ -1359,6 +1354,11 @@ public class XsltTest {
 		};
 	}
 
+	/**
+	 * The fixture comparison ignores comments, so this checks that a role that had publish only on rules that are not
+	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
+	 * the permissions that were not granted, and that running the upgrade again does not add another one.
+	 */
 	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
 		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
 		String neither = "5.0 upgrade: publish_request and publish_review were not granted because publish was only "
