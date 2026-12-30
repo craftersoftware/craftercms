@@ -17,4 +17,5 @@ notifications:
     slack: craftersoftware:7YiSb41ZG5rfMgiAY7Qgprc7
 install: skip
 script:
-    - ./gradlew build -x test -Ptravis=true
+    # Request the Java tests explicitly: modules.gradle disables Test tasks unless the command asks for them.
+    - ./gradlew build test :studio-ui:testStudioUi -Ptravis=true
