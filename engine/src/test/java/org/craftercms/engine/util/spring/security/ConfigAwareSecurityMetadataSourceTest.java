@@ -62,6 +62,7 @@ public class ConfigAwareSecurityMetadataSourceTest extends ConfigAwareTestBase {
 
         FilterInvocation invocation = mock(FilterInvocation.class);
         when(invocation.getRequest()).thenReturn(request);
+        when(invocation.getHttpRequest()).thenReturn(request);
 
         Collection<ConfigAttribute> attributes = metadataSource.getAttributes(invocation);
 
