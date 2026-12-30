@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.List;
 
 import static org.craftercms.studio.api.v1.constant.GitRepositories.PUBLISHED;
@@ -107,6 +108,10 @@ public class PopulateItemTargetTableUpgradeOperationTest {
 	private PreparedStatement pendingStatement;
 	@Mock
 	private PreparedStatement enableStatement;
+	@Mock
+	private PreparedStatement reconcileQuery;
+	@Mock
+	private ResultSet reconcileResult;
 
 	private Git git;
 	private Repository repository;
@@ -135,6 +140,11 @@ public class PopulateItemTargetTableUpgradeOperationTest {
 		when(gitRepositoryHelper.getRepository(SITE_ID, PUBLISHED)).thenReturn(repository);
 		when(context.getConnection()).thenReturn(connection);
 		when(connection.prepareCall("call " + POPULATE_PROCEDURE + "(?, ?, ?, ?)")).thenReturn(populateCall);
+		// The reconciliation finds no migrated previous paths
+		when(connection.prepareStatement(PopulateItemTargetTableUpgradeOperation.QUERY_MIGRATED_PREVIOUS_PATHS))
+			.thenReturn(reconcileQuery);
+		when(reconcileQuery.executeQuery()).thenReturn(reconcileResult);
+		when(connection.getAutoCommit()).thenReturn(true);
 	}
 
 	@After

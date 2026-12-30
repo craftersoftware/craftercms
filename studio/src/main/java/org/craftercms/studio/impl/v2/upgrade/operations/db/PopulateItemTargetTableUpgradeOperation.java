@@ -31,6 +31,9 @@ import org.craftercms.studio.api.v2.utils.StudioUtils;
 import org.craftercms.studio.impl.v2.upgrade.StudioUpgradeContext;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.TreeWalk;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,11 +41,17 @@ import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.sql.CallableStatement;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.removeStart;
 import static org.craftercms.studio.api.v1.constant.GitRepositories.PUBLISHED;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.DB_SCHEMA;
 
@@ -54,6 +63,15 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	protected static final String QUERY_CALL_STORED_PROCEDURE =
 			"call @spName(?, ?, ?, ?)";
 	protected static final String STORED_PROCEDURE_NAME = "@spName";
+
+	protected static final String BLOB_FILE_EXTENSION = "studio.blob.file.extension";
+
+	protected static final String QUERY_MIGRATED_PREVIOUS_PATHS =
+			"SELECT it.item_id, i.path, it.previous_path " +
+			"FROM item_target it INNER JOIN item i ON i.id = it.item_id " +
+			"WHERE i.site_id = ? AND it.target = ? AND it.previous_path IS NOT NULL";
+	protected static final String QUERY_CLEAR_PREVIOUS_PATH =
+			"UPDATE item_target SET previous_path = NULL WHERE item_id = ? AND target = ?";
 
 	protected final SitesService sitesService;
 	protected final ServicesConfig servicesConfig;
@@ -151,5 +169,85 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 			logger.error("Failed to populate item_target table for site '{}' target '{}'", site, target, e);
 			throw new UpgradeException(format("Failed to populate item_target table for site '%s' target '%s'", site, target), e);
 		}
+		reconcilePreviousPaths(context, siteId, site, target, repository, lastCommitObjectId);
+	}
+
+	/**
+	 * Reconcile the previous paths migrated from 4.x with what is actually published on the target.
+	 * 4.x stores a single previous path per item, and Publish All does not clear it, so a migrated previous path
+	 * can be stale: the move was already published, or the previous path is no longer this item's published location.
+	 * For each item with a previous path on the target, using the target's published tree:
+	 * <ul>
+	 *     <li>if the item's current path exists, the move was published, so the previous path is cleared;</li>
+	 *     <li>if the current path is absent and the previous path exists, the move is pending, so it is kept;</li>
+	 *     <li>if neither path exists, the previous path is cleared.</li>
+	 * </ul>
+	 * Blob-backed assets are stored in the published tree as pointer files ({@code path.blob}).
+	 * Each target is reconciled against its own branch, independently for live and staging.
+	 */
+	private void reconcilePreviousPaths(final StudioUpgradeContext context, long siteId, String site, String target,
+										Repository repository, ObjectId commitId) throws IOException, UpgradeException {
+		Set<String> publishedPaths = readPublishedPaths(repository, commitId);
+		String blobExtension = "." + studioConfiguration.getProperty(BLOB_FILE_EXTENSION);
+		List<Long> itemsToClear = new ArrayList<>();
+		try (Connection connection = context.getConnection()) {
+			try (PreparedStatement stmt = connection.prepareStatement(QUERY_MIGRATED_PREVIOUS_PATHS)) {
+				stmt.setLong(1, siteId);
+				stmt.setString(2, target);
+				try (ResultSet rs = stmt.executeQuery()) {
+					while (rs.next()) {
+						String currentPath = rs.getString(2);
+						String previousPath = rs.getString(3);
+						boolean currentExists = exists(publishedPaths, currentPath, blobExtension);
+						boolean previousExists = exists(publishedPaths, previousPath, blobExtension);
+						if (currentExists || !previousExists) {
+							itemsToClear.add(rs.getLong(1));
+						}
+					}
+				}
+			}
+			if (!itemsToClear.isEmpty()) {
+				try (PreparedStatement stmt = connection.prepareStatement(QUERY_CLEAR_PREVIOUS_PATH)) {
+					for (Long itemId : itemsToClear) {
+						stmt.setLong(1, itemId);
+						stmt.setString(2, target);
+						stmt.addBatch();
+					}
+					stmt.executeBatch();
+				}
+			}
+			if (!connection.getAutoCommit()) {
+				connection.commit();
+			}
+		} catch (SQLException e) {
+			logger.error("Failed to reconcile previous paths for site '{}' target '{}'", site, target, e);
+			throw new UpgradeException(format("Failed to reconcile previous paths for site '%s' target '%s'", site, target), e);
+		}
+		logger.info("Cleared {} stale previous paths for site '{}' target '{}'", itemsToClear.size(), site, target);
+	}
+
+	/**
+	 * Read the paths in the published tree of the given commit, including folders.
+	 */
+	private Set<String> readPublishedPaths(Repository repository, ObjectId commitId) throws IOException {
+		Set<String> paths = new HashSet<>();
+		try (RevWalk revWalk = new RevWalk(repository);
+			 TreeWalk treeWalk = new TreeWalk(repository)) {
+			RevCommit commit = revWalk.parseCommit(commitId);
+			treeWalk.addTree(commit.getTree());
+			treeWalk.setRecursive(false);
+			while (treeWalk.next()) {
+				paths.add(treeWalk.getPathString());
+				if (treeWalk.isSubtree()) {
+					treeWalk.enterSubtree();
+				}
+			}
+		}
+		return paths;
+	}
+
+	private boolean exists(Set<String> publishedPaths, String path, String blobExtension) {
+		String gitPath = removeStart(path, "/");
+		return publishedPaths.contains(gitPath) || publishedPaths.contains(gitPath + blobExtension);
 	}
 }
