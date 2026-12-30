@@ -116,6 +116,7 @@ public class XsltTest {
 		addXsltCases(rows, "contentMovePermissionTest", contentMovePermissionTestData());
 		addXsltCases(rows, "contentCreatePermissionTest", contentCreatePermissionTestData());
 		addXsltCases(rows, "siteConfigTools407Test", siteConfigTools407TestData());
+		addXsltCases(rows, "formDefinition5003Test", formDefinition5003TestData());
 		addXsltCases(rows, "configList5001Test", configList5001TestData());
 		addScenario(rows, "configListUpgradeRemovesLegacySiteConfigToolsEntry", Scenario.CONFIG_LIST_PIPELINE);
 		addScenario(rows, "configListUpgradeKeepsComments", Scenario.CONFIG_LIST_COMMENTS);
@@ -1323,6 +1324,41 @@ public class XsltTest {
 	 * site-wide, and does not get publish_review, is the only one marked with a comment, that the comment names only
 	 * the permissions that were not granted, and that running the upgrade again does not add another one.
 	 */
+	/**
+	 * legacy: baseRepositoryPath in the components datasource is renamed; pages and custom datasources keep it.
+	 * migrated: a components datasource that already has baseRepoPath is unchanged.
+	 * absent: a components datasource without either property is unchanged.
+	 * both: a components datasource with both properties drops the legacy one and keeps baseRepoPath.
+	 */
+	public static Object[][] formDefinition5003TestData() {
+		return new Object[][]{
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/content-type/form-definition-v5.0.0.3.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/legacy-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/legacy-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/content-type/form-definition-v5.0.0.3.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/migrated-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/migrated-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/content-type/form-definition-v5.0.0.3.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/absent-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/absent-expected.xml"),
+						emptyMap()
+				},
+				new Object[] {
+						new ClassPathResource("crafter/studio/upgrade/5.0.x/content-type/form-definition-v5.0.0.3.xslt"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/both-input.xml"),
+						new ClassPathResource("crafter/studio/upgrade/xslt/form-definition/5.0/5.0.0.3/both-expected.xml"),
+						emptyMap()
+				},
+		};
+	}
+
 	public void pathLimitedPublishIsMarkedWithAComment() throws Exception {
 		String base = "crafter/studio/upgrade/xslt/permission-mappings-config/5.0/5.0.0-customized/";
 		String neither = "5.0 upgrade: publish_request and publish_review were not granted because publish was only "
