@@ -21,6 +21,7 @@ import org.craftercms.commons.security.permissions.annotations.HasPermission;
 import org.craftercms.studio.api.v1.exception.ServiceLayerException;
 import org.craftercms.studio.api.v1.exception.security.AuthenticationException;
 import org.craftercms.studio.api.v1.exception.security.UserNotFoundException;
+import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteExists;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteReady;
 import org.craftercms.studio.api.v2.annotation.resourceids.ContentPath;
 import org.craftercms.studio.api.v2.annotation.resourceids.SiteId;
@@ -99,6 +100,7 @@ public class ContentTypeServiceImpl implements ContentTypeService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public ImmutablePair<String, Resource> getContentTypeFormController(@SiteId String siteId, String contentTypeId) throws ServiceLayerException {
@@ -119,6 +121,7 @@ public class ContentTypeServiceImpl implements ContentTypeService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public Collection<ContentType> getAllContentTypes(@SiteId String siteId) throws ServiceLayerException {
@@ -126,6 +129,7 @@ public class ContentTypeServiceImpl implements ContentTypeService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public ContentType getContentType(@SiteId String siteId, String contentTypeId) throws ServiceLayerException {
@@ -133,6 +137,7 @@ public class ContentTypeServiceImpl implements ContentTypeService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public Collection<String> getAllowedContentTypes(@SiteId String siteId, @ContentPath String path) throws ServiceLayerException {
