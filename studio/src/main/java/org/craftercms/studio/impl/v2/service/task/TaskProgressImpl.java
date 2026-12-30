@@ -28,11 +28,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationEventPublisherAware;
 
 import java.time.Instant;
-import java.util.LinkedList;
 import java.util.SequencedCollection;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static java.util.Collections.synchronizedList;
 import static java.util.Collections.unmodifiableSequencedCollection;
 import static org.craftercms.studio.api.v2.event.task.TaskEvent.*;
 
@@ -43,7 +42,7 @@ import static org.craftercms.studio.api.v2.event.task.TaskEvent.*;
  */
 class TaskProgressImpl<K extends TaskId, R> implements TaskProgress<K, R>, ApplicationEventPublisherAware {
 
-	private final SequencedCollection<Stage> stages = synchronizedList(new LinkedList<>());
+	private final SequencedCollection<Stage> stages = new CopyOnWriteArrayList<>();
 	private TaskState state = TaskState.READY;
 	private final Task<K> task;
 	private final TaskManager taskManager;
