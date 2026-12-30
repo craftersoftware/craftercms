@@ -59,48 +59,8 @@ import { useEnhancedDialogContext } from '../EnhancedDialog';
 import { createLookupTable } from '../../utils/object';
 import { ApiResponse, ContentItem } from '../../models';
 import { Subscription } from 'rxjs';
-import type { AjaxError } from 'rxjs/ajax';
 import EmptyState from '../EmptyState';
 import { extractErrorPayload } from '../../utils/ajax';
-
-async function extractPreviewErrorPayload(error: AjaxError): Promise<ApiResponse> {
-	const body = error?.response;
-	const fallback = { code: error?.status, message: 'An unknown error has occurred.' };
-	let text: string;
-	try {
-		if (Object.prototype.toString.call(body) === '[object Blob]') {
-			text = await (body as Blob).text();
-		} else if (body instanceof ArrayBuffer) {
-			text = new TextDecoder().decode(body);
-		} else {
-			return extractErrorPayload(error);
-		}
-	} catch {
-		return fallback;
-	}
-	if (!text.trim()) {
-		return fallback;
-	}
-	try {
-		const parsed = JSON.parse(text);
-		const payload = parsed?.response ?? parsed;
-		if (typeof payload === 'string' && payload.trim()) {
-			return { code: error?.status, message: payload };
-		}
-		if (
-			payload &&
-			typeof payload === 'object' &&
-			!Array.isArray(payload) &&
-			typeof payload.message === 'string' &&
-			payload.message.trim()
-		) {
-			return payload;
-		}
-		return fallback;
-	} catch {
-		return { code: error?.status, message: text };
-	}
-}
 
 export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const {
@@ -298,10 +258,6 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				])
 			);
 		} else if (isItemPreviewable) {
-			if (!previewSubscriptionRef.current || previewSubscriptionRef.current.closed) {
-				previewSubscriptionRef.current = new Subscription();
-			}
-			const previewSubscriptions = previewSubscriptionRef.current;
 			const subscription = fetchContentByCommitId(site, versionPath, version.versionNumber).subscribe({
 				next: (content) => {
 					const image = isImage(item);
@@ -325,14 +281,12 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 						})
 					);
 				},
-				error: async (e) => {
-					const previewError = await extractPreviewErrorPayload(e);
-					if (!previewSubscriptions.closed) {
-						dispatch(showErrorDialog({ error: previewError }));
-					}
-				}
+				error: (e) => dispatch(showErrorDialog({ error: extractErrorPayload(e) }))
 			});
-			previewSubscriptions.add(subscription);
+			if (!previewSubscriptionRef.current || previewSubscriptionRef.current.closed) {
+				previewSubscriptionRef.current = new Subscription();
+			}
+			previewSubscriptionRef.current.add(subscription);
 		}
 	};
 

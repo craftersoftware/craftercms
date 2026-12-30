@@ -18,7 +18,7 @@ import { get, getBinary, getText, post, postJSON, put } from '../utils/ajax';
 import { catchError, map, pluck, switchMap, tap } from 'rxjs/operators';
 // `from` (not rxjs/internal/observable/innerFrom's `fromPromise`): Studio serves rxjs and only some subpaths to plugins,
 // so a plugin bundling this module would fail to load the internal one (#9655). `from(promise)` is that same function.
-import { forkJoin, from, Observable, of, zip } from 'rxjs';
+import { forkJoin, from, Observable, of, throwError, zip } from 'rxjs';
 import {
 	beautify,
 	cdataWrap,
@@ -34,7 +34,7 @@ import { createLookupTable, nnou, nou, toQueryString } from '../utils/object';
 import { LookupTable } from '../models/LookupTable';
 import { ensureSingleSlash, isBlank, isPath, popPiece, removeLastPiece } from '../utils/string';
 import ContentInstance, { InstanceRecord } from '../models/ContentInstance';
-import { AjaxResponse } from 'rxjs/ajax';
+import { AjaxError, AjaxResponse } from 'rxjs/ajax';
 import { ComponentsContentTypeParams, ContentInstancePage } from '../models/Search';
 import { getRequestForgeryToken } from '../utils/auth';
 import { ContentItem, LegacyItem } from '../models/Item';
@@ -1303,6 +1303,45 @@ export function checkPathExistence(siteId: string, path: string): Observable<boo
 	);
 }
 
+async function decodeContentError(error: AjaxError): Promise<ApiResponse> {
+	const body = error?.response;
+	const fallback = { code: error?.status, message: 'An unknown error has occurred.' };
+	let text: string;
+	try {
+		if (Object.prototype.toString.call(body) === '[object Blob]') {
+			text = await (body as Blob).text();
+		} else if (body instanceof ArrayBuffer) {
+			text = new TextDecoder().decode(body);
+		} else {
+			return fallback;
+		}
+	} catch {
+		return fallback;
+	}
+	if (!text.trim()) {
+		return fallback;
+	}
+	try {
+		const parsed = JSON.parse(text);
+		const payload = parsed?.response ?? parsed;
+		if (typeof payload === 'string' && payload.trim()) {
+			return { code: error?.status, message: payload };
+		}
+		if (
+			payload &&
+			typeof payload === 'object' &&
+			!Array.isArray(payload) &&
+			typeof payload.message === 'string' &&
+			payload.message.trim()
+		) {
+			return payload;
+		}
+		return fallback;
+	} catch {
+		return { code: error?.status, message: text };
+	}
+}
+
 export function fetchContentByCommitId(site: string, path: string, commitId: string): Observable<string | Blob> {
 	return getBinary(
 		`/studio/api/2/content/${site}/get_content_by_commit_id${toQueryString({ path, commitId })}`,
@@ -1319,6 +1358,22 @@ export function fetchContentByCommitId(site: string, path: string, commitId: str
 			} else {
 				return of(blob);
 			}
+		}),
+		catchError((error: AjaxError) => {
+			const body = error?.response;
+			if (Object.prototype.toString.call(body) !== '[object Blob]' && !(body instanceof ArrayBuffer)) {
+				return throwError(() => error);
+			}
+			return from(decodeContentError(error)).pipe(
+				switchMap((response) => {
+					const decoded: AjaxError = Object.create(
+						Object.getPrototypeOf(error),
+						Object.getOwnPropertyDescriptors(error)
+					);
+					decoded.response = { response };
+					return throwError(() => decoded);
+				})
+			);
 		})
 	);
 }

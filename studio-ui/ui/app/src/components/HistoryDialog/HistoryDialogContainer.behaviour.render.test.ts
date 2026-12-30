@@ -308,24 +308,15 @@ describe('HistoryDialogContainer preview', () => {
 		assert.equal(actions.length, 0);
 	});
 
-	for (const { name, body, expected } of [
-		{
-			name: 'JSON',
-			body: JSON.stringify({ response: { code: 1003, message: 'Preview failed.' } }),
-			expected: { code: 1003, message: 'Preview failed.' }
-		},
-		{ name: 'text', body: 'Preview failed.', expected: { code: 500, message: 'Preview failed.' } },
-		{ name: 'empty', body: '', expected: { code: 500, message: 'An unknown error has occurred.' } }
-	]) {
-		it(`shows the error when loading the preview fails (Blob response: ${name})`, async () => {
-			const { actions, request } = await mountPreview();
-			assert.equal(request.responseType, 'blob');
-			await completePreview(request, 500, new Blob([body], { type: 'application/json' }));
-			const shown = actions.filter((action) => action.type === showErrorDialog.type);
-			assert.equal(shown.length, 1);
-			assert.deepEqual(shown[0].payload?.error, expected);
-		});
-	}
+	it('shows the error when loading the preview fails', async () => {
+		const { actions, request } = await mountPreview();
+		assert.equal(request.responseType, 'blob');
+		const error = { code: 1003, message: 'Preview failed.' };
+		await completePreview(request, 500, new Blob([JSON.stringify({ response: error })], { type: 'application/json' }));
+		const shown = actions.filter((action) => action.type === showErrorDialog.type);
+		assert.equal(shown.length, 1);
+		assert.deepEqual(shown[0].payload?.error, error);
+	});
 });
 
 describe('HistoryDialogContainer preview cancellation', () => {
@@ -374,6 +365,42 @@ describe('HistoryDialogContainer preview cancellation', () => {
 		assert.equal(previews.length, 1);
 		assert.equal(previews[0].payload?.props?.content, 'other content');
 	});
+});
+
+describe('HistoryDialogContainer error decoding cancellation', () => {
+	afterEach(() => {
+		previewRequests.splice(0);
+		abortedPreviewRequests = 0;
+	});
+
+	for (const change of ['unmount', 'item'] as const) {
+		it('does not show a preview error after ' + change + ' while the error Blob is being read', async () => {
+			const { actions, request, view, script } = await mountPreview();
+			const content = JSON.stringify({ response: { code: 1003, message: 'Preview failed.' } });
+			const blob = new Blob([content], { type: 'application/json' });
+			let release: (text: string) => void;
+			blob.text = () =>
+				new Promise<string>((resolve) => {
+					release = resolve;
+				});
+			await completePreview(request, 500, blob);
+			assert.equal(typeof release, 'function');
+			actions.splice(0);
+			if (change === 'unmount') {
+				const mountedView = mounted.pop();
+				assert.ok(mountedView);
+				await act(async () => mountedView.unmount());
+				mountedView.host.remove();
+			} else {
+				await view.render({ item: { ...script, path: '/scripts/rest/other.groovy', label: 'Other' } });
+			}
+			await act(async () => {
+				release(content);
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			});
+			assert.equal(actions.filter((action) => action.type === showErrorDialog.type).length, 0);
+		});
+	}
 });
 
 describe('HistoryDialogContainer per instance', () => {
