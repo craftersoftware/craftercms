@@ -794,7 +794,7 @@ describe('Repeat keyboard reorder', () => {
 });
 
 describe('Repeat rows with no text', () => {
-	// Children that are node selectors, or a new item with nothing typed yet, give a row no title.
+	// A new item with nothing typed yet gives a row no title.
 	const untitled = () => [{}, {}, {}] as Item[];
 	const byLabel = (host: HTMLElement, label: string) =>
 		host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
@@ -822,6 +822,68 @@ describe('Repeat rows with no text', () => {
 		assert.equal(liveMessage(host), 'Moved Item 2 to position 3 of 3');
 		await act(async () => byLabel(host, 'Move up: Item 3').click());
 		assert.equal(liveMessage(host), 'Moved Item 3 to position 2 of 3');
+	});
+});
+
+describe('Repeat row title and summary', () => {
+	const accountsField = {
+		...field,
+		fields: {
+			active_b: { id: 'active_b', name: 'Active', type: 'checkbox', validations: {} },
+			url_s: { id: 'url_s', name: 'URL', type: 'input', validations: {} },
+			title_s: { id: 'title_s', name: 'Title', type: 'input', validations: {} }
+		}
+	} as unknown as ContentTypeField;
+	const summaries = (host: HTMLElement) =>
+		Array.from(host.querySelectorAll('.MuiListItemButton-root')).map(
+			(row) => row.querySelector('.MuiListItemText-secondary')?.textContent
+		);
+
+	it('shows labelled, formatted values without the title, and names a blank item by position', async () => {
+		const { host } = await mount(
+			[
+				{ active_b: true, url_s: '#', title_s: 'facebook' },
+				{ active_b: false, url_s: '', title_s: '' }
+			],
+			{ field: accountsField }
+		);
+		assert.deepEqual(titles(host), ['facebook', 'Item 2']);
+		assert.deepEqual(summaries(host), ['Active: Yes · URL: #', 'Active: No']);
+	});
+
+	it('updates the row when its item changes', async () => {
+		const mounted = await mount([{ active_b: false, url_s: '#', title_s: 'facebook' }], {
+			live: true,
+			field: accountsField
+		});
+		await mounted.setStored([{ active_b: true, url_s: '#', title_s: 'x' }]);
+		assert.deepEqual(titles(mounted.host), ['x']);
+		assert.deepEqual(summaries(mounted.host), ['Active: Yes · URL: #']);
+	});
+
+	it('uses the same titles in the reorder list', async () => {
+		(window as unknown as Record<string, unknown>).ontouchstart = null;
+		try {
+			const { host } = await mount(
+				[
+					{ active_b: true, url_s: '#', title_s: 'facebook' },
+					{ active_b: false, url_s: '', title_s: '' }
+				],
+				{ field: accountsField }
+			);
+			await act(async () => {
+				host.querySelector<HTMLElement>('[data-testid="MoreVertRoundedIcon"]').closest('button').click();
+			});
+			const entry = Array.from(document.body.querySelectorAll('li')).find((li) => li.textContent === 'Reorder Items');
+			await act(async () => entry.click());
+			await act(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			});
+			const rows = Array.from(document.body.querySelectorAll('.MuiDialog-root li')).map((li) => li.textContent);
+			assert.deepEqual(rows, ['facebook', 'Item 2']);
+		} finally {
+			delete (window as unknown as Record<string, unknown>).ontouchstart;
+		}
 	});
 });
 

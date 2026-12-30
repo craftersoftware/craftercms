@@ -60,6 +60,7 @@ import { asArray } from '../../../utils/array';
 import { freezeForPlugin } from './pluginHooks';
 import { formItemInfoOf, type FormItemInfo } from './formItemInfo';
 import { checkFieldNamePostfix, formatPostfixList } from '../../ContentTypeManagement/fieldNamePostfix';
+import { getParserRenamedFieldTwin } from '../../../utils/xml';
 
 /**
  * Everything the host knows when it validates a field. Internal: built-in validators read it through
@@ -76,6 +77,12 @@ export interface ValidatorMetaData {
 	currentIds?: string[];
 	/** `additionalFields` templates from the field's descriptor; expands the candidate variable name. */
 	additionalFields?: string[];
+	/**
+	 * Reject a variable name whose parser-renamed twin (e.g. `toString` / `__toString`) is already a sibling.
+	 * Set for Type Builder field forms only, since field ids become XML element names. Data source ids are
+	 * text, so they skip this.
+	 */
+	checkParserRenamedTwins?: boolean;
 	/** Qualified field paths the owning form's controller rejected. `null`/absent means no filtering. */
 	irrelevantFieldPaths?: Set<string> | null;
 	/**
@@ -1053,6 +1060,26 @@ function variableValidator(currentValue: string, ctx: BuiltInValidatorContext): 
 		const isDuplicate = candidateIds.some((id) => meta.siblingIds!.includes(id) && !ownIds.has(id));
 		if (isDuplicate) {
 			messages.push(defineMessage({ defaultMessage: 'That variable name is already in use.' }));
+		}
+		if (meta.checkParserRenamedTwins) {
+			let collidingId: string | undefined;
+			let collidingTwin: string | undefined;
+			for (const id of candidateIds) {
+				const twin = getParserRenamedFieldTwin(id);
+				if (twin && meta.siblingIds!.includes(twin) && !ownIds.has(twin)) {
+					collidingId = id;
+					collidingTwin = twin;
+					break;
+				}
+			}
+			if (collidingId && collidingTwin) {
+				messages.push([
+					defineMessage({
+						defaultMessage: 'The variable name "{name}" conflicts with the existing name "{twin}"'
+					}),
+					{ name: collidingId, twin: collidingTwin }
+				]);
+			}
 		}
 	}
 	return { valid: messages.length === 0, messages };

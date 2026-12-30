@@ -35,6 +35,7 @@ import ContentType, { ContentTypeField, ContentTypeSection } from '../../../mode
 import { LookupTable } from '../../../models';
 import Box from '@mui/material/Box';
 import { isComposedPath, isFieldRootOnly } from '../utils';
+import { getParserRenamedFieldTwin } from '../../../utils/xml';
 import { EmptyState } from '../../EmptyState';
 
 export interface MoveFieldToSectionDialogProps extends EnhancedDialogProps {
@@ -127,16 +128,22 @@ export function MoveFieldToSectionDialogBody(props: MoveFieldToSectionDialogProp
 		// Prefer the resolved descriptor (built-in or custom) so rootOnly metadata is honored.
 		// System fields (e.g. Internal Name) may store a remapped type (input/checkbox); check id too.
 		const isRootOnlyField = isFieldRootOnly(field, controlDescriptor);
+		const twin = field.id ? getParserRenamedFieldTwin(field.id) : undefined;
 
 		sections.forEach((section) => {
 			const repeatGroupsIdsForSection = getRepeatGroupsIdsForSection(section, typeRepeatGroups);
-			const sameFieldInType = Boolean(type.fields[field.id]);
+			// Own keys only: a plain object inherits `toString`, so `fields['toString']` is truthy even when that id is unused.
+			const sameFieldInType = Object.hasOwn(type.fields, field.id);
+			const twinFieldInType = Boolean(twin && Object.hasOwn(type.fields, twin));
 			const sameSection = section.id === sectionId;
 			/* Include section if:
 				1- If fieldPath is composed: It can be moved to any section as long as there are no fields with the same id in the type.
 				2- If fieldPath is not composed: It can be moved to any section that is not the same as the current section.
 			*/
-			if ((isComposedPath(fieldIdPath) && !sameFieldInType) || (!isComposedPath(fieldIdPath) && !sameSection)) {
+			if (
+				(isComposedPath(fieldIdPath) && !sameFieldInType && !twinFieldInType) ||
+				(!isComposedPath(fieldIdPath) && !sameSection)
+			) {
 				targets.push({
 					id: section.id,
 					title: section.title
@@ -149,14 +156,17 @@ export function MoveFieldToSectionDialogBody(props: MoveFieldToSectionDialogProp
 				// Validates if the current field is a child of the repeat group or if is the same repeat group
 				// being moved.
 				const isSameOrChildRepeatGroup = repeatGroupFieldIdPath.includes(fieldIdPath);
-				const sameFieldInRepGroup = typeRepeatGroups[repeatGroupFieldIdPath].fields[field.id];
+				const repeatGroupFields = typeRepeatGroups[repeatGroupFieldIdPath].fields ?? {};
+				const sameFieldInRepGroup = Object.hasOwn(repeatGroupFields, field.id);
+				const twinFieldInRepGroup = Boolean(twin && Object.hasOwn(repeatGroupFields, twin));
 				const label = getLabelFromRepeatGroupIdPath(repeatGroupFieldIdPath, typeRepeatGroups);
 
 				if (
 					!isRootOnlyField &&
 					currentRepeatGroupIdPath !== repeatGroupFieldIdPath &&
 					!isSameOrChildRepeatGroup &&
-					!sameFieldInRepGroup
+					!sameFieldInRepGroup &&
+					!twinFieldInRepGroup
 				) {
 					targets.push({
 						id: repeatGroupFieldIdPath,

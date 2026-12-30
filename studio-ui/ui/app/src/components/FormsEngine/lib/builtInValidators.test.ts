@@ -172,6 +172,47 @@ describe('built-in validators on the new signature', () => {
 		assert.equal(own.isValid, true);
 	});
 
+	it('variable: a parser-renamed name and its __ twin cannot both be used', async () => {
+		const variable = field('variable', 'v_s');
+		const twinCheckMeta = { ...meta, checkParserRenamedTwins: true };
+		const colliding = await validateFieldValue(variable, 'toString', {
+			...twinCheckMeta,
+			siblingIds: ['toString', '__toString'],
+			currentIds: ['toString']
+		});
+		assert.deepEqual(texts(colliding.messages), [
+			'The variable name "{name}" conflicts with the existing name "{twin}"'
+		]);
+		const twin = await validateFieldValue(variable, '__toString', {
+			...twinCheckMeta,
+			siblingIds: ['toString', '__toString'],
+			currentIds: ['__toString']
+		});
+		assert.deepEqual(texts(twin.messages), ['The variable name "{name}" conflicts with the existing name "{twin}"']);
+		assert.equal(
+			(
+				await validateFieldValue(variable, 'toString', {
+					...twinCheckMeta,
+					siblingIds: ['toString', 'title'],
+					currentIds: ['toString']
+				})
+			).isValid,
+			true
+		);
+		// Data source forms omit checkParserRenamedTwins, and those ids are <id> text, so the same pair is allowed.
+		assert.equal(
+			(
+				await validateFieldValue(variable, 'toString', {
+					...meta,
+					additionalFields: [],
+					siblingIds: ['toString', '__toString'],
+					currentIds: ['toString']
+				})
+			).isValid,
+			true
+		);
+	});
+
 	it('variable: requires an ending postfix when site-config rules are enabled', async () => {
 		const variable = field('variable', 'v_s');
 		const postfix = { enabled: true, ignoreFields: ['internal-name'], suffixes: ['_s', '_t'] };
