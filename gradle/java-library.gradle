@@ -65,12 +65,19 @@ plugins.withType(JavaPlugin).configureEach {
 		testLogging {
 			exceptionFormat = 'full'
 		}
-		afterSuite { descriptor, result ->
-			if (descriptor.parent == null) {
-				logger.lifecycle("Java unit tests ${project.path}: ${result.testCount} tests, ${result.successfulTestCount} passed, " +
-					"${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+		// addTestListener, and the path and logger captured here, avoid the deprecated
+		// afterSuite(Closure) and execution-time Task.project, which fail in Gradle 10.
+		def testProjectPath = project.path
+		def testLogger = logger
+		addTestListener(new org.gradle.api.tasks.testing.TestListener() {
+			void afterSuite(org.gradle.api.tasks.testing.TestDescriptor descriptor, org.gradle.api.tasks.testing.TestResult result) {
+				if (descriptor.parent == null) {
+					testLogger.lifecycle("Java unit tests ${testProjectPath}: ${result.testCount} tests, ${result.successfulTestCount} passed, " +
+						"${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+				}
 			}
-		}
+		})
+
 	}
 
 	group = 'org.craftercms'
