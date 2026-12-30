@@ -150,7 +150,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		// The publisher expands a move into an UPDATE of the new path and a DELETE of the previous path
 		TestItem moved = new TestItem("new.png", UPDATE);
 		TestItem previous = new TestItem("old.png", DELETE);
-		previous.copyDependency = moved;
+		previous.copyDependencies = List.of(moved);
 
 		PublishChangeSet<TestItem> result = publish("live", previous, moved);
 
@@ -172,11 +172,11 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		put("live", "other-old.png", "other");
 		TestItem failedMove = new TestItem("new.png", UPDATE);
 		TestItem previous = new TestItem("old.png", DELETE);
-		previous.copyDependency = failedMove;
+		previous.copyDependencies = List.of(failedMove);
 		TestItem deleted = new TestItem("deleted.png", DELETE);
 		TestItem successfulMove = new TestItem("other-new.png", UPDATE);
 		TestItem successfulPrevious = new TestItem("other-old.png", DELETE);
-		successfulPrevious.copyDependency = successfulMove;
+		successfulPrevious.copyDependencies = List.of(successfulMove);
 
 		// The repository wraps every item before passing it to the blob store
 		List<BlobAwarePublishItemTOWrapper<TestItem>> items =
@@ -211,7 +211,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		put("preview", "old.png", "replacement");
 		TestItem moved = new TestItem("new.png", UPDATE);
 		TestItem previous = new TestItem("old.png", DELETE);
-		previous.copyDependency = moved;
+		previous.copyDependencies = List.of(moved);
 		TestItem replacement = new TestItem("old.png", ADD);
 
 		PublishChangeSet<TestItem> result = publish("live", moved, previous, replacement);
@@ -401,7 +401,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 
 	private TestItem previousItem(String oldName, TestItem moved) {
 		TestItem previous = new TestItem(oldName, DELETE);
-		previous.copyDependency = moved;
+		previous.copyDependencies = List.of(moved);
 		return previous;
 	}
 
@@ -514,8 +514,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		private final PublishItem.Action action;
 		private int error;
 		private boolean completed;
-		private PublishItemTO copyDependency;
-		private java.util.Collection<PublishItemTO> copyDependencies;
+		private List<PublishItemTO> copyDependencies = List.of();
 
 		TestItem(String name, PublishItem.Action action) {
 			this.path = "/static-assets/" + name;
@@ -548,13 +547,8 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		}
 
 		@Override
-		public PublishItemTO getCopyDependency() {
-			return copyDependency;
-		}
-
-		@Override
-		public java.util.Collection<PublishItemTO> getCopyDependencies() {
-			return copyDependencies != null ? copyDependencies : PublishItemTO.super.getCopyDependencies();
+		public List<PublishItemTO> getCopyDependencies() {
+			return copyDependencies;
 		}
 	}
 

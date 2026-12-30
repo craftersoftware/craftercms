@@ -70,11 +70,6 @@ public class BlobAwarePublishItemTOWrapper<T extends PublishItemTO> implements P
 	}
 
 	@Override
-	public PublishItemTO getCopyDependency() {
-		return wrappedItem.getCopyDependency();
-	}
-
-	@Override
 	public Collection<PublishItemTO> getCopyDependencies() {
 		return wrappedItem.getCopyDependencies();
 	}

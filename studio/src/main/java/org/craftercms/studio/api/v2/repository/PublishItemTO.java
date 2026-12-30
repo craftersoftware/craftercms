@@ -36,23 +36,12 @@ public interface PublishItemTO {
 	void setCompleted();
 
 	/**
-	 * For the deletion of the previous path of a moved item, returns the item that copies the new path.
-	 * The previous path should be deleted only if that copy succeeds.
-	 *
-	 * @return the copy item, or {@code null} if this item does not depend on a copy
-	 */
-	default PublishItemTO getCopyDependency() {
-		return null;
-	}
-
-	/**
 	 * For the deletion of a previous path claimed by one or more moved items, returns the items that copy the new paths.
 	 * The previous path should be deleted only if all of those copies succeed.
 	 *
 	 * @return the copy items, empty if this item does not depend on a copy
 	 */
 	default Collection<PublishItemTO> getCopyDependencies() {
-		PublishItemTO copyDependency = getCopyDependency();
-		return copyDependency == null ? List.of() : List.of(copyDependency);
+		return List.of();
 	}
 }
