@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import org.junit.BeforeClass;
 import org.junit.Test;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -51,6 +52,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public class AwsUtilsTest {
+	@BeforeClass
+	public static void initializeS3AsyncClientMock() {
+		// Creating the first mock loads and instruments the AWS client classes.
+		// Do this once before the individual tests and their timeouts start.
+		mock(S3AsyncClient.class);
+	}
+
 	@Test
 	public void testBothBaseKeyAndPathEmpty() {
 		String baseKey = "";
