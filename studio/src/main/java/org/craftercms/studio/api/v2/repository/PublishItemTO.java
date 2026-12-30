@@ -18,9 +18,6 @@ package org.craftercms.studio.api.v2.repository;
 
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 
-import java.util.Collection;
-import java.util.List;
-
 /**
  * Represents a publish item to be processed
  */
@@ -36,12 +33,12 @@ public interface PublishItemTO {
 	void setCompleted();
 
 	/**
-	 * For the deletion of a previous path claimed by one or more moved items, returns the items that copy the new paths.
-	 * The previous path should be deleted only if all of those copies succeed.
+	 * For the deletion of the previous path of a moved item, returns the item that copies the new path.
+	 * The previous path should be deleted only if that copy succeeds.
 	 *
-	 * @return the copy items, empty if this item does not depend on a copy
+	 * @return the copy item, or {@code null} if this item does not depend on a copy
 	 */
-	default Collection<PublishItemTO> getCopyDependencies() {
-		return List.of();
+	default PublishItemTO getCopyDependency() {
+		return null;
 	}
 }

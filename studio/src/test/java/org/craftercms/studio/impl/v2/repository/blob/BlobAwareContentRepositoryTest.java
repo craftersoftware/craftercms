@@ -449,40 +449,6 @@ public class BlobAwareContentRepositoryTest {
 
 	@Test
 	@SuppressWarnings("unchecked")
-	public void skippedPreviousPathDeletionIsNotForwardedToGit() throws ServiceLayerException, IOException {
-		// A deletion of a previous path that the blob store skipped is neither successful nor failed
-		PublishItemTO moved = mock(PublishItemTO.class);
-		when(moved.getPath()).thenReturn(ORIGINAL_PATH);
-		when(moved.getAction()).thenReturn(ADD);
-		PublishItemTO skippedDeletion = mock(PublishItemTO.class);
-		when(skippedDeletion.getPath()).thenReturn(ORIGINAL_PATH_2);
-		when(skippedDeletion.getAction()).thenReturn(org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.DELETE);
-		PublishItemTO failedMove = mock(PublishItemTO.class);
-		when(failedMove.getPath()).thenReturn(PARENT_PATH + "/failed.txt");
-		when(failedMove.getAction()).thenReturn(ADD);
-		when(store.isCompatible(PARENT_PATH + "/failed.txt")).thenReturn(true);
-
-		when(store.publish(any(), any(), any(), any())).thenAnswer((Answer<PublishChangeSet<PublishItemTO>>) invocationOnMock -> {
-			Collection<PublishItemTO> itemsParam = invocationOnMock.getArgument(2, Collection.class);
-			List<PublishItemTO> successful = itemsParam.stream().filter(i -> i.getPath().equals(ORIGINAL_PATH)).toList();
-			List<PublishItemTO> failed = itemsParam.stream()
-				.filter(i -> i.getPath().equals(PARENT_PATH + "/failed.txt"))
-				.peek(i -> i.setFailed(101))
-				.toList();
-			return new PublishChangeSet<>(successful, failed);
-		});
-		when(localRepositoryV2.publish(any(), any(), any())).thenReturn(new GitPublishChangeSet<>(COMMIT_1, emptyList(), emptyList()));
-
-		proxy.publish(publishPackage, ENV, List.of(moved, skippedDeletion, failedMove));
-
-		verify(localRepositoryV2).publish(any(), eq(ENV), itemsCaptor.capture());
-		assertTrue(itemsCaptor.getValue().stream().anyMatch(i -> i.getPath().equals(GIT_REPO_PATH)), "pointer file should have been published");
-		assertTrue(itemsCaptor.getValue().stream().noneMatch(i -> i.getPath().equals(GIT_REPO_PATH_2)), "skipped deletion should NOT have been applied to Git");
-		verify(localRepositoryV2, never()).publishAll(any(), any());
-	}
-
-	@Test
-	@SuppressWarnings("unchecked")
 	public void allItemsAreBlobsFailed() throws ServiceLayerException, IOException {
 		PublishItemTO remoteItem1 = mock(PublishItemTO.class);
 		when(remoteItem1.getPath()).thenReturn(ORIGINAL_PATH);

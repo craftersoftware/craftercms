@@ -21,8 +21,6 @@ import org.craftercms.studio.api.v2.repository.GitContentRepository;
 import org.craftercms.studio.api.v2.repository.PublishItemTO;
 import org.craftercms.studio.api.v2.repository.blob.StudioBlobStore;
 
-import java.util.Collection;
-
 /**
  * {@link PublishItemTO} implementation that wraps another {@link PublishItemTO}
  * to be passed to a {@link StudioBlobStore} or {@link GitContentRepository} publish operation.
@@ -70,7 +68,7 @@ public class BlobAwarePublishItemTOWrapper<T extends PublishItemTO> implements P
 	}
 
 	@Override
-	public Collection<PublishItemTO> getCopyDependencies() {
-		return wrappedItem.getCopyDependencies();
+	public PublishItemTO getCopyDependency() {
+		return wrappedItem.getCopyDependency();
 	}
 }

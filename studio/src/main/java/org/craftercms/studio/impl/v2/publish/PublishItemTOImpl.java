@@ -19,9 +19,6 @@ package org.craftercms.studio.impl.v2.publish;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 import org.craftercms.studio.api.v2.repository.PublishItemTO;
 
-import java.util.Collection;
-import java.util.List;
-
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.PublishState.*;
 
 /**
@@ -35,7 +32,7 @@ class PublishItemTOImpl implements PublishItemTO {
 	private final String path;
 	private final PublishItem.Action action;
 	private final TargetStrategy targetStrategy;
-	private List<PublishItemTO> copyDependencies = List.of();
+	private PublishItemTO copyDependency;
 
 	private static final TargetStrategy LIVE_STRATEGY = new LiveStrategy();
 	private static final TargetStrategy STAGING_STRATEGY = new StagingStrategy();
@@ -57,12 +54,12 @@ class PublishItemTOImpl implements PublishItemTO {
 	}
 
 	@Override
-	public Collection<PublishItemTO> getCopyDependencies() {
-		return copyDependencies;
+	public PublishItemTO getCopyDependency() {
+		return copyDependency;
 	}
 
-	void setCopyDependencies(final List<PublishItemTO> copyDependencies) {
-		this.copyDependencies = List.copyOf(copyDependencies);
+	void setCopyDependency(final PublishItemTO copyDependency) {
+		this.copyDependency = copyDependency;
 	}
 
 	@Override

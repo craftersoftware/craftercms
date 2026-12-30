@@ -26,9 +26,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import static java.util.Collections.emptyList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +51,6 @@ import static org.craftercms.studio.api.v2.dal.AuditLogConstants.TARGET_TYPE_PUB
 import org.craftercms.studio.api.v2.dal.Site;
 import org.craftercms.studio.api.v2.dal.SiteDAO;
 import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
-import org.craftercms.studio.api.v2.dal.publish.ItemTargetWithPath;
 import org.craftercms.studio.api.v2.dal.publish.PublishDAO;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 import static org.craftercms.studio.api.v2.dal.publish.PublishItem.Action.DELETE;
@@ -626,73 +622,19 @@ public class Publisher implements ApplicationEventPublisherAware {
 		doPublishTarget(publishPackage, target, publishItems, contentRepository::publish);
 	}
 
-	/**
-	 * Expand the publish items for a target. Each item is published at its path, and each previous path of a moved
-	 * item is deleted once, unless another item is already published there.
-	 * The deletion of a previous path depends on the copies of the new paths of all the moved items in the package
-	 * that claim that previous path, so it runs only if all of them are published successfully.
-	 */
-	private List<PublishItemTOImpl> expandPublishItems(final Collection<PublishItem> publishItems, final String target,
-							   final boolean isLiveTarget, final Set<String> previousPathsInUse,
-							   final long packageId) {
+	private List<PublishItemTOImpl> expandPublishItem(final PublishItem pi, final String target, final boolean isLiveTarget) {
 		List<PublishItemTOImpl> items = new ArrayList<>();
-		Map<String, List<PublishItem>> claimantsByPreviousPath = new LinkedHashMap<>();
-		Map<PublishItem, PublishItemTOImpl> copyItems = new IdentityHashMap<>();
-		for (PublishItem pi : publishItems) {
-			logger.debug("Processing publish item '{}' for package '{}' to target '{}'", pi.getPath(), packageId, target);
-			PublishItemTOImpl item = new PublishItemTOImpl(pi, pi.getPath(), pi.getAction(), isLiveTarget);
-			items.add(item);
-			copyItems.put(pi, item);
-			String previousPath = pi.getPreviousPath(target, isLiveTarget);
-			if (previousPath != null) {
-				if (previousPathsInUse.contains(previousPath)) {
-					logger.debug("Not deleting previous path '{}' of item '{}' for target '{}': another item is published there",
-						previousPath, pi.getPath(), target);
-				} else {
-					claimantsByPreviousPath.computeIfAbsent(previousPath, k -> new ArrayList<>()).add(pi);
-				}
+		PublishItemTOImpl item = new PublishItemTOImpl(pi, pi.getPath(), pi.getAction(), isLiveTarget);
+		items.add(item);
+		String previousPath = pi.getPreviousPath(target, isLiveTarget);
+		if (previousPath != null) {
+			PublishItemTOImpl previous = new PublishItemTOImpl(pi, previousPath, DELETE, isLiveTarget);
+			if (pi.getAction() != DELETE) {
+				previous.setCopyDependency(item);
 			}
-		}
-		claimantsByPreviousPath.forEach((previousPath, claimants) -> {
-			PublishItemTOImpl previous = new PublishItemTOImpl(claimants.get(0), previousPath, DELETE, isLiveTarget);
-			List<PublishItemTO> dependencies = new ArrayList<>();
-			claimants.stream()
-				.filter(pi -> pi.getAction() != DELETE)
-				.map(copyItems::get)
-				.forEach(dependencies::add);
-			previous.setCopyDependencies(dependencies);
 			items.add(previous);
-		});
-		return items;
-	}
-
-	/**
-	 * Find the previous paths of moved items that must not be deleted from the target, because another item is
-	 * published there. This happens when another item was published at the previous path after the move, for example
-	 * when a stale previous path was migrated from 4.x, or when an earlier package failed after deleting the previous path.
-	 * A previous path is in use if another item is already published at it on the target. If a new item is published at
-	 * that path in the same package, the target applies the deletion and the addition: the new item replaces the old
-	 * content if it succeeds, and the previous path is deleted if it fails.
-	 */
-	private Set<String> getPreviousPathsInUse(final PublishPackageTO packageTO, final String target, final boolean isLiveTarget,
-						  final Collection<PublishItem> publishItems) {
-		List<PublishItem> movedItems = publishItems.stream()
-			.filter(pi -> pi.getPreviousPath(target, isLiveTarget) != null)
-			.toList();
-		if (movedItems.isEmpty()) {
-			return Set.of();
 		}
-		Set<String> previousPaths = movedItems.stream()
-			.map(pi -> pi.getPreviousPath(target, isLiveTarget))
-			.collect(Collectors.toSet());
-		Set<String> previousPathsInUse = new HashSet<>();
-		// Items published at the previous paths on the target, other than the moved items themselves
-		Set<Long> movedItemIds = movedItems.stream().map(PublishItem::getItemId).collect(Collectors.toSet());
-		itemTargetDAO.getItemsPublishedAtPaths(packageTO.getSite().getId(), target, previousPaths).stream()
-			.filter(published -> !movedItemIds.contains(published.getItemId()))
-			.map(ItemTargetWithPath::getPath)
-			.forEach(previousPathsInUse::add);
-		return previousPathsInUse;
+		return items;
 	}
 
 	/**
@@ -717,11 +659,13 @@ public class Publisher implements ApplicationEventPublisherAware {
 			initStaging.complete();
 		}
 
-		Set<String> previousPathsInUse = getPreviousPathsInUse(packageTO, target, isLiveTarget, publishItems);
-
 		Stage prepareStage = taskProgress.startStage("Prepare items for '%s'".formatted(target), publishItems.size());
-		List<PublishItemTOImpl> publishItemTOs = expandPublishItems(publishItems, target, isLiveTarget, previousPathsInUse, packageId);
-		publishItems.forEach(pi -> prepareStage.advanceOne());
+		List<PublishItemTOImpl> publishItemTOs = publishItems.stream()
+			.peek(pi -> logger.debug("Processing publish item '{}' for package '{}' to target '{}', site '{}'", pi.getPath(), packageId, target, siteId))
+			.map(pi -> expandPublishItem(pi, target, isLiveTarget))
+			.peek(pi -> prepareStage.advanceOne())
+			.flatMap(List::stream)
+			.toList();
 		prepareStage.complete();
 
 		GitPublishChangeSet<PublishItemTOImpl> publishChangeSet = repoPublishFunction.run(publishPackage, target, publishItemTOs);

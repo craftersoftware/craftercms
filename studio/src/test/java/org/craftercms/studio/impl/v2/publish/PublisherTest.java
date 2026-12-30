@@ -23,7 +23,6 @@ import org.craftercms.studio.api.v1.service.configuration.ServicesConfig;
 import org.craftercms.studio.api.v2.dal.Site;
 import org.craftercms.studio.api.v2.dal.SiteDAO;
 import org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO;
-import org.craftercms.studio.api.v2.dal.publish.ItemTargetWithPath;
 import org.craftercms.studio.api.v2.dal.publish.PublishDAO;
 import org.craftercms.studio.api.v2.dal.publish.PublishItem;
 import org.craftercms.studio.api.v2.dal.publish.PublishPackage;
@@ -426,46 +425,24 @@ public class PublisherTest {
 
 	@Test
 	public void movedItemDeletionDependsOnCopyOfNewPath() throws Exception {
+		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItem",
+			PublishItem.class, String.class, boolean.class);
+		expand.setAccessible(true);
+
 		PublishItem moved = new PublishItem();
 		moved.setPath("/new.png.blob");
 		moved.setAction(PublishItem.Action.UPDATE);
 		moved.setLivePreviousPath("/old.png.blob");
-		List<?> items = expandPublishItems(List.of(moved));
+		List<?> items = (List<?>) expand.invoke(publisher, moved, LIVE, true);
 
 		assertEquals(2, items.size());
-		assertTrue(((PublishItemTO) items.get(0)).getCopyDependencies().isEmpty());
+		assertNull(((PublishItemTO) items.get(0)).getCopyDependency());
 		assertEquals(PublishItem.Action.DELETE, ((PublishItemTO) items.get(1)).getAction());
-		assertEquals(List.of(items.get(0)), List.copyOf(((PublishItemTO) items.get(1)).getCopyDependencies()));
+		assertSame(items.get(0), ((PublishItemTO) items.get(1)).getCopyDependency());
 
 		moved.setAction(PublishItem.Action.DELETE);
-		items = expandPublishItems(List.of(moved));
-		assertTrue(((PublishItemTO) items.get(1)).getCopyDependencies().isEmpty());
-	}
-
-	@Test
-	public void itemsMovedFromTheSamePreviousPathShareOneDeletionDependingOnAllCopies() throws Exception {
-		// A has a stale previous path /hero.jpg, and B, the asset at /hero.jpg, is renamed to /spring.jpg
-		PublishItem stale = publishItem(PublishItem.Action.UPDATE, "/static-assets/images/archive.jpg");
-		stale.setItemId(1L);
-		stale.setLivePreviousPath(OLD_PATH);
-		PublishItem occupant = publishItem(PublishItem.Action.UPDATE, "/static-assets/images/spring.jpg");
-		occupant.setItemId(2L);
-		occupant.setLivePreviousPath(OLD_PATH);
-
-		List<?> items = expandPublishItems(List.of(stale, occupant));
-
-		assertEquals(3, items.size());
-		PublishItemTO deletion = (PublishItemTO) items.get(2);
-		assertEquals(OLD_PATH, deletion.getPath());
-		assertEquals(PublishItem.Action.DELETE, deletion.getAction());
-		assertEquals(List.of(items.get(0), items.get(1)), List.copyOf(deletion.getCopyDependencies()));
-	}
-
-	private List<?> expandPublishItems(List<PublishItem> publishItems) throws Exception {
-		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItems",
-			Collection.class, String.class, boolean.class, Set.class, long.class);
-		expand.setAccessible(true);
-		return (List<?>) expand.invoke(publisher, publishItems, LIVE, true, Set.of(), PACKAGE_ID);
+		items = (List<?>) expand.invoke(publisher, moved, LIVE, true);
+		assertNull(((PublishItemTO) items.get(1)).getCopyDependency());
 	}
 
 	@Test
@@ -1174,141 +1151,5 @@ public class PublisherTest {
 		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(emptyList());
 		when(servicesConfig.getLiveEnvironment(SITE_ID)).thenReturn(LIVE);
 		doNothing().when(publisher).auditPublishOperation(any(), any());
-	}
-
-	// --- #9872: previous path of a renamed item ---
-
-	private static final String OLD_PATH = "/static-assets/images/hero.jpg";
-	private static final String NEW_PATH = "/static-assets/images/hero-old.jpg";
-
-	private PublishItem renamedItem(long itemId) {
-		PublishItem item = publishItem(PublishItem.Action.UPDATE, NEW_PATH);
-		item.setItemId(itemId);
-		item.setLivePreviousPath(OLD_PATH);
-		return item;
-	}
-
-	private static ItemTargetWithPath publishedAt(String path, long itemId) {
-		ItemTargetWithPath target = new ItemTargetWithPath();
-		target.setPath(path);
-		target.setItemId(itemId);
-		target.setTarget(LIVE);
-		return target;
-	}
-
-	@SuppressWarnings("unchecked")
-	private List<String> publishAndCaptureDeletes(PublishPackage.PackageType packageType, List<PublishItem> items) throws Exception {
-		preparePackagePublish(packageType, LIVE);
-		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
-		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(items);
-		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
-		when(targetProgress.startStage(anyString())).thenReturn(mock(TaskProgress.Stage.class));
-		lenient().when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
-		doReturn(targetProgress).when(taskManager).getTask(any());
-		when(contentRepository.publish(any(), anyString(), any())).thenAnswer(invocation ->
-			new GitPublishChangeSet<>(LIVE + "-commit", invocation.getArgument(2), emptyList()));
-
-		publisher.doPublish(publishPackage);
-
-		ArgumentCaptor<Collection<PublishItemTO>> captor = ArgumentCaptor.forClass(Collection.class);
-		verify(contentRepository).publish(any(), eq(LIVE), captor.capture());
-		return captor.getValue().stream()
-			.filter(item -> item.getAction() == PublishItem.Action.DELETE)
-			.map(PublishItemTO::getPath)
-			.toList();
-	}
-
-	@Test
-	public void publishingRenamedItemKeepsPreviousPathOccupiedByAnotherPublishedItem() throws Exception {
-		// Stale previous path, e.g. migrated from 4.x, or left by a failed package: another item is published at /hero.jpg
-		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
-			.thenReturn(List.of(publishedAt(OLD_PATH, 2L)));
-
-		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L)));
-
-		assertEquals(List.of(), deletes);
-	}
-
-	@Test
-	public void publishAllOfRenamedItemKeepsPreviousPathOccupiedByAnotherPublishedItem() throws Exception {
-		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
-			.thenReturn(List.of(publishedAt(OLD_PATH, 2L)));
-
-		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.PUBLISH_ALL, List.of(renamedItem(1L)));
-
-		assertEquals(List.of(), deletes);
-	}
-
-	@Test
-	public void publishingRenamedItemDeletesPreviousPathWhenNoOtherItemIsPublishedThere() throws Exception {
-		// Only the renamed item itself is published at its previous path
-		when(itemTargetDAO.getItemsPublishedAtPaths(eq(SITE_NUMERIC_ID), eq(LIVE), any()))
-			.thenReturn(List.of(publishedAt(OLD_PATH, 1L)));
-
-		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L)));
-
-		assertEquals(List.of(OLD_PATH), deletes);
-	}
-
-	@Test
-	public void publishingRenamedItemAndNewItemAtPreviousPathInSamePackageEmitsDelete() throws Exception {
-		PublishItem newItem = publishItem(PublishItem.Action.ADD, OLD_PATH);
-		newItem.setItemId(2L);
-
-		List<String> deletes = publishAndCaptureDeletes(PublishPackage.PackageType.ITEM_LIST, List.of(renamedItem(1L), newItem));
-
-		assertEquals(List.of(OLD_PATH), deletes);
-	}
-
-	@Test
-	public void failedNewItemAtPreviousPathInSamePackageDeletesPreviousPath() throws Exception {
-		Map<String, String> published = assertSamePackageReplacement(false);
-		assertEquals(Map.of(NEW_PATH, "original"), published);
-	}
-
-	@Test
-	public void successfulNewItemAtPreviousPathInSamePackageReplacesPreviousPath() throws Exception {
-		Map<String, String> published = assertSamePackageReplacement(true);
-		assertEquals(Map.of(NEW_PATH, "original", OLD_PATH, "replacement"), published);
-	}
-
-	private Map<String, String> assertSamePackageReplacement(boolean replacementSucceeds) throws Exception {
-		PublishItem moved = renamedItem(1L);
-		PublishItem newItem = publishItem(PublishItem.Action.ADD, OLD_PATH);
-		newItem.setItemId(2L);
-		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
-		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);
-		when(publishDAO.getPublishItems(SITE_ID, PACKAGE_ID)).thenReturn(List.of(moved, newItem));
-		TaskProgress<?, ?> targetProgress = mock(TaskProgress.class);
-		when(targetProgress.startStage(anyString())).thenReturn(mock(TaskProgress.Stage.class));
-		lenient().when(targetProgress.startStage(anyString(), anyInt())).thenReturn(mock(TaskProgress.Stage.class));
-		doReturn(targetProgress).when(taskManager).getTask(any());
-
-		Map<String, String> published = new java.util.HashMap<>();
-		published.put(OLD_PATH, "original");
-		when(contentRepository.publish(any(), eq(LIVE), any())).thenAnswer(invocation -> {
-			Collection<PublishItemTOImpl> items = invocation.getArgument(2);
-			List<PublishItemTOImpl> successful = new java.util.ArrayList<>();
-			List<PublishItemTOImpl> failed = new java.util.ArrayList<>();
-			// Git applies deletions before additions in the same commit
-			items.stream().filter(item -> item.getAction() == PublishItem.Action.DELETE)
-				.forEach(item -> published.remove(item.getPath()));
-			for (PublishItemTOImpl item : items) {
-				if (item.getPublishItem() == newItem && !replacementSucceeds) {
-					failed.add(item);
-				} else {
-					if (item.getAction() != PublishItem.Action.DELETE) {
-						published.put(item.getPath(), item.getPublishItem() == newItem ? "replacement" : "original");
-					}
-					successful.add(item);
-				}
-			}
-			return new GitPublishChangeSet<>(LIVE + "-commit", successful, failed);
-		});
-
-		publisher.doPublish(publishPackage);
-
-		verify(contentRepository).updateRef(SITE_ID, PACKAGE_ID, LIVE + "-commit", LIVE);
-		return published;
 	}
 }
