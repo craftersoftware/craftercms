@@ -307,13 +307,24 @@ describe('HistoryDialogContainer preview', () => {
 		assert.equal(actions.length, 0);
 	});
 
-	it('shows the error when loading the preview fails', async () => {
-		const { actions, request } = await mountPreview();
-		await completePreview(request, 500, 'Preview failed.');
-		const shown = actions.filter((action) => action.type === showErrorDialog.type);
-		assert.equal(shown.length, 1);
-		assert.deepEqual(shown[0].payload?.error, { code: 500, message: 'Preview failed.' });
-	});
+	for (const { name, body, expected } of [
+		{
+			name: 'JSON',
+			body: JSON.stringify({ response: { code: 1003, message: 'Preview failed.' } }),
+			expected: { code: 1003, message: 'Preview failed.' }
+		},
+		{ name: 'text', body: 'Preview failed.', expected: { code: 500, message: 'Preview failed.' } },
+		{ name: 'empty', body: '', expected: { code: 500, message: 'An unknown error has occurred.' } }
+	]) {
+		it(`shows the error when loading the preview fails (Blob response: ${name})`, async () => {
+			const { actions, request } = await mountPreview();
+			assert.equal(request.responseType, 'blob');
+			await completePreview(request, 500, new Blob([body], { type: 'application/json' }));
+			const shown = actions.filter((action) => action.type === showErrorDialog.type);
+			assert.equal(shown.length, 1);
+			assert.deepEqual(shown[0].payload?.error, expected);
+		});
+	}
 });
 
 describe('HistoryDialogContainer per instance', () => {
