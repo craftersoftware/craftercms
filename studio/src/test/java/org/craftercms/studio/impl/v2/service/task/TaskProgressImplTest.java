@@ -29,6 +29,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Iterator;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -71,14 +72,23 @@ public class TaskProgressImplTest {
 		ObjectMapper mapper = new ObjectMapper();
 		AtomicBoolean done = new AtomicBoolean(false);
 		AtomicReference<Throwable> failure = new AtomicReference<>();
+		AtomicReference<Throwable> writerFailure = new AtomicReference<>();
+		CountDownLatch start = new CountDownLatch(1);
 
 		Thread writer = new Thread(() -> {
-			for (int i = 0; i < 2000; i++) {
-				progress.startStage("stage" + i);
+			try {
+				start.await();
+				for (int i = 0; i < 2000; i++) {
+					progress.startStage("stage" + i);
+				}
+			} catch (Throwable t) {
+				writerFailure.set(t);
+			} finally {
+				done.set(true);
 			}
-			done.set(true);
 		});
 		writer.start();
+		start.countDown();
 
 		while (!done.get() && failure.get() == null) {
 			try {
@@ -90,6 +100,7 @@ public class TaskProgressImplTest {
 		}
 		writer.join();
 
+		assertNull(writerFailure.get(), () -> "Adding stages failed: " + writerFailure.get());
 		assertNull(failure.get(), () -> "Serializing stages failed: " + failure.get());
 	}
 }

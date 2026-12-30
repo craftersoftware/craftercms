@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2007-2025 Crafter Software Corporation. All Rights Reserved.
+ * Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3 as published by
@@ -43,14 +43,14 @@ import static org.craftercms.studio.api.v2.event.task.TaskEvent.*;
 class TaskProgressImpl<K extends TaskId, R> implements TaskProgress<K, R>, ApplicationEventPublisherAware {
 
 	private final SequencedCollection<Stage> stages = new CopyOnWriteArrayList<>();
-	private TaskState state = TaskState.READY;
+	private volatile TaskState state = TaskState.READY;
 	private final Task<K> task;
 	private final TaskManager taskManager;
-	private Instant startTime;
-	private Instant endTime;
-	private TaskResult<R> taskResult;
+	private volatile Instant startTime;
+	private volatile Instant endTime;
+	private volatile TaskResult<R> taskResult;
 
-	private ApplicationEventPublisher eventPublisher;
+	private volatile ApplicationEventPublisher eventPublisher;
 
 	public TaskProgressImpl(final Task<K> task, final TaskManager taskManager) {
 		this.task = task;
@@ -159,10 +159,10 @@ class TaskProgressImpl<K extends TaskId, R> implements TaskProgress<K, R>, Appli
 	 */
 	private class StageImpl implements TaskProgress.Stage {
 		private final String name;
-		private int total;
+		private volatile int total;
 		private final AtomicInteger processed = new AtomicInteger(0);
-		private TaskState state = TaskState.READY;
-		private boolean errors;
+		private volatile TaskState state = TaskState.READY;
+		private volatile boolean errors;
 
 		public StageImpl(String name) {
 			this.name = name;
