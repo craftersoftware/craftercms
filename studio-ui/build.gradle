@@ -89,6 +89,16 @@ tasks.register('checkStartupGraph', YarnTask) {
 	args.set(['check:startup-graph'])
 }
 
+// Runs the full @craftercms/studio-ui app suite once (`node --test` over src/**/*.test.ts, then the signature type
+// check), which the build does not run otherwise. CI invokes it explicitly.
+// Needs the install but no build output, so it only depends on yarn.
+tasks.register('testStudioUi', YarnTask) {
+	group = 'verification'
+	description = 'Runs the full @craftercms/studio-ui app test suite'
+	dependsOn tasks.named('yarn')
+	args.set(['workspace', '@craftercms/studio-ui', 'test'])
+}
+
 tasks.register('bomGenerate', YarnTask) {
 	group = 'build'
 	description = 'Generates CycloneDX BOMs for UI workspaces'

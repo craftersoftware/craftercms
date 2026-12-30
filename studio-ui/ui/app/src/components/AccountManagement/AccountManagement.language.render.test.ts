@@ -32,13 +32,21 @@ import { registerHooks } from 'node:module';
 import { afterEach, describe, it, mock } from 'node:test';
 
 const failingLocales = new Set<string>();
+// Node 22.18.0 caches a module whose load threw, so a later import of the same catalog URL fails
+// even after failingLocales is cleared (Node 22.23.4 does not). Resolve a failing catalog to a
+// missing catalog file instead, so the import still rejects but the real catalog URL is never
+// loaded as a failure and loads normally once the locale is no longer failing. A data: URL would
+// not work here: the test loader serves every data: URL as an empty module.
+let failedCatalogLoads = 0;
 registerHooks({
-	load(url, context, nextLoad) {
-		const locale = url.match(/\/translations\/(es|de|ko)\.json$/)?.[1];
+	resolve(specifier, context, nextResolve) {
+		const locale = specifier.match(/\/translations\/(es|de|ko)\.json$/)?.[1];
 		if (locale && failingLocales.has(locale)) {
-			throw new Error(`failed to load locale ${locale}`);
+			failedCatalogLoads++;
+			const missing = new URL(`../../translations/${locale}.failed-to-load-${failedCatalogLoads}.json`, import.meta.url);
+			return { url: missing.href, shortCircuit: true };
 		}
-		return nextLoad(url, context);
+		return nextResolve(specifier, context);
 	}
 });
 
