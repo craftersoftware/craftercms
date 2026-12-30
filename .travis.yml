@@ -18,4 +18,4 @@ notifications:
 install: skip
 script:
     # Request the Java tests explicitly: modules.gradle disables Test tasks unless the command asks for them.
-    - ./gradlew build test
+    - ./gradlew build test --continue
