@@ -563,15 +563,18 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			}
 		}
 		List<T> deleteItems = new LinkedList<>();
+		Set<T> skippedDeletes = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (T item : blobStoreItems.stream().filter(i -> i.getAction() == DELETE).toList()) {
-			PublishItemTO copyDependency = item.getCopyDependency();
+			Collection<PublishItemTO> copyDependencies = item.getCopyDependencies();
+			Optional<PublishItemTO> failedDependency = copyDependencies.stream().filter(failedCopies::contains).findFirst();
 			if (copiedKeys.contains(getKey(targetMapping, item.getPath()))) {
 				// Another item was published to this path and overwrote it; don't delete the new object
 				item.setCompleted();
 				stage.advanceOne();
-			} else if (copyDependency != null && failedCopies.contains(copyDependency)) {
-				item.setFailed(copyDependency.getError());
-				failedItems.add(item);
+			} else if (failedDependency.isPresent()) {
+				// Keep the previous path, and don't report the deletion as successful so it isn't applied to Git.
+				// Only the moved items whose copies failed are failed; the deletion itself doesn't fail any item.
+				skippedDeletes.add(item);
 				stage.advanceOne();
 				stage.setErrors();
 			} else {
@@ -585,7 +588,7 @@ public class StudioAwsS3BlobStore extends AwsS3BlobStore implements StudioBlobSt
 			stage.advance(batch.size());
 		}
 		logger.info("Completed Publish for site '{}', package '{}' to target '{}'", siteId, publishPackage.getId(), publishingTarget);
-		return new PublishChangeSet<>(subtract(blobStoreItems, failedItems), failedItems);
+		return new PublishChangeSet<>(subtract(subtract(blobStoreItems, failedItems), skippedDeletes), failedItems);
 	}
 
 	private <T extends PublishItemTO> AwsUtils.CopyPathRequest getRequest(final T publishItemTO, final Collection<T> failedItems, TaskProgress.Stage stage) {

@@ -426,24 +426,46 @@ public class PublisherTest {
 
 	@Test
 	public void movedItemDeletionDependsOnCopyOfNewPath() throws Exception {
-		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItem",
-			PublishItem.class, String.class, boolean.class, Set.class);
-		expand.setAccessible(true);
-
 		PublishItem moved = new PublishItem();
 		moved.setPath("/new.png.blob");
 		moved.setAction(PublishItem.Action.UPDATE);
 		moved.setLivePreviousPath("/old.png.blob");
-		List<?> items = (List<?>) expand.invoke(publisher, moved, LIVE, true, Set.of());
+		List<?> items = expandPublishItems(List.of(moved));
 
 		assertEquals(2, items.size());
-		assertNull(((PublishItemTO) items.get(0)).getCopyDependency());
+		assertTrue(((PublishItemTO) items.get(0)).getCopyDependencies().isEmpty());
 		assertEquals(PublishItem.Action.DELETE, ((PublishItemTO) items.get(1)).getAction());
-		assertSame(items.get(0), ((PublishItemTO) items.get(1)).getCopyDependency());
+		assertEquals(List.of(items.get(0)), List.copyOf(((PublishItemTO) items.get(1)).getCopyDependencies()));
 
 		moved.setAction(PublishItem.Action.DELETE);
-		items = (List<?>) expand.invoke(publisher, moved, LIVE, true, Set.of());
-		assertNull(((PublishItemTO) items.get(1)).getCopyDependency());
+		items = expandPublishItems(List.of(moved));
+		assertTrue(((PublishItemTO) items.get(1)).getCopyDependencies().isEmpty());
+	}
+
+	@Test
+	public void itemsMovedFromTheSamePreviousPathShareOneDeletionDependingOnAllCopies() throws Exception {
+		// A has a stale previous path /hero.jpg, and B, the asset at /hero.jpg, is renamed to /spring.jpg
+		PublishItem stale = publishItem(PublishItem.Action.UPDATE, "/static-assets/images/archive.jpg");
+		stale.setItemId(1L);
+		stale.setLivePreviousPath(OLD_PATH);
+		PublishItem occupant = publishItem(PublishItem.Action.UPDATE, "/static-assets/images/spring.jpg");
+		occupant.setItemId(2L);
+		occupant.setLivePreviousPath(OLD_PATH);
+
+		List<?> items = expandPublishItems(List.of(stale, occupant));
+
+		assertEquals(3, items.size());
+		PublishItemTO deletion = (PublishItemTO) items.get(2);
+		assertEquals(OLD_PATH, deletion.getPath());
+		assertEquals(PublishItem.Action.DELETE, deletion.getAction());
+		assertEquals(List.of(items.get(0), items.get(1)), List.copyOf(deletion.getCopyDependencies()));
+	}
+
+	private List<?> expandPublishItems(List<PublishItem> publishItems) throws Exception {
+		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItems",
+			Collection.class, String.class, boolean.class, Set.class, long.class);
+		expand.setAccessible(true);
+		return (List<?>) expand.invoke(publisher, publishItems, LIVE, true, Set.of(), PACKAGE_ID);
 	}
 
 	@Test

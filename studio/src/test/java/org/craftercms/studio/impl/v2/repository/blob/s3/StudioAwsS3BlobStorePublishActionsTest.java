@@ -190,12 +190,12 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		assertFalse(objects.containsKey(key("live", "deleted.png")));
 		assertEquals("other", get("live", "other-new.png"));
 		assertFalse(objects.containsKey(key("live", "other-old.png")));
-		assertEquals(List.of(items.get(0), items.get(1)), List.copyOf(result.failedItems()));
+		// The skipped deletion of the previous path is neither successful nor failed
+		assertEquals(List.of(items.get(0)), List.copyOf(result.failedItems()));
 		assertEquals(List.of(items.get(2), items.get(3), items.get(4)), List.copyOf(result.successfulItems()));
 		assertFalse(failedMove.completed);
 		assertFalse(previous.completed);
 		assertNotEquals(0, failedMove.getError());
-		assertEquals(failedMove.getError(), previous.getError());
 		assertTrue(deleted.completed);
 		assertTrue(successfulMove.completed);
 		assertTrue(successfulPrevious.completed);
@@ -244,6 +244,66 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		assertTrue(previous.completed);
 	}
 
+	@Test
+	public void sharedPreviousPathIsKeptWhenTheStaleMoveSucceedsAndTheOccupantMoveFails() {
+		assertSharedPreviousPathKeptOnPartialFailure(true);
+	}
+
+	@Test
+	public void sharedPreviousPathIsKeptWhenTheOccupantMoveSucceedsAndTheStaleMoveFails() {
+		assertSharedPreviousPathKeptOnPartialFailure(false);
+	}
+
+	/**
+	 * A has a stale previous path /hero.png and B is the live asset at /hero.png. B is renamed to /spring.png,
+	 * and both are published together. One of the two moves fails to copy.
+	 */
+	private void assertSharedPreviousPathKeptOnPartialFailure(boolean staleMoveSucceeds) {
+		put("live", "hero.png", "live asset");
+		if (staleMoveSucceeds) {
+			put("preview", "archive.png", "stale content");
+		} else {
+			put("preview", "spring.png", "live asset");
+		}
+		TestItem staleMove = new TestItem("archive.png", UPDATE);
+		TestItem occupantMove = new TestItem("spring.png", UPDATE);
+		// The publisher emits one deletion of /hero.png, which depends on both copies
+		TestItem previous = sharedPreviousItem("hero.png", staleMove, occupantMove);
+		List<BlobAwarePublishItemTOWrapper<TestItem>> items = wrap(staleMove, occupantMove, previous);
+
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		assertEquals("live asset", get("live", "hero.png"));
+		// The deletion is not reported as successful, so it isn't applied to Git
+		assertFalse(result.successfulItems().contains(items.get(2)));
+		TestItem failedMove = staleMoveSucceeds ? occupantMove : staleMove;
+		TestItem successfulMove = staleMoveSucceeds ? staleMove : occupantMove;
+		assertEquals(List.of(items.get(staleMoveSucceeds ? 1 : 0)), List.copyOf(result.failedItems()));
+		assertFalse(failedMove.completed);
+		assertTrue(successfulMove.completed);
+		assertFalse(previous.completed);
+	}
+
+	@Test
+	public void sharedPreviousPathIsDeletedWhenBothMovesSucceed() {
+		put("live", "hero.png", "live asset");
+		put("preview", "archive.png", "stale content");
+		put("preview", "spring.png", "live asset");
+		TestItem staleMove = new TestItem("archive.png", UPDATE);
+		TestItem occupantMove = new TestItem("spring.png", UPDATE);
+		TestItem previous = sharedPreviousItem("hero.png", staleMove, occupantMove);
+		List<BlobAwarePublishItemTOWrapper<TestItem>> items = wrap(staleMove, occupantMove, previous);
+
+		var result = store.publish(publishPackage, "live", items, stage);
+
+		assertFalse(objects.containsKey(key("live", "hero.png")));
+		assertEquals("stale content", get("live", "archive.png"));
+		assertEquals("live asset", get("live", "spring.png"));
+		assertEquals(3, result.successfulItems().size());
+		assertTrue(previous.completed);
+		assertTrue(result.failedItems().isEmpty());
+	}
+
 	@Test(timeout = 10000)
 	public void timedOutMoveKeepsOldObjectAndStillDeletesUnrelatedItems() {
 		store.setCopyItemTimeout(Duration.ofMillis(500));
@@ -267,12 +327,12 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		assertEquals("new.png", get("live", "new.png"));
 		assertFalse(objects.containsKey(key("live", "other-old.png")));
 		assertFalse(objects.containsKey(key("live", "deleted.png")));
-		assertEquals(List.of(items.get(2), items.get(3)), List.copyOf(result.failedItems()));
+		// The skipped deletion of the previous path is neither successful nor failed
+		assertEquals(List.of(items.get(2)), List.copyOf(result.failedItems()));
 		assertEquals(List.of(items.get(0), items.get(1), items.get(4)), List.copyOf(result.successfulItems()));
 		assertFalse(failedMove.completed);
 		assertFalse(previous.completed);
 		assertNotEquals(0, failedMove.getError());
-		assertEquals(failedMove.getError(), previous.getError());
 		assertTrue(deleted.completed);
 		verify(stage, times(3)).advanceOne();
 		verify(stage).advance(2);
@@ -314,10 +374,16 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		}
 		for (TestItem item : expectedFailed) {
 			assertFalse(item.completed);
-			assertNotEquals(0, item.getError());
 		}
-		assertEquals(items.subList(3, 9).size(), result.failedItems().size());
-		assertTrue(result.failedItems().containsAll(items.subList(3, 9)));
+		// Only the moved items whose copies failed are failed; their skipped previous path deletions are not
+		List<BlobAwarePublishItemTOWrapper<TestItem>> failedMoves = List.of(items.get(3), items.get(5), items.get(7));
+		assertEquals(failedMoves.size(), result.failedItems().size());
+		assertTrue(result.failedItems().containsAll(failedMoves));
+		for (TestItem item : expectedFailed) {
+			if (item.getAction() != DELETE) {
+				assertNotEquals(0, item.getError());
+			}
+		}
 		assertEquals(items.subList(0, 3), List.copyOf(result.successfulItems()));
 		assertEquals("new.png", get("live", "new.png"));
 		assertFalse(objects.containsKey(key("live", "other-old.png")));
@@ -336,6 +402,12 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 	private TestItem previousItem(String oldName, TestItem moved) {
 		TestItem previous = new TestItem(oldName, DELETE);
 		previous.copyDependency = moved;
+		return previous;
+	}
+
+	private TestItem sharedPreviousItem(String oldName, TestItem... moved) {
+		TestItem previous = new TestItem(oldName, DELETE);
+		previous.copyDependencies = List.of(moved);
 		return previous;
 	}
 
@@ -443,6 +515,7 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		private int error;
 		private boolean completed;
 		private PublishItemTO copyDependency;
+		private java.util.Collection<PublishItemTO> copyDependencies;
 
 		TestItem(String name, PublishItem.Action action) {
 			this.path = "/static-assets/" + name;
@@ -477,6 +550,11 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		@Override
 		public PublishItemTO getCopyDependency() {
 			return copyDependency;
+		}
+
+		@Override
+		public java.util.Collection<PublishItemTO> getCopyDependencies() {
+			return copyDependencies != null ? copyDependencies : PublishItemTO.super.getCopyDependencies();
 		}
 	}
 
