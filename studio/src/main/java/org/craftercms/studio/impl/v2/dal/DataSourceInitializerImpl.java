@@ -54,7 +54,8 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 		"SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{schema}'";
 	private final static String DB_QUERY_CHECK_TABLES = "SHOW TABLES FROM {schema}";
 	private final static String DB_QUERY_SET_ADMIN_PASSWORD =
-		"UPDATE {schema}.user SET password = '{password}' WHERE username = 'admin'";
+		"UPDATE {schema}.user SET password = '{password}' WHERE username = 'admin' " +
+		"AND (password IS NULL OR CHAR_LENGTH(password) = 0)";
 	private final static String DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY =
 		"SELECT CASE WHEN ISNULL(password) > 0 THEN 1 WHEN CHAR_LENGTH(password) = 0 THEN 1 ELSE 0 END FROM " +
 			"{schema}.user WHERE username = 'admin' ";
@@ -100,15 +101,7 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 						createDatabaseTables(conn, statement);
 					}
 
-					// Check for admin empty password
-					try (ResultSet rs3 = statement.executeQuery(
-						DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
-						if (rs3.next()) {
-							if (rs3.getInt(1) > 0) {
-								setRandomAdminPassword(conn, statement);
-							}
-						}
-					}
+					ensureAdminPasswordSet(conn, statement);
 
 					setMaxRecursion(statement);
 
@@ -150,13 +143,41 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 				scriptContent.replaceAll(CRAFTER_SCHEMA_NAME, studioConfiguration.getProperty(DB_SCHEMA)));
 			sr.runScript(reader);
 
-			if (isRandomAdminPasswordEnabled()) {
-				setRandomAdminPassword(conn, statement);
-			}
-
 			integrityValidator.store(conn);
 		} catch (Exception e) {
 			logger.error("Failed to run the DB create script '{}'", createDbScriptPath, e);
+		}
+	}
+
+	/**
+	 * The seeded admin account has no password. When random admin password generation is enabled, a password is
+	 * generated and startup does not continue until the admin account has one. When it is disabled, an empty
+	 * password is left as is and a warning is logged.
+	 */
+	private void ensureAdminPasswordSet(Connection conn, Statement statement) {
+		try {
+			if (!isAdminPasswordEmpty(statement)) {
+				return;
+			}
+			if (!isRandomAdminPasswordEnabled()) {
+				logger.warn("The admin account has no password and can't log in until one is set. " +
+					"Set a password for the admin account, or enable {} to generate one on startup.",
+					DB_INITIALIZER_RANDOM_ADMIN_PASSWORD_ENABLED);
+				return;
+			}
+			setRandomAdminPassword(conn, statement);
+			if (isAdminPasswordEmpty(statement)) {
+				throw new IllegalStateException("The admin account password is still empty after initialization");
+			}
+		} catch (SQLException e) {
+			throw new IllegalStateException("Failed to set a password for the admin account", e);
+		}
+	}
+
+	private boolean isAdminPasswordEmpty(Statement statement) throws SQLException {
+		try (ResultSet rs = statement.executeQuery(
+			DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
+			return rs.next() && rs.getInt(1) > 0;
 		}
 	}
 
@@ -166,9 +187,12 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
 		String hashedPassword = CryptoUtils.hashPassword(randomPassword);
 		String update = DB_QUERY_SET_ADMIN_PASSWORD.replace(
 			SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)).replace("{password}", hashedPassword);
-		statement.executeUpdate(update);
+		// Only set the password while it is still empty, so concurrent first starts do not overwrite each other
+		int updated = statement.executeUpdate(update);
 		conn.commit();
-		logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+		if (updated > 0) {
+			logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+		}
 	}
 
 	private void createSchema(Connection conn) throws SQLException {

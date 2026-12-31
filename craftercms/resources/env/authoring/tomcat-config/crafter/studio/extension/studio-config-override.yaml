@@ -93,7 +93,7 @@ studio.db.socket: /tmp/MariaDB4j.${env:MARIADB_PORT}.sock
 ##                   Security                   ##
 ##################################################
 # Enable random admin password generation
-# studio.db.initializer.randomAdminPassword.enabled: false
+# studio.db.initializer.randomAdminPassword.enabled: true
 # Random admin password length
 # studio.db.initializer.randomAdminPassword.length: 16
 # Random admin password allowed chars

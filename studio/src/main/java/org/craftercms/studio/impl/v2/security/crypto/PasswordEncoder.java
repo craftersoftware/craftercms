@@ -15,6 +15,7 @@
  */
 package org.craftercms.studio.impl.v2.security.crypto;
 
+import org.apache.commons.lang3.StringUtils;
 import org.craftercms.commons.crypto.CryptoUtils;
 
 /**
@@ -32,6 +33,10 @@ public class PasswordEncoder implements org.springframework.security.crypto.pass
 
 	@Override
 	public boolean matches(CharSequence rawPassword, String encodedPassword) {
+		// Accounts seeded or created without a password store an empty value, which must never allow a login
+		if (StringUtils.isEmpty(rawPassword) || StringUtils.isEmpty(encodedPassword)) {
+			return false;
+		}
 		return CryptoUtils.matchPassword(encodedPassword, rawPassword.toString());
 	}
 
