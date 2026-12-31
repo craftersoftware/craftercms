@@ -120,7 +120,7 @@ ext.commonItemsToCopy = [
 ext.authoringItemsToCopy = [
 	[
 		name    : "mariadb",
-		from    : "${downloadDir}/mariaDB4j-app-${mariadb4jVersion}.jar",
+		from    : "${downloadDir}/mariadb4j-app-${mariadb4jVersion}.jar",
 		into    : "/bin/mariaDB4j-app.jar",
 		copyFile: true,
 		exclude : ""
@@ -419,7 +419,7 @@ ext.commonConfUpdatePatterns = [
 					'log4j-*.jar,\\\n' +
 					'lucene-*.jar,\\\n' +
 					'mapper-extras-client-*.jar,\\\n' +
-					'mariaDB4j-*.jar,\\\n' +
+					'mariadb4j-*.jar,\\\n' +
 					'mariadb-java-client-*.jar,\\\n' +
 					'mchange-commons-java-*.jar,\\\n' +
 					'mediaconvert-*.jar,\\\n' +
