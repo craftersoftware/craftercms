@@ -26,7 +26,7 @@ globalThis.document = window.document;
 
 const { fromString } = await import('./xml.ts');
 const { parseContentXML, parseElementByContentType } = await import('./content.ts');
-const { isCompanionFieldTag, mergeAdditionalFieldIds, projectFieldCompanionIds } =
+const { isAdditionalFieldTag, mergeAdditionalFieldIds, projectAdditionalFieldIds } =
 	await import('./additionalFields.ts');
 
 function captureConsoleErrors(run: () => void): string[] {
@@ -73,7 +73,7 @@ describe('mergeAdditionalFieldIds', () => {
 	});
 });
 
-describe('projectFieldCompanionIds', () => {
+describe('projectAdditionalFieldIds', () => {
 	const controls = { 'backup-control': { metadata: { additionalFields: ['{id}_bk'] } } };
 	const fields = {
 		title_s: { id: 'title_s', type: 'backup-control', name: 'Title' },
@@ -88,15 +88,15 @@ describe('projectFieldCompanionIds', () => {
 	};
 
 	it('expands root and nested fields and keeps the same lookup when run again', () => {
-		const projected = projectFieldCompanionIds(fields as never, controls);
+		const projected = projectAdditionalFieldIds(fields as never, controls);
 		assert.deepEqual(projected?.title_s.additionalFields, ['title_s_bk']);
 		assert.deepEqual(projected?.items_o.fields?.note_s.additionalFields, ['note_s_bk']);
-		assert.equal(projectFieldCompanionIds(projected, controls), projected);
+		assert.equal(projectAdditionalFieldIds(projected, controls), projected);
 	});
 
 	it('replaces the previous expansion when controls change', () => {
-		const projected = projectFieldCompanionIds(fields as never, controls);
-		const next = projectFieldCompanionIds(projected, {
+		const projected = projectAdditionalFieldIds(fields as never, controls);
+		const next = projectAdditionalFieldIds(projected, {
 			'backup-control': { metadata: { additionalFields: ['{id}_alt'] } }
 		});
 		assert.deepEqual(next?.title_s.additionalFields, ['title_s_alt']);
@@ -104,26 +104,26 @@ describe('projectFieldCompanionIds', () => {
 	});
 });
 
-describe('isCompanionFieldTag', () => {
+describe('isAdditionalFieldTag', () => {
 	it('recognizes field.additionalFields and the legacy _tz fallback', () => {
 		const fields = {
 			title_s: { id: 'title_s', type: 'backup-control' },
 			publishDate_dt: { id: 'publishDate_dt', type: 'date-time' }
 		} as never;
-		assert.equal(isCompanionFieldTag('title_s_bk', fields), false);
+		assert.equal(isAdditionalFieldTag('title_s_bk', fields), false);
 		assert.equal(
-			isCompanionFieldTag('title_s_bk', {
+			isAdditionalFieldTag('title_s_bk', {
 				title_s: { id: 'title_s', type: 'backup-control', additionalFields: ['title_s_bk'] }
 			} as never),
 			true
 		);
-		assert.equal(isCompanionFieldTag('publishDate_dt_tz', fields), true);
-		assert.equal(isCompanionFieldTag('stale_prop', fields), false);
+		assert.equal(isAdditionalFieldTag('publishDate_dt_tz', fields), true);
+		assert.equal(isAdditionalFieldTag('stale_prop', fields), false);
 	});
 });
 
 describe('parseContentXML additionalFields skip logic', () => {
-	it('does not log for a companion id stored on the field', () => {
+	it('does not log for an additional field id stored on the field', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
 				contentDoc('<title_s>Hello</title_s><title_s_bk>Backup</title_s_bk>'),
@@ -149,7 +149,7 @@ describe('parseContentXML additionalFields skip logic', () => {
 		);
 	});
 
-	it('does not log for a legacy _tz companion when additionalFields is absent', () => {
+	it('does not log for a legacy _tz additional field when additionalFields is absent', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
 				contentDoc(
@@ -187,7 +187,7 @@ describe('parseContentXML additionalFields skip logic', () => {
 		);
 	});
 
-	it('reads companion ids from an embedded component content type inside a repeat', () => {
+	it('reads additional field ids from an embedded component content type inside a repeat', () => {
 		const messages = captureConsoleErrors(() => {
 			parseContentXML(
 				contentDoc(`<sections_o>
@@ -238,7 +238,7 @@ describe('parseContentXML additionalFields skip logic', () => {
 		);
 	});
 
-	it('does not silence a root tag via a nested field companion of the same name', () => {
+	it('does not silence a root tag via a nested additional field of the same name', () => {
 		let instance: { items_o?: Array<{ note_s?: string; note_s_bk?: string }> };
 		const messages = captureConsoleErrors(() => {
 			instance = parseContentXML(

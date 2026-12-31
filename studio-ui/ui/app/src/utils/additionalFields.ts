@@ -23,7 +23,7 @@ export type AdditionalFieldsControlLookup = LookupTable<{
 }>;
 
 /** uiConfig has finished loading for the active site (controls may still be empty). */
-export function isUiConfigReadyForCompanions(uiConfig: {
+export function isUiConfigReadyForAdditionalFields(uiConfig: {
 	isFetching: boolean | null;
 	currentSite?: string | null;
 }): boolean {
@@ -32,7 +32,7 @@ export function isUiConfigReadyForCompanions(uiConfig: {
 
 /**
  * Guest XML must not be parsed until content types exist and uiConfig has settled.
- * A failed uiConfig fetch counts as settled so Preview is not stuck; companions then rely on the `_tz` fallback.
+ * A failed uiConfig fetch counts as settled so Preview is not stuck; additional fields then rely on the `_tz` fallback.
  */
 export function canParseGuestContent(
 	contentTypesById: object | null | undefined,
@@ -66,12 +66,12 @@ export function mergeAdditionalFieldIds(
 }
 
 /**
- * True when `tagName` is a companion of a sibling field (not a content-type field itself).
+ * True when `tagName` is an additional field of a sibling field (not a content-type field itself).
  * `field.additionalFields` is filled in the store from uiConfig control templates.
  * Also accepts legacy `{id}_tz` when a sibling `{id}` exists, so date-time stays quiet when
  * uiConfig has no date-time descriptor (built-in `{id}_tz` lives on the code descriptor, not in controls).
  */
-export function isCompanionFieldTag(tagName: string, fields: LookupTable<ContentTypeField> | undefined): boolean {
+export function isAdditionalFieldTag(tagName: string, fields: LookupTable<ContentTypeField> | undefined): boolean {
 	if (!fields) return false;
 	for (const field of Object.values(fields)) {
 		if (field.additionalFields?.includes(tagName)) return true;
@@ -92,7 +92,7 @@ function sameIds(current: readonly string[] | undefined, next: readonly string[]
  * on the field are not consulted: form-definition does not supply them.
  * Returns the same lookup when nothing changed.
  */
-export function projectFieldCompanionIds(
+export function projectAdditionalFieldIds(
 	fields: LookupTable<ContentTypeField> | undefined,
 	controls: AdditionalFieldsControlLookup | null | undefined
 ): LookupTable<ContentTypeField> | undefined {
@@ -100,7 +100,7 @@ export function projectFieldCompanionIds(
 	let changed = false;
 	const next: LookupTable<ContentTypeField> = {};
 	for (const [key, field] of Object.entries(fields)) {
-		const nested = projectFieldCompanionIds(field.fields, controls);
+		const nested = projectAdditionalFieldIds(field.fields, controls);
 		const templates = field.id ? controls?.[field.type]?.metadata?.additionalFields : undefined;
 		const merged = field.id ? mergeAdditionalFieldIds(field.id, templates) : [];
 		const additionalFields = merged.length > 0 ? merged : undefined;
@@ -118,10 +118,10 @@ export function projectFieldCompanionIds(
 }
 
 /**
- * Root-reducer step: when content types and uiConfig are both loaded, `byId` carries expanded companion ids.
+ * Root-reducer step: when content types and uiConfig are both loaded, `byId` carries expanded additional field ids.
  * Same state reference when nothing changed, so `useContentTypes()` stays stable apart from real changes.
  */
-export function applyCompanionFields<
+export function applyAdditionalFields<
 	T extends { byId: LookupTable<{ fields?: LookupTable<ContentTypeField> }> | null }
 >(
 	contentTypes: T,
@@ -131,13 +131,13 @@ export function applyCompanionFields<
 		controls?: AdditionalFieldsControlLookup | null;
 	}
 ): T {
-	if (!contentTypes.byId || !isUiConfigReadyForCompanions(uiConfig)) return contentTypes;
+	if (!contentTypes.byId || !isUiConfigReadyForAdditionalFields(uiConfig)) return contentTypes;
 	const byId = projectContentTypeLookup(contentTypes.byId, uiConfig.controls);
 	if (!byId || byId === contentTypes.byId) return contentTypes;
 	return { ...contentTypes, byId };
 }
 
-/** Projects companion ids onto every content type. Same `byId` reference when nothing changed. */
+/** Projects additional field ids onto every content type. Same `byId` reference when nothing changed. */
 export function projectContentTypeLookup<T extends { fields?: LookupTable<ContentTypeField> }>(
 	byId: LookupTable<T> | null | undefined,
 	controls: AdditionalFieldsControlLookup | null | undefined
@@ -146,7 +146,7 @@ export function projectContentTypeLookup<T extends { fields?: LookupTable<Conten
 	let changed = false;
 	const next: LookupTable<T> = {};
 	for (const [id, contentType] of Object.entries(byId)) {
-		const fields = projectFieldCompanionIds(contentType.fields, controls);
+		const fields = projectAdditionalFieldIds(contentType.fields, controls);
 		if (fields === contentType.fields) {
 			next[id] = contentType;
 			continue;

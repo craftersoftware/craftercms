@@ -135,7 +135,7 @@ export interface ContentTypeField {
 	fields?: LookupTable<ContentTypeField>;
 	values?: { label: string; value: string }[];
 	helpText?: string;
-	/** Companion XML property ids declared by the control (e.g. `date_dt_tz`, `backUpInput_s_bk`). */
+	/** Additional field XML property ids declared by the control (e.g. `date_dt_tz`, `backUpInput_s_bk`). */
 	additionalFields?: string[];
 	/**
 	 * Constraints as parsed (name, value, type, label). Save writes them in their original order,
