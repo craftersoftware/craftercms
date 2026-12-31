@@ -85,6 +85,7 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	const timeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
 	const fetchSubscriptionRef = useRef<Subscription>(null);
 	const revertSubscriptionRef = useRef<Subscription>(null);
+	const previewSubscriptionRef = useRef<Subscription>(null);
 
 	const [allVersions, setAllVersions] = useState<ItemHistoryEntry[]>(null);
 	const [isFetching, setIsFetching] = useState<boolean>(Boolean(initialItem?.path));
@@ -155,8 +156,15 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 	useEffect(() => {
 		return () => {
 			clearTimeout(timeoutRef.current);
+			previewSubscriptionRef.current?.unsubscribe();
 		};
 	}, []);
+
+	useEffect(() => {
+		return () => {
+			previewSubscriptionRef.current?.unsubscribe();
+		};
+	}, [site, targetPath, path]);
 
 	const handleOpenMenu = useCallback(
 		(anchorEl, version, isCurrent = false, initialCommit) => {
@@ -250,28 +258,35 @@ export function HistoryDialogContainer(props: HistoryDialogContainerProps) {
 				])
 			);
 		} else if (isItemPreviewable) {
-			fetchContentByCommitId(site, versionPath, version.versionNumber).subscribe((content) => {
-				const image = isImage(item);
-				const video = isVideo(item);
-				const pdf = isPdfDocument(item.mimeType);
-				const isBinary = image || video || pdf;
-				dispatch(
-					pushDialog({
-						component: createComponentId('PreviewDialog'),
-						allowMinimize: true,
-						allowFullScreen: true,
-						props: {
-							type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
-							title: item.label,
-							...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
-							path: item.path,
-							showEdit: current === version.versionNumber,
-							subtitle: `v.${version.versionNumber}`,
-							...(video ? { mimeType: item.mimeType } : {})
-						}
-					})
-				);
+			const subscription = fetchContentByCommitId(site, versionPath, version.versionNumber).subscribe({
+				next: (content) => {
+					const image = isImage(item);
+					const video = isVideo(item);
+					const pdf = isPdfDocument(item.mimeType);
+					const isBinary = image || video || pdf;
+					dispatch(
+						pushDialog({
+							component: createComponentId('PreviewDialog'),
+							allowMinimize: true,
+							allowFullScreen: true,
+							props: {
+								type: image ? 'image' : video ? 'video' : pdf ? 'pdf' : 'editor',
+								title: item.label,
+								...(isBinary ? { url: content } : { content, mode: getEditorMode(item) }),
+								path: item.path,
+								showEdit: current === version.versionNumber,
+								subtitle: `v.${version.versionNumber}`,
+								...(video ? { mimeType: item.mimeType } : {})
+							}
+						})
+					);
+				},
+				error: (e) => dispatch(showErrorDialog({ error: extractErrorPayload(e) }))
 			});
+			if (!previewSubscriptionRef.current || previewSubscriptionRef.current.closed) {
+				previewSubscriptionRef.current = new Subscription();
+			}
+			previewSubscriptionRef.current.add(subscription);
 		}
 	};
 
