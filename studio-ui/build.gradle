@@ -41,8 +41,8 @@ tasks.register('yarnBuild', YarnTask) {
 	dependsOn tasks.named('checkPluginPreset')
 	// Runs first so a stale generated editor asset fails the build rather than shipping.
 	dependsOn tasks.named('checkEditorKeyboard')
-	// Same for the plugin contract (craftersoftware/craftercms#9655): CI runs `./gradlew build -x test`, so the contract
-	// checks must hang off the build to run there at all.
+	// Same for the plugin contract (craftersoftware/craftercms#9655): CI runs `./gradlew build test :studio-ui:testStudioUi --continue -Ptravis=true`,
+	// and the contract checks hang off that build to run there.
 	dependsOn tasks.named('checkPluginContract')
 	// Runs once the build output exists, so a startup module that brings moment back fails the build (see checkStartupGraph).
 	finalizedBy 'checkStartupGraph'
@@ -80,8 +80,8 @@ tasks.register('checkPluginContract', YarnTask) {
 // wrote, static-assets/app, since only the bundle shows when an import brings them back; moment and moment-timezone add
 // about 800 KB) (craftersoftware/craftercms#9658, W12; review L1 on craftersoftware/craftercms#9667). Both checks only
 // read files, and the entry check's unit tests run first; all of it is deterministic and takes about a second.
-// It finalizes yarnBuild so every build runs it, including CI's `build -x test`, and depends on it so it only runs
-// after a build that succeeded (a finalizer whose dependency failed is skipped).
+// It finalizes yarnBuild so every build runs it, including CI's `./gradlew build test :studio-ui:testStudioUi --continue -Ptravis=true`,
+// and depends on it so it only runs after a build that succeeded (a finalizer whose dependency failed is skipped).
 tasks.register('checkStartupGraph', YarnTask) {
 	group = 'verification'
 	description = 'Fails when a Studio UI page entry imports a barrel, or its startup loads moment or chevrotain'
@@ -106,7 +106,8 @@ tasks.register('bomGenerate', YarnTask) {
 	args.set(['bom:generate'])
 }
 
-// Runs the tests of the plugin build preset and its release, which CI's `build -x test` would otherwise never run
+// Runs the tests of the plugin build preset and its release, which otherwise would not run under CI's
+// `./gradlew build test :studio-ui:testStudioUi --continue -Ptravis=true`
 // (review L1 on craftersoftware/craftercms#9661): the @craftercms/vite-plugin-studio suite (what the preset bundles,
 // shares and stamps), the npm release script's tests, and pluginSharedLibraries.test.ts, which fails when the preset's
 // shared library list drifts from what Studio provides to plugins (a drift makes plugins bundle a second copy of a

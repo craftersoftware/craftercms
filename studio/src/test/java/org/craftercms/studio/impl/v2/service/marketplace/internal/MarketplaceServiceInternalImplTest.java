@@ -618,6 +618,43 @@ public class MarketplaceServiceInternalImplTest {
 		field.set(target, value);
 	}
 
+	/**
+	 * Studio enables background measurement of filesystem timestamps in JGit. JGit writes .probe-*
+	 * files into the directory that first requests this information and may continue writing after
+	 * the repository is closed. Complete that measurement in a separate directory before creating
+	 * repositories that these tests delete.
+	 */
+	private static void prepareJGitFileStoreAttributes() throws Exception {
+		java.lang.reflect.Field attributesField =
+			org.eclipse.jgit.util.FS.FileStoreAttributes.class.getDeclaredField("attributeCache");
+		attributesField.setAccessible(true);
+		Map<?, ?> attributes = (Map<?, ?>) attributesField.get(null);
+		java.lang.reflect.Field locksField =
+			org.eclipse.jgit.util.FS.FileStoreAttributes.class.getDeclaredField("locks");
+		locksField.setAccessible(true);
+		Map<?, ?> locks = (Map<?, ?>) locksField.get(null);
+
+		Path temp = Path.of(System.getProperty("java.io.tmpdir"));
+		java.nio.file.FileStore store = Files.getFileStore(temp);
+		if (attributes.containsKey(store) && !locks.containsKey(store)) {
+			return;
+		}
+		Path probeRoot = Files.createTempDirectory("plugin-jgit-probe");
+		try {
+			org.eclipse.jgit.util.FS.getFileStoreAttributes(probeRoot);
+			long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+			// JGit caches the resolution before it finishes measuring the racy interval.
+			while (!attributes.containsKey(store) || locks.containsKey(store)) {
+				if (System.nanoTime() - deadline >= 0) {
+					throw new AssertionError("JGit did not finish measuring filesystem timestamps");
+				}
+				Thread.sleep(10);
+			}
+		} finally {
+			FileUtils.deleteDirectory(probeRoot.toFile());
+		}
+	}
+
 	private Path pluginSourceRepo(String descriptor) throws Exception {
 		Path src = Files.createTempDirectory("plugin-source");
 		Files.writeString(src.resolve("craftercms-plugin.yaml"), descriptor);
@@ -707,6 +744,7 @@ public class MarketplaceServiceInternalImplTest {
 	}
 
 	private void assertLegacyRejected(String descriptor, String type, Resource uiXml) throws Exception {
+		prepareJGitFileStoreAttributes();
 		Path source = pluginSourceRepo(descriptor);
 		Path site = siteRepo(uiXml);
 		try {
@@ -738,6 +776,7 @@ public class MarketplaceServiceInternalImplTest {
 	}
 
 	private void assertFe2Installed(String descriptor, String type, Resource uiXml, String xpath) throws Exception {
+		prepareJGitFileStoreAttributes();
 		Path source = pluginSourceRepo(descriptor);
 		Path site = siteRepo(uiXml);
 		try {

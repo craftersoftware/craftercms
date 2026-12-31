@@ -43,7 +43,10 @@ registerHooks({
 		const locale = specifier.match(/\/translations\/(es|de|ko)\.json$/)?.[1];
 		if (locale && failingLocales.has(locale)) {
 			failedCatalogLoads++;
-			const missing = new URL(`../../translations/${locale}.failed-to-load-${failedCatalogLoads}.json`, import.meta.url);
+			const missing = new URL(
+				`../../translations/${locale}.failed-to-load-${failedCatalogLoads}.json`,
+				import.meta.url
+			);
 			return { url: missing.href, shortCircuit: true };
 		}
 		return nextResolve(specifier, context);
