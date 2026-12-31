@@ -548,14 +548,15 @@ export const EditTypeView = forwardRef<HTMLDivElement, EditTypeAppProps>((props,
 		const postCloseType = await closeAndCleanup();
 		if (!postCloseType) return;
 		const typeForForm = typeForNextArtefactForm(overrideType, postCloseType);
-		const sectionIndex = typeForForm.sections.findIndex((s) => s.id === section.id);
 		const virtualType = createVirtualTypeForSection(sectionDescriptor, formatMessage);
+		// TB2 sets 'defaultSection' as the main section, if no id is set (pre TB2), 'section-0' is the main section.
+		const isMainSection = section.id === 'defaultSection' || section.id === 'section-0';
 		handleArtefactSelected(
 			virtualType,
 			createVirtualTypeFormContext(virtualType, section as unknown as LookupTable<unknown>, contentTypesLookup, {
 				fieldUpdates$: stateRef.current.fieldUpdates$
 			}),
-			{ section, isMainSection: sectionIndex === 0, type: typeForForm }
+			{ section, isMainSection, type: typeForForm }
 		);
 		stateRef.current.selectedSection = section;
 	};

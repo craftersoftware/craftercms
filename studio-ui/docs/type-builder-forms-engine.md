@@ -280,6 +280,34 @@ Current behavior differs from the intent documented in `proposal.xml`:
 
 The checked-in `ContentTypeManagement/site-config-tools.xml` is a legacy/reference artifact. It is not what `EditTypeView` fetches. Code descriptors currently list more built-ins than the legacy site-config-tools sample (e.g. `aws-file-upload`, `colorPicker`, `pages`).
 
+#### Archetypes: protecting the main section from deletion
+
+Archetypes are the `<objectType>` entries under `ContentTypeManagement` > `configuration` > `objectTypes` in `/config/studio/ui.xml`. `useArchetypes` reads them and `initializeTypeForCreate` copies their sections, ids included, into each new content type.
+
+**For a section to be protected from deletion in TB, its `<id>` must be `defaultSection`:**
+
+```xml
+<objectType id="page">
+  <descriptor>
+    <!-- name, type, fields… -->
+    <sections>
+      <id>defaultSection</id>
+      <title>System Properties</title>
+      <fields>file-name</fields>
+      <fields>internal-name</fields>
+    </sections>
+  </descriptor>
+</objectType>
+```
+
+- Protection depends on the id, not the position. A section keeps it when reordered, and being first does not grant it.
+- If an archetype has no `defaultSection`, its sections can all be deleted from the types created with it (unless one uses the legacy id below). The shipped blueprints and the 5.0 upgrade already use `defaultSection`.
+- `section-0` is also protected, for types saved before sections had ids: `parseLegacyFormDefinition` gives a first section without an id that value. Do not use it in archetypes.
+- Changing an archetype only affects types created afterwards. In existing types, the section `<id>` in `form-definition.xml` is what counts.
+- With `extends`, a child section replaces the parent section that has the same id, so a child that redefines `defaultSection` must list all the fields it needs in it.
+
+The check is `isMainSection` in `EditTypeView.tsx` (`handleSectionSelected`), covered by `EditTypeView.mainSection.render.test.ts`.
+
 ### 5.5 New Forms Engine: dynamic controls and the FE2 data-source runtime
 
 #### Controls

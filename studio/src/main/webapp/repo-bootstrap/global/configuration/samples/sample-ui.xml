@@ -429,6 +429,11 @@
     </widget>
     <widget id="craftercms.components.ContentTypeManagement">
         <configuration>
+            <!--
+                Each objectType is the starting point for new content types of that kind.
+                To prevent a section from being deleted in the Type Builder, set its <id> to "defaultSection".
+                Sections with other ids can be deleted, even when they come first. Section ids must be unique.
+            -->
             <objectTypes>
                 <objectType id="page">
                     <descriptor>
