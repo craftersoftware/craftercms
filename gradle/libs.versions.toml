@@ -255,6 +255,7 @@ tomcat-jasper-el = { module = "org.apache.tomcat:tomcat-jasper-el", version.ref 
 testng = { module = "org.testng:testng", version.ref = "testng" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit-jupiter" }
+junit-jupiter-params = { module = "org.junit.jupiter:junit-jupiter-params", version.ref = "junit-jupiter" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine", version.ref = "junit-vintage" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 testng-engine = { module = "org.junit.support:testng-engine", version.ref = "testng-engine" }

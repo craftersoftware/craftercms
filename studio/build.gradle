@@ -161,6 +161,7 @@ dependencies {
 	// the Jupiter engine is test runtime only too.
 	testImplementation libs.junit
 	testImplementation libs.junit.jupiter.api
+	testImplementation libs.junit.jupiter.params
 	testImplementation libs.testng.engine
 	testImplementation libs.tomcat.jasper.el
 	testImplementation libs.testng
