@@ -134,6 +134,10 @@ const updatePath = (state, payload) => {
 const restoreTree = (state, payload) => {
   const { id, children, items, expanded } = payload;
   const chunk = state[id];
+  // The restore only reloads paths that were expanded when the request started. Keep children loaded
+  // afterwards for folders expanded while it was in flight.
+  const previousChildrenByParentPath = chunk.childrenByParentPath;
+  const previousTotalByPath = chunk.totalByPath;
   chunk.childrenByParentPath = {};
   chunk.totalByPath = {};
   chunk.expanded = expanded;
@@ -167,6 +171,23 @@ const restoreTree = (state, payload) => {
     // if (chunk.keywordByPath[parentPath] || childrenByParentPath[parentPath].length) {
     //   chunk.expanded.push(parentPath);
     // }
+  });
+  // `expanded` can include folders opened while this restore was in flight. Those folders were not
+  // fetched, so they are missing from `children`. Restore wiped their loaded children above; copy
+  // them back so the folder stays open with its contents instead of showing a loading indicator.
+  expanded.forEach((path) => {
+    if (path in children || !previousChildrenByParentPath[path]) {
+      return;
+    }
+    childrenByParentPath[path] = previousChildrenByParentPath[path];
+    if (previousTotalByPath[path] != null) {
+      totalByPath[path] = previousTotalByPath[path];
+    }
+    previousChildrenByParentPath[path].forEach((childPath) => {
+      if (previousTotalByPath[childPath] != null && totalByPath[childPath] == null) {
+        totalByPath[childPath] = previousTotalByPath[childPath];
+      }
+    });
   });
 };
 

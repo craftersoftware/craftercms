@@ -225,9 +225,11 @@ export default [
               map(([items, children]) => {
                 const trees = [];
                 requests.forEach(({ id }) => {
-                  let updatedExpanded = state.pathNavigatorTree[id].expanded;
+                  // `state` is the snapshot from when the refresh started. Use the current expanded list so
+                  // folders opened or closed while the request was in flight are not reverted.
+                  let updatedExpanded = state$.value.pathNavigatorTree[id].expanded;
                   if (items.missingItems.length) {
-                    updatedExpanded = state.pathNavigatorTree[id].expanded.filter(
+                    updatedExpanded = state$.value.pathNavigatorTree[id].expanded.filter(
                       (expandedPath) => !items.missingItems.includes(expandedPath)
                     );
                     const uuid = state.sites.byId[state.sites.active].uuid;
