@@ -73,6 +73,14 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	protected static final String QUERY_CLEAR_PREVIOUS_PATH =
 			"UPDATE item_target SET previous_path = NULL WHERE item_id = ? AND target = ?";
 
+	// Items with a previous path, with another item published to the same target that is now at that path
+	protected static final String QUERY_PREVIOUS_PATHS_PUBLISHED_BY_ANOTHER_ITEM =
+			"SELECT it.item_id, i2.path, it2.previous_path " +
+			"FROM item_target it INNER JOIN item i ON i.id = it.item_id " +
+			"INNER JOIN item i2 ON i2.site_id = i.site_id AND i2.path = it.previous_path AND i2.id <> i.id " +
+			"INNER JOIN item_target it2 ON it2.item_id = i2.id AND it2.target = it.target " +
+			"WHERE i.site_id = ? AND it.target = ? AND it.previous_path IS NOT NULL";
+
 	protected final SitesService sitesService;
 	protected final ServicesConfig servicesConfig;
 	protected final GitRepositoryHelper gitRepositoryHelper;
@@ -182,6 +190,8 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	 *     <li>if the current path is absent and the previous path exists, the move is pending, so it is kept;</li>
 	 *     <li>if neither path exists, the previous path is cleared.</li>
 	 * </ul>
+	 * A kept previous path is then cleared if another item, published to the same target, is now at that path.
+	 * <p>
 	 * Blob-backed assets are stored in the published tree as pointer files ({@code path.blob}).
 	 * Each target is reconciled against its own branch, independently for live and staging.
 	 */
@@ -202,6 +212,27 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 						boolean previousExists = exists(publishedPaths, previousPath, blobExtension);
 						if (currentExists || !previousExists) {
 							itemsToClear.add(rs.getLong(1));
+						}
+					}
+				}
+			}
+			// A kept previous path is stale when another item is published at that path on the target, for example
+			// when the move was not published in 4.x and a new item was published at the old path.
+			// The other item is the occupant if it has no previous path of its own, or if its current path (or blob
+			// pointer) is in the target's published tree, which covers a replacement with its own stale previous path.
+			Set<Long> alreadyCleared = new HashSet<>(itemsToClear);
+			try (PreparedStatement stmt = connection.prepareStatement(QUERY_PREVIOUS_PATHS_PUBLISHED_BY_ANOTHER_ITEM)) {
+				stmt.setLong(1, siteId);
+				stmt.setString(2, target);
+				try (ResultSet rs = stmt.executeQuery()) {
+					while (rs.next()) {
+						long itemId = rs.getLong(1);
+						String otherPath = rs.getString(2);
+						String otherPreviousPath = rs.getString(3);
+						if (!alreadyCleared.contains(itemId) &&
+							(otherPreviousPath == null || exists(publishedPaths, otherPath, blobExtension))) {
+							itemsToClear.add(itemId);
+							alreadyCleared.add(itemId);
 						}
 					}
 				}

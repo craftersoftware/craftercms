@@ -150,7 +150,8 @@ CREATE PROCEDURE populateItemTarget(
 BEGIN
 	-- Only items published to the target in 4.x get a row: the LIVE bit (2^10) for live, the STAGED bit (2^9) for staging.
 	-- Never-published items, such as drafts, get no row.
-	INSERT INTO item_target
+	-- Ignore rows already populated by an earlier attempt, so a retry after a failed reconciliation succeeds
+	INSERT IGNORE INTO item_target
 			(item_id, target, previous_path, last_published_on, published_commit_id)
 		SELECT i.id, publishTarget, i.previous_path, i.last_published_on, publishedLastCommit
 		FROM item i

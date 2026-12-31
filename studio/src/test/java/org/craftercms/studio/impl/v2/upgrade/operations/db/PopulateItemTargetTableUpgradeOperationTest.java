@@ -144,6 +144,8 @@ public class PopulateItemTargetTableUpgradeOperationTest {
 		when(connection.prepareStatement(PopulateItemTargetTableUpgradeOperation.QUERY_MIGRATED_PREVIOUS_PATHS))
 			.thenReturn(reconcileQuery);
 		when(reconcileQuery.executeQuery()).thenReturn(reconcileResult);
+		when(connection.prepareStatement(PopulateItemTargetTableUpgradeOperation.QUERY_PREVIOUS_PATHS_PUBLISHED_BY_ANOTHER_ITEM))
+			.thenReturn(reconcileQuery);
 		when(connection.getAutoCommit()).thenReturn(true);
 	}
 

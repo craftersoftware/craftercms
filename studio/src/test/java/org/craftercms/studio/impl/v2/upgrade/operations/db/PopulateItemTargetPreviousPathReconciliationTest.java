@@ -51,6 +51,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.craftercms.studio.api.v1.constant.GitRepositories.PUBLISHED;
 import static org.craftercms.studio.api.v1.constant.StudioConstants.MODULE_STUDIO;
 import static org.craftercms.studio.api.v2.dal.ItemState.LIVE;
+import static org.craftercms.studio.api.v2.dal.ItemState.MODIFIED;
+import static org.craftercms.studio.api.v2.dal.ItemState.NEW;
 import static org.craftercms.studio.api.v2.dal.ItemState.STAGED;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.CONFIGURATION_ENVIRONMENT_ACTIVE;
 import static org.craftercms.studio.api.v2.utils.StudioConfiguration.CONFIGURATION_SITE_GENERAL_CONFIG_FILE_NAME;
@@ -209,6 +211,93 @@ public class PopulateItemTargetPreviousPathReconciliationTest {
 		Map<String, String> rows = previousPaths(LIVE_TARGET);
 		assertNull(rows.get(BLOB));
 		assertEquals(BLOB_PENDING_PREVIOUS, rows.get(BLOB_PENDING));
+	}
+
+	@Test
+	public void unpublishedRenameWithReplacementPublishedAtOldPathClearsPreviousPath() throws Exception {
+		// Original #9872 repro: A published at hero.jpg, renamed to hero-old.jpg and not published,
+		// then B uploaded at hero.jpg and published
+		String oldPath = "/static-assets/images/hero.jpg";
+		String renamed = "/static-assets/images/hero-old.jpg";
+		insertItem(renamed, LIVE.value | MODIFIED.value, oldPath);
+		insertItem(oldPath, LIVE.value, null);
+		commit(LIVE_TARGET, List.of(oldPath + ".blob"), List.of());
+
+		migrate();
+
+		assertNull(previousPaths(LIVE_TARGET).get(renamed));
+	}
+
+	@Test
+	public void unpublishedRenameWithMovedReplacementWithStalePreviousPathClearsPreviousPath() throws Exception {
+		// A renamed from original to pending and not published. B moved from another path to original and published
+		// with 4.x Publish All, which left B's own previous path stale. Only B's pointer is published at original.
+		String blobOldPath = "/static-assets/images/hero.jpg";
+		String blobRenamed = "/static-assets/images/hero-old.jpg";
+		insertItem(PENDING, LIVE.value | MODIFIED.value, PENDING_PREVIOUS);
+		insertItem(PENDING_PREVIOUS, LIVE.value, "/site/website/replacement-before/index.xml");
+		insertItem(blobRenamed, LIVE.value | MODIFIED.value, blobOldPath);
+		insertItem(blobOldPath, LIVE.value, "/static-assets/images/replacement-before.jpg");
+		commit(LIVE_TARGET, List.of(PENDING_PREVIOUS, blobOldPath + ".blob"), List.of());
+
+		migrate();
+
+		Map<String, String> rows = previousPaths(LIVE_TARGET);
+		assertNull(rows.get(PENDING));
+		assertNull(rows.get(PENDING_PREVIOUS));
+		assertNull(rows.get(blobRenamed));
+		assertNull(rows.get(blobOldPath));
+	}
+
+	@Test
+	public void replacementPublishedOnlyToStagingClearsPreviousPathOnlyOnStaging() throws Exception {
+		stagingEnabled = true;
+		insertItem(PENDING, LIVE.value | STAGED.value | MODIFIED.value, PENDING_PREVIOUS);
+		insertItem(PENDING_PREVIOUS, STAGED.value, "/site/website/replacement-before/index.xml");
+		commit(LIVE_TARGET, List.of(PENDING_PREVIOUS), List.of());
+		git.branchCreate().setName(STAGING_TARGET).setStartPoint(LIVE_TARGET).call();
+
+		migrate();
+
+		assertEquals(PENDING_PREVIOUS, previousPaths(LIVE_TARGET).get(PENDING));
+		assertNull(previousPaths(STAGING_TARGET).get(PENDING));
+	}
+
+	@Test
+	public void unpublishedRenameWithUnpublishedNewItemAtOldPathKeepsPreviousPath() throws Exception {
+		// A renamed and not published; a new draft at the old path is not published, so the old path still has A's content
+		insertItem(PENDING, LIVE.value, PENDING_PREVIOUS);
+		insertItem(PENDING_PREVIOUS, NEW.value, null);
+		commit(LIVE_TARGET, List.of(PENDING_PREVIOUS), List.of());
+
+		migrate();
+
+		assertEquals(PENDING_PREVIOUS, previousPaths(LIVE_TARGET).get(PENDING));
+	}
+
+	@Test
+	public void deletedItemReplacedByUnpublishedMoveKeepsKnownPhantomLimitationWithoutWrongDelete() throws Exception {
+		// Reviewer's case: B at /b deleted in the sandbox, A moved /a to /b, nothing published.
+		// /b is in the tree because of B, so A's previous path is cleared (known phantom limitation).
+		String a = "/site/website/a/index.xml";
+		String b = "/site/website/b/index.xml";
+		insertItem(b, LIVE.value, a);
+		commit(LIVE_TARGET, List.of(a, b), List.of());
+
+		migrate();
+
+		assertNull(previousPaths(LIVE_TARGET).get(b));
+	}
+
+	@Test
+	public void retryAfterPopulatedRowsDoesNotFailOnDuplicateKey() throws Exception {
+		insertItem(PENDING, LIVE.value, PENDING_PREVIOUS);
+		commit(LIVE_TARGET, List.of(PENDING_PREVIOUS), List.of());
+
+		migrate();
+		migrate();
+
+		assertEquals(PENDING_PREVIOUS, previousPaths(LIVE_TARGET).get(PENDING));
 	}
 
 	@Test
