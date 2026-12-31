@@ -175,16 +175,6 @@ export function isPlainObject<T extends any>(obj: T): boolean {
 	return typeof obj === 'object' && obj !== null && obj.constructor === Object;
 }
 
-/** @deprecated Use extend(target, source) */
-export function extendDeep(target, source) {
-	return extend(target, source, { deep: true });
-}
-
-/** @deprecated Use extend(target, source, { existingOnly: true }) */
-export function extendDeepExistingProps(target, source) {
-	return extend(target, source, { existingOnly: true });
-}
-
 export function extend(
 	target: object,
 	source: object,

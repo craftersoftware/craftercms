@@ -22,8 +22,6 @@
 		"ace-builds": "^1.45.2",
 		"css-loader": "^7.1.5",
 		"jquery": "^3.7.1",
-		"jquery-ui": "^1.14.2",
-		"jquery-ui-css": "^1.11.5",
 		"js-yaml": "^5.5.0",
 		"monaco-editor": "0.57.0",
 		"style-loader": "^4.0.0",

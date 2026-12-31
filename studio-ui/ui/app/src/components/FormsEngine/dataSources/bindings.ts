@@ -99,29 +99,6 @@ export function normalizeDataSourceBindings(value: unknown): readonly DataSource
 }
 
 /**
- * Reads binding metadata from a control plugin module.
- * Supported shapes:
- * - named export `dataSourceBindings` / `dataSourceBinding`
- * - static on the default component: `Component.dataSourceBindings`
- */
-export function extractDataSourceBindingsFromControlModule(module: unknown): readonly DataSourceBinding[] {
-	const imported = module as {
-		dataSourceBindings?: unknown;
-		dataSourceBinding?: unknown;
-		default?: {
-			dataSourceBindings?: unknown;
-			dataSourceBinding?: unknown;
-		};
-	};
-	const raw =
-		imported.dataSourceBindings ??
-		imported.dataSourceBinding ??
-		imported.default?.dataSourceBindings ??
-		imported.default?.dataSourceBinding;
-	return normalizeDataSourceBindings(raw);
-}
-
-/**
  * Registers DS binding metadata for a control type (plugins / dynamic types).
  *
  * Built-ins live in {@link controlDataSourceBindings}; this map is for types not in that table.

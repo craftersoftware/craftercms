@@ -44,7 +44,7 @@ import type { AnyValue } from '../types';
 import type { RepeatItem } from '../controls/Repeat';
 import type { NodeSelectorItem } from '../controls/NodeSelector';
 import type { CheckboxGroupProps } from '../controls/CheckboxGroup';
-import { macroCreatorLookupTable } from '../../ContentTypeManagement/controls/PathWithMacroCreator';
+import { macroCreatorLookupTable } from './pathMacros';
 import { getPluginControlValidator, getRegisteredControlContribution } from '../controls/registry';
 import { isFieldPathIrrelevant } from './formVisibility';
 import {

@@ -29,6 +29,7 @@ import { registerPlugin } from '../services/plugin';
 import { PluginDescriptor } from '../models/PluginDescriptor';
 import { components, icons, services, utils } from './studioUI';
 import { modules, PluginModuleRegistry } from './modules';
+import { render } from './render';
 import { Observable } from 'rxjs';
 import { formsEngineControlsHost, formsEngineDataSourcesHost } from '../components/FormsEngine/dataSources/host';
 import { formsEngineFormControllersHost } from '../components/FormsEngine/formControllers/host';
@@ -81,6 +82,8 @@ export interface CrafterCMSGlobal {
 		controls: typeof formsEngineControlsHost;
 		formControllers: typeof formsEngineFormControllersHost;
 	};
+	/** Renders a component into a page that isn't a React app, inside the providers Studio components need. */
+	render: typeof render;
 	getStore(): CrafterCMSStore;
 	define: {
 		(): void;
@@ -166,6 +169,7 @@ export const craftercms: CrafterCMSGlobal = {
 		formControllers: formsEngineFormControllersHost
 	},
 	utils,
+	render,
 	store$: getStore
 };
 

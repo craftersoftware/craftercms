@@ -24,19 +24,6 @@ import { Api2ResponseFormat, ApiResponse } from '../models/ApiResponse';
 import { toQueryString } from '../utils/object';
 import { XSRF_TOKEN_HEADER_NAME } from '../utils/workerConstants';
 
-interface FetchSSOLogoutUrlResponse {
-	logoutUrl: string;
-}
-
-/**
- * @deprecated Please note API deprecation for Crafter v4.0.0+
- **/
-export function fetchSSOLogoutURL(): Observable<FetchSSOLogoutUrlResponse> {
-	return get<FetchSSOLogoutUrlResponse>('/studio/api/2/users/me/logout/sso/url').pipe(
-		map((response) => response?.response)
-	);
-}
-
 export function login(credentials: Credentials): Observable<boolean> {
 	// Regular post works fine, but fetch provides the redirect: 'manual' option which cancels the 302
 	// that's useless for when doing the async style login.

@@ -31,7 +31,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import { FormsEngineField } from '../components/FormsEngineField';
 import { ControlProps, type JotaiStore } from '../types';
-import type { ContentItem, MediaItem, Primitive } from '../../../models';
+import type { ContentItem, Primitive } from '../../../models';
 import List from '@mui/material/List';
 import ListItemText from '@mui/material/ListItemText';
 import { FormattedMessage, useIntl } from 'react-intl';
@@ -55,7 +55,6 @@ import Menu from '@mui/material/Menu';
 import MenuItem, { menuItemClasses } from '@mui/material/MenuItem';
 import LookupTable from '../../../models/LookupTable';
 import AllowedContentTypesData from '../../../models/AllowedContentTypesData';
-import { asArray } from '../../../utils/array';
 import ListItemIcon, { listItemIconClasses } from '@mui/material/ListItemIcon';
 import TravelExploreOutlined from '@mui/icons-material/TravelExploreOutlined';
 import { svgIconClasses } from '@mui/material/SvgIcon';
@@ -77,15 +76,14 @@ import SecondaryButton from '../../SecondaryButton';
 import { DialogBody } from '../../DialogBody';
 import Typography from '@mui/material/Typography';
 import { useDispatch } from 'react-redux';
-import { nanoid } from 'nanoid';
 import useUpdateRefs from '../../../hooks/useUpdateRefs';
 import useFetchContentItems from '../../../hooks/useFetchContentItems';
 import useItemsByPaths from '../../../hooks/useItemsByPaths';
 import ItemDisplay from '../../ItemDisplay';
 import useActiveUser from '../../../hooks/useActiveUser';
-import { getFileExtension, processPathMacros } from '../../../utils/path';
-import { ensureSingleSlash, isEmpty } from '../../../utils/string';
-import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
+import { getFileExtension } from '../../../utils/path';
+import { isEmpty } from '../../../utils/string';
+import { pushDialog } from '../../../state/actions/dialogStack';
 import FieldBox from '../components/FieldBox';
 import {
 	destinationIndex,
@@ -106,11 +104,8 @@ import SortableListSkeleton from '../components/SortableListSkeleton';
 import { EmptyState } from '../../EmptyState';
 import { xmlDataSourceAttribute, XmlKeys } from '../lib/formConsts';
 import { withDataSourceId } from '../lib/withDataSourceId';
-import { showBrowseFilesDialog, showSearchDialog } from '../lib/mediaDialogs';
 import { Dispatch as ReduxDispatch } from 'redux';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
-import type { FileUploadResult } from '../../SingleFileUpload';
-import type { SingleFileUploadDialogProps } from '../../SingleFileUploadDialog';
 import { showCodeEditorDialog } from '../../../state/actions/dialogs';
 import { getEditorMode, isAudio, isEditableAsset, isPdfDocument, isVideo } from '../../../utils/content';
 import { createComponentId, showContentForm } from '../../../utils/system';
@@ -252,6 +247,7 @@ interface CreateDataSourcePickerData {
 	strategy: ContentCreationStrategy;
 	contentTypeId: string;
 	actionKey?: string;
+	actionChoice?: DataSourceActionChoice;
 }
 
 const oppositeStrategy: Record<ContentCreationStrategy, ContentCreationStrategy> = {
@@ -607,174 +603,65 @@ function NodeSelector(props: NodeSelectorProps) {
 		optionType: DataSourcePickerType,
 		choice: AllowedPathsData | CreateDataSourcePickerData
 	) => {
-		const processPath = (path: string) =>
-			processPathMacros({ path, objectId: id, fullParentPath: getContextItemPath() });
 		switch (optionType) {
-			case 'browse': {
+			case 'browse':
+			case 'search':
+			case 'upload': {
 				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
+				const actionChoice = pickerChoice.actionChoice;
+				if (!actionChoice || !dataSources?.context) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage(
+								{
+									defaultMessage:
+										'Unable to {optionType, select, browse {browse} search {search} upload {upload} other {continue}}: no data source of {fieldName} owns this choice'
+								},
+								{
+									optionType,
+									fieldName: field.name
+								}
+							),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('No data source owns the data source choice:', pickerChoice);
 					break;
 				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showBrowseFilesDialog({
-					dispatch,
-					path: processPath(pickerChoice.path),
-					contentTypes: pickerChoice.allowedContentTypes,
-					preselectedPaths: allowDuplicates ? [] : value.map((item) => item.key).filter(Boolean),
-					initialParameters: {
-						sortBy: pickerChoice.options?.sortBy,
-						sortOrder: pickerChoice.options?.sortOrder
-					},
-					onSuccess(items: MediaItem | MediaItem[]) {
-						const newNodeSelectorItems = [];
-						asArray(items).forEach((item) => {
-							const fileType = getFileExtension(item.name);
-							newNodeSelectorItems.push({
-								key: item.path,
-								value: item.name,
-								include: item.path,
-								disableFlattening,
-								...(fileType ? getFileMetaData({ fileType, useSingleValueFilename, useMVS }) : {})
-							});
-						});
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-					}
-				});
-				break;
-			}
-			case 'search': {
-				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
-					break;
-				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showSearchDialog({
-					dispatch,
-					path: ensureSingleSlash(`${processPath(pickerChoice.path)}/.+`),
-					contentTypes: pickerChoice.allowedContentTypes,
-					preselectedPaths: value.map((item) => item.key).filter(Boolean),
-					initialParameters: {
-						sortBy: pickerChoice.options?.sortBy,
-						sortOrder: pickerChoice.options?.sortOrder
-					},
-					onAcceptSelection(paths, items) {
-						const newNodeSelectorItems = [];
-						items?.forEach((item) => {
-							newNodeSelectorItems.push({
-								key: item.path,
-								value: item.name,
-								include: item.path,
-								disableFlattening
-							});
-						});
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-					}
-				});
+				invokeActionChoice(actionChoice, dataSources.context)
+					.then((selection) => applyDataSourceSelection(selection, actionChoice.action.dataSourceId))
+					.catch(console.error);
 				break;
 			}
 			case 'create': {
 				const pickerChoice = choice as CreateDataSourcePickerData;
-				const isEmbedded = pickerChoice.strategy === 'embedded';
-				const owner = findCreateAction(dataSources?.actions ?? [], pickerChoice);
-				if (owner && dataSources?.context) {
-					invokeResolvedAction(owner, dataSources.context, {
-						type: 'create',
-						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : pickerChoice.path,
-						strategy: pickerChoice.strategy
-					})
-						.then((selection) => applyDataSourceSelection(selection, owner.dataSourceId, pickerChoice))
-						.catch(console.error);
+				const actionChoice = pickerChoice.actionChoice;
+				if (!actionChoice || !dataSources?.context) {
+					dispatch(
+						showSystemNotification({
+							message: formatMessage(
+								{
+									defaultMessage: 'Unable to create content: no data source of {fieldName} can create "{contentType}"'
+								},
+								{
+									fieldName: field.name,
+									contentType: contentTypes?.[pickerChoice.contentTypeId]?.name ?? pickerChoice.contentTypeId
+								}
+							),
+							options: { variant: 'error' }
+						})
+					);
+					console.error('No data source owns the create choice:', pickerChoice);
 					break;
 				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				// Push to form stack a new form in create mode with the selected content type
-				api.pushForm({
-					create: {
-						contentTypeId: pickerChoice.contentTypeId,
-						path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : processPath(pickerChoice.path),
-						embedded: isEmbedded
-					},
-					onSave(result) {
-						const key = isEmbedded ? (result.values.objectId as string) : result.path;
-						const newItem: NodeSelectorItem = {
-							key,
-							value: (result.values[XmlKeys.internalName] as string | undefined) ?? '',
-							[isEmbedded ? 'component' : 'include']: isEmbedded ? (result.values as LookupTable<Primitive>) : key,
-							disableFlattening
-						};
-						const { validItems, duplicateItems } = validateNewItems(
-							withDataSourceId([newItem], owner?.dataSourceId),
-							value,
-							allowDuplicates
-						);
-						endMoveUndo();
-						setValue(validItems);
-						if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-						return Promise.resolve({ close: true });
-					}
-				});
-				break;
-			}
-			case 'upload': {
-				const pickerChoice = choice as AllowedPathsData;
-				if (pickerChoice.actionChoice && dataSources?.context) {
-					invokeActionChoice(pickerChoice.actionChoice, dataSources.context)
-						.then((selection) => applyDataSourceSelection(selection, pickerChoice.actionChoice.action.dataSourceId))
-						.catch(console.error);
-					break;
-				}
-				// Compatibility fallback for legacy callers that don't provide owner-bound actions.
-				showUploadDialog({
-					dispatch,
-					path: processPath(choice.path),
-					siteId,
-					onUploadComplete: (result: FileUploadResult) => {
-						if (result.successful.length) {
-							const newNodeSelectorItems = [];
-							asArray(result.successful).forEach((item) => {
-								const fileType = item.extension;
-								const fileSize = item.size;
-								const value = ensureSingleSlash(`${item.meta.path}/${item.meta.name}`);
-								newNodeSelectorItems.push({
-									key: value,
-									value: item.meta.name,
-									include: value,
-									disableFlattening,
-									...(fileType ? getFileMetaData({ fileType, fileSize, useSingleValueFilename, useMVS }) : {})
-								});
-							});
-							const { validItems, duplicateItems } = validateNewItems(
-								withDataSourceId(newNodeSelectorItems, pickerChoice.actionChoice?.action.dataSourceId),
-								value,
-								allowDuplicates
-							);
-							endMoveUndo();
-							setValue(validItems);
-							if (!allowDuplicates && duplicateItems.length) showDuplicatesWarning(dispatch, duplicateItems);
-						}
-					}
-				});
+				invokeResolvedAction(actionChoice.action, dataSources.context, {
+					type: 'create',
+					contentTypeId: pickerChoice.contentTypeId,
+					path: pickerChoice.strategy === 'embedded' ? getContextItemPath() : pickerChoice.path,
+					strategy: pickerChoice.strategy
+				})
+					.then((selection) => applyDataSourceSelection(selection, actionChoice.action.dataSourceId, pickerChoice))
+					.catch(console.error);
 				break;
 			}
 		}
@@ -824,11 +711,14 @@ function NodeSelector(props: NodeSelectorProps) {
 				) {
 					const strategy = allowedCreateTypes[contentTypeId].embedded ? 'embedded' : 'shared';
 					// Open create dialog
-					executeDataSourceOption('create', {
-						path: strategy === 'embedded' ? '' : allowedCreateTypes[contentTypeId].createPaths?.[0],
-						strategy: strategy,
-						contentTypeId
-					});
+					executeDataSourceOption(
+						'create',
+						bindCreateAction(createActions, {
+							path: strategy === 'embedded' ? '' : allowedCreateTypes[contentTypeId].createPaths?.[0],
+							strategy: strategy,
+							contentTypeId
+						})
+					);
 				} else {
 					// Open create picker
 					setPickerType('create');
@@ -856,7 +746,7 @@ function NodeSelector(props: NodeSelectorProps) {
 				setPickerDialogOpen(false);
 				break;
 			case 'create':
-				setCreatePickerChoice(choice as CreateDataSourcePickerData);
+				setCreatePickerChoice(choice && bindCreateAction(createActions, choice as CreateDataSourcePickerData));
 				break;
 		}
 	};
@@ -1734,12 +1624,16 @@ function DataSourcePicker(props: { allowedPaths: AllowedPathsData[]; onChange(e,
 	);
 }
 
-function findCreateAction(
+function bindCreateAction(
 	actions: readonly ResolvedDataSourceAction[],
 	choice: CreateDataSourcePickerData
-): ResolvedDataSourceAction | undefined {
+): CreateDataSourcePickerData {
 	const matches = findCreateActions(actions, choice);
-	return matches.find((action) => action.actionKey === choice.actionKey) ?? matches[0];
+	const action = matches.find((match) => match.actionKey === choice.actionKey) ?? matches[0];
+	return {
+		...choice,
+		actionChoice: action && { key: action.actionKey, label: action.dataSourceTitle || action.label, action }
+	};
 }
 
 function findCreateActions(
@@ -1752,7 +1646,7 @@ function findCreateActions(
 			(target) =>
 				target.contentTypeId === choice.contentTypeId &&
 				target.strategy === choice.strategy &&
-				(choice.strategy === 'embedded' || target.path === choice.path)
+				(choice.strategy === 'embedded' || (target.path ?? '') === (choice.path ?? ''))
 		);
 		const matchesCreatePath =
 			choice.strategy === 'shared' && action.meta?.createPaths?.some((path) => path === choice.path);
@@ -1846,34 +1740,6 @@ function createAddMenuOptions({
 	}
 
 	return { menuOptions, availableOptions };
-}
-
-function showUploadDialog({
-	dispatch,
-	path,
-	siteId,
-	onUploadComplete
-}: {
-	dispatch: ReduxDispatch;
-	path: string;
-	siteId: string;
-	onUploadComplete: SingleFileUploadDialogProps['onUploadComplete'];
-}) {
-	const id = nanoid();
-	dispatch(
-		pushDialog({
-			id,
-			component: 'craftercms.components.SingleFileUploadDialog',
-			props: {
-				site: siteId,
-				path,
-				onUploadComplete: (result: FileUploadResult) => {
-					onUploadComplete(result);
-					dispatch(popDialog({ id }));
-				}
-			} as SingleFileUploadDialogProps
-		})
-	);
 }
 
 type FileMetadata = {

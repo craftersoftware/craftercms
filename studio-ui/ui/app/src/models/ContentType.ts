@@ -387,7 +387,7 @@ export interface ComponentsDatasource extends LegacyDataSource {
 		allowEmbedded: boolean;
 		allowShared: boolean;
 		baseBrowsePath: string;
-		baseRepositoryPath: string;
+		baseRepoPath: string;
 		contentTypes: string;
 		enableBrowse: boolean;
 		enableSearch: boolean;

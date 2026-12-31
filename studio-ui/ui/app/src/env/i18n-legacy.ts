@@ -491,7 +491,7 @@ export const formEngineMessages = {
 		},
 		useMVS: {
 			id: 'formEngine.useMVS',
-			defaultMessage: 'Use _mvs postfix (backward compat)'
+			defaultMessage: 'Use _mvs postfix'
 		},
 		edit: {
 			id: 'words.edit',

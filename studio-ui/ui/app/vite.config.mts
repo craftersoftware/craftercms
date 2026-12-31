@@ -118,7 +118,7 @@ export default defineConfig(({ mode }) => ({
     minify: true,
     outDir: '../../static-assets/app',
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: 'hidden',
     modulePreload: {
       // The lazy icon table (src/env/iconLoaders.ts) has ~4,300 dynamic imports. Vite wraps each one in its preload
       // helper with the icon chunk's dependency list (rolldown-runtime, react, mui...), which cost ~130 KB gzip in the
@@ -167,8 +167,9 @@ export default defineConfig(({ mode }) => ({
         main: 'index.html',
         login: 'pages/login.html',
         preview: 'pages/preview.html',
-        legacy: 'pages/legacy.html',
-        'project-tools': 'pages/project-tools.html'
+        'project-tools': 'pages/project-tools.html',
+        search: 'pages/search.html',
+        runtime: 'pages/runtime.html'
       }
     }
   },

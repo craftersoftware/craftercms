@@ -147,7 +147,6 @@ export function createDataSourceServices({
 					}
 				});
 			});
-		},
-		pushForm: formsApi.pushForm
+		}
 	};
 }

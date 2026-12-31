@@ -300,7 +300,7 @@ export const FORM_CONTROLLER_API_VERSION = 1 as const;
 
 /**
  * ESM export shape for `/config/studio/content-types/{id}/form-controller.js`.
- * Default export (or named `formController`) must satisfy this contract.
+ * The default export must satisfy this contract.
  */
 export interface FormController {
 	/**

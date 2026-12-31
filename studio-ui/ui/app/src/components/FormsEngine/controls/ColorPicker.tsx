@@ -71,12 +71,6 @@ const hexColorInputSx: SxProps<Theme> = {
 
 export function ColorPicker(props: ColorPickerProps) {
 	const { field, readonly, value, autoFocus, setValue } = props;
-	// const presetColors = ['#cd9323', '#1a53d8', '#9a2151', '#0d6416', '#8d2808'];
-	// return (
-	// 	<FormsEngineField field={field}>
-	// 		<RgbaColorPicker color={value} onChange={setValue} />
-	// 	</FormsEngineField>
-	// );
 	const alpha = (field.properties.alpha.value as boolean) ?? true;
 	const format = (field.properties.format.value as ColourFormat) ?? 'hex';
 	const buttonRef = useRef<HTMLButtonElement>(undefined);

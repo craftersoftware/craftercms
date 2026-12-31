@@ -18,7 +18,7 @@ import type { IntlShape } from 'react-intl';
 import type { ContentTypeField } from '../../../models/ContentType';
 import type { RepeatItem } from './Repeat';
 import { formatFieldValue } from '../lib/fieldValueFormatters';
-import { xmlAttributePrefix } from '../lib/formConsts';
+import { XML_ATTRIBUTE_PREFIX } from '../lib/formConsts';
 import { nnou } from '../../../utils/object';
 import { repeatOccurrenceKeys, type RepeatItemKeys } from '../lib/repeatItemKeys';
 
@@ -41,7 +41,7 @@ const textPostfixId = /_[st]$/;
 /** Configured child fields that may be shown, in declaration order. Prefixed XML attributes are not labels. */
 export function repeatDisplayFields(fields: Record<string, ContentTypeField> | null | undefined): ContentTypeField[] {
 	return Object.values(fields ?? {}).filter(
-		(field) => !field.id.startsWith(xmlAttributePrefix) && !hiddenControlTypes.includes(field.type)
+		(field) => !field.id.startsWith(XML_ATTRIBUTE_PREFIX) && !hiddenControlTypes.includes(field.type)
 	);
 }
 

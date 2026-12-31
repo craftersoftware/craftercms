@@ -18,7 +18,7 @@ import OutlinedInput, { OutlinedInputProps } from '@mui/material/OutlinedInput';
 import React, { useEffect, useId, useRef } from 'react';
 import FormsEngineField from '../../FormsEngine/components/FormsEngineField';
 import { TypeBuilderControl } from '../utils';
-import { defineMessage, FormattedMessage, useIntl } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import IconButton from '@mui/material/IconButton';
 import AddCircleOutlineOutlinedIcon from '@mui/icons-material/AddCircleOutlineOutlined';
 import Tooltip from '@mui/material/Tooltip';
@@ -35,35 +35,9 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { nanoid } from 'nanoid';
 import { popDialog, pushDialog } from '../../../state/actions/dialogStack';
 import { useDispatch } from 'react-redux';
+import { macroCreatorLookupTable } from '../../FormsEngine/lib/pathMacros';
 
 export type PathWithMacroCreatorProps = TypeBuilderControl<string>;
-
-export const macroCreatorLookupTable = {
-	objectId: {
-		macro: '{objectId}',
-		description: defineMessage({ defaultMessage: 'Inserts a GUID.' })
-	},
-	year: {
-		macro: '{year}',
-		description: defineMessage({ defaultMessage: 'Inserts the current year (4-digit year).' })
-	},
-	yyyy: {
-		macro: '{yyyy}',
-		description: defineMessage({ defaultMessage: 'Inserts the current year (4-digit year).' })
-	},
-	month: {
-		macro: '{month}',
-		description: defineMessage({ defaultMessage: 'Inserts the current month (2-digit month of the year).' })
-	},
-	mm: {
-		macro: '{mm}',
-		description: defineMessage({ defaultMessage: 'Inserts the current month (2-digit month of the year).' })
-	},
-	dd: {
-		macro: '{dd}',
-		description: defineMessage({ defaultMessage: 'Inserts the current day (2-digit day of the month).' })
-	}
-};
 
 export function PathWithMacroCreator(props: PathWithMacroCreatorProps) {
 	const { field, value, setValue, readonly, autoFocus } = props;

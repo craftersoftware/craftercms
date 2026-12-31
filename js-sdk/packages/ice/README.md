@@ -87,7 +87,7 @@ Use this function to obtain the attributes that you need to add to your HTML ele
 ```typescript
   import { from, forkJoin } from 'rxjs';
   import { map } from 'rxjs/operators';
-  import { getICEAttributes, fetchIsAuthoring, repaintPencils } from '@craftercms/ice';
+  import { getICEAttributes, fetchIsAuthoring } from '@craftercms/ice';
   import { getItem, parseDescriptor } from '@craftercms/content';
 
   forkJoin({
@@ -101,7 +101,6 @@ Use this function to obtain the attributes that you need to add to your HTML ele
       Object.entries(homepageEditPencil).forEach(([attr, value]) => {
         page.setAttribute(attr, value);
       });
-      repaintPencils();
     }
   
   });
@@ -116,7 +115,7 @@ Use this function to obtain the attributes that you need to add to your HTML ele
 ```typescript
   import { from, forkJoin } from 'rxjs';
   import { map } from 'rxjs/operators';
-  import { getICEAttributes, getDropZoneAttributes, fetchIsAuthoring, repaintPencils } from '@craftercms/ice';
+  import { getICEAttributes, getDropZoneAttributes, fetchIsAuthoring } from '@craftercms/ice';
   import { getItem, parseDescriptor } from '@craftercms/content';
 
   forkJoin({
@@ -139,8 +138,6 @@ Use this function to obtain the attributes that you need to add to your HTML ele
           item.setAttribute(attr, value);
         });
       });
-        
-      repaintPencils();
 
     }
 
@@ -170,50 +167,6 @@ function App() {
   }, []);
   return (
     {/* ... */}
-  );
-}
-```
-
-### repaintPencils
-
-Re-renders all pencils
-
-#### Example
-
-```typescript jsx
-import { repaintPencils } from '@craftercms/ice';
-
-new Carousel({
-  element: '#myElement',
-  // ...other settings
-  onSlideChange: () => {
-    // Update pencils so current slide pencil is visible and prev slide is gone.
-    repaintPencils();
-  }
-});
-```
-
-### reportNavigation
-
-Report up to Crafter Studio that navigation has occurred.
-
-Useful primarily for SPAs when there's no page reload, but the page context changes.
-
-### Example
-
-```typescript
-import { reportNavigation } from '@craftercms/ice';
-
-function DynamicRoute(props) {
-  const { match, location } = props;
-  let url = match.path.includes(':')
-    ? match.path.substring(0, match.path.indexOf(':') -1)
-    : match.url;
-  useEffect(() => {
-    reportNavigation(url);
-  }, [url]);
-  return (
-    ...
   );
 }
 ```

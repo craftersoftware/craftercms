@@ -19,8 +19,7 @@
  * 2026 (#9655), after WordPress's `_deprecated_function()` and VS Code's deprecation notices in the API docs: one
  * uniform message naming what, since when, until when, and the replacement). Plugin authors then see the same sentence
  * for every API scheduled for removal, and new deprecations use this and not another mechanism. It does not replace every
- * existing warning: the version-mismatch and shared-id notices of services/plugin.ts are not deprecations, and the
- * `CrafterCMSNext` proxy of env/codebase-bridge.tsx has no removal date (see there).
+ * existing warning: the version-mismatch and shared-id notices of services/plugin.ts are not deprecations.
  *
  * Versions are PRODUCT versions (`since: '5.0'`, `removedIn: '6.0'`, CrafterCMS releases as users know them), not the
  * npm version of `@craftercms/studio-ui` (whose 6.x ships in CrafterCMS 5.x).

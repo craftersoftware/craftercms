@@ -21,7 +21,7 @@ import type { RepeatItem } from '../controls/Repeat';
 import type { NodeSelectorItem } from '../controls/NodeSelector';
 import { getPluginControlValueRetriever, getRegisteredControlContribution } from '../controls/registry';
 import { freezeForPlugin } from './pluginHooks';
-import { preservedElements, systemFieldsNotInType, xmlAttributePrefix, XmlKeys } from './formConsts';
+import { preservedElements, systemFieldsNotInType, XML_ATTRIBUTE_PREFIX, XmlKeys } from './formConsts';
 import { deserialize, getParsedField, unescapeXml } from '../../../utils/xml';
 import type { DescriptorControlType } from '../../ContentTypeManagement/controlMap';
 import type { DescriptorContentType } from '../../ContentTypeManagement/utils';
@@ -245,7 +245,7 @@ export function deserializeContentDoc(contentDom: XMLDocument | Element): Lookup
 			// Only collection item attributes (e.g. `datasource`) are kept, so other values stay plain.
 			ignoreAttributes: (attributeName, jPathOrMatcher) =>
 				typeof jPathOrMatcher !== 'string' || !jPathOrMatcher.endsWith('.item'),
-			attributeNamePrefix: xmlAttributePrefix,
+			attributeNamePrefix: XML_ATTRIBUTE_PREFIX,
 			// Ideally, we would extract all collection types (item selector, repeat) that have
 			// this sort of syntax to avoid false positives.
 			// e.g.collectionFieldIds.map((fieldId) => `${rootTagName}.${fieldId}.item`).includes(jPath);

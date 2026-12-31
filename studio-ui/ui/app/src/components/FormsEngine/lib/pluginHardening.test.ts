@@ -229,13 +229,6 @@ describe('published host objects', () => {
 			(formsEngineControlsHost as Record<string, unknown>).getControl = () => undefined;
 		}, TypeError);
 	});
-
-	it('formControllers keeps its internal helpers in place', () => {
-		assert.ok(Object.isFrozen(formsEngineFormControllersHost.__internal));
-		assert.throws(() => {
-			(formsEngineFormControllersHost.__internal as Record<string, unknown>).load = () => undefined;
-		}, TypeError);
-	});
 });
 
 describe('registry reads', () => {

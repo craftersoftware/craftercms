@@ -25,7 +25,7 @@ export const FORM_CONTROLLER_JS_STUB = `/**
  * Content-type form controller.
  *
  * Loaded only when this type has <controller>true</controller> (hasJsController).
- * Export a FormController object as the default export (or named \`formController\`).
+ * Export a FormController object as the default export.
  * This file is Blob-imported, so it must stay a single standalone module.
  * Relative imports are not supported — bundle any dependencies into this file.
  *

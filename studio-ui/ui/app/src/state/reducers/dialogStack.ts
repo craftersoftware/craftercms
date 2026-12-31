@@ -22,18 +22,14 @@ import { popDialog, pushDialog, pushNonDialog, updateDialogState, updateNonDialo
 import type { FormsEngineProps } from '../../components/FormsEngine/FormsEngine';
 
 /**
- * What a Forms Engine dialog is open for: an edit is identified by its item's path, a creation by the folder it creates
- * in and the content type. Opening a form for the target of one that is already open brings that one up instead of
- * stacking a second. A creation has no `update`, so comparing `update?.path` alone read every creation as the same
- * target, and a creation request for another folder or content type (from `showContentForm` or `showEditDialog`, which
- * take `isNewContent`) was swallowed by the form already open.
+ * What a Forms Engine dialog is open for: an edit is identified by its item's path so opening a form for an item
+ * that is already open brings that one up instead of stacking a second. Create-mode pushes are not deduplicated:
+ * each creation (for example from `DataSourceServices.createContent`) carries its own `onSave`/`onClose` callbacks
+ * and must open its own dialog so its promise always settles.
  */
 function formTargetOf(props: { formProps?: FormsEngineProps } | undefined): string | undefined {
 	const formProps = props?.formProps;
 	if (formProps && 'update' in formProps && formProps.update) return `update:${formProps.update.path}`;
-	if (formProps && 'create' in formProps && formProps.create) {
-		return `create:${formProps.create.path}:${formProps.create.contentTypeId}`;
-	}
 	return undefined;
 }
 
@@ -57,7 +53,7 @@ const reducer = createReducer<GlobalState['dialogStack']>(
 			}
 
 			// A form pushed without singletonKey (showContentForm sets one only for an edit) still collapses onto the
-			// form already open for the same edit path, or the same creation folder and content type.
+			// form already open for the same edit path. Create-mode pushes are not deduplicated.
 			if (payload.component === 'craftercms.components.FormsEngineDialog') {
 				const target = formTargetOf(payload.props as { formProps?: FormsEngineProps });
 				const existing = target

@@ -25,7 +25,7 @@ import { describe, it } from 'node:test';
 import '../../../../test/registerTsLoader.mjs';
 import type { ContentTypeField } from '../../../models/ContentType';
 
-const { xmlAttributePrefix } = await import('../lib/formConsts.ts');
+const { XML_ATTRIBUTE_PREFIX } = await import('../lib/formConsts.ts');
 const { getRepeatItemSummary, getRepeatItemTitle, repeatDisplayFields } = await import('./repeatItemDisplay.ts');
 
 /** A field per id, in order. The label is the id in capitals, so a summary shows that it used the label. */
@@ -43,7 +43,7 @@ function fieldsOf(...definitions: Array<string | { id: string; type?: string; re
 	return repeatDisplayFields(Object.fromEntries(entries));
 }
 
-const attribute = `${xmlAttributePrefix}source`;
+const attribute = `${XML_ATTRIBUTE_PREFIX}source`;
 const keyValue = fieldsOf('key', 'value');
 
 describe('repeatDisplayFields', () => {
