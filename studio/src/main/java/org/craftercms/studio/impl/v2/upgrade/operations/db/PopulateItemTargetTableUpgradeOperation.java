@@ -81,6 +81,15 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 			"INNER JOIN item_target it2 ON it2.item_id = i2.id AND it2.target = it.target " +
 			"WHERE i.site_id = ? AND it.target = ? AND it.previous_path IS NOT NULL";
 
+	// Previous paths still claimed by two or more items on the same target
+	protected static final String QUERY_SHARED_PREVIOUS_PATHS =
+			"SELECT it.item_id " +
+			"FROM item_target it INNER JOIN item i ON i.id = it.item_id " +
+			"INNER JOIN item_target it2 ON it2.target = it.target AND it2.previous_path = it.previous_path " +
+			"	AND it2.item_id <> it.item_id " +
+			"INNER JOIN item i2 ON i2.id = it2.item_id AND i2.site_id = i.site_id " +
+			"WHERE i.site_id = ? AND it.target = ? AND it.previous_path IS NOT NULL";
+
 	protected final SitesService sitesService;
 	protected final ServicesConfig servicesConfig;
 	protected final GitRepositoryHelper gitRepositoryHelper;
@@ -191,6 +200,7 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 	 *     <li>if neither path exists, the previous path is cleared.</li>
 	 * </ul>
 	 * A kept previous path is then cleared if another item, published to the same target, is now at that path.
+	 * If several items on the target still claim the same previous path, all of those claims are cleared.
 	 * <p>
 	 * Blob-backed assets are stored in the published tree as pointer files ({@code path.blob}).
 	 * Each target is reconciled against its own branch, independently for live and staging.
@@ -231,6 +241,23 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 						String otherPreviousPath = rs.getString(3);
 						if (!alreadyCleared.contains(itemId) &&
 							(otherPreviousPath == null || exists(publishedPaths, otherPath, blobExtension))) {
+							itemsToClear.add(itemId);
+							alreadyCleared.add(itemId);
+						}
+					}
+				}
+			}
+			// When several items on the target still claim the same previous path, at most one of them is still
+			// published there, and the earlier claimants are stale. The item still published there cannot be
+			// identified safely, so clear every shared claim: the old content can stay live at that path, but no
+			// live occupant is deleted.
+			try (PreparedStatement stmt = connection.prepareStatement(QUERY_SHARED_PREVIOUS_PATHS)) {
+				stmt.setLong(1, siteId);
+				stmt.setString(2, target);
+				try (ResultSet rs = stmt.executeQuery()) {
+					while (rs.next()) {
+						long itemId = rs.getLong(1);
+						if (!alreadyCleared.contains(itemId)) {
 							itemsToClear.add(itemId);
 							alreadyCleared.add(itemId);
 						}

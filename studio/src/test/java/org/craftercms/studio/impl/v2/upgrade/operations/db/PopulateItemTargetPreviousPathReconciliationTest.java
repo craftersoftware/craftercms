@@ -264,6 +264,24 @@ public class PopulateItemTargetPreviousPathReconciliationTest {
 	}
 
 	@Test
+	public void twoUnpublishedMovesClaimingTheSamePreviousPathClearBothClaims() throws Exception {
+		// A published at hero.jpg, renamed to hero-old.jpg and not published. B uploaded at hero.jpg and published,
+		// then moved to spring.jpg and not published. B is still published at hero.jpg.
+		String hero = "/static-assets/images/hero.jpg";
+		String heroOld = "/static-assets/images/hero-old.jpg";
+		String spring = "/static-assets/images/spring.jpg";
+		insertItem(heroOld, LIVE.value | MODIFIED.value, hero);
+		insertItem(spring, LIVE.value | MODIFIED.value, hero);
+		commit(LIVE_TARGET, List.of(hero + ".blob"), List.of());
+
+		migrate();
+
+		Map<String, String> rows = previousPaths(LIVE_TARGET);
+		assertNull(rows.get(heroOld));
+		assertNull(rows.get(spring));
+	}
+
+	@Test
 	public void unpublishedRenameWithUnpublishedNewItemAtOldPathKeepsPreviousPath() throws Exception {
 		// A renamed and not published; a new draft at the old path is not published, so the old path still has A's content
 		insertItem(PENDING, LIVE.value, PENDING_PREVIOUS);
