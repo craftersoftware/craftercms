@@ -446,6 +446,45 @@ public class PublisherTest {
 	}
 
 	@Test
+	public void reconciledMovedItemWithoutPreviousPathDoesNotDeleteItsOldPath() throws Exception {
+		// Sumer's High case after the upgrade reconciliation: A (current to archive) and B (next to current) were
+		// published with 4.x Publish All, so both migrated previous paths are cleared. Publishing A at archive
+		// does not delete current, where B is published.
+		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItem",
+			PublishItem.class, String.class, boolean.class);
+		expand.setAccessible(true);
+
+		PublishItem archived = new PublishItem();
+		archived.setPath("/static-assets/archive/hero.jpg");
+		archived.setAction(PublishItem.Action.UPDATE);
+		List<?> items = (List<?>) expand.invoke(publisher, archived, LIVE, true);
+
+		assertEquals(1, items.size());
+		assertEquals("/static-assets/archive/hero.jpg", ((PublishItemTO) items.get(0)).getPath());
+	}
+
+	@Test
+	public void reconciledReplacementMovedAgainDeletesItsPreviousPath() throws Exception {
+		// Sumer's Medium case after the upgrade reconciliation: A, now at archive, no longer claims current,
+		// and B, the replacement published at current, is moved to spring with previous path current.
+		// Publishing only B deletes current.
+		java.lang.reflect.Method expand = Publisher.class.getDeclaredMethod("expandPublishItem",
+			PublishItem.class, String.class, boolean.class);
+		expand.setAccessible(true);
+
+		PublishItem replacement = new PublishItem();
+		replacement.setPath("/static-assets/spring/hero.jpg");
+		replacement.setAction(PublishItem.Action.UPDATE);
+		replacement.setLivePreviousPath("/static-assets/current/hero.jpg");
+		List<?> items = (List<?>) expand.invoke(publisher, replacement, LIVE, true);
+
+		assertEquals(2, items.size());
+		assertEquals("/static-assets/current/hero.jpg", ((PublishItemTO) items.get(1)).getPath());
+		assertEquals(PublishItem.Action.DELETE, ((PublishItemTO) items.get(1)).getAction());
+		assertSame(items.get(0), ((PublishItemTO) items.get(1)).getCopyDependency());
+	}
+
+	@Test
 	public void livePublishLoadsItemsWhileHoldingTheEnableStagingLock() throws ServiceLayerException {
 		preparePackagePublish(PublishPackage.PackageType.ITEM_LIST, LIVE);
 		when(servicesConfig.isStagingEnvironmentEnabled(SITE_ID)).thenReturn(false);

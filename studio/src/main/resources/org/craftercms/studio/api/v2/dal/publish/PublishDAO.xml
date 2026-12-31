@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  ~ Copyright (C) 2007-2025 Crafter Software Corporation. All Rights Reserved.
+  ~ Copyright (C) 2007-2026 Crafter Software Corporation. All Rights Reserved.
   ~
   ~ This program is free software: you can redistribute it and/or modify
   ~ it under the terms of the GNU General Public License version 3 as published by
@@ -34,6 +34,8 @@
 	</resultMap>
 
 	<resultMap id="PublishItemMap" type="org.craftercms.studio.api.v2.dal.publish.PublishItem" autoMapping="true">
+		<!-- item_id is also the association column, so auto-mapping skips it -->
+		<result property="itemId" column="item_id"/>
 		<association property="itemTargets" column="item_id"
 			     select="org.craftercms.studio.api.v2.dal.publish.ItemTargetDAO.getByItemId"/>
 	</resultMap>

@@ -208,6 +208,26 @@ public class PublishDAOTest {
 		assertTarget(item, itemId);
 	}
 
+	@Test
+	public void getPublishItemsReturnsLinkedItemId() throws Exception {
+		long packageId = insertCompletedPackage();
+		insertItem(PRESENT_PATH, LABEL, CONTENT_TYPE_PAGE);
+		long itemId = insertItem(LINKED_PATH, LABEL, CONTENT_TYPE_PAGE);
+		insertItemTarget(itemId);
+		long publishItemId = insertPublishItem(packageId, LINKED_PATH);
+		linkItem(publishItemId, itemId);
+
+		try (SqlSession session = sqlSessionFactory.openSession()) {
+			Collection<PublishItem> items = session.getMapper(PublishDAO.class).getPublishItems(SITE_ID, packageId);
+			assertEquals(1, items.size());
+			PublishItem item = items.iterator().next();
+			assertEquals(LINKED_PATH, item.getPath());
+			assertEquals(itemId, item.getItemId());
+			assertEquals(1, item.getItemTargets().size());
+			assertEquals(PREVIOUS_PATH, item.getPreviousPath(LIVE_TARGET, true));
+		}
+	}
+
 	/**
 	 * A package left {@code PROCESSING} after its live target succeeded is reset to exactly {@code READY}, so the
 	 * queue selects it again and the retry republishes every target. Completed packages are not touched.

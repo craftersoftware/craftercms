@@ -225,6 +225,39 @@ public class StudioAwsS3BlobStorePublishActionsTest {
 		verifyNoInteractions(client);
 	}
 
+	@Test
+	public void reconciledReplacementMovedAgainDeletesItsPreviousPathOnSuccess() {
+		// Sumer's Medium case after the upgrade reconciliation: B, published at current/hero.png, is moved to
+		// spring/hero.png, and only B is published. The copy of spring succeeds, so current is deleted.
+		put("live", "current/hero.png", "replacement");
+		put("preview", "spring/hero.png", "replacement");
+		TestItem moved = new TestItem("spring/hero.png", UPDATE);
+		TestItem previous = previousItem("current/hero.png", moved);
+
+		PublishChangeSet<TestItem> result = publish("live", moved, previous);
+
+		assertEquals("replacement", get("live", "spring/hero.png"));
+		assertFalse(objects.containsKey(key("live", "current/hero.png")));
+		assertEquals(2, result.successfulItems().size());
+		assertTrue(result.failedItems().isEmpty());
+		assertTrue(previous.completed);
+	}
+
+	@Test
+	public void reconciledReplacementMovedAgainKeepsItsPreviousPathWhenItsCopyFails() {
+		// Same case, but the copy of spring/hero.png fails, so current/hero.png is kept.
+		put("live", "current/hero.png", "replacement");
+		TestItem moved = new TestItem("spring/hero.png", UPDATE);
+		TestItem previous = previousItem("current/hero.png", moved);
+
+		PublishChangeSet<TestItem> result = publish("live", moved, previous);
+
+		assertEquals("replacement", get("live", "current/hero.png"));
+		assertFalse(objects.containsKey(key("live", "spring/hero.png")));
+		assertEquals(2, result.failedItems().size());
+		assertFalse(previous.completed);
+	}
+
 	@Test(timeout = 10000)
 	public void timedOutMoveKeepsOldObjectAndStillDeletesUnrelatedItems() {
 		store.setCopyItemTimeout(Duration.ofMillis(500));
