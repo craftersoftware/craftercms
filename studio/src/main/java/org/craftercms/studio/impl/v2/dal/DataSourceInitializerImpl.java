@@ -22,6 +22,8 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.Types;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -30,6 +32,7 @@ import java.util.List;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.ibatis.jdbc.ScriptRunner;
 import org.craftercms.commons.crypto.CryptoUtils;
 import org.craftercms.commons.entitlements.validator.DbIntegrityValidator;
@@ -58,11 +61,13 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
     private final static String DB_QUERY_CHECK_SCHEMA_EXISTS =
             "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{schema}'";
     private final static String DB_QUERY_CHECK_TABLES = "SHOW TABLES FROM {schema}";
-    private final static String DB_QUERY_SET_ADMIN_PASSWORD =
-            "UPDATE {schema}.user SET password = '{password}' WHERE username = 'admin'";
-    private final static String DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY =
-            "SELECT CASE WHEN ISNULL(password) > 0 THEN 1 WHEN CHAR_LENGTH(password) = 0 THEN 1 ELSE 0 END FROM " +
-            "{schema}.user WHERE username = 'admin' ";
+	private final static String DB_QUERY_REPLACE_ADMIN_PASSWORD =
+		"UPDATE {schema}.user SET password = ? WHERE username = 'admin' AND password <=> ?";
+	private final static String DB_QUERY_GET_ADMIN_CREDENTIALS =
+		"SELECT username, password FROM {schema}.user WHERE username = 'admin'";
+	private final static String ADMIN_USERNAME = "admin";
+	private final static int ADMIN_PASSWORD_CHECK_ATTEMPTS = 30;
+	private final static long ADMIN_PASSWORD_CHECK_INTERVAL_MS = 1000;
     private final static String MAX_VALUE = "{maxValue}";
     private final static String DB_QUERY_SET_MAX_RECURSIVE_ITERATIONS = "SET GLOBAL max_recursive_iterations = " + MAX_VALUE;
 
@@ -105,15 +110,7 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
                         createDatabaseTables(conn, statement);
                     }
 
-                    // Check for admin empty password
-                    try (ResultSet rs3 = statement.executeQuery(
-                            DB_QUERY_CHECK_ADMIN_PASSWORD_EMPTY.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
-                        if (rs3.next()) {
-                            if (rs3.getInt(1) > 0) {
-                                setRandomAdminPassword(conn, statement);
-                            }
-                        }
-                    }
+                    ensureAdminPasswordSet(conn);
 
                     setMaxRecursion(statement);
 
@@ -155,25 +152,117 @@ public class DataSourceInitializerImpl implements DataSourceInitializer {
                     scriptContent.replaceAll(CRAFTER_SCHEMA_NAME, studioConfiguration.getProperty(DB_SCHEMA)));
                 sr.runScript(reader);
 
-            if (isRandomAdminPasswordEnabled()) {
-                setRandomAdminPassword(conn, statement);
-            }
-
             integrityValidator.store(conn);
         } catch (Exception e) {
             logger.error("Failed to run the DB create script '{}'", createDbScriptPath, e);
         }
     }
 
-    private void setRandomAdminPassword(Connection conn, Statement statement) throws SQLException {
-        // TODO: SJ: Avoid using literal strings
-        String randomPassword = generateRandomPassword();
-        String hashedPassword = CryptoUtils.hashPassword(randomPassword);
-        String update = DB_QUERY_SET_ADMIN_PASSWORD.replace(
-                SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)).replace("{password}", hashedPassword);
-        statement.executeUpdate(update);
-        conn.commit();
-        logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+	/**
+	 * Makes sure the admin account has a password before startup continues. The seeded admin account has no
+	 * password, and installs created by older scripts may still use the initial default password; in both cases a
+	 * random password is generated when random admin password generation is enabled. When it is disabled, the
+	 * stored password is left unchanged.
+	 * <p>
+	 * Every node runs this initializer, so the password is only replaced if it still has the value that was read,
+	 * and a node that loses the race (or can't write, e.g. a read-only replica) uses the password set elsewhere.
+	 * Startup fails if the admin password can't be initialized.
+	 */
+	private void ensureAdminPasswordSet(Connection conn) {
+		try {
+			AdminPassword storedPassword = readAdminPassword(conn);
+			if (!storedPassword.accountExists()) {
+				return;
+			}
+			String currentPassword = storedPassword.password();
+			if (!needsNewAdminPassword(currentPassword)) {
+				return;
+			}
+			if (!isRandomAdminPasswordEnabled()) {
+				logger.warn("The admin account has no password or still uses the initial default password, and random " +
+					"admin password generation is disabled ({}).", DB_INITIALIZER_RANDOM_ADMIN_PASSWORD_ENABLED);
+				return;
+			}
+			// Run the conditional update and the following reads in auto-commit mode so each read sees the latest
+			// committed value, even when another node updates the password concurrently
+			conn.setAutoCommit(true);
+
+			String randomPassword = generateRandomPassword();
+			String hashedPassword = CryptoUtils.hashPassword(randomPassword);
+			int updated;
+			try {
+				updated = replaceAdminPassword(conn, currentPassword, hashedPassword);
+			} catch (SQLException e) {
+				// Another node may own the write (e.g. this node's database is a read-only replica)
+				logger.debug("Could not update the admin account password, checking if another node set it", e);
+				updated = 0;
+			}
+
+			if (updated > 0) {
+				AdminPassword stored = readAdminPassword(conn);
+				if (stored.accountExists() && !needsNewAdminPassword(stored.password())) {
+					logger.info("*** Admin Account Password: \"{}\" ***", randomPassword);
+					return;
+				}
+			}
+
+			// Another node set the password first, or this node's database receives it through replication
+			for (int attempt = 0; attempt < ADMIN_PASSWORD_CHECK_ATTEMPTS; attempt++) {
+				AdminPassword latest = readAdminPassword(conn);
+				if (latest.accountExists() && !needsNewAdminPassword(latest.password())) {
+					logger.debug("The admin account password was set by another node");
+					return;
+				}
+				Thread.sleep(ADMIN_PASSWORD_CHECK_INTERVAL_MS);
+			}
+			throw new IllegalStateException("The admin account password could not be initialized");
+		} catch (SQLException e) {
+			throw new IllegalStateException("Failed to initialize the admin account password", e);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrupted while initializing the admin account password", e);
+		}
+	}
+
+	private AdminPassword readAdminPassword(Connection conn) throws SQLException {
+		try (Statement statement = conn.createStatement();
+			 ResultSet rs = statement.executeQuery(
+				 DB_QUERY_GET_ADMIN_CREDENTIALS.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA)))) {
+			return rs.next() ? new AdminPassword(true, rs.getString(2)) : new AdminPassword(false, null);
+		}
+	}
+
+	private boolean needsNewAdminPassword(String password) {
+		if (StringUtils.isEmpty(password)) {
+			return true;
+		}
+		if (password.indexOf(CryptoUtils.PASSWORD_SEP) < 0) {
+			return false;
+		}
+		// Older database scripts seeded the admin account with its username as the initial default password
+		return CryptoUtils.matchPassword(password, ADMIN_USERNAME);
+	}
+
+	/**
+	 * Replaces the admin password only if it still has the value that was read, so concurrent nodes don't
+	 * overwrite each other.
+	 *
+	 * @return the number of updated rows
+	 */
+	private int replaceAdminPassword(Connection conn, String currentPassword, String newPassword) throws SQLException {
+		String sql = DB_QUERY_REPLACE_ADMIN_PASSWORD.replace(SCHEMA, studioConfiguration.getProperty(DB_SCHEMA));
+		try (PreparedStatement ps = conn.prepareStatement(sql)) {
+			ps.setString(1, newPassword);
+			if (currentPassword == null) {
+				ps.setNull(2, Types.VARCHAR);
+			} else {
+				ps.setString(2, currentPassword);
+			}
+			return ps.executeUpdate();
+		}
+	}
+
+	private record AdminPassword(boolean accountExists, String password) {
     }
 
     private void createSchema(Connection conn) throws SQLException {

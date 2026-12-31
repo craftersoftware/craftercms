@@ -8,7 +8,7 @@
 #     alb.ingress.kubernetes.io/scheme: internet-facing
 #     alb.ingress.kubernetes.io/healthcheck-port: '8080'
 #     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+#     alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
 #     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
 #     alb.ingress.kubernetes.io/success-codes: '200'
 #     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=600
@@ -127,19 +127,19 @@ spec:
           imagePullPolicy: "Always"
           startupProbe:
             httpGet:
-              path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+              path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
             httpGet:
-              path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+              path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+              path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 10
             timeoutSeconds: 60
@@ -168,19 +168,19 @@ spec:
           image: craftercms/deployer:4.7.3
           startupProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 10
             timeoutSeconds: 60

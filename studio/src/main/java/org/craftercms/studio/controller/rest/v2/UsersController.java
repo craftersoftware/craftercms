@@ -443,7 +443,8 @@ public class UsersController {
     }
 
     @PostMapping(value = SET_PASSWORD, consumes = APPLICATION_JSON_VALUE)
-    public ResultOne<UserResponse> setPassword(@Valid @RequestBody SetPasswordRequest setPasswordRequest)
+    public ResultOne<UserResponse> setPassword(HttpServletResponse response,
+                                               @Valid @RequestBody SetPasswordRequest setPasswordRequest)
             throws UserNotFoundException, UserExternallyManagedException, ServiceLayerException {
         int delay = studioConfiguration.getProperty(SECURITY_SET_PASSWORD_DELAY, Integer.class);
         try {
@@ -454,8 +455,13 @@ public class UsersController {
         UserResponse user = userService.setPassword(setPasswordRequest.getToken(), setPasswordRequest.getNewPassword());
 
         ResultOne<UserResponse> result = new ResultOne<>();
-        result.setEntity(RESULT_KEY_USER, user);
-        result.setResponse(OK);
+        if (user != null) {
+            result.setEntity(RESULT_KEY_USER, user);
+            result.setResponse(OK);
+        } else {
+            result.setResponse(UNAUTHORIZED);
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+        }
         return result;
     }
 

@@ -8,7 +8,7 @@ metadata:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/healthcheck-port: '8080'
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-    alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+    alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
     alb.ingress.kubernetes.io/success-codes: '200'
     alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=600
@@ -35,7 +35,7 @@ metadata:
     alb.ingress.kubernetes.io/scheme: internal
     alb.ingress.kubernetes.io/healthcheck-port: '8080'
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-    alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=defaultManagementToken
+    alb.ingress.kubernetes.io/healthcheck-path: /studio/api/2/monitoring/status.json?token=<replace-with-management-token>
     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
     alb.ingress.kubernetes.io/backend-protocol: HTTPS
     alb.ingress.kubernetes.io/success-codes: '200'
@@ -183,19 +183,19 @@ spec:
           image: craftercms/authoring_tomcat:4.7.3E
           startupProbe:
             httpGet:
-              path: /api/1/monitoring/status.json?token=defaultManagementToken
+              path: /api/1/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 30
             periodSeconds: 60
           readinessProbe:
             httpGet:
-              path: /api/1/monitoring/status.json?token=defaultManagementToken
+              path: /api/1/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/1/monitoring/status.json?token=defaultManagementToken
+              path: /api/1/monitoring/status.json?token=<replace-with-management-token>
               port: 8080
             failureThreshold: 10
             timeoutSeconds: 60
@@ -264,6 +264,56 @@ spec:
                 secretKeyRef:
                   name: git-https-server-credentials
                   key: password
+            - name: STUDIO_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_MANAGEMENT_TOKEN
+            - name: STUDIO_SITE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_SITE_MANAGEMENT_TOKEN
+            - name: ENGINE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: ENGINE_MANAGEMENT_TOKEN
+            - name: DEPLOYER_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: DEPLOYER_MANAGEMENT_TOKEN
+            - name: CRAFTER_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_KEY
+            - name: CRAFTER_ENCRYPTION_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_SALT
+            - name: CRAFTER_PREVIEW_TOKEN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_PREVIEW_TOKEN_KEY
+            - name: CRAFTER_PREVIEW_TOKEN_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_PREVIEW_TOKEN_SALT
+            - name: STUDIO_TOKEN_SIGN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_TOKEN_SIGN_PASSWORD
+            - name: STUDIO_TOKEN_ENCRYPT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_TOKEN_ENCRYPT_PASSWORD
           resources:
             requests:
               cpu: 1
@@ -277,19 +327,19 @@ spec:
           imagePullPolicy: "Always"
           startupProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 60
             periodSeconds: 60
           readinessProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 30
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/1/monitoring/status?token=defaultManagementToken
+              path: /api/1/monitoring/status?token=<replace-with-management-token>
               port: 9191
             failureThreshold: 10
             timeoutSeconds: 60
@@ -306,6 +356,31 @@ spec:
           env:
             - name: DEPLOYER_JAVA_OPTS
               value: "-server -Xss1024K -Xmx2G -XX:MaxRAMPercentage=70.0"
+            - name: DEPLOYER_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: DEPLOYER_MANAGEMENT_TOKEN
+            - name: ENGINE_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: ENGINE_MANAGEMENT_TOKEN
+            - name: STUDIO_MANAGEMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: STUDIO_MANAGEMENT_TOKEN
+            - name: CRAFTER_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_KEY
+            - name: CRAFTER_ENCRYPTION_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: crafter-tokens-and-keys
+                  key: CRAFTER_ENCRYPTION_SALT
           resources:
             requests:
               cpu: 1

@@ -19,6 +19,7 @@ package org.craftercms.engine.controller.rest;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.craftercms.commons.exceptions.InvalidManagementTokenException;
+import org.craftercms.commons.http.ManagementTokenUtils;
 import org.craftercms.core.controller.rest.CrafterRestController;
 import org.craftercms.core.controller.rest.RestControllerBase;
 import org.craftercms.engine.event.SiteContextCreatedEvent;
@@ -137,8 +138,6 @@ public class SiteContextRestController extends RestControllerBase {
     }
 
     protected final void validateToken(final String requestToken) throws InvalidManagementTokenException {
-        if (!StringUtils.equals(requestToken, configuredToken)) {
-            throw new InvalidManagementTokenException("Management authorization failed, invalid token.");
-        }
+        ManagementTokenUtils.validateToken(requestToken, configuredToken);
     }
 }

@@ -24,3 +24,7 @@ For the Authoring cluster example, you will need and AWS EKS cluster with the AW
 - [Authoring cluster (enterprise only)](authoring/cluster)
 - [Simple Authoring with a single instance](authoring/simple)
 - [Simple Delivery with 2 instances pulling from an Authoring cluster or a single Authoring](delivery/simple)
+
+## Shared Tokens and Encryption Keys
+
+Management tokens, configuration encryption keys, preview token keys, and Studio access token passwords have no shipped defaults. In single-instance deployments they can be provided via environment variables or generated on first start under `$CRAFTER_DATA_DIR/security/`. In multi-pod authoring clusters, inject shared values via the `crafter-tokens-and-keys` Kubernetes Secret (see `authoring/cluster/kustomization.yaml`) and update probe headers to match the configured management tokens. Delivery deployments must receive the same `CRAFTER_ENCRYPTION_KEY`, `CRAFTER_ENCRYPTION_SALT`, and `STUDIO_SITE_MANAGEMENT_TOKEN` as authoring.

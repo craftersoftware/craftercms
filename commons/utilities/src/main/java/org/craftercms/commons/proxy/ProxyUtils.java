@@ -18,6 +18,7 @@ package org.craftercms.commons.proxy;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 import static java.lang.String.format;
@@ -34,14 +35,30 @@ public class ProxyUtils {
      * @return cookies' header string
      */
     public static String getProxyCookieHeader(HttpServletRequest request) {
+		return getProxyCookieHeader(request, List.of());
+	}
+
+	/**
+	 * Rebuild cookie header to filter out cookies should be ignored by the proxy,
+	 * plus any additional cookie names
+	 *
+	 * @param request                  current request
+	 * @param additionalIgnoredCookies extra cookie names to leave out, matched case-insensitively
+	 * @return cookies' header string
+	 */
+	public static String getProxyCookieHeader(HttpServletRequest request, Collection<String> additionalIgnoredCookies) {
         Cookie[] cookies = request.getCookies();
         if (isEmpty(cookies)) {
             return "";
         }
 
+		List<String> additionalIgnored = additionalIgnoredCookies == null ? List.of() : additionalIgnoredCookies.stream()
+			.map(String::toLowerCase)
+			.toList();
         StringBuilder cookieBuilder = new StringBuilder();
         for (Cookie cookie : cookies) {
-            if (!IGNORE_REQUEST_COOKIES.contains(cookie.getName().toLowerCase())) {
+			String name = cookie.getName().toLowerCase();
+			if (!IGNORE_REQUEST_COOKIES.contains(name) && !additionalIgnored.contains(name)) {
                 if (cookieBuilder.length() == 0) {
                     cookieBuilder.append(format("%s=%s", cookie.getName(), cookie.getValue()));
                 } else {

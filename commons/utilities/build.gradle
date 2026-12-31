@@ -40,6 +40,7 @@ dependencies {
 	implementation libs.slf4j.api
 	implementation libs.jcl.over.slf4j
 	implementation libs.aws.s3.transfer.manager
+	implementation libs.aws.netty.nio.client
 	implementation libs.mongo.bson
 
 	compileOnly libs.bcpg.jdk18on

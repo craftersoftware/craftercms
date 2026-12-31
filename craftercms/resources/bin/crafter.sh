@@ -1377,7 +1377,7 @@ export CRAFTER_BIN_DIR=${CRAFTER_BIN_DIR:=$( cd "$( dirname "${BASH_SOURCE[0]}" 
 export CRAFTER_HOME=${CRAFTER_HOME:=$( cd "$CRAFTER_BIN_DIR/.." && pwd )}
 
 # Set up the environment
-source "$CRAFTER_BIN_DIR/crafter-setenv.sh"
+source "$CRAFTER_BIN_DIR/crafter-setenv.sh" || exit 1
 
 preFlightCheck
 

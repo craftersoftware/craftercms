@@ -12,7 +12,7 @@ fi
 
 export DELIVERY_HOME=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 
-. "$DELIVERY_HOME/crafter-setenv.sh"
+. "$DELIVERY_HOME/crafter-setenv.sh" || exit 1
 
 # Execute Groovy script
 "$DELIVERY_HOME/groovy/bin/groovy" -cp "$DELIVERY_HOME" -Dgrape.root="$DELIVERY_HOME" "$DELIVERY_HOME/init-site.groovy" "$@"

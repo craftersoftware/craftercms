@@ -87,20 +87,129 @@ export CATALINA_TMPDIR=${CATALINA_TMPDIR:="$CRAFTER_TEMP_DIR/tomcat"}
 # -------------------- Git variables --------------------
 export GIT_CONFIG_NOSYSTEM=${GIT_CONFIG_NOSYSTEM:="true"}
 
+# -------------------- Per-installation generated values --------------------
+# Generates <bytes> random bytes as lowercase hex.
+_crafter_random_hex() {
+  local bytes="$1"
+  local value
+  value=$(od -An -tx1 -N"$bytes" /dev/urandom | tr -d ' \n')
+  if [ "${#value}" -ne $((bytes * 2)) ]; then
+    echo "ERROR: Unable to generate $bytes random bytes from /dev/urandom" >&2
+    return 1
+  fi
+  printf '%s' "$value"
+}
+
+# Atomically creates <filePath> with <content> under mode 0600 inside a mode 0700 directory
+# without overwriting an existing file, so concurrent first starts share one set of values.
+_crafter_ensure_env_file() {
+  local filePath="$1"
+  local content="$2"
+  local dir
+  dir=$(dirname "$filePath")
+  if [ ! -d "$CRAFTER_DATA_DIR" ]; then
+    mkdir -p "$CRAFTER_DATA_DIR" || {
+      echo "ERROR: Unable to create data directory $CRAFTER_DATA_DIR" >&2
+      return 1
+    }
+  fi
+  (
+    umask 077
+    mkdir -p "$dir" && chmod 700 "$dir"
+  ) || {
+    echo "ERROR: Unable to create or set permissions on $dir" >&2
+    return 1
+  }
+  if [ ! -s "$filePath" ]; then
+    (
+      umask 077
+      tmpFile="$filePath.tmp.$.${RANDOM:-0}"
+      printf '%s\n' "$content" > "$tmpFile" || exit 1
+      if ! ln "$tmpFile" "$filePath" 2>/dev/null; then
+        if [ ! -s "$filePath" ]; then
+          mv -n "$tmpFile" "$filePath" || { rm -f "$tmpFile"; exit 1; }
+        fi
+      fi
+      rm -f "$tmpFile"
+      [ -s "$filePath" ] || exit 1
+    ) || {
+      echo "ERROR: Unable to write $filePath" >&2
+      return 1
+    }
+  fi
+}
+
+# Reads <key>=<value> from <filePath>.
+_crafter_read_env_value() {
+  local filePath="$1"
+  local key="$2"
+  if [ ! -r "$filePath" ]; then
+    echo "ERROR: Unable to read $filePath" >&2
+    return 1
+  fi
+  sed -n "s/^${key}=//p" "$filePath" | head -n 1
+}
+
 # -------------------- Management tokens ----------------
-# Please update this per installation and provide these tokens to the status monitors.
-export ENGINE_MANAGEMENT_TOKEN=${ENGINE_MANAGEMENT_TOKEN:="defaultManagementToken"}
-export DEPLOYER_MANAGEMENT_TOKEN=${DEPLOYER_MANAGEMENT_TOKEN:="defaultManagementToken"}
+# Send these values in the X-Crafter-Management-Token header.
+# Engine and Deployer management APIs still accept ?token=.
+# Deployer /api/1/target/* accepts the header only.
+# Environment variables are the preferred way to configure these tokens. When unset, distinct random tokens
+# are generated once on first start and stored in CRAFTER_MANAGEMENT_TOKENS_FILE (mode 0600).
+export CRAFTER_MANAGEMENT_TOKENS_FILE=${CRAFTER_MANAGEMENT_TOKENS_FILE:="$CRAFTER_DATA_DIR/security/management-tokens.env"}
+if [ -z "${ENGINE_MANAGEMENT_TOKEN:-}" ] || [ -z "${DEPLOYER_MANAGEMENT_TOKEN:-}" ]; then
+  if [ ! -s "$CRAFTER_MANAGEMENT_TOKENS_FILE" ]; then
+    _engine_mgmt=$(_crafter_random_hex 32) &&
+    _deployer_mgmt=$(_crafter_random_hex 32) &&
+    _crafter_ensure_env_file "$CRAFTER_MANAGEMENT_TOKENS_FILE" "$(printf 'ENGINE_MANAGEMENT_TOKEN=%s\nDEPLOYER_MANAGEMENT_TOKEN=%s' "$_engine_mgmt" "$_deployer_mgmt")"
+    unset _engine_mgmt _deployer_mgmt
+  fi
+  if [ -r "$CRAFTER_MANAGEMENT_TOKENS_FILE" ]; then
+    [ -z "${ENGINE_MANAGEMENT_TOKEN:-}" ] && ENGINE_MANAGEMENT_TOKEN=$(_crafter_read_env_value "$CRAFTER_MANAGEMENT_TOKENS_FILE" ENGINE_MANAGEMENT_TOKEN)
+    [ -z "${DEPLOYER_MANAGEMENT_TOKEN:-}" ] && DEPLOYER_MANAGEMENT_TOKEN=$(_crafter_read_env_value "$CRAFTER_MANAGEMENT_TOKENS_FILE" DEPLOYER_MANAGEMENT_TOKEN)
+  fi
+fi
+for _token_var in ENGINE_MANAGEMENT_TOKEN DEPLOYER_MANAGEMENT_TOKEN; do
+  if [ -z "${!_token_var:-}" ]; then
+    echo "WARNING: $_token_var is empty; management requests for that component will be rejected." >&2
+  fi
+done
+unset _token_var
+export ENGINE_MANAGEMENT_TOKEN DEPLOYER_MANAGEMENT_TOKEN
 # Token sent to Studio when listing sites. Must match STUDIO_SITE_MANAGEMENT_TOKEN on authoring.
-export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:="defaultSiteManagementToken"}
+export STUDIO_SITE_MANAGEMENT_TOKEN=${STUDIO_SITE_MANAGEMENT_TOKEN:=""}
 
 # -------------------- Encryption variables --------------------
-export CRAFTER_ENCRYPTION_KEY=${CRAFTER_ENCRYPTION_KEY:="zEtRii1jWUuUUB0W"}
-export CRAFTER_ENCRYPTION_SALT=${CRAFTER_ENCRYPTION_SALT:="DgGN9xhq3GOn6zxg"}
+# These variables are used to encrypt and decrypt values inside the configuration files.
+# Delivery must use the same CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT as authoring to decrypt shared values.
+# When unset, a random key and salt are generated once on fresh installs and stored in CRAFTER_ENCRYPTION_FILE.
+export CRAFTER_ENCRYPTION_FILE=${CRAFTER_ENCRYPTION_FILE:="$CRAFTER_DATA_DIR/security/configuration-encryption.env"}
+if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]; then
+  if [ ! -s "$CRAFTER_ENCRYPTION_FILE" ]; then
+    if [ -d "$CRAFTER_DATA_DIR/repos" ]; then
+      echo "WARNING: Existing installation data detected at $CRAFTER_DATA_DIR/repos without $CRAFTER_ENCRYPTION_FILE." >&2
+      echo "WARNING: Writing previous default configuration encryption key and salt to $CRAFTER_ENCRYPTION_FILE to preserve existing encrypted values. Set CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT explicitly to match authoring when rotating keys." >&2
+      _crafter_ensure_env_file "$CRAFTER_ENCRYPTION_FILE" "$(printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s' 'zEtRii1jWUuUUB0W' 'DgGN9xhq3GOn6zxg')"
+    else
+      _enc_key=$(_crafter_random_hex 32) &&
+      _enc_salt=$(_crafter_random_hex 16) &&
+      _crafter_ensure_env_file "$CRAFTER_ENCRYPTION_FILE" "$(printf 'CRAFTER_ENCRYPTION_KEY=%s\nCRAFTER_ENCRYPTION_SALT=%s' "$_enc_key" "$_enc_salt")"
+      unset _enc_key _enc_salt
+    fi
+  fi
+  if [ -r "$CRAFTER_ENCRYPTION_FILE" ]; then
+    [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] && CRAFTER_ENCRYPTION_KEY=$(_crafter_read_env_value "$CRAFTER_ENCRYPTION_FILE" CRAFTER_ENCRYPTION_KEY)
+    [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ] && CRAFTER_ENCRYPTION_SALT=$(_crafter_read_env_value "$CRAFTER_ENCRYPTION_FILE" CRAFTER_ENCRYPTION_SALT)
+  fi
+fi
+if [ -z "${CRAFTER_ENCRYPTION_KEY:-}" ] || [ -z "${CRAFTER_ENCRYPTION_SALT:-}" ]; then
+  echo "ERROR: CRAFTER_ENCRYPTION_KEY and CRAFTER_ENCRYPTION_SALT must be non-empty. Check permissions on $CRAFTER_ENCRYPTION_FILE or set the environment variables." >&2
+  return 1 2>/dev/null || exit 1
+fi
+export CRAFTER_ENCRYPTION_KEY CRAFTER_ENCRYPTION_SALT
 
-# These variables are used to encrypt and decrypt preview tokens shared by Studio and Engine.
-export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:="default_preview_token_key"}
-export CRAFTER_PREVIEW_TOKEN_SALT=${CRAFTER_PREVIEW_TOKEN_SALT:="default_preview_token_salt"}
+# Delivery does not issue preview tokens; pass through CRAFTER_PREVIEW_TOKEN_KEY if provided.
+export CRAFTER_PREVIEW_TOKEN_KEY=${CRAFTER_PREVIEW_TOKEN_KEY:=""}
 
 # -------------------- Configuration variables --------------------
 export CRAFTER_ENVIRONMENT=${CRAFTER_ENVIRONMENT:=default}

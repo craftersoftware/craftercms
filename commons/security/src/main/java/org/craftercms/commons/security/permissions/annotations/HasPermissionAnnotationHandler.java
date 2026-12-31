@@ -20,6 +20,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.craftercms.commons.aop.AopUtils;
+import org.craftercms.commons.http.ManagementTokenUtils;
 import org.craftercms.commons.http.RequestContext;
 import org.craftercms.commons.i10n.I10nLogger;
 import org.craftercms.commons.security.exception.ActionDeniedException;
@@ -107,7 +108,7 @@ public class HasPermissionAnnotationHandler extends AbstractPermissionAnnotation
         }
         String token = requestContext.getRequest().getParameter(TOKEN_PARAMETER);
 
-        return StringUtils.equals(token, managementToken);
+        return ManagementTokenUtils.matches(token, managementToken);
     }
 
 }

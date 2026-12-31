@@ -28,6 +28,7 @@ import org.craftercms.studio.api.v2.dal.DeploymentHistoryGroup;
 import org.craftercms.studio.api.v2.dal.PublishStatus;
 import org.craftercms.studio.api.v2.dal.PublishingPackage;
 import org.craftercms.studio.api.v2.dal.PublishingPackageDetails;
+import org.craftercms.studio.api.v2.exception.InvalidParametersException;
 import org.craftercms.studio.api.v2.exception.PublishingPackageNotFoundException;
 import org.craftercms.studio.api.v2.repository.RepositoryChanges;
 import org.craftercms.studio.api.v2.service.publish.PublishService;
@@ -81,7 +82,7 @@ public class PublishController {
                                                                         @RequestParam(name = REQUEST_PARAM_OFFSET, required = false,
                                                                                 defaultValue = "0") @PositiveOrZero int offset,
                                                                         @RequestParam(name = REQUEST_PARAM_LIMIT, required = false,
-                                                                                defaultValue = "10") @PositiveOrZero int limit) throws SiteNotFoundException {
+                                                                                defaultValue = "10") @PositiveOrZero int limit) throws SiteNotFoundException, InvalidParametersException {
         int total = publishService.getPublishingPackagesTotal(siteId, environment, path, states);
         List<PublishingPackage> packages = new ArrayList<>();
         if (total > 0) {
