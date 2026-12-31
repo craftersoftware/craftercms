@@ -151,6 +151,7 @@ public class SitesServiceImpl implements SitesService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public SiteDetails getSiteDetails(@SiteId String siteId) throws ServiceLayerException {
@@ -225,6 +226,7 @@ public class SitesServiceImpl implements SitesService {
 		sitesServiceInternal.createSite(request);
 	}
 
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public Collection<SiteMonitor> monitorSite(@SiteId String siteId) throws ServiceLayerException {

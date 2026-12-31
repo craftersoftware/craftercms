@@ -43,6 +43,7 @@ import org.craftercms.studio.api.v2.annotation.policy.ActionTargetPath;
 import org.craftercms.studio.api.v2.annotation.policy.ValidateAction;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireContentExists;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteBootstrapComplete;
+import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteExists;
 import org.craftercms.studio.api.v2.annotation.precondition.RequireSiteReady;
 import org.craftercms.studio.api.v2.annotation.resourceids.ContentPath;
 import org.craftercms.studio.api.v2.annotation.resourceids.ContentPathList;
@@ -372,6 +373,7 @@ public class ContentServiceImpl implements ContentService {
 	}
 
 	@Override
+	@RequireSiteExists
 	@RequireSiteReady
 	@HasPermission(type = DefaultPermission.class, action = PERMISSION_CONTENT_READ)
 	public double reorderItem(@SiteId String siteId, ReorderItemRequest request) throws ServiceLayerException {
