@@ -102,7 +102,6 @@ public class FinalizerTest {
     @Test
     public void testImproperOverrideOfFinalize() {
         assertImproperOverride("private void finalize()");
-        assertImproperOverride("private static void finalize()");
         assertImproperOverride("private Object finalize()");
         assertImproperOverride("public Object finalize()");
         assertImproperOverride("public Void finalize()");
@@ -116,6 +115,7 @@ public class FinalizerTest {
     @Test
     public void testFinalizePermittedAsNonOverride() {
         assertFinalizerNotCalled("public static void finalize()");
+        assertFinalizerNotCalled("private static void finalize()");
         assertFinalizerNotCalled("static void finalize()");
         assertFinalizerNotCalled("protected static void finalize()");
         assertFinalizerNotCalled("public void finalize(Object p)");
