@@ -282,6 +282,24 @@ public class PopulateItemTargetPreviousPathReconciliationTest {
 	}
 
 	@Test
+	public void pendingMoveKeepsPreviousPathWhenOtherClaimWasAlreadyCleared() throws Exception {
+		// A moved from P and was published with 4.x Publish All, leaving A's previous path stale.
+		// B was published at P and then moved without publishing. Only B's claim survives the tree pass.
+		String p = "/static-assets/images/p.jpg";
+		String a = "/static-assets/images/a.jpg";
+		String b = "/static-assets/images/b.jpg";
+		insertItem(a, LIVE.value, p);
+		insertItem(b, LIVE.value | MODIFIED.value, p);
+		commit(LIVE_TARGET, List.of(a + ".blob", p + ".blob"), List.of());
+
+		migrate();
+
+		Map<String, String> rows = previousPaths(LIVE_TARGET);
+		assertNull(rows.get(a));
+		assertEquals(p, rows.get(b));
+	}
+
+	@Test
 	public void unpublishedRenameWithUnpublishedNewItemAtOldPathKeepsPreviousPath() throws Exception {
 		// A renamed and not published; a new draft at the old path is not published, so the old path still has A's content
 		insertItem(PENDING, LIVE.value, PENDING_PREVIOUS);

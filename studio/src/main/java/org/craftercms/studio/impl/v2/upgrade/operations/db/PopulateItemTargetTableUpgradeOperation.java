@@ -83,7 +83,7 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 
 	// Previous paths still claimed by two or more items on the same target
 	protected static final String QUERY_SHARED_PREVIOUS_PATHS =
-			"SELECT it.item_id " +
+			"SELECT it.item_id, it2.item_id " +
 			"FROM item_target it INNER JOIN item i ON i.id = it.item_id " +
 			"INNER JOIN item_target it2 ON it2.target = it.target AND it2.previous_path = it.previous_path " +
 			"	AND it2.item_id <> it.item_id " +
@@ -251,13 +251,17 @@ public class PopulateItemTargetTableUpgradeOperation extends DbScriptUpgradeOper
 			// published there, and the earlier claimants are stale. The item still published there cannot be
 			// identified safely, so clear every shared claim: the old content can stay live at that path, but no
 			// live occupant is deleted.
+			// Only claims that survived the earlier passes count; keep a snapshot, because clearing one shared claim
+			// must not keep the other items that share that path.
+			Set<Long> clearedByEarlierPasses = new HashSet<>(alreadyCleared);
 			try (PreparedStatement stmt = connection.prepareStatement(QUERY_SHARED_PREVIOUS_PATHS)) {
 				stmt.setLong(1, siteId);
 				stmt.setString(2, target);
 				try (ResultSet rs = stmt.executeQuery()) {
 					while (rs.next()) {
 						long itemId = rs.getLong(1);
-						if (!alreadyCleared.contains(itemId)) {
+						long otherItemId = rs.getLong(2);
+						if (!clearedByEarlierPasses.contains(otherItemId) && !alreadyCleared.contains(itemId)) {
 							itemsToClear.add(itemId);
 							alreadyCleared.add(itemId);
 						}
