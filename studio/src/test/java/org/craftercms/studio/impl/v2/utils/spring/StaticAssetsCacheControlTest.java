@@ -72,19 +72,24 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Checks the cache headers Studio sends for its UI files (T1, craftersoftware/craftercms#9658, ledger L11/L149/L164).
+ * Checks the cache headers Studio sends for its UI files (T1, craftersoftware/craftercms#9658, ledger L11/L149/L164)
+ * and for the rest of {@code /static-assets/} (craftersoftware/craftercms#9684).
  * Content-hashed build files under {@code /static-assets/app/assets/} must be cached for a year without revalidation;
  * everything else under {@code /static-assets/} (entry pages, the shared worker, the monaco workers) must keep
- * revalidating so a new build is picked up on the next load.
+ * revalidating so a new build is picked up on the next load. Those responses must not carry {@code Pragma} or
+ * {@code Expires}: either one makes Chrome revalidate on every load, whatever {@code Cache-Control} says, and
+ * {@code studio.cache.assets.maxAge} then has no effect. HTML ({@code /login}) and API responses keep the no-cache
+ * headers.
  * <p>
  * Each request goes through what Studio runs for it, built from the production bean definitions: the secure header
- * filter of security/common.xml (whose no-cache writer runs before the request is handled and must skip hashed
- * files, or its Pragma: no-cache and Expires: 0 make browsers revalidate them anyway), then Engine's ETag filter
- * (crafter.etagFilter, which adds the ETag and answers a matching If-None-Match with a 304), then the handler mapping,
- * the cache interceptor and the static asset handlers of extension/rendering-overlay-context.xml. Only the beans these need
- * are created (every other definition of the two files is made lazy, and their post-processors and listeners, which
- * need the rest of Studio, are dropped). The content store is a mock that serves any path except ones containing
- * "missing" (not found) or "unreadable" (a read that fails), and studioConfiguration reads the real studio-config.yaml, with single properties overridden per test.
+ * filter of security/common.xml (whose no-cache writer runs before the request is handled and must skip
+ * {@code /static-assets/**}, or its Pragma: no-cache and Expires: 0 make browsers revalidate them anyway), then
+ * Engine's ETag filter (crafter.etagFilter, which adds the ETag and answers a matching If-None-Match with a 304),
+ * then the handler mapping, the cache interceptor and the static asset handlers of
+ * extension/rendering-overlay-context.xml. Only the beans these need are created (every other definition of the two
+ * files is made lazy, and their post-processors and listeners, which need the rest of Studio, are dropped). The
+ * content store is a mock that serves any path except ones containing "missing" (not found) or "unreadable" (a read
+ * that fails), and studioConfiguration reads the real studio-config.yaml, with single properties overridden per test.
  * <p>
  * Engine's controller-context.xml builds the handler mapping from crafter.urlMappings, and its
  * main-services-context.xml defines crafter.etagFilter; {@link #start} defines the same two beans, since those files
@@ -94,7 +99,8 @@ public class StaticAssetsCacheControlTest {
 
 	private static final String IMMUTABLE = "max-age=31536000, immutable";
 	/** studio.cache.assets.maxAge in studio-config.yaml */
-	private static final String REVALIDATE = "max-age=3600, must-revalidate";
+	private static final String REVALIDATE = "max-age=0, must-revalidate";
+	private static final String NO_CACHE = "no-cache, no-store, max-age=0, must-revalidate";
 	private static final String NO_STORE = CacheControl.noStore().getHeaderValue();
 	private static final String CONTEXT_PATH = "/studio";
 
@@ -234,6 +240,27 @@ public class StaticAssetsCacheControlTest {
 		return response;
 	}
 
+	/**
+	 * Runs a GET through the production secure header filter and a servlet that writes a 200, without the static
+	 * asset handlers. Used for HTML and API paths, which keep the no-cache writer.
+	 */
+	private MockHttpServletResponse getThroughHeaderFilter(String path) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", CONTEXT_PATH + path);
+		request.setContextPath(CONTEXT_PATH);
+		request.setServletPath("");
+		request.setPathInfo(path);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		HttpServlet servlet = new HttpServlet() {
+			@Override
+			protected void service(HttpServletRequest req, HttpServletResponse res) throws IOException {
+				res.setStatus(HttpServletResponse.SC_OK);
+				res.getWriter().write("ok");
+			}
+		};
+		new MockFilterChain(servlet, secureHeaderWriterFilter).doFilter(request, response);
+		return response;
+	}
+
 	/** What DispatcherServlet does for these handlers: finds the handler, runs the interceptors, then the handler */
 	private void dispatch(HttpServletRequest request, HttpServletResponse response) throws Exception {
 		HandlerExecutionChain chain = handlerMapping.getHandler(request);
@@ -247,9 +274,19 @@ public class StaticAssetsCacheControlTest {
 	private static void assertImmutable(String path, MockHttpServletResponse response) {
 		assertEquals(path, 200, response.getStatus());
 		assertEquals(path, IMMUTABLE, response.getHeader("Cache-Control"));
-		// Either one makes browsers revalidate (Expires: 0 is a date in the past), whatever Cache-Control says
+		assertNoPragmaOrExpires(path, response);
+	}
+
+	/** Either header makes browsers revalidate (Expires: 0 is a date in the past), whatever Cache-Control says */
+	private static void assertNoPragmaOrExpires(String path, MockHttpServletResponse response) {
 		assertNull(path, response.getHeader("Pragma"));
 		assertNull(path, response.getHeader("Expires"));
+	}
+
+	private static void assertNoCacheHeaders(String path, MockHttpServletResponse response) {
+		assertEquals(path, NO_CACHE, response.getHeader("Cache-Control"));
+		assertEquals(path, "no-cache", response.getHeader("Pragma"));
+		assertEquals(path, "0", response.getHeader("Expires"));
 	}
 
 	@Test
@@ -258,7 +295,7 @@ public class StaticAssetsCacheControlTest {
 		String path = "/static-assets/app/assets/main-D9871T5A.js";
 		MockHttpServletResponse response = get(path);
 		assertImmutable(path, response);
-		// Only the no-cache writer skips hashed files; the other secure headers are still written
+		// Only the no-cache writer skips static assets; the other secure headers are still written
 		assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
 		assertEquals("SAMEORIGIN", response.getHeader("X-Frame-Options"));
 		// Served from the same file the general /static-assets/** handler would read
@@ -289,8 +326,46 @@ public class StaticAssetsCacheControlTest {
 		for (String path : paths) {
 			MockHttpServletResponse response = get(path);
 			assertEquals(path, REVALIDATE, response.getHeader("Cache-Control"));
-			// The no-cache writer still applies outside assets/ (whether to lift it there is ledger L165)
-			assertEquals(path, "no-cache", response.getHeader("Pragma"));
+			assertNoPragmaOrExpires(path, response);
+			// Only the no-cache writer skips static assets; the other secure headers are still written
+			assertEquals(path, "nosniff", response.getHeader("X-Content-Type-Options"));
+			assertEquals(path, "SAMEORIGIN", response.getHeader("X-Frame-Options"));
+		}
+	}
+
+	/**
+	 * craftersoftware/craftercms#9684: the login page and an API URL go through the production secure header filter
+	 * and must keep Cache-Control, Pragma and Expires from the no-cache writer, which only skips
+	 * {@code /static-assets/**} (covered by {@link #unhashedFilesKeepRevalidating}).
+	 */
+	@Test
+	public void loginAndApiKeepNoCacheHeaders() throws Exception {
+		start();
+		assertNoCacheHeaders("/login", getThroughHeaderFilter("/login"));
+		assertNoCacheHeaders("/api/2/users/me", getThroughHeaderFilter("/api/2/users/me"));
+	}
+
+	@Test
+	public void raisedMaxAgeTakesEffectWithoutPragma() throws Exception {
+		start(Map.of("studio.cache.assets.maxAge", "3600"));
+		String path = "/static-assets/app/shared-worker.js";
+		MockHttpServletResponse response = get(path);
+		assertEquals(path, "max-age=3600, must-revalidate", response.getHeader("Cache-Control"));
+		assertNoPragmaOrExpires(path, response);
+	}
+
+	@Test
+	public void missingUnhashedFileIsNotCachedWithRaisedMaxAge() throws Exception {
+		start(Map.of("studio.cache.assets.maxAge", "3600"));
+		// A missing unhashed file fails with a 404 before the handler applies its cacheControl, so it would otherwise
+		// keep the cache interceptor's max-age=3600, must-revalidate, and with no Pragma/Expires a browser could reuse
+		// that 404 for an hour. It is no-store, as a missing hashed file is.
+		for (String path : new String[] {"/static-assets/app/missing-worker.js", "/static-assets/images/missing.svg",
+				"/static-assets/app/assets/missing-AAAAAAAA.js"}) {
+			MockHttpServletResponse response = get(path);
+			assertEquals(path, 404, response.getStatus());
+			assertEquals(path, NO_STORE, response.getHeader("Cache-Control"));
+			assertNoPragmaOrExpires(path, response);
 		}
 	}
 
@@ -389,7 +464,8 @@ public class StaticAssetsCacheControlTest {
 		CacheControlFactory disabled = new CacheControlFactory(false, 31536000);
 		disabled.setImmutable(true);
 		assertEquals(NO_STORE, headerValue(disabled));
-		assertEquals(REVALIDATE, headerValue(new CacheControlFactory(true, 3600)));
+		assertEquals(REVALIDATE, headerValue(new CacheControlFactory(true, 0)));
+		assertEquals("max-age=3600, must-revalidate", headerValue(new CacheControlFactory(true, 3600)));
 	}
 
 	private static String headerValue(CacheControlFactory factory) throws Exception {
